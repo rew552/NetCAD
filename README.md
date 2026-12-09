@@ -34,7 +34,7 @@ Zero Setup / Low Cognitive Load / Beautiful by Default / Familiar by Design / Ed
 - [PoC実施計画・品質基準](Docs/18-testing.md)
 - [開発エージェント向けルール](AGENTS.md)
 
-現段階では確定したビルド手順やインストール方法はありません。技術検証後に追記します。
+現段階では製品のビルド手順やインストール方法は確定していません。[独立した作図プロトタイプと検証手順](poc/README.md)では、作図・保存・再読み込み・XLSX 出力を試せます。
 
 ## ライセンス
 

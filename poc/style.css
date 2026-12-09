@@ -1,0 +1,24 @@
+:root { color-scheme: light; font: 14px "Yu Gothic UI", "Segoe UI", sans-serif; color: #203044; background: #eef3f8 }
+* { box-sizing: border-box }
+body { margin: 0; height: 100dvh; min-height: 340px; display: grid; grid-template-rows: auto auto 1fr auto }
+header, .toolbar, footer { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: #fff; border-bottom: 1px solid #d6e1eb; flex-wrap: wrap }
+header { justify-content: space-between; min-height: 58px }
+.brand { display: flex; gap: 12px; align-items: baseline }
+.brand strong { color: #186960; font: 700 22px "Segoe UI", sans-serif; letter-spacing: -.6px }
+.brand span { font-size: 12px; color: #526478 }
+.toolbar { background: #f8fafc; gap: 22px }
+.tools { display: flex; align-items: center; flex-wrap: wrap; gap: 7px }
+button, select { font: inherit; color: inherit; background: #fff; border: 1px solid #bdcbd8; border-radius: 5px; padding: 5px 9px; min-height: 32px }
+button { cursor: pointer }
+button:enabled:hover, select:hover { background: #e8f4f1 }
+button:disabled { opacity: .46; cursor: default }
+.primary, button[aria-pressed="true"] { color: #fff; background: #116c62; border-color: #116c62 }
+.primary:enabled:hover, button[aria-pressed="true"]:enabled:hover { background: #0c554d }
+main { overflow: auto; min-height: 0; padding: 16px 20px }
+.board { width: max-content; position: relative; box-shadow: 0 1px 5px #20304422; background: white }
+canvas { display: block; touch-action: none; outline-offset: 3px }
+#label { position: absolute; padding: 3px 6px; border: 2px solid #257872; font: inherit; border-radius: 3px }
+footer { border: 0; border-top: 1px solid #d6e1eb; min-height: 42px; padding-block: 6px; font-size: 12px }
+.sheet { padding: 4px 12px; border-bottom: 2px solid #116c62; font-weight: 700 }
+#status { color: #43566b }
+#status.error { color: #9d2826 }
