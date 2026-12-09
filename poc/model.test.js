@@ -80,3 +80,16 @@ test("rendered port pitch, shared edges and anchors are preserved in DrawingML",
   assert.match(parts["xl/drawings/drawing1.xml"],/rot="-5400000"/u);
   assert.equal(Object.keys(parts).some(p=>p.startsWith("xl/media/")),false);
 });
+
+test("shortening a port name keeps its ID, expanded band, and outer dimensions", () => {
+  const draft = Model.editor(Model.example());
+  const sw = draft.doc.sheet.devices[0], port = sw.ports[0];
+  draft.apply({type:"label",id:sw.id,portId:port.id,value:"日本語の長いポート名称"});
+  const expanded = draft.doc.sheet.devices[0];
+  assert.ok(expanded.bands.top > sw.bands.top);
+  draft.apply({type:"label",id:sw.id,portId:port.id,value:"上位"});
+  const shortened = draft.doc.sheet.devices[0];
+  assert.equal(shortened.ports[0].id,port.id);
+  assert.deepEqual(shortened.bands,expanded.bands);
+  assert.equal(shortened.h,expanded.h);
+});

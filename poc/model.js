@@ -25,13 +25,13 @@ const Model = (() => {
     (typeof value.isWellFormed !== "function" || value.isWellFormed());
   const blank = () => ({schemaVersion: 1, sheet: {id: id(), name: "構成図",
     cells: [], merges: [], devices: [], links: [], annotations: []}});
-  function dimensions(ports, label) {
+  function dimensions(ports, label, previousBands = {}) {
     const bands = {};
     const counts = {};
     for (const side of Object.keys(sides)) {
       const entries = ports.filter(port => port.side === side);
       counts[side] = entries.length;
-      bands[side] = entries.length ? Math.max(2, Math.ceil((Math.max(
+      bands[side] = entries.length ? Math.max(2, previousBands[side] ?? 0, Math.ceil((Math.max(
         ...entries.map(port => Array.from(port.label).length * 11)) + 10) / 24)) : 0;
     }
     return {bands, w: Math.max(2 * counts.top, 2 * counts.bottom,
@@ -95,8 +95,9 @@ const Model = (() => {
         uid(p.id);
         if (!Object.hasOwn(sides, p.side) || !stringOK(p.label, 20) || /[\r\n]/u.test(p.label)) reject("ポートが不正です");
       }
-      const min = dimensions(d.ports, d.label);
-      if (Object.keys(sides).some(side => d.bands[side] !== min.bands[side]) || d.w < min.w || d.h < min.h) {
+      const min = dimensions(d.ports, d.label, d.bands);
+      if (Object.keys(sides).some(side => !Number.isInteger(d.bands[side]) || d.bands[side] !== min.bands[side]) ||
+          d.w < min.w || d.h < min.h) {
         reject("ポート帯または機器外形が不正です");
       }
     }
@@ -284,7 +285,7 @@ const Model = (() => {
         if (port) port.label = cmd.value;
         else object.label = cmd.value;
         if (object.ports) {
-          const min = dimensions(object.ports, object.label);
+          const min = dimensions(object.ports, object.label, object.bands);
           object.bands = min.bands;
           object.w = Math.max(object.w, min.w);
           object.h = Math.max(object.h, min.h);
