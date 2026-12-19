@@ -1,0 +1,234 @@
+use crate::*;
+use std::collections::HashSet;
+impl Sheet {
+    pub(super) fn require_ids(&self, ids: &[Id], unlocked: bool) -> Result<()> {
+        ensure!(
+            !ids.is_empty() && crate::validation::unique(ids),
+            "対象を重複せずに選択してください"
+        );
+        for id in ids {
+            ensure!(self.order.contains(id), "対象がこのシートに存在しません");
+            ensure!(!unlocked || !self.locked(*id), "ロックを解除してください");
+        }
+        Ok(())
+    }
+    pub(super) fn translate(&mut self, ids: &[Id], delta: Point) -> Result<()> {
+        self.require_ids(ids, true)?;
+        ensure!(
+            delta.x.unsigned_abs() <= COLS as u32 && delta.y.unsigned_abs() <= ROWS as u32,
+            "移動先が範囲外です"
+        );
+        for s in &mut self.shapes {
+            if ids.contains(&s.id) {
+                s.bounds = s.bounds.shifted(delta);
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn delete_objects(&mut self, ids: &[Id], confirm: bool) -> Result<()> {
+        self.require_ids(ids, true)?;
+        let mut removed: HashSet<Id> = ids.iter().copied().collect();
+        for s in &mut self.shapes {
+            if s.kind.is_bundle() {
+                s.members.retain(|id| !removed.contains(id));
+                if s.members.len() < 2 {
+                    removed.insert(s.id);
+                }
+            }
+        }
+        let connected = self
+            .links
+            .iter()
+            .filter(|l| !removed.contains(&l.id))
+            .flat_map(|l| [&l.start, &l.end])
+            .chain(
+                self.breakouts
+                    .iter()
+                    .filter(|b| !removed.contains(&b.id))
+                    .flat_map(|b| b.ends().map(|e| &e.end)),
+            )
+            .filter(|e| e.owner().is_some_and(|id| removed.contains(&id)))
+            .count();
+        if connected > 0 && !confirm {
+            return Err(Error::confirm(format!(
+                "{connected} 個の端点が未接続になります"
+            )));
+        }
+        let detach = |e: &mut Endpoint, p: Point| {
+            if e.owner().is_some_and(|id| removed.contains(&id)) {
+                *e = Endpoint::Free { at: p };
+            }
+        };
+        for l in &mut self.links {
+            detach(&mut l.start, l.route.points[0]);
+            detach(&mut l.end, *l.route.points.last().unwrap());
+        }
+        for b in &mut self.breakouts {
+            for leg in b.ends_mut() {
+                detach(&mut leg.end, leg.route.points[0]);
+            }
+        }
+        self.links.retain(|l| !removed.contains(&l.id));
+        self.shapes.retain(|s| !removed.contains(&s.id));
+        self.breakouts.retain(|b| !removed.contains(&b.id));
+        self.order.retain(|id| !removed.contains(id));
+        self.clean_groups();
+        Ok(())
+    }
+    pub(super) fn clean_groups(&mut self) {
+        loop {
+            let mut alive: HashSet<_> = self.order.iter().copied().collect();
+            alive.extend(self.groups.iter().map(|g| g.id));
+            let count = self.groups.len();
+            self.groups.retain_mut(|g| {
+                g.members.retain(|id| alive.contains(id));
+                g.members.len() >= 2
+            });
+            if count == self.groups.len() {
+                break;
+            }
+        }
+    }
+}
+
+impl Sheet {
+    pub fn expand_groups(&self, ids: &[Id]) -> Vec<Id> {
+        let mut included: HashSet<_> = ids.iter().copied().collect();
+        loop {
+            let before = included.len();
+            for group in &self.groups {
+                if included.contains(&group.id)
+                    || group.members.iter().any(|id| included.contains(id))
+                {
+                    included.insert(group.id);
+                    included.extend(group.members.iter().copied());
+                }
+            }
+            if included.len() == before {
+                break;
+            }
+        }
+        self.order
+            .iter()
+            .filter(|id| included.contains(*id))
+            .copied()
+            .collect()
+    }
+    pub(super) fn group_objects(&mut self, ids: &[Id]) -> Result<()> {
+        self.require_ids(ids, true)?;
+        let mut members = ids.to_vec();
+        loop {
+            let before = members.len();
+            for g in &self.groups {
+                if g.members.iter().all(|id| members.contains(id)) {
+                    members.retain(|id| !g.members.contains(id));
+                    members.push(g.id);
+                }
+            }
+            if members.len() == before {
+                break;
+            }
+        }
+        ensure!(
+            members.len() >= 2,
+            "グループ化する対象を2つ以上選択してください"
+        );
+        self.groups.push(Group {
+            id: Id::new_v4(),
+            members,
+        });
+        Ok(())
+    }
+    pub(super) fn ungroup(&mut self, ids: &[Id]) -> Result<()> {
+        self.require_ids(ids, true)?;
+        let mut targets = self
+            .groups
+            .iter()
+            .filter(|g| {
+                self.expand_groups(&[g.id])
+                    .iter()
+                    .all(|id| ids.contains(id))
+            })
+            .map(|g| g.id)
+            .collect::<HashSet<_>>();
+        ensure!(!targets.is_empty(), "解除するグループを選択してください");
+        for g in &self.groups {
+            for id in &g.members {
+                targets.remove(id);
+            }
+        }
+        self.groups.retain(|g| !targets.contains(&g.id));
+        Ok(())
+    }
+    pub(super) fn arrange(&mut self, ids: &[Id], action: Layout) -> Result<()> {
+        self.require_ids(ids, true)?;
+        use Layout::*;
+        let contains = |id: &Id| ids.contains(id);
+        match action {
+            Front | Back => {
+                self.order
+                    .sort_by_key(|id| contains(id) == (action == Front));
+                return Ok(());
+            }
+            Forward | Backward => {
+                if action == Forward {
+                    self.order.reverse();
+                }
+                for k in 1..self.order.len() {
+                    if contains(&self.order[k]) && !contains(&self.order[k - 1]) {
+                        self.order.swap(k, k - 1);
+                    }
+                }
+                if action == Forward {
+                    self.order.reverse();
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
+        ensure!(ids.len() >= 2, "2個以上の図形を選択してください");
+        let mut bounds: Vec<_> = ids
+            .iter()
+            .map(|id| self.shape(*id).map(|s| s.bounds))
+            .collect::<Result<_>>()?;
+        let all = bounds.iter().copied().reduce(Rect::union).unwrap();
+        let horizontal = action == DistributeX;
+        let pos = |r: Rect| if horizontal { r.x } else { r.y };
+        let len = |r: Rect| if horizontal { r.w } else { r.h };
+        bounds.sort_by_key(|r| pos(*r));
+        let space = len(all) - bounds.iter().copied().map(len).sum::<i32>();
+        let mut cursor = pos(all);
+        let mut placed = vec![];
+        for (i, b) in bounds.iter().enumerate() {
+            placed.push((
+                *b,
+                cursor + ((space as f64 * i as f64) / (ids.len() - 1) as f64).round() as i32,
+            ));
+            cursor += len(*b);
+        }
+        for s in self.shapes.iter_mut().filter(|s| contains(&s.id)) {
+            let b = &mut s.bounds;
+            match action {
+                Left => b.x = all.x,
+                Right => b.x = all.right() - b.w,
+                Top => b.y = all.y,
+                Bottom => b.y = all.bottom() - b.h,
+                CenterX => b.x = all.x + (all.w - b.w) / 2,
+                CenterY => b.y = all.y + (all.h - b.h) / 2,
+                MirrorX => b.x = all.right() - (b.right() - all.x),
+                MirrorY => b.y = all.bottom() - (b.bottom() - all.y),
+                DistributeX | DistributeY => {
+                    let idx = placed.iter().position(|(r, _)| r == b).unwrap();
+                    let (_, value) = placed.remove(idx);
+                    if horizontal {
+                        b.x = value;
+                    } else {
+                        b.y = value;
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+        Ok(())
+    }
+}

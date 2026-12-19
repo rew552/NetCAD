@@ -1,0 +1,122 @@
+use netcad::{command::Command::*, storage::*, *};
+use std::fs;
+use tempfile::tempdir;
+
+#[test]
+fn disk_round_trip_is_stable_even_after_atomic_replacement() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("構成図.ncad");
+    let mut edit = Editor::new();
+    edit.apply(&[
+        SetCell {
+            at: pt(30, 31),
+            text: "=1+1".into(),
+        },
+        SetCell {
+            at: pt(1, 3),
+            text: "日本語".into(),
+        },
+    ])
+    .unwrap();
+    let mut lease = Lease::acquire(&path).unwrap();
+    let revision = lease.save(edit.doc(), None).unwrap();
+    let first = fs::read(&path).unwrap();
+    assert!(String::from_utf8_lossy(&first).starts_with("{\n  \"schemaVersion\": 1,"));
+    let (reopened, rev) = read(&path).unwrap();
+    assert_eq!(reopened, *edit.doc());
+    assert_eq!(revision, rev);
+    assert_eq!(lease.save(&reopened, Some(&revision)).unwrap(), revision);
+    assert_eq!(fs::read(&path).unwrap(), first);
+    assert_eq!(
+        Lease::acquire(&dir.path().join("./構成図.ncad"))
+            .unwrap_err()
+            .code,
+        "locked"
+    );
+    drop(lease);
+    assert!(Lease::acquire(&path).is_ok());
+}
+
+#[test]
+fn protect_external_edits_and_bad_inputs() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("a.ncad");
+    let mut guard = Lease::acquire(&path).unwrap();
+    let original = Document::default();
+    let rev = guard.save(&original, None).unwrap();
+    assert_eq!(guard.save(&original, None).unwrap_err().code, "conflict");
+    let mut future = serde_json::to_value(&original).unwrap();
+    future["schemaVersion"] = 42.into();
+    let bytes = serde_json::to_vec(&future).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    assert_eq!(read(&path).unwrap_err().code, "unsupported_version");
+    assert_eq!(
+        guard.save(&original, Some(&rev)).unwrap_err().code,
+        "conflict"
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    future["schemaVersion"] = 1.into();
+    future["sheets"][0]["unknownField"] = true.into();
+    assert!(decode(&serde_json::to_vec(&future).unwrap()).is_err());
+    assert!(decode(b"{").is_err());
+    let mut bad = original.clone();
+    bad.sheets.clear();
+    assert!(guard.save(&bad, Some(&hash(&bytes))).is_err());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+fn recovery_is_separate_and_protected() {
+    let dir = tempdir().unwrap();
+    let mut e = Editor::new();
+    let mut recovery = Recovery::create(dir.path()).unwrap();
+    assert!(recoverable(dir.path()).unwrap().is_empty());
+    e.apply(&[SetCell {
+        at: pt(7, 9),
+        text: "復旧テスト".into(),
+    }])
+    .unwrap();
+    recovery.write(e.doc()).unwrap();
+    assert!(
+        recoverable(dir.path()).unwrap().is_empty(),
+        "do not offer another running editor's work"
+    );
+    drop(recovery);
+    let found = recoverable(dir.path()).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(&read(&found[0]).unwrap().0, e.doc());
+}
+
+#[test]
+fn external_content_in_svg_is_rejected() {
+    let mut e = Editor::new();
+    for xml in [
+        r#"<script/>"#,
+        r#"<image href="file:///tmp/picture.png"/>"#,
+        r#"<g fill="url(https://invalid)"/>"#,
+        r#"<g onclick="bad()"/>"#,
+    ] {
+        let asset = Asset {
+            id: Id::new_v4(),
+            name: "icon".into(),
+            svg: format!(r#"<svg xmlns="http://www.w3.org/2000/svg">{xml}</svg>"#),
+        };
+        assert!(e.apply(&[AddAsset { asset }]).is_err());
+    }
+    assert!(e.doc().assets.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn aliases_do_not_bypass_writer_lock() {
+    let tmp = tempdir().unwrap();
+    let path = tmp.path().join("a.ncad");
+    let mut lease = Lease::acquire(&path).unwrap();
+    lease.save(&Document::default(), None).unwrap();
+    let alias = tmp.path().join("alias.ncad");
+    std::os::unix::fs::symlink(&path, &alias).unwrap();
+    assert_eq!(Lease::acquire(&alias).unwrap_err().code, "locked");
+    let another = tmp.path().join("other.ncad");
+    fs::hard_link(&path, &another).unwrap();
+    assert!(Lease::acquire(&another).is_err());
+}

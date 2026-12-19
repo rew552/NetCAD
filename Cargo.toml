@@ -1,0 +1,31 @@
+[package]
+name = "netcad"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "Apache-2.0"
+description = "Offline network diagram editor with editable Excel output"
+publish = false
+default-run = "netcad"
+
+[features]
+default = ["desktop"]
+desktop = ["dep:eframe", "dep:rfd"]
+
+[dependencies]
+base64 = "0.22.1"
+eframe = { version = "=0.33.3", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"], optional = true }
+resvg = { version = "=0.45.1", default-features = false, features = ["text", "system-fonts"] }
+rfd = { version = "=0.15.4", optional = true }
+roxmltree = "0.20"
+schemars = { version = "1", features = ["uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+unicode-width = "0.2"
+uuid = { version = "1", features = ["v4", "serde"] }
+zip = { version = "=4.6.1", default-features = false }
+
+[profile.release]
+strip = true
