@@ -562,3 +562,17 @@ pub struct Fragment {
     pub area: Rect,
     pub with_cells: bool,
 }
+
+pub fn column_name(x: i32) -> String {
+    let mut n = x + 1;
+    let mut label = String::new();
+    while n > 0 {
+        n -= 1;
+        label.insert(0, (b'A' + (n % 26) as u8) as char);
+        n /= 26;
+    }
+    label
+}
+pub fn cell_name(at: Point) -> String {
+    format!("{}{}", column_name(at.x), at.y + 1)
+}

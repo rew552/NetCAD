@@ -1,0 +1,359 @@
+//! GUI-neutral, ordered drawing instructions in 96 dpi logical pixels.
+mod icons;
+mod shapes;
+use crate::{
+    geometry::{PITCH as U, text_width},
+    *,
+};
+pub use icons::symbol;
+
+pub const INK: &str = "#162D47";
+pub const EDGE: &str = "#345A7B";
+pub const FONT: &str = "Yu Gothic";
+#[derive(Default, Debug, Clone, Copy, PartialEq)]
+pub struct Frame {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+pub const fn frame(x: f32, y: f32, w: f32, h: f32) -> Frame {
+    Frame { x, y, w, h }
+}
+impl From<Rect> for Frame {
+    fn from(r: Rect) -> Self {
+        frame(
+            r.x as f32 * U,
+            r.y as f32 * U,
+            r.w as f32 * U,
+            r.h as f32 * U,
+        )
+    }
+}
+impl Frame {
+    pub fn right(self) -> f32 {
+        self.x + self.w
+    }
+    pub fn bottom(self) -> f32 {
+        self.y + self.h
+    }
+    pub fn mid(self) -> (f32, f32) {
+        (self.x + self.w * 0.5, self.y + self.h * 0.5)
+    }
+    pub fn union(self, other: Self) -> Self {
+        let x = self.x.min(other.x);
+        let y = self.y.min(other.y);
+        frame(
+            x,
+            y,
+            self.right().max(other.right()) - x,
+            self.bottom().max(other.bottom()) - y,
+        )
+    }
+    pub fn grow(self, p: f32) -> Self {
+        frame(self.x - p, self.y - p, self.w + 2. * p, self.h + 2. * p)
+    }
+    pub fn inset(self, p: f32) -> Self {
+        self.grow(-p.min(self.w * 0.5).min(self.h * 0.5))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Geometry {
+    Box,
+    Round,
+    Oval,
+    Line {
+        a: (f32, f32),
+        b: (f32, f32),
+        arrow: bool,
+    },
+    Text {
+        text: String,
+        angle: i16,
+    },
+    Asset(Id),
+}
+#[derive(Debug, Clone)]
+pub struct Primitive {
+    pub frame: Frame,
+    pub geom: Geometry,
+    pub style: Style,
+    pub name: String,
+    pub port: Option<Id>,
+}
+impl Primitive {
+    pub fn new(name: &str, geom: Geometry, frame: Frame, style: Style) -> Self {
+        Self {
+            name: name.into(),
+            geom,
+            frame,
+            style,
+            port: None,
+        }
+    }
+    pub fn line(name: &str, a: (f32, f32), b: (f32, f32), style: &Style) -> Self {
+        Self::new(
+            name,
+            Geometry::Line { a, b, arrow: false },
+            frame(
+                a.0.min(b.0),
+                a.1.min(b.1),
+                (a.0 - b.0).abs(),
+                (a.1 - b.1).abs(),
+            ),
+            style.clone(),
+        )
+    }
+    pub fn text(name: &str, r: Frame, text: impl Into<String>, style: &Style, angle: i16) -> Self {
+        Self::new(
+            name,
+            Geometry::Text {
+                text: text.into(),
+                angle,
+            },
+            r,
+            style.clone(),
+        )
+    }
+}
+#[derive(Debug, Clone)]
+pub struct Item {
+    pub id: Id,
+    pub name: String,
+    pub bounds: Frame,
+    pub parts: Vec<Primitive>,
+    pub group: bool,
+    pub unresolved: bool,
+}
+impl Item {
+    fn new(id: Id, name: impl Into<String>, bounds: Frame) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            bounds,
+            parts: vec![],
+            group: true,
+            unresolved: false,
+        }
+    }
+    fn add(&mut self, p: Primitive) {
+        self.bounds = self.bounds.union(p.frame);
+        self.parts.push(p);
+    }
+    fn polyline(&mut self, points: &[Point], style: &Style) {
+        for w in points.windows(2) {
+            self.add(Primitive::line("配線", xy(w[0]), xy(w[1]), style));
+        }
+    }
+}
+#[derive(Debug, Clone)]
+pub struct Scene {
+    pub cells: Vec<Primitive>,
+    pub items: Vec<Item>,
+    pub bounds: Frame,
+}
+fn xy(p: Point) -> (f32, f32) {
+    (p.x as f32 * U, p.y as f32 * U)
+}
+pub fn stroke(color: &str, width: u8) -> Style {
+    Style {
+        stroke: Some(color.into()),
+        width: Some(width),
+        ..Default::default()
+    }
+}
+pub fn fill(color: &str) -> Style {
+    Style {
+        fill: Some(color.into()),
+        stroke: Some("none".into()),
+        ..Default::default()
+    }
+}
+fn label(size: u8, bold: bool) -> Style {
+    Style {
+        color: Some(INK.into()),
+        size: Some(size),
+        align: Some(Align::Center),
+        bold: Some(bold),
+        ..Default::default()
+    }
+}
+pub fn tint(hex: &str, alpha: f32) -> String {
+    if !crate::validation::valid_color(hex) {
+        return "#F4F6FA".into();
+    }
+    let part = |i| {
+        let n = u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
+        (255. - (255. - n as f32) * alpha).round() as u8
+    };
+    format!("#{:02X}{:02X}{:02X}", part(1), part(3), part(5))
+}
+/// Break on character boundaries only when wrapping is explicitly enabled.
+pub fn lines(text: &str, style: &Style, width: f32) -> Vec<String> {
+    let mut result = vec![];
+    let size = style.size.unwrap_or(14);
+    for line in text.split('\n') {
+        if !style.wrap.unwrap_or(false) {
+            result.push(line.into());
+            continue;
+        }
+        let mut s = String::new();
+        let mut w = 0.;
+        for c in line.chars() {
+            let next = text_width(c.encode_utf8(&mut [0; 4]), size);
+            if w + next > width && !s.is_empty() {
+                result.push(std::mem::take(&mut s));
+                w = 0.;
+            }
+            w += next;
+            s.push(c);
+        }
+        result.push(s);
+    }
+    result
+}
+pub fn text_lines(text: &str, style: &Style, r: Frame) -> Vec<(f32, f32, String)> {
+    let size = f32::from(style.size.unwrap_or(14));
+    let lines = lines(text, style, (r.w - 6.).max(1.));
+    let h = size * 1.22;
+    let len = lines.len() as f32 * h;
+    let y = match style.vertical.unwrap_or_default() {
+        Vertical::Middle => r.mid().1 - len / 2.,
+        Vertical::Top => r.y + 2.,
+        Vertical::Bottom => r.bottom() - len - 2.,
+    };
+    let x = match style.align.unwrap_or_default() {
+        Align::Left => r.x + 3.,
+        Align::Center => r.mid().0,
+        Align::Right => r.right() - 3.,
+    };
+    lines
+        .into_iter()
+        .enumerate()
+        .map(|(i, s)| (x, y + (i as f32 + 0.5) * h, s))
+        .collect()
+}
+
+pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
+    use std::collections::HashMap;
+    let mut cells = vec![];
+    let mut borders = vec![];
+    let mut texts = vec![];
+    let mut blockers: HashMap<i32, Vec<i32>> = HashMap::new();
+    for c in &sheet.cells {
+        if !c.text.is_empty() {
+            blockers.entry(c.at.y).or_default().push(c.at.x);
+        }
+    }
+    for c in &sheet.cells {
+        let at = c.at;
+        let r = Frame::from(rect(at.x, at.y, 1, 1));
+        let merged = sheet.merged(at);
+        if let Some(color) = &c.style.fill {
+            let area = merged.filter(|m| m.origin() == at).map_or(r, Frame::from);
+            cells.push(Primitive::new("セル", Geometry::Box, area, fill(color)));
+        }
+        if let Some(mask) = c.style.borders {
+            let points = [
+                (r.x, r.y),
+                (r.right(), r.y),
+                (r.right(), r.bottom()),
+                (r.x, r.bottom()),
+            ];
+            for i in 0..4 {
+                if mask & (1 << i) == 0 {
+                    continue;
+                }
+                if let Some(m) = merged
+                    && ![
+                        at.y == m.y,
+                        at.x == m.right() - 1,
+                        at.y == m.bottom() - 1,
+                        at.x == m.x,
+                    ][i]
+                {
+                    continue;
+                }
+                let line = stroke("#93A5B7", 1).with(&c.style);
+                borders.push(Primitive::line(
+                    "罫線",
+                    points[i],
+                    points[(i + 1) % 4],
+                    &line,
+                ));
+            }
+        }
+        if c.text.is_empty() {
+            continue;
+        }
+        let mut area = merged.map_or(r, Frame::from);
+        let style = Style {
+            align: Some(Align::Left),
+            ..label(14, false)
+        }
+        .with(&c.style);
+        if merged.is_none() && !style.wrap.unwrap_or_default() {
+            let width = (text_width(&c.text, style.size.unwrap_or(14)) + 8.).max(area.w);
+            let row = &blockers[&at.y];
+            let i = row.partition_point(|x| *x < at.x);
+            let mut left = i.checked_sub(1).map_or(0, |i| row[i] + 1);
+            let mut right = row.get(i + 1).copied().unwrap_or(COLS);
+            for m in sheet
+                .merges
+                .iter()
+                .filter(|m| (m.y..m.bottom()).contains(&at.y))
+            {
+                if m.right() <= at.x {
+                    left = left.max(m.right())
+                } else if m.x > at.x {
+                    right = right.min(m.x);
+                }
+            }
+            let old_right = area.right();
+            match style.align.unwrap_or_default() {
+                Align::Left => area.w = width.min((right - at.x) as f32 * U),
+                Align::Right => {
+                    area.w = width.min((at.x + 1 - left) as f32 * U);
+                    area.x = old_right - area.w;
+                }
+                Align::Center => {
+                    let extra =
+                        ((width - U) * 0.5).min((at.x - left).min(right - at.x - 1) as f32 * U);
+                    area.x -= extra;
+                    area.w += extra * 2.;
+                }
+            }
+        }
+        texts.push(Primitive::text("セル文字", area, &c.text, &style, 0));
+    }
+    cells.extend(borders);
+    cells.extend(texts);
+    let mut items = HashMap::new();
+    for s in &sheet.shapes {
+        items.insert(s.id, shapes::shape(doc, s));
+    }
+    for l in &sheet.links {
+        items.insert(l.id, shapes::link(doc, l));
+    }
+    for b in &sheet.breakouts {
+        items.insert(b.id, shapes::breakout(doc, b));
+    }
+    let items: Vec<_> = sheet
+        .order
+        .iter()
+        .filter_map(|id| items.remove(id))
+        .collect();
+    let bounds = cells
+        .iter()
+        .map(|c| c.frame)
+        .chain(items.iter().map(|i| i.bounds))
+        .chain(sheet.merges.iter().copied().map(Frame::from))
+        .reduce(Frame::union)
+        .unwrap_or(frame(0., 0., U, U));
+    Scene {
+        cells,
+        items,
+        bounds,
+    }
+}

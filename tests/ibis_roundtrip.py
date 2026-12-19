@@ -27,7 +27,8 @@ def run(binary, original, folder):
     source.write_bytes(original.read_bytes())
     target = folder / "after.xlsx"
     with ZipFile(source) as z:
-        first = ET.fromstring(z.read("xl/workbook.xml")).find(".//{*}sheet").get("name")
+        sheets = [x.get("name") for x in ET.fromstring(z.read("xl/workbook.xml")).findall(".//{*}sheet")]
+        first = sheets[0]
     with subprocess.Popen([binary, "--mcp", "--allow-dir", str(folder)], text=True,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         def call(name, **args):
@@ -36,8 +37,8 @@ def run(binary, original, folder):
                 raise RuntimeError(response["content"][0]["text"])
             return response.get("structuredContent") or json.loads(response["content"][0]["text"])
 
-        def items(handle):
-            return call("xlsx_list_shapes", document_id=handle, sheet=first)["shapes"]
+        def items(handle, sheet):
+            return call("xlsx_list_shapes", document_id=handle, sheet=sheet)["shapes"]
 
         def boxes(shapes):
             return sorted(tuple(s[k] for k in ("name", "x", "y", "width", "height")) for s in shapes)
@@ -46,7 +47,8 @@ def run(binary, original, folder):
               "clientInfo": {"name": "NetCAD-test", "version": "1"}})["serverInfo"])
         send(proc, "notifications/initialized", {}, False)
         before = call("app_open_document", path=str(source))["document_id"]
-        shapes = items(before)
+        snapshots = {s: items(before, s) for s in sheets}
+        shapes = snapshots[first]
         line = next(s for s in shapes if s["kind"] == "line")
         call("xlsx_set_cells", document_id=before, sheet=first, range="A50", values=[["確認済"]])
         call("xlsx_set_line", document_id=before, sheet=first,
@@ -55,11 +57,12 @@ def run(binary, original, folder):
         assert saved["saved"] and not saved.get("warnings"), saved
         after = call("app_open_document", path=str(target))["document_id"]
         assert call("xlsx_get_cells", document_id=after, sheet=first, range="A50")["rows"] == [["確認済"]]
-        assert boxes(shapes) == boxes(items(after)), "changed shape coordinates"
+        for s in sheets:
+            assert boxes(snapshots[s]) == boxes(items(after, s)), f"changed shape coordinates in {s}"
+            print(f"{len(snapshots[s])} positions preserved after cell and line edits in {s}")
         with ZipFile(target) as z:
             xml = z.read("xl/drawings/drawing1.xml")
             assert b"CD2222" in xml.upper() and b"grpSp" in xml
-        print(f"{len(shapes)} positions preserved after cell and line edits in {first}")
         proc.stdin.close()
 
 if __name__ == "__main__":

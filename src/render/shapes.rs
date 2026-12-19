@@ -1,0 +1,373 @@
+use super::*;
+fn text(body: &mut Item, r: Frame, s: &str, style: &Style) {
+    if !s.is_empty() {
+        body.add(Primitive::text(s, r, s, style, 0));
+    }
+}
+fn icon(item: &mut Item, s: &Shape, r: Frame, color: &str) {
+    if let Some(id) = s.asset {
+        item.add(Primitive::new(
+            "アイコン",
+            Geometry::Asset(id),
+            r,
+            Style::default(),
+        ));
+    } else {
+        item.parts.extend(symbol(&s.icon, r, color));
+    }
+}
+
+pub fn shape(doc: &Document, s: &Shape) -> Item {
+    let r = Frame::from(s.bounds);
+    let mut body = Item::new(
+        s.id,
+        if s.name.is_empty() {
+            format!("{:?}", s.kind)
+        } else {
+            s.name.clone()
+        },
+        r,
+    );
+    let style = doc.style(s.preset, &s.style);
+    let color = style.stroke.as_deref().unwrap_or(EDGE);
+    let mut outline = stroke(color, 1).with(&style);
+    let face = label(14, s.kind == Kind::Device).with(&style);
+    let name = s.central_label();
+    match s.kind {
+        Kind::Device => {
+            let base = style.fill.as_deref().unwrap_or("#FFFFFF");
+            body.add(Primitive::new("機器外形", Geometry::Box, r, fill(base)));
+            let mut central = Frame::from(s.center_box());
+            let placements = s.port_layout();
+            let mut edges = Edges::default();
+            for (p, b) in s.ports.iter().zip(placements) {
+                let f = Frame::from(b.bounds);
+                let mut band =
+                    Primitive::new("ポート区画", Geometry::Box, f, fill(&tint(color, 0.105)));
+                band.port = Some(p.id);
+                body.add(band);
+                let port_text = label(style.size.unwrap_or(13), false).with(&Style {
+                    bold: Some(false),
+                    align: Some(Align::Center),
+                    ..style.clone()
+                });
+                let mut port = Primitive::text("ポート名", f, p.label(), &port_text, b.angle);
+                port.port = Some(p.id);
+                body.add(port);
+                edges.add(f, r);
+            }
+            body.parts.extend(edges.into_lines(color));
+            outline.fill = Some("none".into());
+            body.add(Primitive::new("機器枠", Geometry::Box, r, outline));
+            if !s.hide_icon && (s.asset.is_some() || !s.icon.is_empty()) {
+                icon(
+                    &mut body,
+                    s,
+                    frame(central.x + 5., central.mid().1 - 16., 32., 32.),
+                    color,
+                );
+                central.x += 40.;
+                central.w -= 40.;
+            }
+            text(&mut body, central, &name, &face);
+        }
+        Kind::Icon => {
+            let h = if s.name.is_empty() {
+                0.
+            } else {
+                U.min(r.h / 2.)
+            };
+            icon(&mut body, s, frame(r.x, r.y, r.w, r.h - h).inset(1.), color);
+            text(&mut body, frame(r.x, r.bottom() - h, r.w, h), &name, &face);
+        }
+        Kind::Legend => {
+            outline.fill.get_or_insert("#FFFFFF".into());
+            body.add(Primitive::new("凡例枠", Geometry::Box, r, outline));
+            let mut title = label(14, true).with(&style);
+            title.align = Some(Align::Left);
+            text(
+                &mut body,
+                frame(r.x + 9., r.y + 4., r.w - 18., U),
+                &s.name,
+                &title,
+            );
+            let mut x = r.x + 12.;
+            let mut y = r.y + U + 6.;
+            let mut item_style = label(13, false).with(&style);
+            item_style.align = Some(Align::Left);
+            let size = item_style.size.unwrap_or(13);
+            let stride = ((i32::from(size) * 2 + 23) / 24) as f32 * U;
+            for e in &s.entries {
+                let (desc, mut line) = doc.entry_info(e);
+                let w = if s.vertical {
+                    (geometry::columns(&desc, size) + 4) as f32 * U
+                } else {
+                    r.w - 24.
+                };
+                let mid = y + stride / 2.;
+                line.width.get_or_insert(3);
+                if line.fill.is_some() {
+                    body.add(Primitive::new(
+                        "凡例見本",
+                        Geometry::Box,
+                        frame(x, mid - 6., 48., 12.),
+                        line,
+                    ));
+                } else {
+                    body.add(Primitive::line("凡例見本", (x, mid), (x + 48., mid), &line));
+                }
+                text(
+                    &mut body,
+                    frame(x + 58., y, w - 58., stride),
+                    &desc,
+                    &item_style,
+                );
+                if s.vertical {
+                    x += w;
+                } else {
+                    y += stride;
+                }
+            }
+        }
+        Kind::Region => {
+            outline.dashed.get_or_insert(true);
+            outline.fill.get_or_insert("none".into());
+            body.add(Primitive::new("領域", Geometry::Box, r, outline));
+            let mut title = label(13, true).with(&style);
+            title.align = Some(Align::Left);
+            text(&mut body, frame(r.x + 5., r.y, r.w - 10., U), &name, &title);
+        }
+        Kind::Segment => {
+            if s.thin {
+                outline.width.get_or_insert(3);
+                let end = if s.vertical {
+                    (r.x, r.bottom())
+                } else {
+                    (r.right(), r.y)
+                };
+                body.add(Primitive::line("セグメント", (r.x, r.y), end, &outline));
+            } else {
+                outline.fill.get_or_insert_with(|| tint(color, 0.12));
+                body.add(Primitive::new("セグメント", Geometry::Box, r, outline));
+            }
+            if !name.is_empty() {
+                body.add(Primitive::text(
+                    "セグメント名",
+                    r,
+                    name,
+                    &face,
+                    if s.vertical { -90 } else { 0 },
+                ));
+            }
+        }
+        Kind::Lag | Kind::Team => {
+            outline.dashed.get_or_insert(true);
+            outline.fill = Some("none".into());
+            body.add(Primitive::new(
+                "リンクグループ",
+                Geometry::Round,
+                r,
+                outline,
+            ));
+            let w = (text_width(&s.name, 13) + 10.).min(r.w - 4.);
+            let tag = frame(r.mid().0 - w / 2., r.mid().1 - 9., w, 18.);
+            body.add(Primitive::new(
+                "ラベル背景",
+                Geometry::Box,
+                tag,
+                fill("#FFFFFF"),
+            ));
+            text(&mut body, tag, &name, &label(13, true).with(&style));
+        }
+        Kind::Line | Kind::Arrow => {
+            let mut p = Primitive::line("線", (r.x, r.y), (r.right(), r.bottom()), &outline);
+            if let Geometry::Line { arrow, .. } = &mut p.geom {
+                *arrow = s.kind == Kind::Arrow;
+            }
+            body.add(p);
+            text(&mut body, r, &name, &face);
+        }
+        _ => {
+            if s.kind != Kind::Text || style.fill.is_some() {
+                let geom = match s.kind {
+                    Kind::RoundRect => Geometry::Round,
+                    Kind::Ellipse => Geometry::Oval,
+                    _ => Geometry::Box,
+                };
+                if s.kind == Kind::Text {
+                    outline.stroke = Some("none".into());
+                }
+                outline.fill.get_or_insert("#FFFFFF".into());
+                body.add(Primitive::new("図形", geom, r, outline));
+            }
+            text(&mut body, r, &name, &face);
+        }
+    }
+    body
+}
+
+// Port boundaries are on whole-cell coordinates. Merge partial overlaps at corners
+// before painting, so both the screen and the workbook have a single stroke.
+#[derive(Default)]
+struct Edges(std::collections::BTreeMap<(bool, i32), Vec<(i32, i32)>>);
+impl Edges {
+    fn add(&mut self, f: Frame, outer: Frame) {
+        for y in [f.y, f.bottom()] {
+            if y > outer.y && y < outer.bottom() {
+                self.0
+                    .entry((true, y as i32))
+                    .or_default()
+                    .push((f.x as i32, f.right() as i32));
+            }
+        }
+        for x in [f.x, f.right()] {
+            if x > outer.x && x < outer.right() {
+                self.0
+                    .entry((false, x as i32))
+                    .or_default()
+                    .push((f.y as i32, f.bottom() as i32));
+            }
+        }
+    }
+    fn into_lines(self, color: &str) -> Vec<Primitive> {
+        let mut result = vec![];
+        for ((horizontal, offset), mut segments) in self.0 {
+            let pos = |v: i32| {
+                if horizontal {
+                    (v as f32, offset as f32)
+                } else {
+                    (offset as f32, v as f32)
+                }
+            };
+            let mut push = |a, b| {
+                result.push(Primitive::line(
+                    "ポート境界",
+                    pos(a),
+                    pos(b),
+                    &stroke(color, 1),
+                ))
+            };
+            segments.sort_unstable();
+            let (mut a, mut b) = segments[0];
+            for &(left, right) in &segments[1..] {
+                if left > b {
+                    push(a, b);
+                    a = left;
+                }
+                b = b.max(right);
+            }
+            push(a, b);
+        }
+        result
+    }
+}
+pub fn link(doc: &Document, l: &Link) -> Item {
+    let p = &l.route.points;
+    let anchor = xy(p[0]);
+    let mut item = Item::new(
+        l.id,
+        if l.name.is_empty() { "接続" } else { &l.name },
+        frame(anchor.0, anchor.1, 0., 0.),
+    );
+    item.group = false;
+    item.unresolved = l.route.unresolved;
+    let style = stroke("#42617D", 2).with(&doc.style(l.preset, &l.style));
+    item.polyline(p, &style);
+    let (x, y) = item
+        .parts
+        .iter()
+        .max_by_key(|p| (p.frame.w + p.frame.h) as i32)
+        .unwrap()
+        .frame
+        .mid();
+    let mut title = l.name.clone();
+    if l.show_details {
+        for (k, v) in doc.attributes(l.preset, &l.attrs) {
+            if k == "vlan" {
+                title.push_str(" VLAN");
+            }
+            if !v.is_empty() {
+                title.push(' ');
+                title.push_str(&v);
+            }
+        }
+    }
+    if !title.trim().is_empty() {
+        let w = text_width(&title, 13) + 12.;
+        let box_ = frame((x - w / 2.).max(0.), (y - 9.).max(0.), w, 18.);
+        item.add(Primitive::new(
+            "リンク名背景",
+            Geometry::Box,
+            box_,
+            fill("#FFFFFF"),
+        ));
+        text(&mut item, box_, &title, &label(13, false).with(&style));
+    }
+    let mut used = std::collections::HashMap::new();
+    for &id in &l.trunk {
+        if let Ok(p) = doc.preset(id) {
+            *used.entry(&p.style.stroke).or_insert(0) += 1;
+        }
+    }
+    let mut offset = 0.;
+    for (i, &id) in l.trunk.iter().enumerate() {
+        let Ok(p) = doc.preset(id) else {
+            continue;
+        };
+        let color = p.style.stroke.as_deref().unwrap_or(EDGE);
+        let ambiguous = used.get(&p.style.stroke).copied().unwrap_or(0) > 1;
+        let w = if ambiguous {
+            text_width(&p.name, 11) + 10.
+        } else {
+            15.
+        };
+        if i % 6 == 0 {
+            offset = 0.;
+        }
+        let r = frame(
+            (x - 12.).max(0.) + offset,
+            y + 11. + (i / 6) as f32 * 19.,
+            w,
+            if ambiguous { 16. } else { 10. },
+        );
+        item.add(Primitive::new(
+            &format!("トランク {}", p.name),
+            Geometry::Box,
+            r,
+            fill(color),
+        ));
+        if ambiguous {
+            text(
+                &mut item,
+                r,
+                &p.name,
+                &Style {
+                    color: Some("#FFFFFF".into()),
+                    ..label(11, true)
+                },
+            );
+        }
+        offset += w + 3.;
+    }
+    item
+}
+pub fn breakout(doc: &Document, b: &Breakout) -> Item {
+    let (x, y) = xy(b.junction);
+    let mut item = Item::new(b.id, "ブレークアウト", frame(x, y, 0., 0.));
+    let base = doc.style(b.preset, &b.style);
+    item.polyline(&b.input.route.points, &stroke("#2563EB", 3).with(&base));
+    let style = stroke("#16803D", 2).with(&base).with(&b.output_style);
+    for leg in &b.outputs {
+        item.polyline(&leg.route.points, &style);
+    }
+    item.unresolved = b.ends().any(|x| x.route.unresolved);
+    if !b.name.is_empty() {
+        text(
+            &mut item,
+            frame(x + 4., (y - U).max(0.), U * 5., U),
+            &b.name,
+            &label(13, false),
+        );
+    }
+    item
+}
