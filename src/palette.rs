@@ -1,0 +1,310 @@
+//! Built-ins are snapshots inside each new document. Editing one never changes another file.
+use crate::*;
+use std::collections::HashSet;
+pub const BREAKOUT_PRESETS: [(&str, usize, &str); 7] = [
+    ("40G", 4, "10G"),
+    ("100G", 4, "25G"),
+    ("100G", 2, "50G"),
+    ("200G", 4, "50G"),
+    ("400G", 4, "100G"),
+    ("400G", 8, "50G"),
+    ("800G", 8, "100G"),
+];
+
+pub fn defaults() -> Vec<Preset> {
+    let mut out = vec![];
+    let mut push =
+        |category: Category, name: &str, stroke: &str, attrs: &[(&str, &str)], dashed: bool| {
+            out.push(Preset {
+                id: Id::new_v4(),
+                category,
+                name: name.to_string(),
+                attrs: attrs
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+                style: Style {
+                    stroke: Some(stroke.into()),
+                    width: Some(2),
+                    dashed: Some(dashed),
+                    ..Default::default()
+                },
+                hidden: false,
+            });
+        };
+    for (name, color) in [
+        ("標準", "#64748B"),
+        ("業務系", "#2563EB"),
+        ("管理系", "#16803D"),
+        ("ストレージ系", "#9333EA"),
+        ("バックアップ系", "#D97706"),
+        ("マイグレーション系", "#0891B2"),
+        ("外部接続系", "#DC2626"),
+    ] {
+        push(Category::Network, name, color, &[], false);
+    }
+    for (name, color) in [
+        ("1GbE", "#475569"),
+        ("10GbE", "#1771AB"),
+        ("25GbE", "#07856E"),
+        ("40GbE", "#C1650A"),
+        ("100GbE", "#7F4CAD"),
+        ("200GbE", "#AA215C"),
+        ("400GbE", "#AF502E"),
+        ("800GbE", "#33722C"),
+        ("FC", "#075985"),
+        ("IB", "#6B7280"),
+    ] {
+        push(Category::Physical, name, color, &[("speed", name)], false);
+    }
+    for (name, speed, medium, standard, color) in [
+        ("1G BASE-T", "1GbE", "銅線", "1000BASE-T", "#475569"),
+        ("1G SX", "1GbE", "MMF", "1000BASE-SX", "#A94209"),
+        ("1G LX", "1GbE", "SMF", "1000BASE-LX", "#A04879"),
+        ("10G SR", "10GbE", "MMF", "10GBASE-SR", "#007875"),
+        ("10G LR", "10GbE", "SMF", "10GBASE-LR", "#3367BF"),
+        ("25G DAC", "25GbE", "DAC", "", "#7052A3"),
+        ("100G AOC", "100GbE", "AOC", "", "#184F7B"),
+    ] {
+        push(
+            Category::Physical,
+            name,
+            color,
+            &[("speed", speed), ("medium", medium), ("standard", standard)],
+            false,
+        );
+    }
+    for (name, color, dashed) in [
+        ("システム境界", "#64748B", true),
+        ("新規構築範囲", "#087E68", true),
+        ("既存環境", "#6B7280", false),
+        ("強調", "#BE4625", false),
+        ("標準文字", "#273755", false),
+    ] {
+        push(Category::Format, name, color, &[], dashed);
+    }
+    out
+}
+
+impl Document {
+    pub fn style(&self, preset: Option<Id>, overrides: &Style) -> Style {
+        preset
+            .and_then(|id| self.preset(id).ok())
+            .map(|p| p.style.clone())
+            .unwrap_or_default()
+            .with(overrides)
+    }
+    pub fn attributes(&self, preset: Option<Id>, local: &Attributes) -> Attributes {
+        let mut a = preset
+            .and_then(|id| self.preset(id).ok())
+            .map(|p| p.attrs.clone())
+            .unwrap_or_default();
+        a.extend(local.clone());
+        a
+    }
+    pub fn references(&self, id: Id) -> Vec<String> {
+        self.sheets
+            .iter()
+            .filter(|s| {
+                s.shapes
+                    .iter()
+                    .any(|x| x.preset == Some(id) || x.entries.iter().any(|e| e.preset == Some(id)))
+                    || s.links
+                        .iter()
+                        .any(|x| x.preset == Some(id) || x.trunk.contains(&id))
+                    || s.breakouts.iter().any(|x| x.preset == Some(id))
+            })
+            .map(|s| s.name.clone())
+            .collect()
+    }
+    pub fn entry_info(&self, e: &Entry) -> (String, Style) {
+        let preset = e.preset.and_then(|id| self.preset(id).ok());
+        let attrs = self.attributes(e.preset, &e.attrs);
+        let mut parts = vec![];
+        if let Some(p) = preset {
+            parts.push(p.name.clone());
+        }
+        if !e.hide_details {
+            for k in [
+                "network",
+                "vlan",
+                "subnet",
+                "speed",
+                "output_speed",
+                "medium",
+                "standard",
+            ] {
+                if let Some(v) = attrs.get(k).filter(|s| !s.is_empty() && !parts.contains(s)) {
+                    parts.push(match k {
+                        "vlan" => format!("VLAN {v}"),
+                        "output_speed" => format!("→ {v}"),
+                        _ => v.clone(),
+                    });
+                }
+            }
+        }
+        if !e.description.is_empty() {
+            parts.push(e.description.clone());
+        }
+        (parts.join("  "), self.style(e.preset, &e.style))
+    }
+    pub fn legend_candidates(&self, sheet: &Sheet, selection: &[Id]) -> Vec<Entry> {
+        let mut entries = vec![];
+        let mut keys = HashSet::new();
+        let include = |id: Id| selection.is_empty() || selection.contains(&id);
+        let mut add = |id: Option<Id>, local: Style, attrs: Attributes, label: String| {
+            let attributes = self.attributes(id, &attrs);
+            let style = self.style(id, &local);
+            if keys.insert((id, style, attributes)) {
+                entries.push(Entry {
+                    preset: id,
+                    style: local,
+                    attrs,
+                    description: label,
+                    hide_details: false,
+                });
+            }
+        };
+        let attrs = |a: &Attributes| {
+            a.iter()
+                .filter(|(k, _)| {
+                    matches!(
+                        k.as_str(),
+                        "network"
+                            | "vlan"
+                            | "subnet"
+                            | "speed"
+                            | "output_speed"
+                            | "medium"
+                            | "standard"
+                    )
+                })
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect::<Attributes>()
+        };
+        for s in sheet
+            .shapes
+            .iter()
+            .filter(|s| include(s.id) && s.kind != Kind::Legend)
+        {
+            if s.preset.is_some() || matches!(s.kind, Kind::Region | Kind::Segment) {
+                add(
+                    s.preset,
+                    s.style.clone(),
+                    attrs(&s.attrs),
+                    if s.preset.is_none() {
+                        s.name.clone()
+                    } else {
+                        String::new()
+                    },
+                );
+            }
+        }
+        for l in sheet.links.iter().filter(|l| include(l.id)) {
+            let a = attrs(&l.attrs);
+            if l.preset.is_some() || !a.is_empty() || l.trunk.is_empty() {
+                let label = if l.preset.is_none() && a.is_empty() {
+                    "接続".into()
+                } else {
+                    String::new()
+                };
+                add(l.preset, l.style.clone(), a, label);
+            }
+            for id in &l.trunk {
+                add(
+                    Some(*id),
+                    Style::default(),
+                    Attributes::new(),
+                    String::new(),
+                );
+            }
+        }
+        for b in sheet.breakouts.iter().filter(|b| include(b.id)) {
+            let mut a = attrs(&b.attrs);
+            if let Some(v) = a.get_mut("output_speed") {
+                *v = format!("{} × {v}", b.outputs.len());
+            }
+            add(b.preset, b.style.clone(), a, "ブレークアウト".into());
+        }
+        entries
+    }
+    pub fn legend_size(&self, legend: &Shape) -> Point {
+        let size = legend.style.size.unwrap_or(13);
+        let stride = (i32::from(size) * 2 + 23) / 24;
+        let widths = legend
+            .entries
+            .iter()
+            .map(|e| geometry::columns(&self.entry_info(e).0, size) + 4);
+        let (w, h) = if legend.vertical {
+            (widths.sum::<i32>(), stride)
+        } else {
+            (
+                widths.max().unwrap_or(4),
+                legend.entries.len() as i32 * stride,
+            )
+        };
+        pt(w.max(geometry::columns(&legend.name, size) + 1), h + 2)
+    }
+    pub(crate) fn fit_legends(&mut self, index: usize) {
+        let sizes: Vec<_> = self.sheets[index]
+            .shapes
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.kind == Kind::Legend)
+            .map(|(i, s)| (i, self.legend_size(s)))
+            .collect();
+        for (i, size) in sizes {
+            let b = &mut self.sheets[index].shapes[i].bounds;
+            b.w = b.w.max(size.x);
+            b.h = b.h.max(size.y);
+        }
+    }
+    pub(crate) fn apply_preset(&mut self, i: usize, ids: &[Id], preset: Id) -> Result<()> {
+        let p = self.preset(preset)?;
+        ensure!(!p.hidden, "非表示の定義は再表示してから適用してください");
+        let category = p.category;
+        let sheet = &mut self.sheets[i];
+        sheet.require_ids(ids, true)?;
+        for s in &mut sheet.shapes {
+            if ids.contains(&s.id) {
+                s.preset = Some(preset);
+                s.style = Style::default();
+            }
+        }
+        for l in &mut sheet.links {
+            if !ids.contains(&l.id) {
+                continue;
+            }
+            if let Some(prev) = l
+                .preset
+                .and_then(|id| self.presets.iter().find(|p| p.id == id))
+                && prev.category != category
+            {
+                for (k, v) in &prev.attrs {
+                    l.attrs.entry(k.clone()).or_insert_with(|| v.clone());
+                }
+                if prev.category == Category::Network {
+                    l.attrs
+                        .entry("network".into())
+                        .or_insert_with(|| prev.name.clone());
+                }
+            }
+            let keys = match category {
+                Category::Network => &["network", "vlan", "subnet"][..],
+                Category::Physical => &["speed", "medium", "standard"][..],
+                Category::Format => &[],
+            };
+            l.attrs.retain(|key, _| !keys.contains(&key.as_str()));
+            l.preset = Some(preset);
+            l.style = Style::default();
+        }
+        for b in &mut sheet.breakouts {
+            if ids.contains(&b.id) {
+                b.preset = Some(preset);
+                b.style = Style::default();
+                b.output_style = Style::default();
+            }
+        }
+        Ok(())
+    }
+}

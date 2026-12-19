@@ -1,0 +1,481 @@
+use netcad::{command::Command::*, geometry::*, *};
+fn dev(name: &str, x: i32, y: i32) -> Shape {
+    Shape::new(Kind::Device, name, rect(x, y, 1, 1))
+}
+fn add(s: &Shape) -> Command {
+    AddShape { shape: s.clone() }
+}
+fn row(id: Id, side: Side, count: u16) -> Command {
+    AddPorts {
+        shape: id,
+        side,
+        prefix: "GE".into(),
+        start: "1".into(),
+        count,
+    }
+}
+fn port(s: &Shape, i: usize) -> Endpoint {
+    Endpoint::Port {
+        shape: s.id,
+        port: s.ports[i].id,
+    }
+}
+fn link(l: &Link) -> Command {
+    AddLink { link: l.clone() }
+}
+fn check_orthogonal(ps: &[Point]) {
+    assert!(
+        ps.windows(2)
+            .all(|pair| pair[0].x == pair[1].x || pair[0].y == pair[1].y)
+    );
+}
+
+#[test]
+fn port_layout_four_faces_and_no_automatic_shrink() {
+    let mut e = Editor::new();
+    let s = dev("SW", 4, 6);
+    e.apply(&[
+        add(&s),
+        row(s.id, Side::Top, 6),
+        row(s.id, Side::Bottom, 6),
+        row(s.id, Side::Left, 1),
+        row(s.id, Side::Right, 1),
+    ])
+    .unwrap();
+    let live = e.sheet().shape(s.id).unwrap();
+    assert_eq!(live.bounds, rect(4, 6, 12, 8));
+    let a = live.port_layout();
+    assert_eq!(a[0].bounds, rect(4, 6, 2, 3));
+    assert_eq!(a[1].point, pt(7, 6));
+    assert_eq!(a[0].angle, -90);
+    assert_eq!(a[12].angle, 0);
+    assert_eq!(a[12].bounds, rect(4, 9, 3, 2));
+    assert_eq!(a[13].point, pt(16, 10));
+    let mut ports = live.ports.clone();
+    let original = ports.clone();
+    ports[0].name = "Ethernet1/0/123".into();
+    ports[0].transceiver = "SFP28".into();
+    ports[0].show_transceiver = true;
+    e.apply(&[SetPorts {
+        shape: s.id,
+        ports,
+        confirm: false,
+    }])
+    .unwrap();
+    let large = e.sheet().shape(s.id).unwrap();
+    let bounds = large.bounds;
+    let depths = large.depths;
+    assert!(depths[0] > 3);
+    assert_eq!(
+        large.port_layout()[0].bounds.h,
+        large.port_layout()[1].bounds.h
+    );
+    e.apply(&[SetPorts {
+        shape: s.id,
+        ports: original.clone(),
+        confirm: false,
+    }])
+    .unwrap();
+    let short = e.sheet().shape(s.id).unwrap();
+    assert_eq!(short.bounds, bounds);
+    assert_eq!(short.depths, depths);
+    assert_eq!(short.ports[0].id, original[0].id);
+    e.apply(&[Resize {
+        id: s.id,
+        bounds: rect(4, 6, 1, 1),
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().shape(s.id).unwrap().bounds, rect(4, 6, 12, 8));
+    assert_eq!(
+        port_series("Gi", "1/0/09", 3).unwrap(),
+        ["Gi1/0/09", "Gi1/0/10", "Gi1/0/11"]
+    );
+    assert!(port_series("GE", "A", 3).is_err());
+}
+
+#[test]
+fn forty_eight_ports_two_cell_spacing_and_stable_references() {
+    let mut e = Editor::new();
+    let d = dev("SW1", 3, 9);
+    e.apply(&[add(&d), row(d.id, Side::Top, 48)]).unwrap();
+    let s = e.sheet().shape(d.id).unwrap();
+    assert_eq!(s.bounds.w, 96);
+    let layout = s.port_layout();
+    assert!(
+        layout
+            .windows(2)
+            .all(|p| p[1].point.x == p[0].point.x + 2 && p[0].bounds.right() == p[1].bounds.x)
+    );
+    let l = Link::new(port(s, 3), Endpoint::free(15, 3));
+    let mut ports = s.ports.clone();
+    ports[3].side = Side::Bottom;
+    e.apply(&[
+        link(&l),
+        SetPorts {
+            shape: d.id,
+            ports: ports.clone(),
+            confirm: false,
+        },
+    ])
+    .unwrap();
+    let last = e.sheet().link(l.id).unwrap().route.points[0];
+    assert_eq!(last, pt(4, e.sheet().shapes[0].bounds.bottom()));
+    ports.remove(3);
+    assert_eq!(
+        e.apply(&[SetPorts {
+            shape: d.id,
+            ports: ports.clone(),
+            confirm: false
+        }])
+        .unwrap_err()
+        .code,
+        "confirmation_required"
+    );
+    let before = e.doc().clone();
+    e.apply(&[SetPorts {
+        shape: d.id,
+        ports,
+        confirm: true,
+    }])
+    .unwrap();
+    assert_eq!(
+        e.sheet().link(l.id).unwrap().start,
+        Endpoint::Free { at: last }
+    );
+    e.undo();
+    assert_eq!(e.doc(), &before);
+}
+
+#[test]
+fn obstacles_waypoints_unrelated_paths_parallel_and_boundary() {
+    let mut e = Editor::new();
+    let (a, b) = (dev("a", 2, 8), dev("b", 28, 8));
+    let obstacle = Shape::new(Kind::Rectangle, "X", rect(14, 7, 6, 6));
+    e.apply(&[
+        add(&a),
+        add(&b),
+        add(&obstacle),
+        row(a.id, Side::Right, 1),
+        row(b.id, Side::Left, 1),
+    ])
+    .unwrap();
+    let l = Link::new(port(&e.sheet().shapes[0], 0), port(&e.sheet().shapes[1], 0));
+    let other = Link::new(Endpoint::free(10, 35), Endpoint::free(17, 39));
+    let parallel = Link::new(l.start.clone(), l.end.clone());
+    e.apply(&[link(&l), link(&other), link(&parallel)]).unwrap();
+    let route = &e.sheet().link(l.id).unwrap().route;
+    check_orthogonal(&route.points);
+    assert!(route.points[1].x > route.points[0].x);
+    assert!(!route.unresolved);
+    assert!(!netcad::routing::hits(&route.points, obstacle.bounds));
+    assert_ne!(
+        route.points,
+        e.sheet().link(parallel.id).unwrap().route.points
+    );
+    let keep = e.sheet().link(other.id).unwrap().clone();
+    e.apply(&[
+        SetPath {
+            id: l.id,
+            mode: PathMode::Orthogonal,
+            via: vec![pt(13, 3)],
+        },
+        Move {
+            ids: vec![b.id],
+            delta: pt(5, 2),
+        },
+    ])
+    .unwrap();
+    let live = e.sheet().link(l.id).unwrap();
+    assert!(live.route.points.contains(&pt(13, 3)));
+    assert_eq!(live.route.via, [pt(13, 3)]);
+    assert_eq!(e.sheet().link(other.id).unwrap(), &keep);
+    assert_eq!(
+        storage::decode(&storage::encode(e.doc()).unwrap()).unwrap(),
+        *e.doc()
+    );
+    let mut broken = e.doc().clone();
+    broken.sheets[0].links[0].route.points[0] = pt(0, 0);
+    assert!(broken.validate().is_err());
+    e.apply(&[SetPath {
+        id: l.id,
+        mode: PathMode::Straight,
+        via: vec![],
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().link(l.id).unwrap().route.points.len(), 2);
+    let top = dev("境界", 0, 0);
+    e.apply(&[add(&top), row(top.id, Side::Top, 1)]).unwrap();
+    let pending = Link::new(
+        port(e.sheet().shape(top.id).unwrap(), 0),
+        Endpoint::free(23, 6),
+    );
+    e.apply(&[link(&pending)]).unwrap();
+    let r = &e.sheet().link(pending.id).unwrap().route;
+    assert!(r.unresolved && r.points.iter().all(|p| p.inside()));
+}
+
+#[test]
+fn copying_groups_remaps_only_internal_connections_and_moving_both_translates_waypoints() {
+    let mut e = Editor::new();
+    let a = dev("a", 2, 2);
+    let b = dev("b", 2, 18);
+    e.apply(&[
+        add(&a),
+        add(&b),
+        row(a.id, Side::Bottom, 2),
+        row(b.id, Side::Top, 2),
+    ])
+    .unwrap();
+    let mut inside = Link::new(port(&e.sheet().shapes[0], 0), port(&e.sheet().shapes[1], 1));
+    inside.route.via = vec![pt(12, 11)];
+    let outer = Link::new(inside.start.clone(), Endpoint::free(45, 4));
+    e.apply(&[
+        link(&inside),
+        link(&outer),
+        GroupObjects {
+            ids: vec![a.id, b.id],
+        },
+    ])
+    .unwrap();
+    let cur = e.sheet().id;
+    let range = Selection::cells(rect(1, 1, 14, 24));
+    e.apply(&[Copy {
+        selection: range,
+        to: pt(16, 1),
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().links.len(), 3);
+    assert_eq!(e.sheet().groups.len(), 2);
+    let new = &e.sheet().links[2];
+    assert_ne!(new.start.owner(), Some(a.id));
+    assert_ne!(new.start.port_id(), inside.start.port_id());
+    assert_eq!(new.route.via, [pt(27, 11)]);
+    e.apply(&[Move {
+        ids: vec![a.id, b.id],
+        delta: pt(2, 1),
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().link(inside.id).unwrap().route.via, [pt(14, 12)]);
+    e.apply(&[DuplicateSheet { id: cur }]).unwrap();
+    e.doc().validate().unwrap();
+    assert_ne!(e.sheet().links[0].start.port_id(), inside.start.port_id());
+}
+
+#[test]
+fn segment_inheritance_and_shrink_and_no_overwrite_on_rewire() {
+    let mut e = Editor::new();
+    let mut a = Shape::new(Kind::Segment, "業務", rect(5, 6, 15, 2));
+    let mut b = Shape::new(Kind::Segment, "管理", rect(5, 20, 15, 2));
+    a.preset = Some(e.doc().presets[1].id);
+    b.preset = Some(e.doc().presets[2].id);
+    let start = Endpoint::Anchor {
+        shape: a.id,
+        side: Side::Bottom,
+        offset: 14,
+    };
+    let end = Endpoint::Anchor {
+        shape: b.id,
+        side: Side::Top,
+        offset: 0,
+    };
+    let l = Link::new(start.clone(), Endpoint::free(33, 15));
+    let conflict = Link::new(start, end.clone());
+    e.apply(&[add(&a), add(&b), link(&l), link(&conflict)])
+        .unwrap();
+    assert_eq!(e.sheet().link(l.id).unwrap().preset, a.preset);
+    assert_eq!(e.sheet().link(conflict.id).unwrap().preset, None);
+    let mut updated = e.sheet().link(l.id).unwrap().clone();
+    updated.end = end;
+    e.apply(&[
+        UpdateLink { link: updated },
+        Resize {
+            id: a.id,
+            bounds: rect(5, 6, 8, 2),
+        },
+    ])
+    .unwrap();
+    assert_eq!(e.sheet().link(l.id).unwrap().preset, a.preset);
+    assert_eq!(e.sheet().link(l.id).unwrap().route.points[0], pt(13, 8));
+    e.apply(&[Space {
+        axis: Axis::Column,
+        at: 7,
+        count: 3,
+        confirm: false,
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().shape(a.id).unwrap().bounds, rect(5, 6, 11, 2));
+    e.doc().validate().unwrap();
+}
+
+#[test]
+fn palette_and_legend_track_identity_style_and_user_notes() {
+    let mut e = Editor::new();
+    let mut p = e.doc().presets[1].clone();
+    p.id = Id::new_v4();
+    p.name = "社内 VLAN".into();
+    p.attrs.insert("vlan".into(), "20".into());
+    let mut q = p.clone();
+    q.id = Id::new_v4();
+    q.name = "部署 VLAN".into();
+    let mut a = Link::new(Endpoint::free(3, 2), Endpoint::free(9, 2));
+    a.preset = Some(p.id);
+    let mut b = Link::new(Endpoint::free(3, 5), Endpoint::free(9, 5));
+    b.preset = Some(p.id);
+    b.style.stroke = Some("#256399".into());
+    b.trunk = vec![p.id, q.id, q.id];
+    e.apply(&[
+        AddPreset { preset: p.clone() },
+        AddPreset { preset: q.clone() },
+        link(&a),
+        link(&b),
+    ])
+    .unwrap();
+    assert_eq!(e.sheet().links[1].trunk, vec![p.id, q.id]);
+    let mut items = e.doc().legend_candidates(e.sheet(), &[]);
+    assert_eq!(items.len(), 3);
+    let idx = items
+        .iter()
+        .position(|i| i.preset == Some(p.id) && i.style.stroke.is_none())
+        .unwrap();
+    items[idx].description = "固定メモ".into();
+    let mut legend = Shape::new(Kind::Legend, "凡例", rect(2, 10, 1, 1));
+    legend.entries = items;
+    e.apply(&[add(&legend), DuplicateSheet { id: e.sheet().id }])
+        .unwrap();
+    assert_eq!(e.doc().references(p.id).len(), 2);
+    p.style.stroke = Some("#BE3221".into());
+    p.attrs.insert("vlan".into(), "30".into());
+    assert_eq!(
+        e.apply(&[UpdatePreset {
+            preset: p.clone(),
+            confirm: false
+        }])
+        .unwrap_err()
+        .code,
+        "confirmation_required"
+    );
+    e.apply(&[
+        UpdatePreset {
+            preset: p.clone(),
+            confirm: true,
+        },
+        DeletePreset { id: p.id },
+    ])
+    .unwrap();
+    assert!(e.doc().preset(p.id).unwrap().hidden);
+    for sheet in &e.doc().sheets {
+        let legend = &sheet.shapes[0];
+        assert!(legend.bounds.w >= 5 && legend.bounds.h >= 4);
+        let (label, style) = e.doc().entry_info(&legend.entries[idx]);
+        assert!(label.contains("30") && label.contains("固定メモ"));
+        assert_eq!(style.stroke, p.style.stroke);
+        assert_eq!(
+            e.doc()
+                .style(sheet.links[1].preset, &sheet.links[1].style)
+                .stroke,
+            b.style.stroke
+        );
+    }
+    e.undo();
+    assert!(!e.doc().preset(p.id).unwrap().hidden);
+}
+
+#[test]
+fn lag_membership_and_independent_bounds() {
+    let mut e = Editor::new();
+    let a = Link::new(Endpoint::free(3, 2), Endpoint::free(78, 44));
+    let b = Link::new(Endpoint::free(8, 2), Endpoint::free(78, 66));
+    let mut g = Shape::bundle(Kind::Lag, "LAG1", vec![a.id, b.id], pt(21, 22));
+    e.apply(&[link(&a), link(&b), add(&g)]).unwrap();
+    let keep = e.sheet().links.clone();
+    assert!(g.bounds.w < 10);
+    e.apply(&[
+        Move {
+            ids: vec![g.id],
+            delta: pt(5, 3),
+        },
+        Resize {
+            id: g.id,
+            bounds: rect(2, 2, 7, 3),
+        },
+    ])
+    .unwrap();
+    assert_eq!(e.sheet().links, keep);
+    g.kind = Kind::Team;
+    g.id = Id::new_v4();
+    e.apply(&[
+        add(&g),
+        Delete {
+            ids: vec![a.id],
+            confirm: false,
+        },
+    ])
+    .unwrap();
+    assert!(e.sheet().shapes.is_empty());
+    assert_eq!(e.sheet().links.len(), 1);
+    e.undo();
+    assert_eq!(e.sheet().shapes.len(), 1);
+}
+
+#[test]
+fn breakout_count_keeps_ids_and_confirms_connected_removal() {
+    let mut e = Editor::new();
+    let s = dev("host", 8, 40);
+    let mut b = Breakout::new(pt(25, 18), Side::Bottom, 4, "100G", "25G").unwrap();
+    b.outputs[3].end = Endpoint::Anchor {
+        shape: s.id,
+        side: Side::Top,
+        offset: 3,
+    };
+    e.apply(&[add(&s), AddBreakout { cable: b.clone() }])
+        .unwrap();
+    let input = b.input.id;
+    let before = e.sheet().cable(b.id).unwrap().clone();
+    let mut c = before.clone();
+    c.set_count(8).unwrap();
+    e.apply(&[UpdateBreakout {
+        cable: c.clone(),
+        confirm: false,
+    }])
+    .unwrap();
+    assert_eq!(
+        e.sheet().cable(b.id).unwrap().outputs[..4],
+        before.outputs[..]
+    );
+    e.apply(&[Move {
+        ids: vec![s.id],
+        delta: pt(3, 5),
+    }])
+    .unwrap();
+    assert_eq!(
+        e.sheet().cable(b.id).unwrap().outputs[3].route.points[0],
+        pt(14, 45)
+    );
+    c.set_count(2).unwrap();
+    assert_eq!(
+        e.apply(&[UpdateBreakout {
+            cable: c.clone(),
+            confirm: false
+        }])
+        .unwrap_err()
+        .code,
+        "confirmation_required"
+    );
+    e.apply(&[UpdateBreakout {
+        cable: c,
+        confirm: true,
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().cable(b.id).unwrap().input.id, input);
+    e.undo();
+    assert_eq!(e.sheet().cable(b.id).unwrap().outputs.len(), 8);
+    e.apply(&[Delete {
+        ids: vec![s.id],
+        confirm: true,
+    }])
+    .unwrap();
+    assert_eq!(
+        e.sheet().cable(b.id).unwrap().outputs[3].end,
+        Endpoint::free(14, 45)
+    );
+}

@@ -1,0 +1,265 @@
+use crate::*;
+use std::collections::HashSet;
+impl Sheet {
+    pub(super) fn set_ports(&mut self, id: Id, mut ports: Vec<Port>, confirm: bool) -> Result<()> {
+        let device = self.shape(id)?;
+        ensure!(
+            device.kind == Kind::Device && !device.locked && ports.len() <= MAX_PORTS,
+            "機器のロックまたはポート数を確認してください"
+        );
+        for p in &mut ports {
+            if p.id.is_nil() {
+                p.id = Id::new_v4();
+            }
+        }
+        let removed: HashSet<_> = device
+            .ports
+            .iter()
+            .filter(|p| !ports.iter().any(|n| n.id == p.id))
+            .map(|p| p.id)
+            .collect();
+        let mut impact = 0;
+        let mut detach = |e: &mut Endpoint, at: Point| {
+            if e.port_id().is_some_and(|p| removed.contains(&p)) {
+                *e = Endpoint::Free { at };
+                impact += 1;
+            }
+        };
+        for l in &mut self.links {
+            detach(&mut l.start, l.route.points[0]);
+            detach(&mut l.end, *l.route.points.last().unwrap());
+        }
+        for cable in &mut self.breakouts {
+            for leg in cable.ends_mut() {
+                detach(&mut leg.end, leg.route.points[0]);
+            }
+        }
+        if impact > 0 && !confirm {
+            let names = self
+                .shape(id)?
+                .ports
+                .iter()
+                .filter(|p| removed.contains(&p.id))
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>()
+                .join("、");
+            return Err(Error::confirm(format!(
+                "{names} を削除すると {impact} 個の端点が未接続になります"
+            )));
+        }
+        let s = self.shapes.iter_mut().find(|s| s.id == id).unwrap();
+        s.ports = ports;
+        Ok(())
+    }
+    pub(super) fn add_ports(
+        &mut self,
+        id: Id,
+        side: Side,
+        prefix: &str,
+        start: &str,
+        count: u16,
+    ) -> Result<()> {
+        let mut ports = self.shape(id)?.ports.clone();
+        let row = ports
+            .iter()
+            .map(|p| p.row)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or_else(|| Error::invalid("ポート設定行が上限に達しました"))?;
+        for name in geometry::port_series(prefix, start, count)? {
+            ports.push(Port {
+                id: Id::new_v4(),
+                name,
+                side,
+                row,
+                ..Default::default()
+            });
+        }
+        self.set_ports(id, ports, false)
+    }
+    pub(super) fn upsert_link(&mut self, mut link: Link, add: bool) -> Result<()> {
+        let mut definitions = HashSet::new();
+        link.trunk.retain(|id| definitions.insert(*id));
+        self.resolve(&link.start)?;
+        self.resolve(&link.end)?;
+        if add {
+            if link.id.is_nil() {
+                link.id = Id::new_v4();
+            }
+            link.route.points.clear();
+            let pos = self
+                .order
+                .iter()
+                .take_while(|id| {
+                    self.shape(**id).is_ok_and(|s| s.kind == Kind::Region)
+                        || self.link(**id).is_ok()
+                })
+                .count();
+            self.order.insert(pos, link.id);
+            self.links.push(link);
+        } else {
+            let old = self
+                .links
+                .iter_mut()
+                .find(|l| l.id == link.id)
+                .ok_or_else(|| Error::invalid("リンクが見つかりません"))?;
+            ensure!(!old.locked && !link.locked, "リンクがロックされています");
+            if old.mode != link.mode
+                || old.route.via != link.route.via
+                || old.start != link.start
+                || old.end != link.end
+            {
+                link.route.points.clear();
+            } else {
+                link.route.clone_from(&old.route);
+            }
+            *old = link;
+        }
+        Ok(())
+    }
+}
+
+impl Shape {
+    pub fn bundle(kind: Kind, name: impl Into<String>, members: Vec<Id>, at: Point) -> Self {
+        let mut s = Shape::new(kind, name, rect(at.x, at.y, 5, 2));
+        s.members = members;
+        s
+    }
+}
+impl Breakout {
+    pub fn new(
+        junction: Point,
+        direction: Side,
+        count: usize,
+        from: &str,
+        to: &str,
+    ) -> Result<Self> {
+        ensure!(junction.inside(), "分岐点が範囲外です");
+        let n = direction.normal();
+        let source = pt(
+            (junction.x - n.x * 5).clamp(0, COLS),
+            (junction.y - n.y * 5).clamp(0, ROWS),
+        );
+        let mut b = Self {
+            id: Id::new_v4(),
+            input: Branch {
+                id: Id::new_v4(),
+                end: Endpoint::Free { at: source },
+                ..Default::default()
+            },
+            junction,
+            direction,
+            attrs: Attributes::from([
+                ("speed".into(), from.into()),
+                ("output_speed".into(), to.into()),
+            ]),
+            ..Default::default()
+        };
+        b.set_count(count)?;
+        Ok(b)
+    }
+    pub fn set_count(&mut self, count: usize) -> Result<()> {
+        ensure!(
+            self.junction.inside() && (2..=64).contains(&count),
+            "分岐点の位置か分岐数が不正です（2〜64）"
+        );
+        self.outputs.truncate(count);
+        let n = self.direction.normal();
+        while self.outputs.len() < count {
+            let offset = self.outputs.len() as i32 * 2 - (count as i32 - 1);
+            let mut at = self.junction.shifted(pt(
+                5 * n.x + offset * n.y.abs(),
+                5 * n.y + offset * n.x.abs(),
+            ));
+            at.x = at.x.clamp(0, COLS);
+            at.y = at.y.clamp(0, ROWS);
+            // Existing outputs keep their coordinates even when the fan grows.
+            let step = pt(2 * n.y.abs(), 2 * n.x.abs());
+            for _ in 0..64 {
+                if !self.outputs.iter().any(|l| l.end == Endpoint::Free { at }) {
+                    break;
+                }
+                let next = at.shifted(step);
+                if !next.inside() {
+                    break;
+                }
+                at = next;
+            }
+            self.outputs.push(Branch {
+                id: Id::new_v4(),
+                end: Endpoint::Free { at },
+                ..Default::default()
+            });
+        }
+        Ok(())
+    }
+}
+impl Sheet {
+    pub(super) fn breakout(&mut self, mut b: Breakout, add: bool, confirm: bool) -> Result<()> {
+        ensure!(
+            b.junction.inside() && (2..=64).contains(&b.outputs.len()),
+            "分岐点と分岐数を確認してください"
+        );
+        for e in b.ends() {
+            self.resolve(&e.end)?;
+        }
+        if add {
+            if b.id.is_nil() {
+                b.id = Id::new_v4();
+            }
+            for leg in b.ends_mut() {
+                if leg.id.is_nil() {
+                    leg.id = Id::new_v4();
+                }
+                leg.route.points.clear();
+            }
+            let k = self
+                .order
+                .iter()
+                .take_while(|id| self.shape(**id).is_ok_and(|s| s.kind == Kind::Region))
+                .count();
+            self.order.insert(k, b.id);
+            self.breakouts.push(b);
+        } else {
+            let old = self
+                .breakouts
+                .iter_mut()
+                .find(|c| c.id == b.id)
+                .ok_or_else(|| Error::invalid("対象ケーブルが見つかりません"))?;
+            ensure!(
+                !old.locked && !b.locked,
+                "ケーブルのロックを解除してください"
+            );
+            let lost = old
+                .outputs
+                .iter()
+                .skip(b.outputs.len())
+                .filter(|l| l.end.owner().is_some())
+                .count();
+            if lost > 0 && !confirm {
+                return Err(Error::confirm(format!(
+                    "接続済みの分岐を {lost} 本削除します"
+                )));
+            }
+            let junction = b.junction;
+            for (k, leg) in b.ends_mut().enumerate() {
+                if let Some(prev) = old.ends().nth(k) {
+                    ensure!(prev.id == leg.id, "既存の分岐 ID は変更できません");
+                    if prev.end == leg.end
+                        && prev.route.via == leg.route.via
+                        && old.junction == junction
+                    {
+                        leg.route.clone_from(&prev.route);
+                        continue;
+                    }
+                } else if leg.id.is_nil() {
+                    leg.id = Id::new_v4();
+                }
+                leg.route.points.clear();
+            }
+            *old = b;
+        }
+        Ok(())
+    }
+}

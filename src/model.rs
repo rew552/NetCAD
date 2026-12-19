@@ -489,7 +489,7 @@ impl Default for Document {
         Self {
             schema_version: SCHEMA_VERSION,
             sheets: vec![Sheet::new("Sheet1")],
-            presets: vec![],
+            presets: crate::palette::defaults(),
             assets: vec![],
         }
     }

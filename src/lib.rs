@@ -15,5 +15,8 @@ pub use command::{Command, Editor};
 pub use error::{Error, Result};
 pub use model::*;
 pub mod assets;
+pub mod geometry;
+pub mod palette;
+pub mod routing;
 pub mod storage;
 pub mod tsv;

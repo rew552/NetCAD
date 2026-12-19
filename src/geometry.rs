@@ -1,0 +1,238 @@
+//! All design coordinates are whole cells. Text is estimated conservatively in logical pixels.
+use crate::*;
+use unicode_width::UnicodeWidthStr;
+
+pub const PITCH: f32 = 24.;
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PortBox {
+    pub id: Id,
+    pub bounds: Rect,
+    pub point: Point,
+    pub side: Side,
+    pub angle: i16,
+}
+
+pub fn text_width(s: &str, size: u8) -> f32 {
+    s.lines()
+        .map(|line| line.width_cjk() as f32 * size as f32 * 0.58)
+        .fold(0., f32::max)
+}
+pub fn columns(s: &str, size: u8) -> i32 {
+    ((text_width(s, size) + 18.) / PITCH).ceil() as i32
+}
+pub fn port_series(prefix: &str, start: &str, count: u16) -> Result<Vec<String>> {
+    ensure!(
+        (1..=MAX_PORTS).contains(&(count as usize)),
+        "ポート数は1〜{MAX_PORTS}です"
+    );
+    ensure!(
+        !prefix.contains(['\n', '\r']) && !start.contains(['\n', '\r']),
+        "ポート名に改行は使えません"
+    );
+    crate::validation::text(prefix, 128)?;
+    crate::validation::text(start, 128)?;
+    let head = start.trim_end_matches(|c: char| c.is_ascii_digit());
+    let tail = &start[head.len()..];
+    if count == 1 && tail.is_empty() {
+        return Ok(vec![format!("{prefix}{start}")]);
+    }
+    let n = tail
+        .parse::<u64>()
+        .map_err(|_| Error::invalid("連番の開始番号は数字で終えてください"))?;
+    ensure!(
+        n.checked_add(u64::from(count - 1)).is_some(),
+        "連番が上限を超えています"
+    );
+    Ok((0..count)
+        .map(|i| {
+            format!(
+                "{prefix}{head}{:0width$}",
+                n + u64::from(i),
+                width = tail.len()
+            )
+        })
+        .collect())
+}
+impl Shape {
+    pub fn central_label(&self) -> String {
+        let mut label = self.name.clone();
+        if self.show_details {
+            for key in ["role", "model", "network", "vlan", "subnet", "notes"] {
+                if let Some(s) = self.attrs.get(key).filter(|s| !s.is_empty()) {
+                    if !label.is_empty() {
+                        label.push('\n');
+                    }
+                    if key == "vlan" {
+                        label.push_str("VLAN ");
+                    }
+                    label.push_str(s);
+                }
+            }
+        }
+        label
+    }
+    pub fn center_box(&self) -> Rect {
+        let [t, b, l, r] = self.depths;
+        let q = self.bounds;
+        rect(q.x + l, q.y + t, q.w - l - r, q.h - t - b)
+    }
+    pub fn port_layout(&self) -> Vec<PortBox> {
+        let mut slots = [0; 4];
+        let center = self.center_box();
+        self.ports
+            .iter()
+            .map(|p| {
+                let face = p.side as usize;
+                let i = slots[face];
+                slots[face] += 2;
+                let depth = self.depths[face];
+                let r = self.bounds;
+                let bounds = match p.side {
+                    Side::Top => rect(r.x + i, r.y, 2, depth),
+                    Side::Bottom => rect(r.x + i, r.bottom() - depth, 2, depth),
+                    Side::Left => rect(r.x, center.y + i, depth, 2),
+                    Side::Right => rect(r.right() - depth, center.y + i, depth, 2),
+                };
+                PortBox {
+                    id: p.id,
+                    bounds,
+                    point: p.side.point(bounds, 1),
+                    side: p.side,
+                    angle: if p.side.horizontal() { -90 } else { 0 },
+                }
+            })
+            .collect()
+    }
+    pub fn required_depths(&self) -> [i32; 4] {
+        let mut d = [0; 4];
+        for p in &self.ports {
+            let i = p.side as usize;
+            d[i] = d[i].max(columns(&p.label(), self.style.size.unwrap_or(13)).max(3));
+        }
+        d
+    }
+    pub fn min_size(&self) -> Point {
+        let label = self.central_label();
+        let size = self.style.size.unwrap_or(14);
+        let label_width = columns(&label, size);
+        let label_height =
+            ((label.lines().count().max(1) as f32 * size as f32 * 1.4 + 10.) / PITCH).ceil() as i32;
+        match self.kind {
+            Kind::Device => {
+                let mut n = [0; 4];
+                for p in &self.ports {
+                    n[p.side as usize] += 1;
+                }
+                let [t, b, l, r] = self.depths;
+                let icon = if (!self.icon.is_empty() || self.asset.is_some()) && !self.hide_icon {
+                    2
+                } else {
+                    0
+                };
+                let center_width = 6.max(label_width + icon);
+                pt(
+                    (n[0].max(n[1]) * 2).max(l + r + center_width),
+                    t + b + (n[2].max(n[3]) * 2).max(2.max(label_height)),
+                )
+            }
+            Kind::Text => pt(label_width.max(1), label_height.max(1)),
+            _ => pt(1, 1),
+        }
+    }
+    pub fn fit(&mut self, shrink: bool) {
+        if self.kind == Kind::Device {
+            let required = self.required_depths();
+            for (d, req) in self.depths.iter_mut().zip(required) {
+                *d = if shrink || req == 0 { req } else { req.max(*d) };
+            }
+        }
+        let min = self.min_size();
+        self.bounds.w = self.bounds.w.max(min.x);
+        self.bounds.h = self.bounds.h.max(min.y);
+    }
+    pub fn anchor_at(&self, p: Point) -> Endpoint {
+        let r = self.bounds;
+        let mut side = *Side::ALL
+            .iter()
+            .min_by_key(|s| match s {
+                Side::Top => p.y.abs_diff(r.y),
+                Side::Left => p.x.abs_diff(r.x),
+                Side::Bottom => p.y.abs_diff(r.bottom()),
+                Side::Right => p.x.abs_diff(r.right()),
+            })
+            .unwrap();
+        if self.kind == Kind::Segment {
+            side = if self.vertical {
+                if self.thin || p.x <= r.center().x {
+                    Side::Left
+                } else {
+                    Side::Right
+                }
+            } else if self.thin || p.y <= r.center().y {
+                Side::Top
+            } else {
+                Side::Bottom
+            };
+        }
+        let offset = if side.horizontal() {
+            p.x - r.x
+        } else {
+            p.y - r.y
+        }
+        .clamp(0, side.length(r));
+        Endpoint::Anchor {
+            shape: self.id,
+            side,
+            offset,
+        }
+    }
+    pub fn anchor(&self, side: Side, offset: i32) -> Result<Point> {
+        ensure!(
+            self.kind.connectable() && (0..=side.length(self.bounds)).contains(&offset),
+            "接続位置が図形の辺を超えています"
+        );
+        if self.kind == Kind::Segment {
+            ensure!(
+                self.vertical != side.horizontal(),
+                "セグメントは長辺に接続してください"
+            );
+            if self.thin {
+                ensure!(
+                    matches!(side, Side::Top | Side::Left),
+                    "線状セグメントの接続位置が不正です"
+                );
+            }
+        }
+        Ok(side.point(self.bounds, offset))
+    }
+}
+impl Sheet {
+    pub fn resolve(&self, e: &Endpoint) -> Result<(Point, Option<Side>)> {
+        match e {
+            Endpoint::Free { at } => {
+                ensure!(at.inside(), "端点が範囲外です");
+                Ok((*at, None))
+            }
+            Endpoint::Anchor {
+                shape,
+                side,
+                offset,
+            } => {
+                let s = self.shape(*shape)?;
+                Ok((
+                    s.anchor(*side, *offset)?,
+                    (s.kind != Kind::Segment).then_some(*side),
+                ))
+            }
+            Endpoint::Port { shape, port } => {
+                let s = self.shape(*shape)?;
+                let p = s
+                    .port_layout()
+                    .into_iter()
+                    .find(|p| p.id == *port)
+                    .ok_or_else(|| Error::invalid("接続先ポートが機器にありません"))?;
+                Ok((p.point, Some(p.side)))
+            }
+        }
+    }
+}

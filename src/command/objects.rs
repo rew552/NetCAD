@@ -1,7 +1,7 @@
 use crate::*;
 use std::collections::HashSet;
 impl Sheet {
-    pub(super) fn require_ids(&self, ids: &[Id], unlocked: bool) -> Result<()> {
+    pub(crate) fn require_ids(&self, ids: &[Id], unlocked: bool) -> Result<()> {
         ensure!(
             !ids.is_empty() && crate::validation::unique(ids),
             "対象を重複せずに選択してください"
@@ -21,6 +21,46 @@ impl Sheet {
         for s in &mut self.shapes {
             if ids.contains(&s.id) {
                 s.bounds = s.bounds.shifted(delta);
+            }
+        }
+        let shift = |e: &mut Endpoint| {
+            if let Endpoint::Free { at } = e {
+                *at = at.shifted(delta);
+            }
+        };
+        for l in &mut self.links {
+            let direct = ids.contains(&l.id);
+            let follows = |e: &Endpoint| e.owner().map_or(direct, |id| ids.contains(&id));
+            if follows(&l.start) && follows(&l.end) {
+                shift(&mut l.start);
+                shift(&mut l.end);
+                super::copy::offset_path(&mut l.route, delta);
+            } else if direct {
+                shift(&mut l.start);
+                shift(&mut l.end);
+                if l.route.via.is_empty()
+                    && l.mode == PathMode::Orthogonal
+                    && l.route.points.len() > 2
+                {
+                    l.route.via = l.route.points[1..l.route.points.len() - 1].to_vec();
+                }
+                for p in &mut l.route.via {
+                    *p = p.shifted(delta);
+                }
+                l.route.points.clear();
+            }
+        }
+        for b in &mut self.breakouts {
+            let direct = ids.contains(&b.id);
+            if direct
+                || b.ends()
+                    .all(|e| e.end.owner().is_some_and(|id| ids.contains(&id)))
+            {
+                b.junction = b.junction.shifted(delta);
+                for leg in b.ends_mut() {
+                    shift(&mut leg.end);
+                    super::copy::offset_path(&mut leg.route, delta);
+                }
             }
         }
         Ok(())

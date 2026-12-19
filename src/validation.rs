@@ -201,6 +201,20 @@ impl Document {
                     s.depths.iter().all(|d| (0..=COLS).contains(d)),
                     "ポート帯の奥行きが不正です"
                 );
+                let required = s.required_depths();
+                ensure!(
+                    required.iter().zip(s.depths).all(|(min, d)| if *min == 0 {
+                        d == 0
+                    } else {
+                        d >= *min
+                    }),
+                    "機器のポート帯が不正です"
+                );
+                let size = s.min_size();
+                ensure!(
+                    s.bounds.w >= size.x && s.bounds.h >= size.y,
+                    "図形が最小外形を下回っています"
+                );
                 if s.kind.is_bundle() {
                     ensure!(
                         s.members.len() >= 2
@@ -299,6 +313,48 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
                 && r.points.iter().chain(&r.via).all(|p| p.inside()),
             "配線経路が不正です"
         );
+    }
+    let valid = |r: &Route, start: Point, end: Point, mode: PathMode| -> Result<()> {
+        ensure!(
+            r.points.first() == Some(&start) && r.points.last() == Some(&end),
+            "経路と接続先が一致しません"
+        );
+        if mode == PathMode::Orthogonal {
+            ensure!(
+                r.points
+                    .windows(2)
+                    .all(|w| w[0].x == w[1].x || w[0].y == w[1].y),
+                "直交経路に斜線があります"
+            );
+            ensure!(
+                r.unresolved || r.via.iter().all(|p| r.points.contains(p)),
+                "手動経由点が経路に含まれていません"
+            );
+        } else {
+            ensure!(
+                r.via.is_empty() && r.points.len() == 2,
+                "直線の経路が不正です"
+            );
+        }
+        Ok(())
+    };
+    for link in &sheet.links {
+        valid(
+            &link.route,
+            sheet.resolve(&link.start)?.0,
+            sheet.resolve(&link.end)?.0,
+            link.mode,
+        )?;
+    }
+    for b in &sheet.breakouts {
+        for leg in b.ends() {
+            valid(
+                &leg.route,
+                sheet.resolve(&leg.end)?.0,
+                b.junction,
+                PathMode::Orthogonal,
+            )?;
+        }
     }
     Ok(())
 }

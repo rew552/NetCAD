@@ -1,6 +1,8 @@
 //! Atomic editing for the desktop, CLI and MCP server.
 mod cells;
 mod copy;
+
+mod network;
 mod space;
 pub use copy::increment;
 mod objects;
@@ -13,6 +15,60 @@ use std::sync::Arc;
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    AddPreset {
+        preset: Preset,
+    },
+    UpdatePreset {
+        preset: Preset,
+        #[serde(default)]
+        confirm: bool,
+    },
+    DeletePreset {
+        id: Id,
+    },
+    ApplyPreset {
+        ids: Vec<Id>,
+        preset: Id,
+    },
+    AddBreakout {
+        cable: Breakout,
+    },
+    UpdateBreakout {
+        cable: Breakout,
+        #[serde(default)]
+        confirm: bool,
+    },
+
+    AddPorts {
+        shape: Id,
+        side: Side,
+        prefix: String,
+        start: String,
+        count: u16,
+    },
+    SetPorts {
+        shape: Id,
+        ports: Vec<Port>,
+        #[serde(default)]
+        confirm: bool,
+    },
+    Resize {
+        id: Id,
+        bounds: Rect,
+    },
+    AddLink {
+        link: Link,
+    },
+    UpdateLink {
+        link: Link,
+    },
+    SetPath {
+        id: Id,
+        mode: PathMode,
+        #[serde(default)]
+        via: Vec<Point>,
+    },
+
     FormatCells {
         range: Rect,
         style: Style,
@@ -159,7 +215,137 @@ impl State {
         }
         let i = self.current();
         let doc = Arc::make_mut(&mut self.doc);
+        let layout = matches!(
+            c,
+            AddShape { .. }
+                | UpdateShape { .. }
+                | Move { .. }
+                | Resize { .. }
+                | AddPorts { .. }
+                | SetPorts { .. }
+                | Copy { .. }
+                | Cut { .. }
+                | Paste { .. }
+                | Space { .. }
+                | Arrange { .. }
+                | Repeat { .. }
+                | Replace { .. }
+                | FormatObjects { .. }
+        );
+        let previous: std::collections::HashMap<Id, Rect> = if layout {
+            doc.sheets[i]
+                .shapes
+                .iter()
+                .map(|s| (s.id, s.bounds))
+                .collect()
+        } else {
+            Default::default()
+        };
         match c {
+            AddPreset { preset } => {
+                let mut p = preset.clone();
+                if p.id.is_nil() {
+                    p.id = Id::new_v4();
+                }
+                doc.presets.push(p);
+            }
+            UpdatePreset { preset, confirm } => {
+                let refs = doc.references(preset.id);
+                if !confirm && !refs.is_empty() {
+                    return Err(Error::confirm(format!(
+                        "定義の変更は {} シートに反映されます（{}）",
+                        refs.len(),
+                        refs.join("、")
+                    )));
+                }
+                let old = doc
+                    .presets
+                    .iter_mut()
+                    .find(|p| p.id == preset.id)
+                    .ok_or_else(|| Error::invalid("定義が見つかりません"))?;
+                *old = preset.clone();
+                for k in 0..doc.sheets.len() {
+                    doc.fit_legends(k);
+                }
+            }
+            DeletePreset { id } => {
+                doc.preset(*id)?;
+                if doc.references(*id).is_empty() {
+                    doc.presets.retain(|p| p.id != *id);
+                } else {
+                    doc.presets.iter_mut().find(|p| p.id == *id).unwrap().hidden = true;
+                }
+            }
+            ApplyPreset { ids, preset } => doc.apply_preset(i, ids, *preset)?,
+            AddBreakout { cable } => doc.sheets[i].breakout(cable.clone(), true, false)?,
+            UpdateBreakout { cable, confirm } => {
+                doc.sheets[i].breakout(cable.clone(), false, *confirm)?
+            }
+
+            AddPorts {
+                shape,
+                side,
+                prefix,
+                start,
+                count,
+            } => doc.sheets[i].add_ports(*shape, *side, prefix, start, *count)?,
+            SetPorts {
+                shape,
+                ports,
+                confirm,
+            } => doc.sheets[i].set_ports(*shape, ports.clone(), *confirm)?,
+            Resize { id, bounds } => {
+                doc.sheets[i].require_ids(&[*id], true)?;
+                ensure!(bounds.valid(), "大きさまたは位置が不正です");
+                let s = doc.sheets[i]
+                    .shapes
+                    .iter_mut()
+                    .find(|s| s.id == *id)
+                    .ok_or_else(|| Error::invalid("図形を選択してください"))?;
+                s.bounds = *bounds;
+                s.fit(true);
+            }
+            AddLink { link } => {
+                let mut link = link.clone();
+                if link.preset.is_none() && link.style == Style::default() {
+                    let networks: std::collections::HashSet<_> = [&link.start, &link.end]
+                        .iter()
+                        .filter_map(|e| e.owner())
+                        .filter_map(|id| doc.sheets[i].shape(id).ok()?.preset)
+                        .filter(|id| {
+                            doc.preset(*id)
+                                .is_ok_and(|p| p.category == Category::Network)
+                        })
+                        .collect();
+                    if networks.len() == 1 {
+                        link.preset = networks.into_iter().next();
+                    }
+                }
+                doc.sheets[i].upsert_link(link, true)?;
+            }
+            UpdateLink { link } => doc.sheets[i].upsert_link(link.clone(), false)?,
+            SetPath { id, mode, via } => {
+                let mut link = doc.sheets[i].link(*id)?.clone();
+                ensure!(
+                    via.is_empty() || *mode == PathMode::Orthogonal,
+                    "直線には経由点を指定できません"
+                );
+                link.mode = *mode;
+                link.route = Route {
+                    via: via.clone(),
+                    ..Default::default()
+                };
+                doc.sheets[i].upsert_link(link, false)?;
+                doc.sheets[i]
+                    .links
+                    .iter_mut()
+                    .find(|l| l.id == *id)
+                    .unwrap()
+                    .route
+                    .points
+                    .clear();
+            }
+
             FormatCells { range, style } => {
                 style.validate()?;
                 doc.sheets[i].edit_cells(*range, |c| c.style.patch(style))?;
@@ -322,6 +508,35 @@ impl State {
                 }
             }
             Delete { ids, confirm } => doc.sheets[i].delete_objects(ids, *confirm)?,
+        }
+        if layout {
+            doc.fit_legends(i);
+            let sheet = &mut doc.sheets[i];
+            let mut changed = vec![];
+            for s in &mut sheet.shapes {
+                ensure!(
+                    s.bounds.valid()
+                        && s.depths.iter().all(|n| (0..=COLS).contains(n))
+                        && s.ports.len() <= MAX_PORTS,
+                    "機器サイズ、座標、ポート数が範囲外です"
+                );
+                s.fit(false);
+                ensure!(s.bounds.valid(), "図形がシートの範囲を超えます");
+                if previous.get(&s.id) != Some(&s.bounds) {
+                    changed.push(s.id);
+                }
+            }
+            sheet.clamp_anchors();
+            sheet.refresh(&changed)?;
+        } else if matches!(
+            c,
+            AddLink { .. }
+                | UpdateLink { .. }
+                | SetPath { .. }
+                | AddBreakout { .. }
+                | UpdateBreakout { .. }
+        ) {
+            doc.sheets[i].refresh(&[])?;
         }
         Ok(())
     }
