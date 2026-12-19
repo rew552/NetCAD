@@ -279,3 +279,32 @@ pub fn dismiss_snapshot(dir: &Path, path: &Path) -> Result<()> {
     fs::remove_file(path)?;
     Ok(())
 }
+
+/// Headless tools must not overwrite an existing deliverable, even if one is
+/// created between rendering and the final rename.
+pub fn create_output(path: &Path, bytes: &[u8]) -> Result<()> {
+    let actual = normalize(path)?;
+    ensure!(
+        !["ncad", "lock"].iter().any(|ext| actual
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case(ext))),
+        "元文書には出力できません"
+    );
+    let dir = actual
+        .parent()
+        .ok_or_else(|| Error::invalid("保存先が不正です"))?;
+    let mut temp = NamedTempFile::new_in(dir)?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist_noclobber(&actual).map_err(|e| {
+        if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+            Error::new(
+                "exists",
+                "同名のファイルがあります。別の出力先を指定してください",
+            )
+        } else {
+            Error::from(e.error)
+        }
+    })?;
+    Ok(())
+}

@@ -17,6 +17,7 @@ pub use model::*;
 pub mod assets;
 pub mod export;
 pub mod geometry;
+pub mod integration;
 pub mod palette;
 pub mod render;
 pub mod routing;
