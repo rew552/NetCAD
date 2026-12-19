@@ -3,7 +3,11 @@
 ## 責務
 技術選択、モジュールごとの責務、編集処理の経路を定める。製品仕様は機能担当章を正本とし、ライブラリの制約だけを理由に製品要件を勝手に変更しない。
 
-## 基盤（候補・未検証）
+## 基盤の選定
+
+[独立検証](18-testing.md#開発時の検証記録)を経てRustとeframeを使用する。以下でGPUIと記した箇所は比較前の第一候補であり、実装上は画面アダプターが担う。[判断D04](decisions.md)参照。
+
+### 比較前の方針
 Rustを基本とする。GPUIをGUIの第一候補とする。必要な標準UI部品を再利用し、キャンバスやヒットテストについては専用実装を検討する。GPUI/コンポーネントライブラリのバージョン、Windows対応、IME、配布依存はPoCで確定し、採用時は依存を固定する。単一EXEは目標であり保証済みではない。
 Cargo workspaceまたは適切なRustモジュールで責務を分離する。過剰なクレート分割や抽象化を避ける。
 
@@ -14,7 +18,7 @@ Cargo workspaceまたは適切なRustモジュールで責務を分離する。�
 | Geometry/Layout | グリッド座標、文字測定、機器/凡例寸法、アンカー、ヒットテスト |
 | Render Model | GUI非依存の描画表現、描画順、元要素とグループ・接続の対応 |
 | Routing | 経路計算、障害物、並列線、端点追従 |
-| Editor UI | GPUIの画面、入力、選択、プロパティ、パレット |
+| Editor UI | ネイティブ画面、入力、選択、プロパティ、パレット |
 | Persistence | JSON形式、保存、復旧 |
 | Export | XLSX、SVG、PNGへの変換 |
 | Integration | CLI、MCP、文書操作の排他 |
@@ -24,7 +28,7 @@ Cargo workspaceまたは適切なRustモジュールで責務を分離する。�
 ## 共通描画モデル（確定要件）
 編集と永続化の唯一の正本はDocument Model（文書モデル）とする。Geometry/Layout（座標・レイアウト計算）を介して、GUIに依存しないRender Model（共通描画モデル）を生成する。
 
-`Document Model → Geometry/Layout → Render Model → GPUI・XLSX・SVG・PNG`
+`Document Model → Geometry/Layout → Render Model → GUI・XLSX・SVG・PNG`
 
 画面表示と各出力形式は、同じ座標、寸法、文字配置、書式、描画順を参照する。
 

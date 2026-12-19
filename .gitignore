@@ -1,0 +1,9 @@
+/.tools/
+/target/
+/dist/
+**/target/
+.DS_Store
+**/bin/Debug/
+**/bin/Release/
+**/obj/
+*.ncad.lock
