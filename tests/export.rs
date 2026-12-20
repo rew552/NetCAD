@@ -418,3 +418,161 @@ fn xlsx_limits_count_distinct_fonts_fills_and_borders_across_sheets() {
         assert!(e.message.contains(kind), "{e}");
     }
 }
+#[test]
+fn disabling_the_device_stroke_cannot_hide_port_boundaries() {
+    let mut e = Editor::new();
+    let mut sw = Shape::new(Kind::Device, "SW", rect(3, 3, 6, 5));
+    sw.style.stroke = Some("none".into());
+    let id = sw.id;
+    e.apply(&[
+        AddShape { shape: sw },
+        AddPorts {
+            shape: id,
+            side: Side::Top,
+            prefix: "GE".into(),
+            start: "1".into(),
+            count: 3,
+        },
+    ])
+    .unwrap();
+    let scene = render(e.sheet(), e.doc());
+    let edges: Vec<_> = scene.items[0]
+        .parts
+        .iter()
+        .filter(|p| p.name == "ポート境界" || p.name == "機器枠")
+        .collect();
+    assert!(edges.len() >= 4);
+    for p in edges {
+        assert!(
+            p.style.stroke.as_ref().is_some_and(|s| s.starts_with('#')),
+            "{p:?}"
+        );
+    }
+    assert_eq!(
+        e.sheet().shape(id).unwrap().style.stroke.as_deref(),
+        Some("none")
+    );
+}
+
+#[test]
+fn user_icons_keep_the_same_square_viewport_in_the_canvas_and_excel() {
+    let mut e = Editor::new();
+    let asset=Asset{id:Id::new_v4(),name:"丸印".into(),svg:r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="navy"/></svg>"#.into()};
+    let mut wide = Shape::new(Kind::Icon, "", rect(5, 5, 8, 2));
+    let mut tall = Shape::new(Kind::Icon, "縦長", rect(15, 5, 3, 8));
+    for s in [&mut wide, &mut tall] {
+        s.asset = Some(asset.id);
+    }
+    e.apply(&[
+        AddAsset { asset },
+        AddShape { shape: wide },
+        AddShape { shape: tall },
+    ])
+    .unwrap();
+    let scene = render(e.sheet(), e.doc());
+    let icons: Vec<_> = scene
+        .items
+        .iter()
+        .flat_map(|i| &i.parts)
+        .filter(|p| matches!(p.geom, Geometry::Asset(_)))
+        .map(|p| p.frame)
+        .collect();
+    assert_eq!(icons.len(), 2);
+    assert_eq!(icons[0].mid(), (216., 144.));
+    assert_eq!(icons[0].w, 46.);
+    assert_eq!(icons[1].w, 70.);
+    for r in &icons {
+        assert_eq!(r.w, r.h);
+    }
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut z, "xl/drawings/drawing1.xml");
+    let drawing = roxmltree::Document::parse(&xml).unwrap();
+    assert_eq!(count(&drawing, "pic"), 2);
+    for pic in drawing.descendants().filter(|n| n.has_tag_name("pic")) {
+        let ext = pic.descendants().find(|n| n.has_tag_name("ext")).unwrap();
+        assert_eq!(ext.attribute("cx"), ext.attribute("cy"));
+    }
+}
+
+#[test]
+fn wide_network_labels_fit_both_the_port_and_device_without_clipping() {
+    let mut edit = Editor::new();
+    let mut cmds = Vec::new();
+    for (i, label) in [
+        "MGMT-STORAGE-SW01",
+        "MGMT-WWW-PRIMARY",
+        "WWWWWWWWWWWWWW-2",
+        "100G QSFP28 CWDM4",
+        "東棟 MGMT-SW01",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut sw = Shape::new(Kind::Device, *label, rect(2, i as i32 * 20 + 2, 6, 2));
+        for (row, side) in [Side::Left, Side::Top].into_iter().enumerate() {
+            sw.ports.push(Port {
+                id: Id::new_v4(),
+                name: label.to_string(),
+                side,
+                row: row as u32 + 1,
+                ..Default::default()
+            });
+        }
+        cmds.push(AddShape { shape: sw });
+    }
+    edit.apply(&cmds).unwrap();
+    let widest = edit.sheet().shapes[2].depths[0];
+    let scene = render(edit.sheet(), edit.doc());
+    let normal = svg(&scene, edit.doc()).unwrap();
+    // Keep the compositor's clip layer in both rasters. Dropping it entirely
+    // changes antialiasing even when a glyph is well inside its text frame.
+    let parsed = roxmltree::Document::parse(&normal).unwrap();
+    let mut reference = normal.clone();
+    for clip in parsed
+        .descendants()
+        .filter(|n| n.has_tag_name("clipPath"))
+        .rev()
+    {
+        let area = clip.first_element_child().unwrap().range();
+        reference.replace_range(area, r#"<rect x="0" y="0" width="4096" height="4096"/>"#);
+    }
+    assert_ne!(normal, reference);
+    let clipped = raster(&normal, None).unwrap();
+    let unclipped = raster(&reference, None).unwrap();
+    let lost = clipped
+        .pixels()
+        .iter()
+        .zip(unclipped.pixels())
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(
+        lost, 0,
+        "unclipped reference differs from PNG for device and port labels"
+    );
+    assert!(widest >= 9, "14 wide capitals plus a suffix and padding");
+}
+
+#[test]
+fn invisible_cell_borders_are_invisible_in_excel() {
+    let mut edit = Editor::new();
+    let range = rect(1, 1, 2, 1);
+    edit.apply(&[FormatCells {
+        range,
+        style: Style {
+            stroke: Some("none".into()),
+            borders: Some(15),
+            ..Default::default()
+        },
+    }])
+    .unwrap();
+    let mut z = ZipArchive::new(Cursor::new(xlsx(edit.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut z, "xl/styles.xml");
+    let styles = roxmltree::Document::parse(&xml).unwrap();
+    assert_eq!(count(&styles, "border"), 1);
+    assert!(
+        styles
+            .descendants()
+            .filter(|n| n.has_tag_name("xf"))
+            .all(|node| node.attribute("borderId") == Some("0"))
+    );
+}

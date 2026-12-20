@@ -67,7 +67,7 @@ impl Table {
                 0
             };
             let mask = style.borders.unwrap_or(0);
-            let border = if mask == 0 {
+            let border = if mask == 0 || style.stroke.as_deref() == Some("none") {
                 0
             } else {
                 let kind = if style.dashed.unwrap_or(false) {

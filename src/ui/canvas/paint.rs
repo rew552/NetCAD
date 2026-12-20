@@ -27,10 +27,9 @@ impl Images {
                     .load_texture(id.to_string(), data, eg::TextureOptions::LINEAR),
             );
         }
-        let target = eg::Rect::from_center_size(r.center(), Vec2::splat(r.size().min_elem()));
         p.image(
             self.0[&id].id(),
-            target,
+            r,
             eg::Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
             Color::WHITE,
         );

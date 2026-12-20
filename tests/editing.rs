@@ -377,3 +377,248 @@ fn tsv_preserves_blank_rows_at_the_end_of_a_single_column() {
     }
     assert_eq!(tsv::parse("外部\r\n").unwrap(), vec![vec!["外部"]]);
 }
+#[test]
+fn merged_perimeters_follow_insertions_and_deletions_on_either_axis() {
+    let mut edit = Editor::new();
+    let area = rect(3, 2, 3, 2);
+    edit.apply(&[
+        put(3, 2, "見出し"),
+        Merge {
+            range: area,
+            confirm: false,
+        },
+        Borders {
+            range: area,
+            mode: Border::Outline,
+        },
+    ])
+    .unwrap();
+    let before = edit.snapshot();
+    for (axis, at, count, expected) in [
+        (Axis::Row, 3, 1, rect(3, 2, 3, 3)),
+        (Axis::Column, 4, 2, rect(3, 2, 5, 2)),
+        (Axis::Row, 2, -1, rect(3, 2, 3, 1)),
+        (Axis::Row, 3, -1, rect(3, 2, 3, 1)),
+        (Axis::Column, 3, -1, rect(3, 2, 2, 2)),
+        (Axis::Column, 5, -1, rect(3, 2, 2, 2)),
+    ] {
+        edit.apply(&[Space {
+            axis,
+            at,
+            count,
+            confirm: true,
+        }])
+        .unwrap();
+        assert_eq!(edit.sheet().merges, [expected]);
+        assert_eq!(edit.sheet().cell(expected.origin()).unwrap().text, "見出し");
+        for point in expected.cells().unwrap() {
+            let mask = u8::from(point.y == expected.y)
+                | (u8::from(point.x == expected.last().x) << 1)
+                | (u8::from(point.y == expected.last().y) << 2)
+                | (u8::from(point.x == expected.x) << 3);
+            assert_eq!(
+                edit.sheet()
+                    .cell(point)
+                    .and_then(|c| c.style.borders)
+                    .unwrap_or(0),
+                mask,
+                "{axis:?} {at} {count} {point:?}"
+            );
+        }
+        let encoded = storage::encode(edit.doc()).unwrap();
+        assert_eq!(storage::decode(&encoded).unwrap(), *edit.doc());
+        edit.undo();
+        assert_eq!(edit.doc(), before.as_ref());
+    }
+}
+
+#[test]
+fn inserted_merge_rows_continue_only_the_border_shared_by_the_neighbors() {
+    let mut edit = Editor::new();
+    let area = rect(3, 2, 3, 2);
+    edit.apply(&[
+        Merge {
+            range: area,
+            confirm: false,
+        },
+        Borders {
+            range: area,
+            mode: Border::Left,
+        },
+        Borders {
+            range: rect(5, 2, 1, 1),
+            mode: Border::Right,
+        },
+        Space {
+            axis: Axis::Row,
+            at: 3,
+            count: 2,
+            confirm: false,
+        },
+    ])
+    .unwrap();
+    for y in 3..5 {
+        assert_eq!(
+            edit.sheet().cell(pt(3, y)).and_then(|c| c.style.borders),
+            Some(8)
+        );
+        assert!(edit.sheet().cell(pt(5, y)).is_none());
+    }
+}
+#[test]
+fn merged_border_edits_keep_style_and_collapse_without_inventing_an_edge() {
+    let mut edit = Editor::new();
+    let range = rect(2, 3, 1, 2);
+    let outline = Style {
+        stroke: Some("#0F3567".into()),
+        dashed: Some(true),
+        width: Some(2),
+        ..Default::default()
+    };
+    edit.apply(&[
+        put(2, 3, "項目"),
+        Merge {
+            range,
+            confirm: false,
+        },
+        FormatCells {
+            range,
+            style: outline.clone(),
+        },
+        Borders {
+            range,
+            mode: Border::Outline,
+        },
+        Space {
+            axis: Axis::Row,
+            at: 4,
+            count: 2,
+            confirm: false,
+        },
+    ])
+    .unwrap();
+    for y in 4..6 {
+        assert_eq!(
+            edit.sheet().cell(pt(2, y)).unwrap().style,
+            Style {
+                borders: Some(10),
+                ..outline.clone()
+            }
+        );
+    }
+    edit.apply(&[Space {
+        axis: Axis::Row,
+        at: 3,
+        count: -3,
+        confirm: true,
+    }])
+    .unwrap();
+    assert!(edit.sheet().merges.is_empty());
+    assert_eq!(edit.sheet().cell(pt(2, 3)).unwrap().text, "項目");
+    assert_eq!(
+        edit.sheet().cell(pt(2, 3)).unwrap().style,
+        Style {
+            borders: Some(15),
+            ..outline
+        }
+    );
+    edit.undo();
+    let before = edit.snapshot();
+    let err = edit.apply(&[Space {
+        axis: Axis::Row,
+        at: 4,
+        count: MAX_CELLS as i32,
+        confirm: false,
+    }]);
+    assert!(err.is_err());
+    assert_eq!(edit.doc(), before.as_ref());
+
+    // A mark confined to the deleted cell's left side should not follow the text.
+    edit.apply(&[
+        Borders {
+            range: rect(2, 3, 1, 4),
+            mode: Border::None,
+        },
+        Borders {
+            range: rect(2, 3, 1, 1),
+            mode: Border::Left,
+        },
+        Space {
+            axis: Axis::Row,
+            at: 3,
+            count: -1,
+            confirm: true,
+        },
+    ])
+    .unwrap();
+    assert_eq!(
+        edit.sheet()
+            .cell(pt(2, 3))
+            .unwrap()
+            .style
+            .borders
+            .unwrap_or(0),
+        0
+    );
+}
+
+#[test]
+fn a_sparse_full_height_merge_only_transfers_its_present_border_cells() {
+    let mut edit = Editor::new();
+    edit.apply(&[
+        Merge {
+            range: rect(2, 0, 3, ROWS),
+            confirm: false,
+        },
+        Borders {
+            range: rect(4, ROWS - 1, 1, 1),
+            mode: Border::Right,
+        },
+        Space {
+            axis: Axis::Column,
+            at: 4,
+            count: -1,
+            confirm: true,
+        },
+    ])
+    .unwrap();
+    assert_eq!(edit.sheet().cells.len(), 1);
+    assert_eq!(
+        edit.sheet().cell(pt(3, ROWS - 1)).unwrap().style.borders,
+        Some(2)
+    );
+}
+#[test]
+fn moving_a_merged_title_keeps_the_surviving_corners_fill() {
+    let mut edit = Editor::new();
+    let range = rect(2, 3, 3, 2);
+    edit.apply(&[
+        put(2, 3, "見出し"),
+        Merge {
+            range,
+            confirm: false,
+        },
+        Borders {
+            range,
+            mode: Border::Outline,
+        },
+        FormatCells {
+            range: rect(2, 4, 1, 1),
+            style: Style {
+                fill: Some("#FFF4AA".into()),
+                ..Default::default()
+            },
+        },
+        Space {
+            axis: Axis::Row,
+            at: 3,
+            count: -1,
+            confirm: true,
+        },
+    ])
+    .unwrap();
+    let cell = edit.sheet().cell(pt(2, 3)).unwrap();
+    assert_eq!(cell.text, "見出し");
+    assert_eq!(cell.style.fill.as_deref(), Some("#FFF4AA"));
+    assert_eq!(cell.style.borders, Some(13));
+}

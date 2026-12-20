@@ -14,7 +14,23 @@ pub struct PortBox {
 
 pub fn text_width(s: &str, size: u8) -> f32 {
     s.lines()
-        .map(|line| line.width_cjk() as f32 * size as f32 * 0.58)
+        .map(|line| {
+            // Preserve Unicode cluster widths while reserving space for broad
+            // glyphs in predominantly uppercase network and interface names.
+            let extra: f32 = line
+                .bytes()
+                .map(|b| match b {
+                    b'M' | b'W' | b'@' | b'%' => 0.50,
+                    b'w' | b'm' => 0.38,
+                    b' ' => -0.12,
+                    b'I' | b'i' | b'l' => 0.,
+                    b'A'..=b'Z' => 0.22,
+                    b'0'..=b'9' | b'a'..=b'z' => 0.08,
+                    _ => 0.,
+                })
+                .sum();
+            (line.width_cjk() as f32 * 0.58 + extra) * size as f32
+        })
         .fold(0., f32::max)
 }
 pub fn columns(s: &str, size: u8) -> i32 {

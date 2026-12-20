@@ -1,4 +1,15 @@
 use crate::*;
+use std::collections::{BTreeMap, HashMap};
+
+fn add_edge(target: &mut Style, source: &Style, mask: u8) {
+    let existing = target.borders.unwrap_or(0);
+    if existing == 0 {
+        target.stroke.clone_from(&source.stroke);
+        target.dashed = source.dashed;
+        target.width = source.width;
+    }
+    target.borders = Some(existing | mask);
+}
 /// Positive count inserts before 'at'. Negative count removes [at, at+abs(count)).
 #[derive(Clone, Copy)]
 struct Transform {
@@ -9,6 +20,16 @@ struct Transform {
 impl Transform {
     fn coordinate(&self, p: Point) -> i32 {
         if self.axis == Axis::Column { p.x } else { p.y }
+    }
+    fn across(&self, p: Point) -> i32 {
+        if self.axis == Axis::Column { p.y } else { p.x }
+    }
+    fn position(&self, along: i32, across: i32) -> Point {
+        if self.axis == Axis::Column {
+            pt(along, across)
+        } else {
+            pt(across, along)
+        }
     }
     fn deleted(&self, p: Point) -> bool {
         self.count < 0 && (self.at..self.at - self.count).contains(&self.coordinate(p))
@@ -56,6 +77,78 @@ impl Transform {
         }
         route.points.dedup();
     }
+    fn merged_edges(&self, sheet: &Sheet) -> Result<HashMap<Point, Style>> {
+        let mut edges = HashMap::new();
+        if sheet.merges.is_empty() {
+            return Ok(edges);
+        }
+        let (leading, trailing, low, high) = match self.axis {
+            Axis::Row => (1, 4, 8, 2),
+            Axis::Column => (8, 2, 1, 4),
+        };
+        // Index only sparse border cells. A merged area may span the whole sheet.
+        let removed: BTreeMap<_, _> = sheet
+            .cells
+            .iter()
+            .filter(|c| {
+                self.deleted(c.at) && c.style.borders.unwrap_or(0) & (leading | trailing) != 0
+            })
+            .map(|c| ((self.coordinate(c.at), self.across(c.at)), &c.style))
+            .collect();
+        for &old in &sheet.merges {
+            let next = self.interval(old, true);
+            if next.w == 0 || next.h == 0 || (old.w, old.h) == (next.w, next.h) {
+                continue;
+            }
+            let lo = self.across(old.origin());
+            let hi = self.across(old.last());
+            if self.count > 0 {
+                for (cross, bit) in [(lo, low), (hi, high)] {
+                    let side = |n| {
+                        sheet
+                            .cell(self.position(n, cross))
+                            .map(|c| &c.style)
+                            .filter(|s| s.borders.unwrap_or(0) & bit != 0)
+                    };
+                    let (Some(before), Some(_)) = (side(self.at - 1), side(self.at)) else {
+                        continue;
+                    };
+                    ensure!(
+                        self.count as usize + sheet.cells.len() <= MAX_CELLS,
+                        "挿入後の罫線がセル数の上限を超えます"
+                    );
+                    for n in self.at..self.at + self.count {
+                        add_edge(
+                            edges.entry(self.position(n, cross)).or_default(),
+                            before,
+                            bit,
+                        );
+                    }
+                    ensure!(
+                        edges.len() + sheet.cells.len() <= MAX_CELLS,
+                        "挿入後の罫線がセル数の上限を超えます"
+                    );
+                }
+            } else {
+                for (from, to, bit) in [
+                    (old.origin(), next.origin(), leading),
+                    (old.last(), next.last(), trailing),
+                ] {
+                    if !self.deleted(from) {
+                        continue;
+                    }
+                    let n = self.coordinate(from);
+                    for (&(_, cross), style) in removed.range((n, lo)..=(n, hi)) {
+                        if style.borders.unwrap_or(0) & bit != 0 {
+                            let dest = self.position(self.coordinate(to), cross);
+                            add_edge(edges.entry(dest).or_default(), style, bit);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(edges)
+    }
 }
 impl Sheet {
     pub(super) fn space(&mut self, axis: Axis, at: i32, count: i32, confirm: bool) -> Result<()> {
@@ -65,6 +158,7 @@ impl Sheet {
             "行・列の範囲が不正です"
         );
         let shift = Transform { axis, at, count };
+        let mut edges = shift.merged_edges(self)?;
         let mut moved = vec![];
         self.merges.retain_mut(|r| {
             let old = *r;
@@ -82,6 +176,18 @@ impl Sheet {
             .filter_map(|(src, dst)| {
                 self.cell(*src).cloned().map(|mut c| {
                     c.at = *dst;
+                    // Move the text and formatting, keeping the surviving corner's
+                    // edges. The deleted outer edge is restored below.
+                    c.style.borders = None;
+                    let survivor = shift.position(at - count, shift.across(*dst));
+                    if let Some(other) = self.cell(survivor) {
+                        let mut combined = other.style.clone().with(&c.style);
+                        if let Some(mask) = other.style.borders {
+                            combined.borders = None;
+                            add_edge(&mut combined, &other.style, mask);
+                        }
+                        c.style = combined;
+                    }
                     c
                 })
             })
@@ -107,7 +213,23 @@ impl Sheet {
             cell.at = shift.point(cell.at);
             !destinations.contains(&cell.at)
         });
-        self.cells.extend(preserved);
+        self.cells.extend(
+            preserved
+                .into_iter()
+                .filter(|c| !c.text.is_empty() || c.style != Style::default()),
+        );
+        if !edges.is_empty() {
+            for cell in &mut self.cells {
+                if let Some(style) = edges.remove(&cell.at) {
+                    add_edge(&mut cell.style, &style, style.borders.unwrap_or(0));
+                }
+            }
+            self.cells.extend(edges.into_iter().map(|(at, style)| Cell {
+                at,
+                style,
+                ..Default::default()
+            }));
+        }
         self.sort_cells();
         for s in &mut self.shapes {
             let stretch = s.kind == Kind::Region

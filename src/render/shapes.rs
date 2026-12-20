@@ -70,10 +70,12 @@ fn text(body: &mut Item, r: Frame, s: &str, style: &Style) {
 }
 fn icon(item: &mut Item, s: &Shape, r: Frame, color: &str) {
     if let Some(id) = s.asset {
+        let side = r.w.min(r.h);
+        let (x, y) = r.mid();
         item.add(Primitive::new(
             "アイコン",
             Geometry::Asset(id),
-            r,
+            frame(x - side / 2., y - side / 2., side, side),
             Style::default(),
         ));
     } else {
@@ -99,6 +101,12 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
     let name = s.central_label(s.preset.and_then(|id| doc.preset(id).ok()));
     match s.kind {
         Kind::Device => {
+            let color = if !s.ports.is_empty() && color == "none" {
+                outline.stroke = Some(EDGE.into());
+                EDGE
+            } else {
+                color
+            };
             let base = style.fill.as_deref().unwrap_or("#FFFFFF");
             body.add(Primitive::new("機器外形", Geometry::Box, r, fill(base)));
             let mut central = Frame::from(s.center_box());
