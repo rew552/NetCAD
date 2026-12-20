@@ -7,6 +7,8 @@ import sys
 from zipfile import ZipFile
 
 def verify(path):
+    if not __debug__:
+        raise RuntimeError("Package verification needs Python assertions. Disable -O and PYTHONOPTIMIZE.")
     path = Path(path)
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     assert path.with_suffix(".zip.sha256").read_text().split() == [digest, path.name]

@@ -74,7 +74,7 @@ export AR_x86_64_pc_windows_gnullvm=llvm-ar
 python3 scripts/package.py --target x86_64-pc-windows-gnullvm
 ```
 
-`dist` にZIPとSHA-256を作成する。Mac版はアドホック署名、Windows版は署名なし。検証用であり公開用署名・公証は実施しない。WindowsのMSVCビルドは未検証。
+`dist` にZIPとSHA-256を作成する。テスト用の実行ファイルとの入れ替わりを避けるため、配布用バイナリは専用の出力先（既定で `target/portable`）から取得する。Mac版はアドホック署名、Windows版は署名なし。検証用であり公開用署名・公証は実施しない。WindowsのMSVCビルドは未検証。
 
 [第三者通知](../scripts/notices.py)はターゲットごとの実行時依存、使用素材、Rust標準ライブラリ、該当する場合はMinGWランタイムの帰属・文面を収集する。[ZIP検査](../tests/verify_package.py)はチェックサム、アーキテクチャ、GUI・コンソール種別、アイコン、試料、ライセンス、ローカルパスの混入を確認する。Pythonはアサーションを有効にして使う。
 

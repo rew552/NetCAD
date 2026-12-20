@@ -99,8 +99,10 @@ def build_package(target, dest, mingw):
     if not mac and target not in ("x86_64-pc-windows-gnullvm", "x86_64-pc-windows-msvc"):
         sys.exit(f"Unsupported release target: {target}")
     platform = ("macos-arm64" if target.startswith("aarch64") else "macos-x64") if mac else "windows-x64"
-    flags = ["--locked", "--offline", "--release"]
-    build = Path(metadata["target_directory"])
+    # A concurrent cargo test --release may also publish a CLI executable in
+    # the normal target directory, compiled without the distribution flags.
+    build = Path(metadata["target_directory"]) / "portable"
+    flags = ["--locked", "--offline", "--release", "--target-dir", str(build)]
     env = release_env(build)
     if host != target:
         flags.extend(["--target", target])
