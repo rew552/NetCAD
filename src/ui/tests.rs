@@ -853,3 +853,37 @@ fn fill_handle_repeats_complete_blocks_with_their_contents_atomically() {
         app.cell(pt(4, 3), true);
     }
 }
+
+#[test]
+fn adding_legend_items_again_keeps_the_edited_description_without_duplicates() {
+    let mut app = App::default();
+    app.proceed(Next::Sample);
+    let legend = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.kind == Kind::Legend)
+        .unwrap()
+        .clone();
+    let mut edit = legend.clone();
+    let entry = &mut edit.entries[0];
+    entry.description = "上位接続".into();
+    entry.hide_details = true;
+    let id = app
+        .sheet()
+        .links
+        .iter()
+        .find(|l| l.preset == entry.preset)
+        .unwrap()
+        .id;
+    assert!(app.exec(Command::UpdateShape {
+        shape: edit.clone()
+    }));
+    app.objects(vec![id], None);
+    app.legend_dialog(Some(legend.id), true);
+    let Some(Dialog::Legend(_, entries, _)) = app.dialog else {
+        panic!("missing editor")
+    };
+    assert_eq!(entries.len(), edit.entries.len());
+    assert_eq!(entries[0], edit.entries[0]);
+}

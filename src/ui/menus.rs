@@ -139,11 +139,9 @@ impl App {
         }
         if id.is_none() || selected {
             let filter = if selected { self.selection.ids() } else { &[] };
-            for entry in self.edit().doc().legend_candidates(self.sheet(), filter) {
-                if !entries.contains(&entry) {
-                    entries.push(entry);
-                }
-            }
+            self.edit()
+                .doc()
+                .append_legend(&mut entries, self.sheet(), filter);
         }
         self.modal(Dialog::Legend(id, entries, horizontal));
     }

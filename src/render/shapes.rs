@@ -1,4 +1,64 @@
 use super::*;
+const LINK_COLOR: &str = "#42617D";
+fn cable_styles(base: &Style, output: &Style) -> (Style, Style) {
+    (
+        stroke("#2563EB", 3).with(base),
+        stroke("#16803D", 2).with(base).with(output),
+    )
+}
+
+/// The dialog, canvas and all exporters share the same sample geometry.
+pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> {
+    let base = doc.style(entry.preset, &entry.style);
+    let (x, y) = r.mid();
+    let name = "凡例見本";
+    match &entry.sample {
+        Some(LegendSample::Breakout { output }) => {
+            let (incoming, outgoing) = cable_styles(&base, output);
+            vec![
+                Primitive::line(name, (r.x, y), (x - 4., y), &incoming),
+                Primitive::line(name, (x, y - 5.), (x, y + 5.), &outgoing),
+                Primitive::line(name, (x, y - 5.), (r.right(), y - 5.), &outgoing),
+                Primitive::line(name, (x, y + 5.), (r.right(), y + 5.), &outgoing),
+                Primitive::new(
+                    name,
+                    Geometry::Round,
+                    frame(x - 5., y - 4., 7., 8.),
+                    fill(incoming.stroke.as_deref().unwrap_or(EDGE)),
+                ),
+            ]
+        }
+        Some(LegendSample::Region) => {
+            let mut region = stroke(EDGE, 1).with(&base);
+            region.dashed.get_or_insert(true);
+            region.fill.get_or_insert("none".into());
+            vec![Primitive::new(name, Geometry::Box, r, region)]
+        }
+        None if base.fill.is_some() => vec![Primitive::new(
+            name,
+            Geometry::Box,
+            r,
+            stroke(EDGE, 1).with(&base),
+        )],
+        None if entry
+            .preset
+            .and_then(|id| doc.preset(id).ok())
+            .is_some_and(|p| p.category == Category::Network) =>
+        {
+            let c = base.stroke.as_deref().unwrap_or(EDGE);
+            vec![
+                Primitive::line(name, (r.x, y), (r.right(), y), &stroke(EDGE, 2).with(&base)),
+                Primitive::new(name, Geometry::Box, frame(x - 7., y - 4., 14., 8.), fill(c)),
+            ]
+        }
+        None => vec![Primitive::line(
+            name,
+            (r.x, y),
+            (r.right(), y),
+            &stroke(LINK_COLOR, 2).with(&base),
+        )],
+    }
+}
 fn text(body: &mut Item, r: Frame, s: &str, style: &Style) {
     if !s.is_empty() {
         body.add(Primitive::text(s, r, s, style, 0));
@@ -100,7 +160,7 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
             item_style.align = Some(Align::Left);
             let size = item_style.size.unwrap_or(13);
             for e in &s.entries {
-                let (desc, mut line) = doc.entry_info(e);
+                let (desc, _) = doc.entry_info(e);
                 let dims = Document::legend_item_size(&desc, size);
                 let stride = dims.y as f32 * U;
                 let w = if s.vertical {
@@ -109,16 +169,8 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
                     r.w - 24.
                 };
                 let mid = y + stride / 2.;
-                line.width.get_or_insert(3);
-                if line.fill.is_some() {
-                    body.add(Primitive::new(
-                        "凡例見本",
-                        Geometry::Box,
-                        frame(x, mid - 6., 48., 12.),
-                        line,
-                    ));
-                } else {
-                    body.add(Primitive::line("凡例見本", (x, mid), (x + 48., mid), &line));
+                for part in legend_sample(doc, e, frame(x, mid - 6., 48., 12.)) {
+                    body.add(part);
                 }
                 text(
                     &mut body,
@@ -281,7 +333,7 @@ pub fn link(doc: &Document, l: &Link) -> Item {
     );
     item.group = false;
     item.unresolved = l.route.unresolved;
-    let style = stroke("#42617D", 2).with(&doc.style(l.preset, &l.style));
+    let style = stroke(LINK_COLOR, 2).with(&doc.style(l.preset, &l.style));
     item.polyline(p, &style);
     let (x, y) = item
         .parts
@@ -371,12 +423,11 @@ pub fn breakout(doc: &Document, b: &Breakout) -> Item {
     let (x, y) = xy(b.junction);
     let mut item = Item::new(b.id, "ブレークアウト", frame(x, y, 0., 0.));
     let base = doc.style(b.preset, &b.style);
-    let input = stroke("#2563EB", 3).with(&base);
+    let (input, style) = cable_styles(&base, &b.output_style);
     item.polyline(&b.input.route.points, &input);
     for p in &mut item.parts {
         p.name = "分岐元".into();
     }
-    let style = stroke("#16803D", 2).with(&base).with(&b.output_style);
     for (index, leg) in b.outputs.iter().enumerate() {
         let first = item.parts.len();
         item.polyline(&leg.route.points, &style);

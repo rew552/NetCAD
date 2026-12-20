@@ -250,10 +250,19 @@ impl Port {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LegendSample {
+    Region,
+    Breakout { output: Box<Style> },
+}
+
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Entry {
     pub preset: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample: Option<LegendSample>,
     pub style: Style,
     pub attrs: Attributes,
     pub description: String,

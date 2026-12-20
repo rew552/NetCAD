@@ -728,3 +728,46 @@ fn persisted_routes_must_follow_their_constraints_in_order_and_leave_ports_outwa
     invalid.sheets[0].links[0].route.unresolved = true;
     invalid.validate().unwrap();
 }
+
+#[test]
+fn legends_distinguish_default_regions_links_and_both_ends_of_each_breakout() {
+    let mut e = Editor::new();
+    let area = Shape::new(Kind::Region, "検証エリア", rect(1, 1, 30, 18));
+    let l = Link::new(Endpoint::free(2, 3), Endpoint::free(5, 3));
+    let mut a = Breakout::new(pt(10, 10), Side::Right, 4, "100G", "25G").unwrap();
+    a.output_style.stroke = Some("#BA1122".into());
+    let mut b = Breakout::new(pt(10, 25), Side::Right, 4, "100G", "25G").unwrap();
+    b.output_style.stroke = Some("#12BBAA".into());
+    e.apply(&[
+        add(&area),
+        link(&l),
+        AddBreakout { cable: a },
+        AddBreakout { cable: b },
+    ])
+    .unwrap();
+    let mut legend = Shape::new(Kind::Legend, "凡例", rect(2, 35, 1, 1));
+    legend.entries = e.doc().legend_candidates(e.sheet(), &[]);
+    assert_eq!(legend.entries.len(), 4);
+    e.apply(&[add(&legend)]).unwrap();
+    let doc = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    let scene = render::render(&doc.sheets[0], &doc);
+    let parts = &scene
+        .items
+        .iter()
+        .find(|i| i.id == legend.id)
+        .unwrap()
+        .parts;
+    for color in ["#42617D", "#BA1122", "#12BBAA", "#2563EB"] {
+        assert!(
+            parts
+                .iter()
+                .any(|p| p.style.stroke.as_deref() == Some(color)),
+            "missing {color}"
+        );
+    }
+    assert!(
+        parts
+            .iter()
+            .any(|p| matches!(p.geom, render::Geometry::Box) && p.style.dashed == Some(true))
+    );
+}

@@ -12,11 +12,7 @@ impl App {
             ui.selectable_value(horizontal, true, "横に並べる");
             divider(ui);
             if ui.button("使用中の項目を追加").clicked() {
-                for e in doc.legend_candidates(self.sheet(), &[]) {
-                    if !entries.contains(&e) {
-                        entries.push(e);
-                    }
-                }
+                doc.append_legend(entries, self.sheet(), &[]);
             }
             ui.menu_button("定義から追加", |ui| {
                 eg::ScrollArea::vertical().max_height(255.).show(ui, |ui| {
@@ -49,21 +45,13 @@ impl App {
             ui.push_id(i, |ui| {
                 let mut base = entry.clone();
                 base.description.clear();
-                let (info, style) = doc.entry_info(&base);
+                let (info, _) = doc.entry_info(&base);
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(46., 15.), eg::Sense::hover());
-                    let c = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
-                    if let Some(fill) = &style.fill {
-                        ui.painter()
-                            .rect(r, 2., rgb(fill), (1., c), eg::StrokeKind::Inside);
-                    } else {
-                        line(
-                            ui.painter(),
-                            r.left_center(),
-                            r.right_center(),
-                            eg::Stroke::new(style.width.unwrap_or(2) as f32, c),
-                            style.dashed.unwrap_or(false),
-                        );
+                    let map = canvas::Map::new(r, Vec2::ZERO, 1.);
+                    for part in render::legend_sample(doc, entry, render::frame(0., 1.5, 46., 12.))
+                    {
+                        canvas::paint::primitive(ui.painter(), map, &part, None);
                     }
                     ui.label(emphasis(if info.is_empty() {
                         "独立項目"

@@ -150,19 +150,36 @@ impl Document {
     }
     pub fn legend_candidates(&self, sheet: &Sheet, selection: &[Id]) -> Vec<Entry> {
         let mut entries = vec![];
-        let mut keys = HashSet::new();
+        self.append_legend(&mut entries, sheet, selection);
+        entries
+    }
+    pub fn append_legend(&self, entries: &mut Vec<Entry>, sheet: &Sheet, selection: &[Id]) {
+        let key = |e: &Entry| {
+            (
+                e.preset,
+                self.style(e.preset, &e.style),
+                self.attributes(e.preset, &e.attrs),
+                e.sample.clone(),
+                e.preset.is_none().then(|| e.description.clone()),
+            )
+        };
+        let mut keys: HashSet<_> = entries.iter().map(key).collect();
         let include = |id: Id| selection.is_empty() || selection.contains(&id);
-        let mut add = |id: Option<Id>, local: Style, attrs: Attributes, label: String| {
-            let attributes = self.attributes(id, &attrs);
-            let style = self.style(id, &local);
-            if keys.insert((id, style, attributes)) {
-                entries.push(Entry {
-                    preset: id,
-                    style: local,
-                    attrs,
-                    description: label,
-                    hide_details: false,
-                });
+        let mut add = |id: Option<Id>,
+                       local: Style,
+                       attrs: Attributes,
+                       label: String,
+                       sample: Option<LegendSample>| {
+            let entry = Entry {
+                preset: id,
+                sample,
+                style: local,
+                attrs,
+                description: label,
+                hide_details: false,
+            };
+            if keys.insert(key(&entry)) {
+                entries.push(entry);
             }
         };
         let attrs = |a: &Attributes| {
@@ -197,6 +214,7 @@ impl Document {
                     } else {
                         String::new()
                     },
+                    (s.kind == Kind::Region).then_some(LegendSample::Region),
                 );
             }
         }
@@ -208,7 +226,7 @@ impl Document {
                 } else {
                     String::new()
                 };
-                add(l.preset, l.style.clone(), a, label);
+                add(l.preset, l.style.clone(), a, label, None);
             }
             for id in &l.trunk {
                 add(
@@ -216,6 +234,7 @@ impl Document {
                     Style::default(),
                     Attributes::new(),
                     String::new(),
+                    None,
                 );
             }
         }
@@ -224,9 +243,16 @@ impl Document {
             if let Some(v) = a.get_mut("output_speed") {
                 *v = format!("{} × {v}", b.outputs.len());
             }
-            add(b.preset, b.style.clone(), a, "ブレークアウト".into());
+            add(
+                b.preset,
+                b.style.clone(),
+                a,
+                "ブレークアウト".into(),
+                Some(LegendSample::Breakout {
+                    output: Box::new(b.output_style.clone()),
+                }),
+            );
         }
-        entries
     }
     pub(crate) fn legend_title_rows(&self, legend: &Shape) -> i32 {
         let size = legend.font_size(legend.preset.and_then(|id| self.preset(id).ok()), 14);

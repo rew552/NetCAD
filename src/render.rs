@@ -6,6 +6,7 @@ use crate::{
     *,
 };
 pub use icons::symbol;
+pub use shapes::legend_sample;
 
 pub const INK: &str = "#162D47";
 pub const EDGE: &str = "#345A7B";

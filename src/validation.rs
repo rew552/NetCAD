@@ -260,6 +260,9 @@ impl Document {
                         self.preset(id)?;
                     }
                     e.style.validate()?;
+                    if let Some(LegendSample::Breakout { output }) = &e.sample {
+                        output.validate()?;
+                    }
                     attrs(&e.attrs)?;
                     text(&e.description, 1024)?;
                 }
