@@ -2,6 +2,14 @@
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 if (args.Length == 0) return 2;
+if (args is ["--excel-sample", var cli]) {
+    try {
+        return ExcelCheck.Run(Path.GetFullPath(cli));
+    } catch (Exception error) {
+        Console.Error.WriteLine($"Excel check failed: {error.Message}");
+        return 1;
+    }
+}
 if (args is ["--edit-sample", var source, var target]) {
     SampleEdit.Run(source, target);
     args = [target];
