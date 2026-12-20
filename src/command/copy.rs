@@ -314,6 +314,10 @@ impl Sheet {
                 && fragment.content.cells.len() * count as usize + self.cells.len() <= MAX_CELLS,
             "展開対象が多すぎます"
         );
+        ensure!(
+            storage::encoded_size(&fragment.content)? <= MAX_DOCUMENT / count as usize,
+            "展開後の文書が 32 MiB を超えます。回数を減らしてください"
+        );
         let r = fragment.area;
         for i in 1..=count {
             let delta = if axis == Axis::Row {

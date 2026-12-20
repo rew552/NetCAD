@@ -150,3 +150,47 @@ fn ordinary_close_and_snapshot_dismissal_retire_private_locks() {
     dismiss_snapshot(dir.path(), &path).unwrap();
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn over_budget_repeat_or_sheet_copy_cannot_leave_unsaveable_edits_or_damage_history() {
+    let mut e = Editor::new();
+    let pair = "図".repeat(32_000);
+    let lines = PasteTsv {
+        at: pt(0, 0),
+        text: format!("{pair}\n{pair}"),
+    };
+    e.apply(&[lines]).unwrap();
+    e.mark_saved();
+    let original = e.snapshot();
+    let repeat = |count| Repeat {
+        selection: Selection::cells(rect(0, 0, 1, 2)),
+        axis: Axis::Row,
+        count,
+        gap: 0,
+        number: false,
+    };
+    let error = e.apply(&[repeat(180)]).expect_err("repeat exceeds 32 MiB");
+    assert!(error.message.contains("32 MiB"));
+    assert_eq!(e.snapshot(), original);
+    assert!(!e.dirty() && !e.can_redo());
+    e.apply(&[repeat(90)]).unwrap();
+    let expanded = e.snapshot();
+    assert!(encode(&expanded).is_ok());
+    let serial = e.serial();
+    let error = e
+        .apply(&[
+            SetCell {
+                at: pt(4, 4),
+                text: "変更".into(),
+            },
+            DuplicateSheet { id: e.sheet().id },
+        ])
+        .expect_err("copy exceeds 32 MiB");
+    assert!(error.message.contains("32 MiB"));
+    assert_eq!(e.serial(), serial);
+    assert_eq!(e.snapshot(), expanded);
+    assert!(e.undo() && !e.dirty());
+    assert_eq!(e.snapshot(), original);
+    assert!(e.redo());
+    assert_eq!(e.snapshot(), expanded);
+}

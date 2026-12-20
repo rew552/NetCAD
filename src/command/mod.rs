@@ -199,6 +199,7 @@ pub enum Command {
 struct State {
     doc: Arc<Document>,
     active: Id,
+    size: usize,
 }
 impl State {
     fn current(&self) -> usize {
@@ -611,12 +612,14 @@ impl Editor {
     }
     pub fn from_document(doc: Document) -> Result<Self> {
         doc.validate()?;
+        let size = storage::encoded_size(&doc)?;
         let active = doc.sheets[0].id;
         let saved = Arc::new(doc);
         Ok(Self {
             state: State {
                 doc: saved.clone(),
                 active,
+                size,
             },
             undo: VecDeque::new(),
             redo: vec![],
@@ -656,6 +659,7 @@ impl Editor {
             // Reject bad intermediate states before an ensuing command can use them.
             if !matches!(c, Command::SelectSheet { .. }) {
                 next.doc.validate()?;
+                next.size = storage::encoded_size(next.doc.as_ref())?;
             }
         }
         if self.state.doc != next.doc {
@@ -672,8 +676,11 @@ impl Editor {
                 })
                 .sum::<usize>();
             let limit = (250_000 / (items + 1)).clamp(2, 100);
-            while self.undo.len() > limit {
-                self.undo.pop_front();
+            let mut bytes = self.undo.iter().map(|state| state.size).sum::<usize>();
+            while self.undo.len() > limit || bytes > 4 * MAX_DOCUMENT {
+                if let Some(old) = self.undo.pop_front() {
+                    bytes -= old.size;
+                }
             }
         }
         if self.state.doc != next.doc || self.state.active != next.active {

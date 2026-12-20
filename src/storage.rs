@@ -13,6 +13,32 @@ use tempfile::NamedTempFile;
 pub fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
+
+/// Count the actual pretty-printed representation, including escaping,
+/// indentation and the final newline, without allocating a second document.
+pub(crate) fn encoded_size(value: &impl serde::Serialize) -> Result<usize> {
+    struct Counter(usize);
+    impl Write for Counter {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 = self.0.saturating_add(bytes.len());
+            if self.0 > MAX_DOCUMENT {
+                return Err(std::io::ErrorKind::FileTooLarge.into());
+            }
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut count = Counter(1);
+    let result = serde_json::to_writer_pretty(&mut count, value);
+    ensure!(
+        count.0 <= MAX_DOCUMENT,
+        "保存サイズが 32 MiB を超えています"
+    );
+    result?;
+    Ok(count.0)
+}
 pub fn decode(bytes: &[u8]) -> Result<Document> {
     ensure!(bytes.len() <= MAX_DOCUMENT, "文書が 32 MiB を超えています");
     #[derive(serde::Deserialize)]
@@ -32,16 +58,14 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
     }
     let doc: Document = serde_json::from_slice(bytes)?;
     doc.validate()?;
+    encoded_size(&doc)?;
     Ok(doc)
 }
 pub fn encode(doc: &Document) -> Result<Vec<u8>> {
     doc.validate()?;
-    let mut bytes = serde_json::to_vec_pretty(doc)?;
+    let mut bytes = Vec::with_capacity(encoded_size(doc)?);
+    serde_json::to_writer_pretty(&mut bytes, doc)?;
     bytes.push(b'\n');
-    ensure!(
-        bytes.len() <= MAX_DOCUMENT,
-        "保存サイズが 32 MiB を超えています"
-    );
     Ok(bytes)
 }
 pub fn bounded_read(path: &Path, limit: usize) -> Result<Vec<u8>> {
