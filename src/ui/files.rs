@@ -212,7 +212,7 @@ impl App {
         else {
             return;
         };
-        let data = storage::bounded_read(&path, 256 * 1024).and_then(|bytes| {
+        let data = storage::bounded_read(&path, assets::MAX_SVG_BYTES).and_then(|bytes| {
             String::from_utf8(bytes).map_err(|_| Error::invalid("SVG は UTF-8 で保存してください"))
         });
         let svg = match data {

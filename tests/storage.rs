@@ -194,3 +194,32 @@ fn over_budget_repeat_or_sheet_copy_cannot_leave_unsaveable_edits_or_damage_hist
     assert!(e.redo());
     assert_eq!(e.snapshot(), expanded);
 }
+
+#[test]
+fn svg_import_requires_drawable_local_geometry_and_accepts_xml_headers() {
+    use netcad::assets::validate_svg;
+    let start = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">"#;
+    let path = r#"<path d="M1 1 L8 14 L15 1Z"/>"#;
+    for xml in [
+        "",
+        r#"<rect width="-4" height="5"/>"#,
+        r#"<path d="bad data"/>"#,
+    ] {
+        assert!(
+            validate_svg(&format!("{start}{xml}</svg>")).is_err(),
+            "{xml}"
+        );
+    }
+    let body = format!("{start}<!-- 外形 -->{path}</svg>");
+    let valid = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{body}");
+    validate_svg(&valid).unwrap();
+    let large = format!("{start}{}{path}</svg>", " ".repeat(270 * 1024));
+    validate_svg(&large).unwrap();
+    assert!(validate_svg(&format!("{large}{}", " ".repeat(270 * 1024))).is_err());
+    for prefix in [
+        r#"<?xml-stylesheet type="text/css" href="style.css"?>"#,
+        r#"<!DOCTYPE svg [<!ENTITY name "shape">]>"#,
+    ] {
+        assert!(validate_svg(&format!("{prefix}{start}{path}</svg>")).is_err());
+    }
+}

@@ -1,10 +1,13 @@
 //! A closed set of inline SVG geometry. Never fetch resources or expand external content.
 use crate::{Error, Result};
+use resvg::usvg;
+
+pub const MAX_SVG_BYTES: usize = 512 * 1024;
 
 pub fn validate_svg(svg: &str) -> Result<()> {
     ensure!(
-        svg.len() <= 512 * 1024 && !svg.contains("<!") && !svg.contains("<?"),
-        "SVG は宣言・DTD のない 512 KiB 以下の図形にしてください"
+        svg.len() <= MAX_SVG_BYTES,
+        "SVG は 512 KiB 以下の図形にしてください"
     );
     let tree = roxmltree::Document::parse_with_options(
         svg,
@@ -14,6 +17,10 @@ pub fn validate_svg(svg: &str) -> Result<()> {
         },
     )
     .map_err(|e| Error::invalid(format!("SVG を解析できません。{e}")))?;
+    ensure!(
+        !tree.descendants().any(|n| n.is_pi()),
+        "SVG に処理命令を含めることはできません"
+    );
     let root = tree.root_element();
     ensure!(
         root.tag_name().name() == "svg"
@@ -89,5 +96,15 @@ pub fn validate_svg(svg: &str) -> Result<()> {
             );
         }
     }
+    // Check geometry with the same parser used for display, without allocating
+    // a raster of the dimensions requested by the file.
+    let mut options = usvg::Options::default();
+    options.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    let drawing = usvg::Tree::from_str(svg, &options)
+        .map_err(|e| Error::invalid(format!("SVG を描画できません。{e}")))?;
+    ensure!(
+        !drawing.root().children().is_empty(),
+        "SVG に描画できる図形がありません"
+    );
     Ok(())
 }
