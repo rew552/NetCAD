@@ -87,10 +87,7 @@ impl App {
                     }))
                 }
             }
-            demo.fit(
-                false,
-                demo.preset.and_then(|id| self.edit().doc().preset(id).ok()),
-            );
+            demo.fit(demo.preset.and_then(|id| self.edit().doc().preset(id).ok()));
             ui.label(format!(
                 "合計 {total} ポート　変更後の外形 {} × {} セル",
                 demo.bounds.w, demo.bounds.h
@@ -172,18 +169,17 @@ impl App {
             ui.push_id(p.id, |ui| {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(29., 12.), eg::Sense::hover());
-                    ui.painter().rect_filled(
-                        r,
-                        2.,
-                        rgb(p.style.stroke.as_deref().unwrap_or(render::EDGE)),
-                    );
+                    ui.painter().rect_filled(r, 2., rgb(p.tag_color()));
                     let mut active = ids.contains(&p.id);
                     let vlan = p
                         .attrs
                         .get("vlan")
                         .map_or(String::new(), |v| format!("  VLAN {v}"));
                     if ui
-                        .checkbox(&mut active, format!("{}{vlan}", p.name))
+                        .checkbox(
+                            &mut active,
+                            format!("{}{vlan}", self.edit().doc().preset_title(&p)),
+                        )
                         .changed()
                     {
                         if active {

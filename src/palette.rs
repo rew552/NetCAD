@@ -1,6 +1,6 @@
 //! Built-ins are snapshots inside each new document. Editing one never changes another file.
 use crate::*;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 pub const BREAKOUT_PRESETS: [(&str, usize, &str); 7] = [
     ("40G", 4, "10G"),
     ("100G", 4, "25G"),
@@ -86,7 +86,84 @@ pub fn defaults() -> Vec<Preset> {
     out
 }
 
+impl Preset {
+    pub fn tag_color(&self) -> &str {
+        self.style
+            .stroke
+            .as_deref()
+            .filter(|s| *s != "none")
+            .unwrap_or(render::EDGE)
+    }
+
+    fn short_tag(&self) -> String {
+        self.attrs
+            .get("vlan")
+            .filter(|v| !v.trim().is_empty())
+            .map_or_else(|| self.name.clone(), |v| format!("VLAN {v}"))
+    }
+}
+
 impl Document {
+    // The first short label stays put when adding a preset. A second definition
+    // with the same meaning on paper needs its own key, including in the legend.
+    fn tag_label(&self, preset: &Preset) -> String {
+        let label = preset.short_tag();
+        let Some(index) = self.presets.iter().position(|p| p.id == preset.id) else {
+            return label;
+        };
+        let numbered = label.trim_start().starts_with('#')
+            || label.contains(['\n', '\r', '\t'])
+            || label.chars().count() > 12
+            || self.presets[..index].iter().any(|other| {
+                other.category == Category::Network
+                    && other.tag_color().eq_ignore_ascii_case(preset.tag_color())
+                    && other.short_tag().trim() == label.trim()
+            });
+        if numbered {
+            format!("#{}", index + 1)
+        } else {
+            label
+        }
+    }
+    pub fn preset_title(&self, preset: &Preset) -> String {
+        if preset.category == Category::Network {
+            let tag = self.tag_label(preset);
+            if tag.starts_with('#') {
+                return format!("{} {tag}", preset.name);
+            }
+        }
+        preset.name.clone()
+    }
+    pub(crate) fn trunk_labels(&self, sheet: &Sheet) -> HashMap<Id, String> {
+        if sheet.links.iter().all(|l| l.trunk.is_empty()) {
+            return HashMap::new();
+        }
+        let mut used = HashSet::new();
+        for l in &sheet.links {
+            used.extend(l.preset);
+            used.extend(l.trunk.iter().copied());
+        }
+        for shape in &sheet.shapes {
+            used.extend(shape.preset);
+            used.extend(shape.entries.iter().filter_map(|e| e.preset));
+        }
+        let mut colors: HashMap<_, Vec<_>> = HashMap::new();
+        for p in &self.presets {
+            if p.category == Category::Network && used.contains(&p.id) {
+                colors
+                    .entry(p.tag_color().to_ascii_uppercase())
+                    .or_default()
+                    .push(p);
+            }
+        }
+        colors
+            .into_values()
+            .filter(|group| group.len() > 1)
+            .flatten()
+            .map(|p| (p.id, self.tag_label(p)))
+            .collect()
+    }
+
     pub fn style(&self, preset: Option<Id>, overrides: &Style) -> Style {
         preset
             .and_then(|id| self.preset(id).ok())
@@ -122,7 +199,7 @@ impl Document {
         let attrs = self.attributes(e.preset, &e.attrs);
         let mut parts = vec![];
         if let Some(p) = preset {
-            parts.push(p.name.clone());
+            parts.push(self.preset_title(p));
         }
         if !e.hide_details {
             for k in [

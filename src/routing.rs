@@ -12,10 +12,19 @@ type Connection = (Point, Option<Side>);
 impl Route {
     pub(crate) fn follows_via(&self) -> bool {
         let mut rest = self.points.as_slice();
-        for p in &self.via {
+        for (i, p) in self.via.iter().enumerate() {
             let Some(index) = rest.iter().position(|q| q == p) else {
                 return false;
             };
+            if i > 0
+                && axis_aligned(rest[0], *p)
+                && segments(&rest[..=index])
+                    .map(|(a, b)| i64::from(dist(a, b)))
+                    .sum::<i64>()
+                    != i64::from(dist(rest[0], *p))
+            {
+                return false;
+            }
             // Adjacent waypoints can coincide after a row/column deletion.
             rest = &rest[index..];
         }
@@ -45,7 +54,12 @@ pub(crate) struct Before {
 impl Before {
     pub(crate) fn new(sheet: &Sheet, shift_paths: bool) -> Self {
         Self {
-            bounds: sheet.shapes.iter().map(|s| (s.id, s.bounds)).collect(),
+            bounds: sheet
+                .shapes
+                .iter()
+                .filter(|s| obstacle(s))
+                .map(|s| (s.id, s.bounds))
+                .collect(),
             paths: shift_paths.then(|| {
                 sheet
                     .links
@@ -108,6 +122,9 @@ fn compact(path: impl IntoIterator<Item = Point>) -> Vec<Point> {
 }
 fn dist(a: Point, b: Point) -> i32 {
     (a.x - b.x).abs() + (a.y - b.y).abs()
+}
+fn axis_aligned(a: Point, b: Point) -> bool {
+    a.x == b.x || a.y == b.y
 }
 fn segments(points: &[Point]) -> impl Iterator<Item = Line> + '_ {
     points.windows(2).map(|w| (w[0], w[1]))
@@ -226,7 +243,17 @@ impl Map {
         }
         let deadline = Instant::now() + Duration::from_millis(24);
         let mut from = start;
-        for &to in prior.via.iter().chain(std::iter::once(&finish)) {
+        for (i, &to) in prior.via.iter().chain(std::iter::once(&finish)).enumerate() {
+            // A dragged segment is stored as two consecutive aligned waypoints.
+            // Sharing a line is preferable to undoing the user's adjustment.
+            if i > 0 && i < prior.via.len() && axis_aligned(from, to) {
+                fail |= self.blocks.iter().any(|r| intersects((from, to), *r));
+                if from != to {
+                    result.push(to);
+                }
+                from = to;
+                continue;
+            }
             let (points, ok) = self.between(id, from, to, prior, deadline);
             fail |= !ok;
             result.extend(points.into_iter().skip(1));
@@ -377,6 +404,21 @@ impl Sheet {
             .copied()
             .filter(|s| before.is_some_and(|old| old.bounds.get(&s.id) != Some(&s.bounds)))
             .collect();
+        let mut vacated = vec![];
+        if let Some(old) = before
+            && (self.links.iter().any(|l| l.route.unresolved)
+                || self
+                    .breakouts
+                    .iter()
+                    .any(|b| b.ends().any(|leg| leg.route.unresolved)))
+        {
+            let current: HashMap<_, _> = blocks.iter().map(|s| (s.id, s.bounds)).collect();
+            vacated.extend(
+                old.bounds
+                    .iter()
+                    .filter_map(|(id, r)| (current.get(id) != Some(r)).then_some(*r)),
+            );
+        }
         let mut map = Map::new(self);
         let needs = |id: Id,
                      r: &Route,
@@ -396,13 +438,14 @@ impl Sheet {
                 .is_some_and(|paths| paths.get(&id) != Some(&r.points));
             if r.unresolved {
                 return moved
+                    || vacated.iter().any(|r0| hits(&r.points, *r0))
                     || changed.iter().any(|s| {
                         owners.0 == Some(s.id)
                             || owners.1 == Some(s.id)
                             || hits(&r.points, s.bounds)
                     });
             }
-            if !r.leaves_outward(a.1, b.1) {
+            if !r.leaves_outward(a.1, b.1) || !r.follows_via() {
                 return true;
             }
             let check = if moved { &blocks } else { &changed };

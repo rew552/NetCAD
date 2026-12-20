@@ -45,7 +45,11 @@ pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> 
             .and_then(|id| doc.preset(id).ok())
             .is_some_and(|p| p.category == Category::Network) =>
         {
-            let c = base.stroke.as_deref().unwrap_or(EDGE);
+            let c = base
+                .stroke
+                .as_deref()
+                .filter(|c| *c != "none")
+                .unwrap_or(EDGE);
             vec![
                 Primitive::line(name, (r.x, y), (r.right(), y), &stroke(EDGE, 2).with(&base)),
                 Primitive::new(name, Geometry::Box, frame(x - 7., y - 4., 14., 8.), fill(c)),
@@ -323,7 +327,7 @@ impl Edges {
         result
     }
 }
-pub fn link(doc: &Document, l: &Link) -> Item {
+pub fn link(doc: &Document, l: &Link, tags: &std::collections::HashMap<Id, String>) -> Item {
     let p = &l.route.points;
     let anchor = xy(p[0]);
     let mut item = Item::new(
@@ -371,24 +375,14 @@ pub fn link(doc: &Document, l: &Link) -> Item {
         tag_y = box_.bottom() + 2.;
         text(&mut item, box_, &title, &label(13, false).with(&style));
     }
-    let mut used = std::collections::HashMap::new();
-    for &id in &l.trunk {
-        if let Ok(p) = doc.preset(id) {
-            *used.entry(&p.style.stroke).or_insert(0) += 1;
-        }
-    }
     let mut offset = 0.;
     for (i, &id) in l.trunk.iter().enumerate() {
         let Ok(p) = doc.preset(id) else {
             continue;
         };
-        let color = p.style.stroke.as_deref().unwrap_or(EDGE);
-        let ambiguous = used.get(&p.style.stroke).copied().unwrap_or(0) > 1;
-        let w = if ambiguous {
-            text_width(&p.name, 11) + 10.
-        } else {
-            15.
-        };
+        let color = p.tag_color();
+        let tag = tags.get(&id);
+        let w = tag.map_or(15., |s| text_width(s, 11) + 10.);
         if i % 6 == 0 {
             offset = 0.;
         }
@@ -396,7 +390,7 @@ pub fn link(doc: &Document, l: &Link) -> Item {
             (x - 12.).max(0.) + offset,
             tag_y + (i / 6) as f32 * 19.,
             w,
-            if ambiguous { 16. } else { 10. },
+            if tag.is_some() { 16. } else { 10. },
         );
         item.add(Primitive::new(
             &format!("トランク {}", p.name),
@@ -404,13 +398,15 @@ pub fn link(doc: &Document, l: &Link) -> Item {
             r,
             fill(color),
         ));
-        if ambiguous {
+        if let Some(tag) = tag {
+            let rgb = u32::from_str_radix(color.trim_start_matches('#'), 16).unwrap_or(0);
+            let light = (rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114;
             text(
                 &mut item,
                 r,
-                &p.name,
+                tag,
                 &Style {
-                    color: Some("#FFFFFF".into()),
+                    color: Some(if light > 145000 { INK } else { "#FFFFFF" }.into()),
                     ..label(11, true)
                 },
             );

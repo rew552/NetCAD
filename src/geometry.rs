@@ -164,11 +164,32 @@ impl Shape {
             _ => pt(1, 1),
         }
     }
-    pub fn fit(&mut self, shrink: bool, preset: Option<&Preset>) {
+    pub(crate) fn resize(&mut self, bounds: Rect, preset: Option<&Preset>) {
+        if self.kind == Kind::Device && (bounds.w < self.bounds.w || bounds.h < self.bounds.h) {
+            let required = self.required_depths(preset);
+            let current = self.min_size(preset);
+            // Reduce only a dimension that no longer fits. Keep the leading
+            // band when possible: side ports are positioned below the top band.
+            for (mut deficit, sides) in [
+                (current.y - bounds.h, [Side::Bottom, Side::Top]),
+                (current.x - bounds.w, [Side::Right, Side::Left]),
+            ] {
+                for side in sides {
+                    let i = side as usize;
+                    let amount = deficit.max(0).min((self.depths[i] - required[i]).max(0));
+                    self.depths[i] -= amount;
+                    deficit -= amount;
+                }
+            }
+        }
+        // The command's normal fit pass enforces the minimum outer dimensions.
+        self.bounds = bounds;
+    }
+    pub fn fit(&mut self, preset: Option<&Preset>) {
         if self.kind == Kind::Device {
             let required = self.required_depths(preset);
             for (d, req) in self.depths.iter_mut().zip(required) {
-                *d = if shrink || req == 0 { req } else { req.max(*d) };
+                *d = if req == 0 { req } else { req.max(*d) };
             }
         }
         let min = self.min_size(preset);

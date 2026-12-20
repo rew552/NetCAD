@@ -343,8 +343,9 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
     for s in &sheet.shapes {
         items.insert(s.id, shapes::shape(doc, s));
     }
+    let tags = doc.trunk_labels(sheet);
     for l in &sheet.links {
-        items.insert(l.id, shapes::link(doc, l));
+        items.insert(l.id, shapes::link(doc, l, &tags));
     }
     for b in &sheet.breakouts {
         items.insert(b.id, shapes::breakout(doc, b));

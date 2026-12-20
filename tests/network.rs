@@ -771,3 +771,215 @@ fn legends_distinguish_default_regions_links_and_both_ends_of_each_breakout() {
             .any(|p| matches!(p.geom, render::Geometry::Box) && p.style.dashed == Some(true))
     );
 }
+#[test]
+fn manual_resize_reclaims_port_depth_only_on_the_shortened_axis() {
+    let mut edit = Editor::new();
+    let sw = dev("SW", 12, 4);
+    edit.apply(&[
+        add(&sw),
+        row(sw.id, Side::Top, 1),
+        row(sw.id, Side::Left, 1),
+    ])
+    .unwrap();
+    let ports = edit.sheet().shape(sw.id).unwrap().ports.clone();
+    let mut long = ports.clone();
+    for p in &mut long {
+        p.name = "長い名前のテスト用のポート甲".into();
+    }
+    edit.apply(&[
+        SetPorts {
+            shape: sw.id,
+            ports: long,
+            confirm: false,
+        },
+        SetPorts {
+            shape: sw.id,
+            ports,
+            confirm: false,
+        },
+    ])
+    .unwrap();
+    let device = edit.sheet().shape(sw.id).unwrap();
+    let original = device.bounds;
+    let old_depth = device.depths;
+    assert!(old_depth[0] > 3 && old_depth[2] > 3);
+    let cable = Link::new(port(device, 1), Endpoint::free(3, 20));
+    edit.apply(&[link(&cable)]).unwrap();
+    let old_link = edit.sheet().link(cable.id).unwrap().clone();
+    let resize = |w, h| Resize {
+        id: sw.id,
+        bounds: Rect { w, h, ..original },
+    };
+    edit.apply(&[resize(original.w + 1, original.h)]).unwrap();
+    assert_eq!(edit.sheet().shape(sw.id).unwrap().depths, old_depth);
+    assert_eq!(edit.sheet().link(cable.id).unwrap(), &old_link);
+    edit.apply(&[resize(1, original.h)]).unwrap();
+    let narrow = edit.sheet().shape(sw.id).unwrap();
+    assert_eq!(narrow.depths, [old_depth[0], 0, 3, 0]);
+    assert_eq!(edit.sheet().link(cable.id).unwrap(), &old_link);
+    edit.undo();
+    edit.apply(&[resize(original.w + 1, 1)]).unwrap();
+    let short = edit.sheet().shape(sw.id).unwrap();
+    assert_eq!(short.depths, [3, 0, old_depth[2], 0]);
+    let after = edit.sheet().link(cable.id).unwrap();
+    assert_eq!(after.route.points[0], short.port_layout()[1].point);
+    assert_ne!(after.route.points[0], old_link.route.points[0]);
+    edit.undo();
+    assert_eq!(edit.sheet().link(cable.id).unwrap(), &old_link);
+}
+
+#[test]
+fn moving_or_deleting_a_blocker_retries_only_affected_unresolved_routes() {
+    let mut edit = Editor::new();
+    let block = Shape::new(Kind::Rectangle, "障害物", rect(6, 9, 3, 3));
+    let cable = Link::new(Endpoint::free(1, 10), Endpoint::free(20, 10));
+    let elsewhere = Link::new(Endpoint::free(1, 6), Endpoint::free(20, 6));
+    edit.apply(&[
+        add(&block),
+        link(&cable),
+        link(&elsewhere),
+        SetPath {
+            id: cable.id,
+            mode: PathMode::Orthogonal,
+            via: vec![pt(7, 10)],
+        },
+    ])
+    .unwrap();
+    let before = edit.snapshot();
+    assert!(edit.sheet().link(cable.id).unwrap().route.unresolved);
+    for op in [
+        Move {
+            ids: vec![block.id],
+            delta: pt(0, 10),
+        },
+        Delete {
+            ids: vec![block.id],
+            confirm: true,
+        },
+    ] {
+        edit.apply(&[op]).unwrap();
+        let route = &edit.sheet().link(cable.id).unwrap().route;
+        assert!(!route.unresolved);
+        assert_eq!(route.via, [pt(7, 10)]);
+        assert!(route.points.contains(&pt(7, 10)));
+        assert_eq!(
+            edit.sheet().link(elsewhere.id).unwrap(),
+            before.sheets[0].link(elsewhere.id).unwrap()
+        );
+        edit.undo();
+        assert_eq!(edit.doc(), before.as_ref());
+    }
+}
+
+#[test]
+fn trunk_labels_distinguish_same_color_networks_across_links_and_follow_edits() {
+    let mut edit = Editor::new();
+    let network = |vlan: &str, color: &str| {
+        let mut p = Preset {
+            id: Id::new_v4(),
+            category: Category::Network,
+            name: "管理".into(),
+            ..Default::default()
+        };
+        p.attrs.insert("vlan".into(), vlan.into());
+        p.style.stroke = Some(color.into());
+        p
+    };
+    let a = network("10", "#FFEEFF");
+    let mut b = network("20", "#ffeeff");
+    let mut first = Link::new(Endpoint::free(2, 4), Endpoint::free(30, 4));
+    first.trunk = vec![a.id];
+    let mut second = Link::new(Endpoint::free(2, 9), Endpoint::free(30, 9));
+    second.trunk = vec![b.id];
+    edit.apply(&[
+        AddPreset { preset: a.clone() },
+        AddPreset { preset: b.clone() },
+        link(&first),
+        link(&second),
+        DeletePreset { id: a.id },
+    ])
+    .unwrap();
+    let mut legend = Shape::new(Kind::Legend, "凡例", rect(2, 14, 1, 1));
+    legend.entries = edit.doc().legend_candidates(edit.sheet(), &[]);
+    edit.apply(&[add(&legend)]).unwrap();
+    let labels = |e: &Editor, id: Id| {
+        let scene = render::render(e.sheet(), e.doc());
+        scene
+            .items
+            .iter()
+            .find(|item| item.id == id)
+            .unwrap()
+            .parts
+            .iter()
+            .filter_map(|p| match &p.geom {
+                render::Geometry::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    for (id, vlan) in [(first.id, "10"), (second.id, "20")] {
+        let current = labels(&edit, id);
+        assert!(current.iter().any(|s| s.contains(vlan)), "{current:?}");
+        assert!(labels(&edit, legend.id).iter().any(|s| s.contains(vlan)));
+    }
+    b.attrs.insert("vlan".into(), "10".into());
+    edit.apply(&[UpdatePreset {
+        preset: b.clone(),
+        confirm: true,
+    }])
+    .unwrap();
+    let p = labels(&edit, first.id);
+    let q = labels(&edit, second.id);
+    let desc = labels(&edit, legend.id);
+    assert_ne!(p, q);
+    for tag in [&p[0], &q[0]] {
+        assert!(
+            desc.iter().any(|line| line.contains(tag)),
+            "{tag:?} {desc:?}"
+        );
+    }
+    b.style.stroke = Some("#51B8A5".into());
+    edit.apply(&[UpdatePreset {
+        preset: b,
+        confirm: true,
+    }])
+    .unwrap();
+    assert!(labels(&edit, first.id).is_empty() && labels(&edit, second.id).is_empty());
+}
+
+#[test]
+fn explicit_straight_section_beats_overlap_cost_and_flags_blockers() {
+    let mut edit = Editor::new();
+    let line = Link::new(Endpoint::free(0, 1), Endpoint::free(16, 1));
+    let parallel = Link::new(Endpoint::free(0, 2), Endpoint::free(16, 2));
+    let via = vec![pt(0, 2), pt(16, 2)];
+    edit.apply(&[
+        link(&line),
+        link(&parallel),
+        SetPath {
+            id: line.id,
+            mode: PathMode::Orthogonal,
+            via: via.clone(),
+        },
+    ])
+    .unwrap();
+    let expected = [pt(0, 1), pt(0, 2), pt(16, 2), pt(16, 1)];
+    let route = &edit.sheet().link(line.id).unwrap().route;
+    assert_eq!(route.points, expected);
+    assert!(!route.unresolved);
+    let block = Shape::new(Kind::Rectangle, "X", rect(6, 1, 3, 2));
+    edit.apply(&[add(&block)]).unwrap();
+    let waiting = &edit.sheet().link(line.id).unwrap().route;
+    assert_eq!(waiting.via, via);
+    assert!(waiting.unresolved);
+    assert_eq!(waiting.points, expected);
+    edit.apply(&[Move {
+        ids: vec![block.id],
+        delta: pt(0, 7),
+    }])
+    .unwrap();
+    assert_eq!(edit.sheet().link(line.id).unwrap().route.points, expected);
+    assert!(!edit.sheet().link(line.id).unwrap().route.unresolved);
+    edit.undo();
+    assert!(edit.sheet().link(line.id).unwrap().route.unresolved);
+}

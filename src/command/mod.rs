@@ -220,6 +220,7 @@ impl State {
             c,
             AddShape { .. }
                 | UpdateShape { .. }
+                | Delete { .. }
                 | Move { .. }
                 | Resize { .. }
                 | AddPorts { .. }
@@ -311,9 +312,8 @@ impl State {
                     .iter_mut()
                     .find(|s| s.id == *id)
                     .ok_or_else(|| Error::invalid("図形を選択してください"))?;
-                s.bounds = *bounds;
-                s.fit(
-                    true,
+                s.resize(
+                    *bounds,
                     s.preset
                         .and_then(|id| doc.presets.iter().find(|p| p.id == id)),
                 );
@@ -553,7 +553,6 @@ impl Document {
                 "機器サイズ、座標、ポート数が範囲外です"
             );
             s.fit(
-                false,
                 s.preset
                     .and_then(|id| self.presets.iter().find(|p| p.id == id)),
             );
