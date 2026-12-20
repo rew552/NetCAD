@@ -358,33 +358,41 @@ impl App {
             let r = self.highlight(map, range);
             p.rect_filled(r, 0., Color::from_rgba_unmultiplied(4, 142, 143, 19));
         }
+        let pos = pointer.filter(|p| zone.contains(*p) || self.view.drag.is_some());
+        let sheet = &doc.sheets[self.index()];
+        let hover = pos
+            .filter(|_| self.view.inline.is_none())
+            .map(|at| map.hit(sheet, &scene, self.selection.ids(), at))
+            .unwrap_or(Hit::Cell);
+        let members = self
+            .single()
+            .and_then(|id| sheet.shape(id).ok())
+            .filter(|x| x.kind.is_bundle())
+            .map(|x| x.members.as_slice())
+            .unwrap_or_default();
         for item in &scene.items {
             if !p.clip_rect().intersects(map.rect(item.bounds).expand(10.)) {
                 continue;
             }
+            // Highlight geometry below the wire itself and its label, preserving
+            // the foreground order of text, VLAN tags and overlapping devices.
+            self.wire_highlight(&p, map, item, hover, members);
             for part in &item.parts {
                 paint::primitive(&p, map, part, Some((&mut self.view.images, &doc)));
-            }
-            if item.unresolved {
-                for part in &item.parts {
-                    if let Geometry::Line { a, b, .. } = part.geom {
-                        line(
-                            &p,
-                            map.xy(a.0, a.1),
-                            map.xy(b.0, b.1),
-                            eg::Stroke::new(2.0_f32, AMBER),
-                            true,
-                        );
-                    }
+                if item.unresolved
+                    && let Geometry::Line { a, b, .. } = part.geom
+                {
+                    line(
+                        &p,
+                        map.xy(a.0, a.1),
+                        map.xy(b.0, b.1),
+                        eg::Stroke::new(2.0_f32, AMBER),
+                        true,
+                    );
                 }
             }
         }
-        self.overlay(
-            &p,
-            map,
-            &scene,
-            pointer.filter(|p| zone.contains(*p) || self.view.drag.is_some()),
-        );
+        self.overlay(&p, map, &scene, pos, hover);
         self.inline(ui, map);
     }
 }

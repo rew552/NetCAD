@@ -2,10 +2,7 @@ use super::*;
 use actions::bounds;
 use eg::{Align2, FontId, Painter, Stroke, StrokeKind};
 const GRID: Color = Color::from_rgb(230, 236, 241);
-const DOT: Color = Color::from_rgb(6, 132, 136);
-fn dot(p: &Painter, pos: Pos2, color: Color) {
-    p.circle(pos, 4., Color::WHITE, (1.6, color));
-}
+const TARGET: Color = Color::from_rgb(6, 132, 136);
 fn handle(p: &Painter, pos: Pos2, color: Color) {
     p.rect(
         eg::Rect::from_center_size(pos, vec2(8., 8.)),
@@ -110,7 +107,44 @@ impl App {
             Stroke::NONE,
         ));
     }
-    pub(super) fn overlay(&self, p: &Painter, m: Map, scene: &Scene, pos: Option<Pos2>) {
+    pub(super) fn wire_highlight(
+        &self,
+        p: &Painter,
+        m: Map,
+        item: &render::Item,
+        hover: Hit,
+        members: &[Id],
+    ) {
+        let chosen = self.selection.ids().contains(&item.id);
+        if !(chosen || hover.id() == Some(item.id) || members.contains(&item.id))
+            || self.sheet().shape(item.id).is_ok()
+        {
+            return;
+        }
+        let color = if self.sheet().locked(item.id) {
+            AMBER
+        } else if chosen {
+            BLUE
+        } else {
+            TARGET
+        };
+        for part in &item.parts {
+            if let Geometry::Line { a, b, .. } = part.geom {
+                p.line_segment(
+                    [m.xy(a.0, a.1), m.xy(b.0, b.1)],
+                    Stroke::new(6.0_f32, color.gamma_multiply(0.28)),
+                );
+            }
+        }
+    }
+    pub(super) fn overlay(
+        &self,
+        p: &Painter,
+        m: Map,
+        scene: &Scene,
+        pos: Option<Pos2>,
+        hover: Hit,
+    ) {
         let s = self.sheet();
         let ids = self.selection.ids();
         if let Some(range) = self.selection.range() {
@@ -133,17 +167,11 @@ impl App {
                 Stroke::new(1.5_f32, if clip.cut { AMBER } else { ACCENT }),
             );
         }
-        let hover = pos.map(|at| m.hit(s, scene, ids, at)).unwrap_or(Hit::Cell);
         let selected = self.single();
-        let members = selected
-            .and_then(|id| s.shape(id).ok())
-            .filter(|x| x.kind.is_bundle())
-            .map(|x| x.members.as_slice())
-            .unwrap_or_default();
         for item in &scene.items {
             let chosen = ids.contains(&item.id);
             let hovered = hover.id() == Some(item.id) && self.view.inline.is_none();
-            if !(chosen || hovered || members.contains(&item.id)) {
+            if !(chosen || hovered) {
                 continue;
             }
             let color = if s.locked(item.id) {
@@ -151,7 +179,7 @@ impl App {
             } else if chosen {
                 BLUE
             } else {
-                DOT
+                TARGET
             };
             if let Ok(shape) = s.shape(item.id) {
                 let r = m.rect(shape.bounds.into());
@@ -175,47 +203,34 @@ impl App {
                 {
                     for side in Side::ALL {
                         let loc = side.point(shape.bounds, side.length(shape.bounds) / 2);
-                        if shape.anchor(*side, side.length(shape.bounds) / 2).is_ok() {
-                            dot(p, m.point(loc), DOT);
+                        if !shape.ports.iter().any(|port| port.side == *side)
+                            && shape.anchor(*side, side.length(shape.bounds) / 2).is_ok()
+                        {
+                            handle(p, m.point(loc), TARGET);
                         }
                     }
                     for port in shape.port_layout() {
                         if self.port == Some(port.id) || hover == Hit::Port(shape.id, port.id) {
                             let area = m.rect(port.bounds.into());
                             p.rect_filled(area, 1., Color::from_rgba_unmultiplied(6, 114, 116, 30));
-                            outline(p, area, DOT);
+                            outline(p, area, TARGET);
                         }
-                        dot(p, m.point(port.point), DOT);
                     }
                 }
-            } else {
-                for part in &item.parts {
-                    if let Geometry::Line { a, b, .. } = part.geom {
-                        p.line_segment(
-                            [m.xy(a.0, a.1), m.xy(b.0, b.1)],
-                            Stroke::new(6.0_f32, color.gamma_multiply(0.28)),
-                        );
+            } else if chosen && selected.is_some() {
+                if let Ok(l) = s.link(item.id) {
+                    let pts = &l.route.points;
+                    for &at in pts {
+                        handle(p, m.point(at), color);
                     }
-                }
-                if chosen && selected.is_some() {
-                    if let Ok(l) = s.link(item.id) {
-                        let pts = &l.route.points;
-                        for (i, &at) in pts.iter().enumerate() {
-                            if i == 0 || i == pts.len() - 1 {
-                                dot(p, m.point(at), color)
-                            } else {
-                                handle(p, m.point(at), color)
-                            }
-                        }
-                        for &at in &l.route.via {
-                            p.circle_filled(m.point(at), 3., AMBER);
-                        }
-                    } else if let Ok(b) = s.cable(item.id) {
-                        handle(p, m.point(b.junction), color);
-                        for leg in b.ends() {
-                            if let Ok((at, _)) = s.resolve(&leg.end) {
-                                dot(p, m.point(at), color);
-                            }
+                    for &at in &l.route.via {
+                        p.circle_filled(m.point(at), 3., AMBER);
+                    }
+                } else if let Ok(b) = s.cable(item.id) {
+                    handle(p, m.point(b.junction), color);
+                    for leg in b.ends() {
+                        if let Ok((at, _)) = s.resolve(&leg.end) {
+                            handle(p, m.point(at), color);
                         }
                     }
                 }
@@ -265,8 +280,8 @@ impl App {
                 line(p, first, middle, stroke, true);
                 line(p, middle, end, stroke, true);
             }
-            dot(p, first, BLUE);
-            dot(p, end, DOT);
+            handle(p, first, BLUE);
+            handle(p, end, TARGET);
         };
         match &self.view.drag {
             Some(Gesture::Wire(start, mode)) => wire(start, *mode),
@@ -310,7 +325,7 @@ impl App {
                 if let Ok(shape) = s.shape(*id)
                     && let Ok((q, _)) = s.resolve(&shape.anchor_at(to))
                 {
-                    dot(p, m.point(q), DOT);
+                    handle(p, m.point(q), TARGET);
                 }
             }
             Some(Gesture::Handle(hit, at)) => match *hit {
@@ -355,12 +370,12 @@ impl App {
                         let points = &link.route.points;
                         let fixed = points[if start { 1 } else { points.len() - 2 }];
                         line(p, m.point(fixed), target(), stroke, true);
-                        dot(p, target(), DOT);
+                        handle(p, target(), TARGET);
                     }
                 }
                 _ => {
                     line(p, m.point(*at), target(), stroke, true);
-                    dot(p, target(), DOT);
+                    handle(p, target(), TARGET);
                 }
             },
             None if m.zone.contains(pos) && self.view.inline.is_none() => {
@@ -372,12 +387,12 @@ impl App {
                     Tool::Draw(_) | Tool::Icon(_) | Tool::Asset(_) => {
                         shadow(m.rect(bounds(self.view.drop.unwrap_or(self.tool), to, None).into()))
                     }
-                    Tool::Cable => dot(p, pointer, BLUE),
+                    Tool::Cable => handle(p, pointer, BLUE),
                     Tool::Link(mode) => {
                         if let Some(start) = &self.view.wire {
                             wire(start, mode)
                         } else {
-                            dot(p, target(), DOT)
+                            handle(p, target(), TARGET)
                         }
                     }
                     _ => {}

@@ -1051,3 +1051,55 @@ fn invalid_property_input_cannot_close_a_clean_document() {
     assert!(matches!(app.dialog, Some(Dialog::Unsaved(Next::Quit))));
     assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text.len(), 32767);
 }
+
+#[test]
+fn selected_port_and_device_use_the_cell_edge_without_round_connection_markers() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.place(Tool::Draw(Kind::Device), pt(3, 4), None);
+    let id = app.single().unwrap();
+    assert!(app.exec(Command::AddPorts {
+        shape: id,
+        side: Side::Bottom,
+        prefix: "GE".into(),
+        start: "01".into(),
+        count: 4
+    }));
+    let port = app.sheet().shape(id).unwrap().port_layout()[1];
+    app.objects(vec![id], Some(port.id));
+    draw_ui(&mut app, &ctx, vec![]);
+    let output = draw_ui(&mut app, &ctx, vec![]);
+    let map = app.view.map.unwrap();
+    let pos = map.point(port.point);
+    assert!(
+        !output
+            .shapes
+            .iter()
+            .any(|s| matches!(&s.shape, eg::Shape::Circle(c) if c.center.distance(pos)<2.))
+    );
+    let scene = app.scene();
+    assert_eq!(
+        map.hit(app.sheet(), &scene, &[id], pos),
+        canvas::Hit::Port(id, port.id)
+    );
+}
+
+#[test]
+fn selected_wire_highlight_does_not_cross_over_text() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.connect(
+        Endpoint::Free { at: pt(3, 4) },
+        Endpoint::Free { at: pt(17, 4) },
+        PathMode::Orthogonal,
+    );
+    app.set_text("認証系の回線".into());
+    draw_ui(&mut app, &ctx, vec![]);
+    let output = draw_ui(&mut app, &ctx, vec![]);
+    let map = app.view.map.unwrap();
+    let halo=output.shapes.iter().position(|s|matches!(&s.shape, eg::Shape::LineSegment{points,stroke} if stroke.width==6. && points[0].distance(map.point(pt(3,4))) < 2.)).unwrap();
+    let label=output.shapes.iter().position(|s|matches!(&s.shape, eg::Shape::Text(t) if t.galley.text()=="認証系の回線" && map.zone.contains(t.pos))).unwrap();
+    assert!(halo < label);
+}
