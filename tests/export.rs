@@ -356,3 +356,65 @@ fn editable_arrows_keep_their_direction_and_exact_zero_height_or_width_in_excel(
         [("1", "0", "1143000", "0"), ("0", "1", "0", "685800")]
     );
 }
+
+#[test]
+fn xlsx_limits_preserve_the_original_value_and_existing_destination() {
+    let mut e = Editor::new();
+    let cell = pt(2, 3);
+    let mut value = "行\n".repeat(253);
+    e.apply(&[SetCell {
+        at: cell,
+        text: value.clone(),
+    }])
+    .unwrap();
+    xlsx(e.doc()).unwrap();
+    value.push('\n');
+    e.apply(&[SetCell {
+        at: cell,
+        text: value.clone(),
+    }])
+    .unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("原本.xlsx");
+    std::fs::write(&path, b"original").unwrap();
+    let error = write(&path, e.doc(), 0).unwrap_err();
+    assert!(error.message.contains("C4") && error.message.contains("253"));
+    assert_eq!(std::fs::read(&path).unwrap(), b"original");
+    assert_eq!(e.sheet().cell(cell).unwrap().text, value);
+    assert!(svg(&render(e.sheet(), e.doc()), e.doc()).is_ok());
+}
+
+#[test]
+fn xlsx_limits_count_distinct_fonts_fills_and_borders_across_sheets() {
+    for (kind, count) in [("フォント", 511), ("塗り", 254), ("罫線", 255)] {
+        let item = |i: i32| {
+            let mut style = Style::default();
+            let color = Some(format!("#{i:06X}"));
+            match kind {
+                "フォント" => style.color = color,
+                "塗り" => style.fill = color,
+                _ => {
+                    style.stroke = color;
+                    style.borders = Some(15);
+                }
+            }
+            Cell {
+                at: pt(i, 0),
+                text: "表".into(),
+                style,
+            }
+        };
+        let mut d = Document::default();
+        d.sheets[0].cells = (0..count).map(item).collect();
+        let mut second = Document::default().sheets.remove(0);
+        second.name = "追加".into();
+        second.cells.push(item(0));
+        d.sheets.push(second);
+        assert!(xlsx(&d).is_ok(), "{kind}");
+        d.sheets[1].cells.push(item(count));
+        let Err(e) = xlsx(&d) else {
+            panic!("missing {kind} limit")
+        };
+        assert!(e.message.contains(kind), "{e}");
+    }
+}

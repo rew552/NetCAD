@@ -206,3 +206,4 @@ ibisOffice 0.8.13で読み取り前後だけを比較すると検出できない
 ### Windowsの受け入れ状況
 
 [Windows実機の確認表](windows-check.md)に手順、合格条件、記録項目をまとめた。Mac上で[実機試験用の補助ツール](../tests/validate/ExcelCheck.cs)のビルド、CLIでの合成図面作成・出力、SDK検査、編集対象7要素の特定を実行。Windows以外ではExcel実行を行わず終了コード2になることを確認した。WindowsでのCOM実行、修復警告の有無、Excelでの編集・保存、Windowsの起動・DPI・IME・クリップボード・VDIは未検証。
+[出力試験](../tests/export.rs)でセル内改行253個と254個、ブックをまたがず2シートに分けたフォント・塗り・罫線の種類数を境界の前後で確認した。失敗時に以前の出力ファイルと元データを維持する。[ibisOfficeでの再検査](../tests/ibis_roundtrip.py)では「文字列」シートのN6・N8・N10・N12・N14の読み取り値も保存前後で照合し、原版とSDK編集版の両方で一致した。

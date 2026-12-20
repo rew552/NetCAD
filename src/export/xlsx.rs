@@ -133,6 +133,11 @@ fn worksheet(
             write!(out, r#"<row r="{row}" ht="18" customHeight="1">"#).unwrap();
         }
         let name = cell_name(c.at);
+        ensure!(
+            c.text.bytes().filter(|b| *b == b'\n').count() <= 253,
+            "「{}」の {name} の改行がExcelの上限（253個）を超えています。複数のセルに分けてください",
+            sheet.name
+        );
         let style = styles.index(&c.style)?;
         if c.text.is_empty() {
             write!(out, r#"<c r="{name}" s="{style}"/>"#).unwrap();
@@ -241,7 +246,7 @@ pub fn xlsx(doc: &Document) -> Result<Output> {
     rels.push(("styles", "styles.xml".into()));
     package.rels("xl/_rels/workbook.xml.rels", &rels)?;
     package.xml("xl/workbook.xml", &(book + "</sheets></workbook>"))?;
-    package.xml("xl/styles.xml", &styles.xml())?;
+    package.xml("xl/styles.xml", &styles.xml()?)?;
     package.xml("[Content_Types].xml", &(types + "</Types>"))?;
     Ok(Output {
         bytes: package.0.finish()?.into_inner(),

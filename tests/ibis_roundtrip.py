@@ -84,10 +84,20 @@ def run(binary, original, folder, validator):
         def boxes(shapes):
             return sorted(tuple(s[k] for k in ("name", "x", "y", "width", "height")) for s in shapes)
 
+        def check_literals(handle):
+            if "文字列" not in sheets:
+                return
+            for address, value in (("N6", "=1+1"), ("N8", "=[帳票.xlsx]Sheet1!A1"),
+                                   ("N10", "東館\n接続先 01"), ("N12", "00001"),
+                                   ("N14", "_x0041_ & <確認>")):
+                rows = call("xlsx_get_cells", document_id=handle, sheet="文字列", range=address)["rows"]
+                assert rows == [[value]], (address, value, rows)
+
         print(send(proc, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
               "clientInfo": {"name": "NetCAD-test", "version": "1"}})["serverInfo"])
         send(proc, "notifications/initialized", {}, False)
         before = call("app_open_document", path=str(source))["document_id"]
+        check_literals(before)
         snapshots = {s: items(before, s) for s in sheets}
         for s in sheets:
             check_geometry(snapshots[s], expected_boxes(models[s]))
@@ -103,6 +113,7 @@ def run(binary, original, folder, validator):
         saved = call("app_save_document", document_id=before, path=str(target))
         assert saved["saved"] and not saved.get("warnings"), saved
         after = call("app_open_document", path=str(target))["document_id"]
+        check_literals(after)
         assert call("xlsx_get_cells", document_id=after, sheet=first, range="A50")["rows"] == [["確認済"]]
         for s in sheets:
             assert boxes(snapshots[s]) == boxes(items(after, s)), f"changed shape coordinates in {s}"

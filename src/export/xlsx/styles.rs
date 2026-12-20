@@ -13,13 +13,17 @@ impl Table {
         if let Some(i) = self.ids.get(s) {
             return Ok(*i);
         }
-        ensure!(self.list.len() < 60000, "セル書式が多すぎます");
+        // One record is reserved for the built-in Normal style.
+        ensure!(
+            self.list.len() + 1 < 65_490,
+            "Excelで使用できるセル書式は標準を含め65,490種類までです"
+        );
         self.list.push(s.clone());
         let i = self.list.len();
         self.ids.insert(s.clone(), i);
         Ok(i)
     }
-    pub fn xml(&self) -> String {
+    pub fn xml(&self) -> Result<String> {
         let mut fonts =
             vec![r#"<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>"#.to_owned()];
         let mut fills = vec![
@@ -48,7 +52,7 @@ impl Table {
                 xml(style.font.as_deref().unwrap_or(render::FONT))
             )
             .unwrap();
-            let font_id = intern(&mut fonts, font);
+            let font_id = intern(&mut fonts, font, 512, "フォント")?;
             let fill = if let Some(bg) = style.fill.as_ref().filter(|x| *x != "none") {
                 intern(
                     &mut fills,
@@ -56,7 +60,9 @@ impl Table {
                         r#"<fill><patternFill patternType="solid"><fgColor rgb="FF{}"/><bgColor indexed="64"/></patternFill></fill>"#,
                         rgb(bg)
                     ),
-                )
+                    256,
+                    "塗り",
+                )?
             } else {
                 0
             };
@@ -82,7 +88,7 @@ impl Table {
                         .unwrap();
                     }
                 }
-                intern(&mut borders, b + "</border>")
+                intern(&mut borders, b + "</border>", 256, "罫線")?
             };
             let align = match style.align.unwrap_or_default() {
                 Align::Left => "left",
@@ -112,13 +118,19 @@ impl Table {
             )
             .unwrap();
         }
-        xml + r#"<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>"#
+        Ok(
+            xml + r#"<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>"#
+        )
     }
 }
-fn intern(list: &mut Vec<String>, s: String) -> usize {
+fn intern(list: &mut Vec<String>, s: String, limit: usize, kind: &str) -> Result<usize> {
     if let Some(i) = list.iter().position(|item| item == &s) {
-        return i;
+        return Ok(i);
     }
+    ensure!(
+        list.len() < limit,
+        "Excel用のセルの{kind}は標準書式を含めてブック全体で{limit}種類までです。書式を統一してください"
+    );
     list.push(s);
-    list.len() - 1
+    Ok(list.len() - 1)
 }
