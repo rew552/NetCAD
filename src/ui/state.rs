@@ -244,6 +244,9 @@ impl App {
         self.batch(vec![command])
     }
     pub fn batch(&mut self, ops: Vec<Command>) -> bool {
+        if self.view.inline.is_some() && !self.commit_text() {
+            return false;
+        }
         let sheet = self.sheet().id;
         match self.ws.editor.apply(&ops) {
             Ok(()) => {
@@ -310,6 +313,9 @@ impl App {
         }
     }
     pub fn history(&mut self, redo: bool) {
+        if !self.commit_text() {
+            return;
+        }
         self.cancel();
         let before = self.sheet().id;
         let changed = if redo {
@@ -330,6 +336,9 @@ impl App {
         self.tool = Tool::Select;
     }
     pub fn use_tool(&mut self, t: Tool) {
+        if !self.commit_text() {
+            return;
+        }
         self.cancel();
         self.tool = t;
     }

@@ -887,3 +887,48 @@ fn adding_legend_items_again_keeps_the_edited_description_without_duplicates() {
     assert_eq!(entries.len(), edit.entries.len());
     assert_eq!(entries[0], edit.entries[0]);
 }
+
+#[test]
+fn changing_tools_or_sheets_preserves_the_text_in_the_original_cell() {
+    let mut app = App::default();
+    app.begin_text(Some("確定".into()));
+    app.use_tool(Tool::Draw(Kind::Device));
+    assert!(app.view.inline.is_none());
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "確定");
+    app.use_tool(Tool::Select);
+    app.cell(pt(1, 2), false);
+    app.begin_text(Some("構成図".into()));
+    app.add_sheet();
+    assert!(app.view.inline.is_none());
+    assert_eq!(
+        app.edit().doc().sheets[0].cell(pt(1, 2)).unwrap().text,
+        "構成図"
+    );
+    assert!(app.sheet().cells.is_empty());
+    app.begin_text(Some("元に戻す".into()));
+    app.history(false);
+    assert!(app.sheet().cells.is_empty());
+    assert_eq!(app.index(), 1);
+    app.history(true);
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "元に戻す");
+}
+
+#[test]
+fn invalid_or_composing_text_stays_editable_when_switching_context() {
+    let mut app = App::default();
+    app.add_sheet();
+    let id = app.edit().doc().sheets[0].id;
+    app.begin_text(Some("へんしゅう".into()));
+    app.view.inline.as_mut().unwrap().composing = true;
+    assert!(!app.exec(Command::SelectSheet { id }));
+    assert_ne!(app.sheet().id, id);
+    assert_eq!(app.view.inline.as_ref().unwrap().text, "へんしゅう");
+    app.cancel();
+    app.begin_text(Some("a".repeat(32768)));
+    app.use_tool(Tool::Draw(Kind::Device));
+    assert_eq!(app.tool, Tool::Select);
+    app.history(false);
+    assert_ne!(app.sheet().id, id);
+    assert_eq!(app.view.inline.as_ref().unwrap().text.len(), 32768);
+    assert!(app.sheet().cells.is_empty());
+}

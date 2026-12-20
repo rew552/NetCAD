@@ -81,6 +81,11 @@ impl Sheet {
                 }
             }
         }
+        // Spreadsheet readers treat a trailing newline as a row terminator.
+        // Terminate a final empty field too, including a single blank cell.
+        if range.w == 1 && (output.is_empty() || output.ends_with("\r\n")) {
+            output.push_str("\r\n");
+        }
         Ok(output)
     }
 }

@@ -360,3 +360,20 @@ fn row_and_column_operations_refuse_to_displace_a_locked_cable() {
         assert_eq!(e.snapshot(), before);
     }
 }
+
+#[test]
+fn tsv_preserves_blank_rows_at_the_end_of_a_single_column() {
+    let mut e = Editor::new();
+    e.apply(&[put(1, 1, "会議室\n増設")]).unwrap();
+    for height in 1..=4 {
+        for x in 1..=2 {
+            let text = e.sheet().tsv(rect(x, 1, 1, height)).unwrap();
+            let rows = tsv::parse(&text).unwrap();
+            assert_eq!(rows.len(), height as usize);
+            assert_eq!(rows[0][0], if x == 1 { "会議室\n増設" } else { "" });
+            assert!(rows.iter().skip(1).all(|r| r == &[""]));
+            assert!(!text.is_empty());
+        }
+    }
+    assert_eq!(tsv::parse("外部\r\n").unwrap(), vec![vec!["外部"]]);
+}
