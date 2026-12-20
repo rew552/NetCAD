@@ -219,3 +219,92 @@ fn mcp_rejects_escape_unsupported_extensions_and_silent_overwrite() {
     assert!(!dir.path().join("escaped.ncad").exists());
     assert!(!root.join("anything.exe").exists());
 }
+
+#[test]
+fn cli_reports_moved_device_and_following_links_and_finds_effective_network_attributes() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let run = |args: &[&str]| cli(root, args, true);
+    let r = run(&["sample", "campus.ncad"]);
+    let (doc, _) = storage::read(&root.join("campus.ncad")).unwrap();
+    let sheet = &doc.sheets[0];
+    let device = sheet.shapes.iter().find(|s| s.name == "WEB-01").unwrap();
+    let affected: Vec<_> = sheet
+        .links
+        .iter()
+        .filter(|l| l.start.owner() == Some(device.id) || l.end.owner() == Some(device.id))
+        .map(|l| json!(l.id))
+        .collect();
+    assert_eq!(affected.len(), 2);
+    fs::write(
+        root.join("move.json"),
+        json!([{"op":"move","ids":[device.id],"delta":{"x":1,"y":0}}]).to_string(),
+    )
+    .unwrap();
+    let moved = run(&[
+        "apply",
+        "campus.ncad",
+        "--revision",
+        r["revision"].as_str().unwrap(),
+        "move.json",
+    ]);
+    let diff = &moved["diff"]["changed_sheets"][0];
+    let updates = diff["updated"].as_array().expect("updated ids");
+    assert!(updates.contains(&json!(device.id)) && affected.iter().all(|id| updates.contains(id)));
+    assert_eq!(updates.len(), 3);
+    assert_eq!(diff["added"], json!([]));
+    let matches = run(&["search", "campus.ncad", "192.0.2.0/24"]);
+    let hits = matches["matches"].as_array().unwrap();
+    for name in ["業務系", "業務ネットワーク", "トランク", "凡例"] {
+        assert!(hits.iter().any(|hit| hit["name"] == name), "missing {name}");
+    }
+    assert!(!hits.iter().any(|hit| hit["name"] == "管理ネットワーク"));
+    let port = &device.port_layout()[0];
+    let found = run(&["search", "campus.ncad", &port.id.to_string()]);
+    let matches = found["matches"].as_array().unwrap();
+    let hit = matches.iter().find(|h| h["kind"] == "port").unwrap();
+    assert_eq!(hit["at"], json!(port.point.shifted(netcad::pt(1, 0))));
+    assert!(matches.iter().any(|h| h["kind"] == "link"));
+
+    // A definition-only change still changes the visible network, trunk and legend.
+    let mut p = doc
+        .presets
+        .iter()
+        .find(|p| p.name == "業務系")
+        .unwrap()
+        .clone();
+    p.style.stroke = Some("#B83025".into());
+    fs::write(
+        root.join("preset.json"),
+        json!([{"op":"update_preset","preset":p,"confirm":true}]).to_string(),
+    )
+    .unwrap();
+    let changed = run(&[
+        "apply",
+        "campus.ncad",
+        "--revision",
+        moved["revision"].as_str().unwrap(),
+        "preset.json",
+    ]);
+    let sheets = changed["diff"]["changed_sheets"].as_array().unwrap();
+    assert_eq!(sheets.len(), 1);
+    assert_eq!(sheets[0]["id"], json!(doc.sheets[1].id));
+    let changed_ids = sheets[0]["updated"].as_array().unwrap();
+    for hit in hits.iter().filter(|h| h["object"].is_string()) {
+        assert!(changed_ids.contains(&hit["object"]));
+    }
+
+    let mut local = doc.clone();
+    let segment = &mut local.sheets[1].shapes[0];
+    let id = segment.id;
+    segment
+        .attrs
+        .insert("subnet".into(), "203.0.113.0/24".into());
+    let has = |q| {
+        netcad::integration::search(&local, q, 100)
+            .iter()
+            .any(|h| h.id == Some(id))
+    };
+    assert!(has("203.0.113.0/24"));
+    assert!(!has("192.0.2.0/24"));
+}

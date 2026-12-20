@@ -7,13 +7,13 @@ use std::{
 
 const USAGE: &str = "NetCAD 0.1.0
   netcad [図面.ncad]
-  netcad new|sample 図面.ncad
-  netcad inspect 図面.ncad [--summary]
-  netcad search 図面.ncad 検索語
-  netcad apply 図面.ncad --revision SHA256 コマンド.json|-
-  netcad export 図面.ncad 出力.xlsx|出力.svg|出力.png [--sheet 番号]
-  netcad schema
-  netcad mcp --root 作業フォルダー
+  netcad-cli new|sample 図面.ncad
+  netcad-cli inspect 図面.ncad [--summary]
+  netcad-cli search 図面.ncad 検索語
+  netcad-cli apply 図面.ncad --revision SHA256 コマンド.json|-
+  netcad-cli export 図面.ncad 出力.xlsx|出力.svg|出力.png [--sheet 番号]
+  netcad-cli schema
+  netcad-cli mcp --root 作業フォルダー
 シート番号は1から。XLSXは全シート。新規作成・出力先には未使用の名前を指定してください。";
 
 pub fn run(args: Vec<OsString>) -> ExitCode {

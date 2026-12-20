@@ -640,13 +640,18 @@ impl App {
             values.join("  ")
         };
         for s in &sheet.shapes {
+            let mut info = detail(s.preset, &s.attrs);
+            for entry in &s.entries {
+                info.push_str("  ");
+                info.push_str(&doc.entry_info(entry).0);
+            }
             add(
                 kind_name(s.kind),
                 Some(s.id),
                 None,
                 s.bounds.origin(),
                 &s.name,
-                detail(s.preset, &s.attrs),
+                info,
             );
             for p in &s.ports {
                 add(
@@ -665,14 +670,12 @@ impl App {
             }
         }
         for l in &sheet.links {
-            add(
-                "リンク",
-                Some(l.id),
-                None,
-                l.route.points[0],
-                &l.name,
-                detail(l.preset, &l.attrs),
-            );
+            let mut info = detail(l.preset, &l.attrs);
+            for id in &l.trunk {
+                info.push_str("  ");
+                info.push_str(&detail(Some(*id), &Attributes::new()));
+            }
+            add("リンク", Some(l.id), None, l.route.points[0], &l.name, info);
         }
         for b in &sheet.breakouts {
             add(

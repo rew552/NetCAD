@@ -6,7 +6,10 @@ use crate::*;
 pub use cli::run;
 pub use search::{Hit, search};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 fn document_path(path: &Path) -> Result<()> {
     ensure!(
@@ -49,14 +52,63 @@ fn find(path: &Path, query: &str) -> Result<Value> {
     matches.truncate(1000);
     Ok(json!({"revision":rev,"matches":matches,"truncated":truncated}))
 }
+fn modified<T: PartialEq>(before: &[T], after: &[T], id: impl Fn(&T) -> Id) -> HashSet<Id> {
+    let previous: HashMap<_, _> = before.iter().map(|x| (id(x), x)).collect();
+    after
+        .iter()
+        .filter_map(|x| {
+            let key = id(x);
+            previous
+                .get(&key)
+                .is_some_and(|&old| old != x)
+                .then_some(key)
+        })
+        .collect()
+}
+fn updated_ids(before: &Sheet, after: &Sheet, presets: &HashSet<Id>) -> Vec<Id> {
+    let mut ids = modified(&before.shapes, &after.shapes, |x| x.id);
+    ids.extend(modified(&before.links, &after.links, |x| x.id));
+    ids.extend(modified(&before.breakouts, &after.breakouts, |x| x.id));
+    if !presets.is_empty() {
+        let has = |id: Option<Id>| id.is_some_and(|id| presets.contains(&id));
+        for shape in &after.shapes {
+            if has(shape.preset) || shape.entries.iter().any(|e| has(e.preset)) {
+                ids.insert(shape.id);
+            }
+        }
+        for link in &after.links {
+            if has(link.preset) || link.trunk.iter().any(|id| presets.contains(id)) {
+                ids.insert(link.id);
+            }
+        }
+        ids.extend(
+            after
+                .breakouts
+                .iter()
+                .filter(|b| has(b.preset))
+                .map(|b| b.id),
+        );
+    }
+    let existing: HashSet<_> = before.order.iter().collect();
+    after
+        .order
+        .iter()
+        .copied()
+        .filter(|id| existing.contains(id) && ids.contains(id))
+        .collect()
+}
 fn diff(old: &Document, new: &Document) -> Value {
     let mut changed = vec![];
     let mut removed = vec![];
+    let presets = modified(&old.presets, &new.presets, |p| p.id);
     for (index, sheet) in new.sheets.iter().enumerate() {
-        if old.sheets.get(index) == Some(sheet) {
+        let previous = old.sheets.iter().find(|s| s.id == sheet.id);
+        let updated = previous
+            .map(|s| updated_ids(s, sheet, &presets))
+            .unwrap_or_default();
+        if updated.is_empty() && old.sheets.get(index) == Some(sheet) {
             continue;
         }
-        let previous = old.sheets.iter().find(|s| s.id == sheet.id);
         let before: std::collections::HashSet<_> = previous
             .into_iter()
             .flat_map(|s| s.order.iter().copied())
@@ -84,6 +136,10 @@ fn diff(old: &Document, new: &Document) -> Value {
             .count();
         changed.push(
             json!({"id":sheet.id,"name":sheet.name,"index":index,"added":added,"deleted":deleted,
+            "updated":updated,
+            "order_changed":previous.is_some_and(|s|s.order!=sheet.order),
+            "groups_changed":previous.is_some_and(|s|s.groups!=sheet.groups),
+            "merges_changed":previous.is_some_and(|s|s.merges!=sheet.merges),
             "cells_updated":cells_updated,"cells_removed":cells_removed,"cell_count":sheet.cells.len(),"object_count":sheet.order.len()}),
         );
     }

@@ -15,8 +15,19 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
     let query = query.to_lowercase();
     let found = |name: &str| name.to_lowercase().contains(&query);
     let attrs = |attrs: &Attributes| attrs.iter().any(|(k, v)| found(k) || found(v));
-    let matches =
-        |name: &str, id: Id| found(name) || (!query.is_empty() && query == id.to_string());
+    let by_id = Id::parse_str(&query).ok();
+    let matches = |name: &str, id: Id| found(name) || by_id == Some(id);
+    let uses = |id: Option<Id>, local: &Attributes| {
+        attrs(local)
+            || id.and_then(|id| doc.preset(id).ok()).is_some_and(|p| {
+                matches(&p.name, p.id)
+                    || p.attrs
+                        .iter()
+                        .any(|(k, v)| !local.contains_key(k) && (found(k) || found(v)))
+            })
+    };
+    let endpoint =
+        |e: &Endpoint| by_id.is_some_and(|id| e.owner() == Some(id) || e.port_id() == Some(id));
     for s in &doc.sheets {
         let sheet = Some(s.id);
         if matches(&s.name, s.id) {
@@ -51,8 +62,14 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
             let object = Some(shape.id);
             let at = Some(shape.bounds.origin());
             if matches(&shape.name, shape.id)
-                || attrs(&shape.attrs)
-                || shape.entries.iter().any(|e| found(&e.description))
+                || uses(shape.preset, &shape.attrs)
+                || shape
+                    .entries
+                    .iter()
+                    .any(|e| found(&e.description) || uses(e.preset, &e.attrs))
+                || by_id.is_some_and(|id| shape.members.contains(&id) || shape.asset == Some(id))
+                || found(&shape.icon)
+                || found(&format!("{:?}", shape.kind))
             {
                 hits.push(Hit {
                     sheet,
@@ -63,7 +80,7 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                     name: shape.name.clone(),
                 });
             }
-            for p in &shape.ports {
+            for (p, placement) in shape.ports.iter().zip(shape.port_layout()) {
                 if hits.len() >= limit {
                     break;
                 }
@@ -72,7 +89,7 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                         sheet,
                         id: Some(p.id),
                         object,
-                        at,
+                        at: Some(placement.point),
                         kind: "port",
                         name: p.name.clone(),
                     });
@@ -83,7 +100,15 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
             if hits.len() >= limit {
                 break;
             }
-            if matches(&link.name, link.id) || attrs(&link.attrs) {
+            if matches(&link.name, link.id)
+                || uses(link.preset, &link.attrs)
+                || link
+                    .trunk
+                    .iter()
+                    .any(|id| uses(Some(*id), &Attributes::new()))
+                || endpoint(&link.start)
+                || endpoint(&link.end)
+            {
                 hits.push(Hit {
                     sheet,
                     id: Some(link.id),
@@ -98,7 +123,11 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
             if hits.len() >= limit {
                 break;
             }
-            if matches(&b.name, b.id) || attrs(&b.attrs) {
+            if matches(&b.name, b.id)
+                || uses(b.preset, &b.attrs)
+                || b.ends()
+                    .any(|leg| by_id == Some(leg.id) || endpoint(&leg.end))
+            {
                 hits.push(Hit {
                     sheet,
                     id: Some(b.id),
