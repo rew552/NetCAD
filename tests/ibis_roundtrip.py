@@ -103,8 +103,12 @@ def run(binary, original, folder, validator):
             check_geometry(snapshots[s], expected_boxes(models[s]))
         shapes = snapshots[first]
         line = next(s for s in shapes if s["kind"] == "line")
-        filled = [next(s for s in shapes if s["name"].startswith(prefix))
-                  for prefix in ("ポート区画 ", "凡例枠 ")]
+        if sheets == ["構成", "表"]:
+            # The separate P03 workbook names its first port and legend by ID.
+            filled = [next(s for s in shapes if s["name"] == name) for name in ("S103", "S11")]
+        else:
+            filled = [next(s for s in shapes if s["name"].startswith(prefix))
+                      for prefix in ("ポート区画 ", "凡例枠 ")]
         call("xlsx_set_fill", document_id=before, sheet=first,
              shapes=[s["shape_id"] for s in filled], color="#DAC218")
         call("xlsx_set_cells", document_id=before, sheet=first, range="A50", values=[["確認済"]])
