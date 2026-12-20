@@ -3,6 +3,11 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 use storage::{Lease, Recovery};
 
+pub(super) struct RecoverySource {
+    path: PathBuf,
+    revision: String,
+}
+
 #[derive(Default)]
 pub(super) struct Workspace {
     pub editor: Editor,
@@ -10,7 +15,7 @@ pub(super) struct Workspace {
     lease: Option<Lease>,
     revision: Option<String>,
     untitled: bool,
-    pub recovery_source: Option<PathBuf>,
+    pub recovery_source: Option<RecoverySource>,
 }
 impl Workspace {
     pub fn dirty(&self) -> bool {
@@ -59,12 +64,15 @@ impl Workspace {
         })
     }
     pub fn recovered(path: &Path) -> Result<Self> {
-        let _read = Lease::acquire(path)?;
-        let (doc, _) = storage::read(path)?;
+        let source = Lease::acquire(path)?;
+        let (doc, revision) = storage::read(source.path())?;
         Ok(Self {
             editor: Editor::from_document(doc)?,
             untitled: true,
-            recovery_source: Some(path.to_owned()),
+            recovery_source: Some(RecoverySource {
+                path: source.path().to_owned(),
+                revision,
+            }),
             ..Default::default()
         })
     }
@@ -87,6 +95,9 @@ impl Workspace {
         );
         if self.path.as_ref() == Some(&path) {
             return self.save();
+        }
+        if let Some(src) = &self.recovery_source {
+            ensure!(path != src.path, "復旧データとは別の名前で保存してください");
         }
         let mut lease = Lease::acquire(&path)?;
         let rev = lease.save(self.editor.doc(), expected)?;
@@ -144,6 +155,7 @@ pub(super) struct Local {
 impl Local {
     pub fn init(folder: PathBuf) -> Result<(Self, Settings)> {
         std::fs::create_dir_all(&folder)?;
+        let folder = std::fs::canonicalize(folder)?;
         drop(tempfile::tempfile_in(&folder)?);
         let available = storage::recoverable(&folder)?;
         let settings = folder.join("view.json");
@@ -182,10 +194,10 @@ impl Local {
         }
         Ok(())
     }
-    pub fn forget(&mut self, path: &Path) -> Result<()> {
+    pub fn forget(&mut self, source: &RecoverySource) -> Result<()> {
         if let Some(folder) = &self.folder {
-            storage::dismiss_snapshot(folder, path)?;
-            self.available.retain(|x| x != path);
+            storage::dismiss_snapshot(folder, &source.path, &source.revision)?;
+            self.available.retain(|x| x != &source.path);
         }
         Ok(())
     }

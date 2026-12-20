@@ -1175,3 +1175,172 @@ fn intentional_discard_never_leaves_a_recovery_on_exit() {
     drop(app);
     assert!(storage::recoverable(dir.path()).unwrap().is_empty());
 }
+#[test]
+fn object_list_focus_reveals_selected_port_on_a_wide_device() {
+    let mut app = App::default();
+    let s = Shape::new(Kind::Device, "SW", rect(3, 3, 6, 2));
+    app.ws
+        .editor
+        .apply(&[
+            Command::AddShape { shape: s.clone() },
+            Command::AddPorts {
+                shape: s.id,
+                side: Side::Top,
+                prefix: "GE".into(),
+                start: "1".into(),
+                count: 48,
+            },
+        ])
+        .unwrap();
+    let device = app.sheet().shape(s.id).unwrap();
+    let last = device.ports.last().unwrap().id;
+    let bounds = device.port_layout().last().unwrap().bounds;
+    app.objects(vec![s.id], Some(last));
+    app.focus_selection();
+    let ctx = Context::default();
+    install(&ctx);
+    draw_ui(&mut app, &ctx, vec![]);
+    let map = app.view.map.unwrap();
+    assert!(map.zone.contains_rect(map.rect(bounds.into())));
+    assert_eq!(app.port, Some(last));
+}
+
+#[test]
+fn resaving_a_recovered_copy_never_removes_a_newer_snapshot() {
+    let dir = tempdir().unwrap();
+    let mut recovery = storage::Recovery::create(dir.path()).unwrap();
+    let original = sample::example().unwrap();
+    recovery.write(&original).unwrap();
+    drop(recovery);
+    let mut app = App::default();
+    (app.local, app.prefs) = Local::init(dir.path().to_owned()).unwrap();
+    let path = app.local.available[0].clone();
+    app.request(Next::Recover(path.clone()));
+    let prev = storage::revision(&path).unwrap().unwrap();
+    let newer = Document::default();
+    storage::Lease::acquire(&path)
+        .unwrap()
+        .save(&newer, Some(&prev))
+        .unwrap();
+    let copy = dir.path().join("別ファイル.ncad");
+    app.ws.save_as(&copy, None).unwrap();
+    assert!(app.save(false));
+    assert_eq!(storage::read(&copy).unwrap().0, original);
+    assert!(path.is_file());
+    assert_eq!(storage::read(&path).unwrap().0, newer);
+    assert_eq!(app.local.available, [path]);
+    assert!(app.notice.as_ref().is_some_and(|notice| notice.error));
+}
+
+#[test]
+fn recovery_requires_a_different_save_destination() {
+    let dir = tempdir().unwrap();
+    let mut recovery = storage::Recovery::create(dir.path()).unwrap();
+    recovery.write(&Document::default()).unwrap();
+    drop(recovery);
+    let path = storage::recoverable(dir.path()).unwrap().pop().unwrap();
+    let mut ws = Workspace::recovered(&path).unwrap();
+    let before = storage::revision(&path).unwrap();
+    ws.editor
+        .apply(&[Command::SetCell {
+            at: pt(1, 1),
+            text: "復旧後".into(),
+        }])
+        .unwrap();
+    assert!(ws.save_as(&path, before.as_deref()).is_err());
+    assert_eq!(storage::revision(&path).unwrap(), before);
+    assert!(ws.dirty());
+}
+
+#[test]
+fn multiline_vertical_segment_rotates_the_whole_text_block() {
+    let mut app = App::default();
+    let mut band = Shape::new(Kind::Segment, "管理01\n業務02", rect(2, 2, 3, 8));
+    band.vertical = true;
+    app.ws
+        .editor
+        .apply(&[Command::AddShape { shape: band }])
+        .unwrap();
+    let ctx = Context::default();
+    install(&ctx);
+    draw_ui(&mut app, &ctx, vec![]);
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    let center = |expected: &str| {
+        out.shapes
+            .iter()
+            .find_map(|p| {
+                if let eg::Shape::Text(t) = &p.shape
+                    && t.galley.text() == expected
+                    && t.angle < -1.5
+                {
+                    let center = t.visual_bounding_rect().center();
+                    assert!(p.clip_rect.contains(center));
+                    return Some(center);
+                }
+                None
+            })
+            .unwrap()
+    };
+    let first = center("管理01");
+    let second = center("業務02");
+    assert!(first.x + 10. < second.x, "{first:?} {second:?}");
+    assert!((first.y - second.y).abs() < 2.);
+}
+
+#[test]
+fn annotation_lines_do_not_capture_wires_through_their_bounding_box() {
+    use canvas::Map;
+    for kind in [Kind::Line, Kind::Arrow] {
+        let mut edit = Editor::new();
+        let sw = Shape::new(Kind::Device, "SW", rect(2, 15, 6, 2));
+        let line = Shape::new(kind, "", rect(2, 2, 20, 20));
+        let id = sw.id;
+        edit.apply(&[
+            Command::AddShape { shape: sw },
+            Command::AddPorts {
+                shape: id,
+                side: Side::Bottom,
+                prefix: "GE".into(),
+                start: "1".into(),
+                count: 2,
+            },
+            Command::AddShape { shape: line },
+        ])
+        .unwrap();
+        let scene = render::render(edit.sheet(), edit.doc());
+        let map = Map::new(
+            eg::Rect::from_min_size(Pos2::ZERO, vec2(800., 600.)),
+            Vec2::ZERO,
+            1.,
+        );
+        let slot = edit.sheet().shape(id).unwrap().port_layout()[0];
+        assert_eq!(slot.point, pt(3, 20));
+        assert_eq!(
+            map.target(edit.sheet(), &scene, map.point(slot.point)),
+            Endpoint::Port {
+                shape: id,
+                port: slot.id
+            }
+        );
+        assert_eq!(
+            map.target(edit.sheet(), &scene, map.point(pt(4, 12))),
+            Endpoint::free(4, 12)
+        );
+    }
+}
+
+#[test]
+fn hiding_a_current_preset_does_not_apply_it_to_new_objects() {
+    let mut app = App::default();
+    let id = app.edit().doc().presets[1].id;
+    app.lib.style = Some(id);
+    app.place(Tool::Draw(Kind::Segment), pt(1, 1), None);
+    assert_eq!(app.sheet().shapes[0].preset, Some(id));
+    app.lib.style = Some(id);
+    assert!(app.exec(Command::DeletePreset { id }));
+    assert!(app.edit().doc().preset(id).unwrap().hidden);
+    assert_eq!(app.lib.style, None);
+    app.place(Tool::Draw(Kind::Segment), pt(1, 8), None);
+    assert_eq!(app.sheet().shapes[1].preset, None);
+    assert_eq!(app.sheet().shapes[0].preset, Some(id));
+}

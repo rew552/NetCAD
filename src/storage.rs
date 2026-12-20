@@ -123,14 +123,17 @@ fn writable(path: &Path) -> Result<()> {
             meta.is_file() && !meta.permissions().readonly(),
             "読み取り専用です。書き込み可能な場所へ別名保存してください"
         );
+        // Sidecar locks cannot cover independent hard-link names. Checking
+        // again at save time also catches aliases created during editing.
         #[cfg(unix)]
-        {
+        let links = {
             use std::os::unix::fs::MetadataExt;
-            ensure!(
-                meta.nlink() == 1,
-                "ハードリンクされた文書は別名保存してください"
-            );
-        }
+            meta.nlink()
+        };
+        #[cfg(windows)]
+        let links = winapi_util::file::information(File::open(path)?)?.number_of_links();
+        #[cfg(any(unix, windows))]
+        ensure!(links == 1, "ハードリンクされた文書は別名保存してください");
     }
     Ok(())
 }
@@ -319,12 +322,16 @@ pub fn recoverable(dir: &Path) -> Result<Vec<PathBuf>> {
     files.sort_by_key(|p| std::cmp::Reverse(p.metadata().and_then(|m| m.modified()).ok()));
     Ok(files)
 }
-pub fn dismiss_snapshot(dir: &Path, path: &Path) -> Result<()> {
+pub fn dismiss_snapshot(dir: &Path, path: &Path, expected: &str) -> Result<()> {
     ensure!(
         is_snapshot(path) && path.parent() == Some(dir) && path.symlink_metadata()?.is_file(),
         "復旧ファイルではありません"
     );
     let lock = Lease::acquire(path)?;
+    ensure!(
+        revision(lock.path())?.as_deref() == Some(expected),
+        "復旧ファイルが変更されたため、削除せずに残しました"
+    );
     fs::remove_file(path)?;
     lock.retire_snapshot_lock();
     Ok(())

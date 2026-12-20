@@ -41,6 +41,15 @@ impl Frame {
     pub fn mid(self) -> (f32, f32) {
         (self.x + self.w * 0.5, self.y + self.h * 0.5)
     }
+    /// Lay out a vertical label as a horizontal block before rotating it.
+    pub fn text_area(self, angle: i16) -> Self {
+        if angle.rem_euclid(180) == 90 {
+            let (cx, cy) = self.mid();
+            frame(cx - self.h / 2., cy - self.w / 2., self.h, self.w)
+        } else {
+            self
+        }
+    }
     pub fn union(self, other: Self) -> Self {
         let x = self.x.min(other.x);
         let y = self.y.min(other.y);

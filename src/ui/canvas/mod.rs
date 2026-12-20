@@ -274,7 +274,17 @@ impl App {
         self.prefs.zoom = next;
     }
     pub fn focus_selection(&mut self) {
-        self.view.jump = self.sheet().selection_rect(&self.selection).ok();
+        let slot = self.single().zip(self.port).and_then(|(id, port)| {
+            self.sheet()
+                .shape(id)
+                .ok()?
+                .port_layout()
+                .into_iter()
+                .find(|slot| slot.id == port)
+        });
+        self.view.jump = slot
+            .map(|slot| slot.bounds)
+            .or_else(|| self.sheet().selection_rect(&self.selection).ok());
     }
     fn viewport(&mut self, zone: eg::Rect, scene: &Scene) -> Map {
         if self.view.fit {

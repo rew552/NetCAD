@@ -113,11 +113,7 @@ fn draw(out: &mut String, p: &Primitive, doc: &Document, num: usize) -> Result<(
                 Align::Center => "middle",
                 Align::Right => "end",
             };
-            let area = if *angle == 0 {
-                r
-            } else {
-                frame(cx - r.h / 2., cy - r.w / 2., r.h, r.w)
-            };
+            let area = r.text_area(*angle);
             write!(out,r#"<clipPath id="c{num}"><rect {}/></clipPath><g clip-path="url(#c{num})"><g transform="rotate({angle} {cx} {cy})" fill="{color}" font-family="{font}, Hiragino Sans, Meiryo, Noto Sans CJK JP, sans-serif" font-weight="{weight}" font-size="{size}" font-style="{italic}" text-decoration="{deco}" text-anchor="{anchor}">"#,dimensions(r)).unwrap();
             for (x, y, line) in text_lines(text, s, area) {
                 write!(

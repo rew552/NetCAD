@@ -307,7 +307,7 @@ impl App {
         if self
             .lib
             .style
-            .is_some_and(|id| self.edit().doc().preset(id).is_err())
+            .is_some_and(|id| !self.edit().doc().preset(id).is_ok_and(|p| !p.hidden))
         {
             self.lib.style = None;
         }

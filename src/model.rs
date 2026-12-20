@@ -168,7 +168,11 @@ impl Kind {
         matches!(self, Self::Lag | Self::Team)
     }
     pub fn connectable(self) -> bool {
-        !matches!(self, Self::Lag | Self::Team | Self::Region | Self::Legend)
+        // A decorative line has no grid-aligned face to attach a link to.
+        !matches!(
+            self,
+            Self::Lag | Self::Team | Self::Region | Self::Legend | Self::Line | Self::Arrow
+        )
     }
 }
 impl Side {

@@ -147,7 +147,8 @@ fn ordinary_close_and_snapshot_dismissal_retire_private_locks() {
     backup.write(&doc).unwrap();
     drop(backup);
     let path = recoverable(dir.path()).unwrap().pop().unwrap();
-    dismiss_snapshot(dir.path(), &path).unwrap();
+    let revision = revision(&path).unwrap().unwrap();
+    dismiss_snapshot(dir.path(), &path, &revision).unwrap();
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
@@ -222,4 +223,19 @@ fn svg_import_requires_drawable_local_geometry_and_accepts_xml_headers() {
     ] {
         assert!(validate_svg(&format!("{prefix}{start}{path}</svg>")).is_err());
     }
+}
+#[cfg(any(unix, windows))]
+#[test]
+fn hard_link_alias_cannot_acquire_a_writer_or_split_an_existing_document() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("原本.ncad");
+    let alias = dir.path().join("複製.ncad");
+    let mut lease = Lease::acquire(&path).unwrap();
+    let doc = Document::default();
+    let old = lease.save(&doc, None).unwrap();
+    fs::hard_link(&path, &alias).unwrap();
+    assert!(Lease::acquire(&alias).is_err());
+    assert!(lease.save(&Document::default(), Some(&old)).is_err());
+    assert_eq!(revision(&path).unwrap(), Some(old.clone()));
+    assert_eq!(revision(&alias).unwrap(), Some(old));
 }

@@ -653,12 +653,12 @@ impl App {
                 &s.name,
                 info,
             );
-            for p in &s.ports {
+            for (p, slot) in s.ports.iter().zip(s.port_layout()) {
                 add(
                     "ポート",
                     Some(s.id),
                     Some(p.id),
-                    s.bounds.origin(),
+                    slot.bounds.origin(),
                     &p.name,
                     format!(
                         "{}  {}  {}",

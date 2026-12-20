@@ -55,11 +55,16 @@ fn text(p: &Painter, map: Map, item: &Primitive, contents: &str, angle: i16) {
         },
         ..Default::default()
     };
-    for (x, y, body) in render::text_lines(contents, s, world) {
+    let radians = f32::from(angle).to_radians();
+    let rotation = eg::emath::Rot2::from_angle(radians);
+    for (x, y, body) in render::text_lines(contents, s, world.text_area(angle)) {
         if body.is_empty() {
             continue;
         }
-        let pos = map.xy(x, y);
+        let mut pos = map.xy(x, y);
+        if angle != 0 {
+            pos = clip.center() + rotation * (pos - clip.center());
+        }
         if angle == 0 && (pos.y + size < clip.top() || pos.y - size > clip.bottom()) {
             continue;
         }
@@ -74,7 +79,7 @@ fn text(p: &Painter, map: Map, item: &Primitive, contents: &str, angle: i16) {
         let origin = anchor.anchor_size(pos, galley.size()).min;
         p.add(
             eg::epaint::TextShape::new(origin, galley, color)
-                .with_angle_and_anchor(f32::from(angle).to_radians(), anchor),
+                .with_angle_and_anchor(radians, anchor),
         );
     }
 }
