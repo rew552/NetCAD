@@ -576,3 +576,37 @@ fn invisible_cell_borders_are_invisible_in_excel() {
             .all(|node| node.attribute("borderId") == Some("0"))
     );
 }
+#[test]
+fn sparse_worksheets_set_a_fixed_pitch_for_empty_rows_and_columns() {
+    let mut e = Editor::new();
+    e.apply(&[
+        SetCell {
+            at: pt(10, ROWS - 1),
+            text: "端".into(),
+        },
+        AddSheet {
+            name: "空白".into(),
+        },
+    ])
+    .unwrap();
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    for (index, rows) in [(1, 1), (2, 0)] {
+        let raw = part(&mut z, &format!("xl/worksheets/sheet{index}.xml"));
+        let doc = roxmltree::Document::parse(&raw).unwrap();
+        assert_eq!(count(&doc, "row"), rows);
+        let grid = doc
+            .descendants()
+            .find(|n| n.has_tag_name("sheetFormatPr"))
+            .unwrap();
+        assert_eq!(grid.attribute("customHeight"), Some("1"));
+        let pt: f32 = grid.attribute("defaultRowHeight").unwrap().parse().unwrap();
+        assert_eq!(pt * 96. / 72., geometry::PITCH);
+        let col = doc.descendants().find(|n| n.has_tag_name("col")).unwrap();
+        assert_eq!(col.attribute("customWidth"), Some("1"));
+        assert_eq!(col.attribute("width"), grid.attribute("defaultColWidth"));
+        let width: f32 = col.attribute("width").unwrap().parse().unwrap();
+        // Excel's Normal style uses Calibri 11 pt with a 7px maximum digit at 96dpi.
+        let pixels = ((256. * width + (128_f32 / 7.).trunc()) * 7. / 256.).trunc();
+        assert_eq!(pixels, geometry::PITCH);
+    }
+}
