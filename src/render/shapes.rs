@@ -368,18 +368,51 @@ pub fn breakout(doc: &Document, b: &Breakout) -> Item {
     let (x, y) = xy(b.junction);
     let mut item = Item::new(b.id, "ブレークアウト", frame(x, y, 0., 0.));
     let base = doc.style(b.preset, &b.style);
-    item.polyline(&b.input.route.points, &stroke("#2563EB", 3).with(&base));
-    let style = stroke("#16803D", 2).with(&base).with(&b.output_style);
-    for leg in &b.outputs {
-        item.polyline(&leg.route.points, &style);
+    let input = stroke("#2563EB", 3).with(&base);
+    item.polyline(&b.input.route.points, &input);
+    for p in &mut item.parts {
+        p.name = "分岐元".into();
     }
+    let style = stroke("#16803D", 2).with(&base).with(&b.output_style);
+    for (index, leg) in b.outputs.iter().enumerate() {
+        let first = item.parts.len();
+        item.polyline(&leg.route.points, &style);
+        for p in &mut item.parts[first..] {
+            p.name = format!("分岐先 {}", index + 1);
+        }
+    }
+    let (w, h) = if b.direction.horizontal() {
+        (14., 9.)
+    } else {
+        (9., 14.)
+    };
+    let casing = frame(
+        (x - w / 2.).clamp(0., COLS as f32 * U - w),
+        (y - h / 2.).clamp(0., ROWS as f32 * U - h),
+        w,
+        h,
+    );
+    item.add(Primitive::new(
+        "分岐部",
+        Geometry::Round,
+        casing,
+        fill(input.stroke.as_deref().unwrap_or(EDGE)),
+    ));
     item.unresolved = b.ends().any(|x| x.route.unresolved);
     if !b.name.is_empty() {
+        let size = base.size.unwrap_or(13);
+        let w = text_width(&b.name, size) + 12.;
+        let h = (f32::from(size) * 1.4 * b.name.lines().count().max(1) as f32).ceil() + 3.;
         text(
             &mut item,
-            frame(x + 4., (y - U).max(0.), U * 5., U),
+            frame(
+                (x + 8.).min((COLS as f32 * U - w).max(0.)),
+                (y - h - 5.).max(0.),
+                w,
+                h,
+            ),
             &b.name,
-            &label(13, false),
+            &label(13, false).with(&base),
         );
     }
     item

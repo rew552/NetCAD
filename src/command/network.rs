@@ -243,11 +243,13 @@ impl Sheet {
                 )));
             }
             let junction = b.junction;
+            let direction = b.direction;
             for (k, leg) in b.ends_mut().enumerate() {
                 if let Some(prev) = old.ends().nth(k) {
                     ensure!(prev.id == leg.id, "既存の分岐 ID は変更できません");
                     if prev.end == leg.end
                         && prev.route.via == leg.route.via
+                        && old.direction == direction
                         && old.junction == junction
                     {
                         leg.route.clone_from(&prev.route);

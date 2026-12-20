@@ -93,6 +93,44 @@ impl Map {
         map
     }
 
+    // For a fan facing a row of receivers, split the outer pairs first.
+    // Only use the compact path when the whole corridor is unobstructed.
+    fn fan(&self, b: &Breakout, at: Point, side: Option<Side>, outputs: &[Point]) -> Option<Route> {
+        let j = b.junction;
+        let n = b.direction.normal();
+        let axis = |p: Point| (p.x - j.x) * n.x + (p.y - j.y) * n.y;
+        let across = |p: Point| if n.x != 0 { p.y - j.y } else { p.x - j.x };
+        let depth = axis(at);
+        if depth < 2 || side.is_some_and(|s| s != b.direction.opposite()) {
+            return None;
+        }
+        let offset = across(at);
+        let rank = outputs
+            .iter()
+            .copied()
+            .filter(|p| {
+                axis(*p) > 0
+                    && across(*p).signum() == offset.signum()
+                    && across(*p).abs() > offset.abs()
+            })
+            .count() as i32;
+        let level = (rank + 1).min(depth - 1);
+        let joint = j.shifted(pt(level * n.x, level * n.y));
+        let bend = if n.x != 0 {
+            pt(joint.x, at.y)
+        } else {
+            pt(at.x, joint.y)
+        };
+        let tip = if side.is_some() { at.delta(n) } else { at };
+        if self.blocks.iter().any(|r| hits(&[tip, bend, joint, j], *r)) {
+            return None;
+        }
+        Some(Route {
+            points: compact([at, bend, joint, j]),
+            ..Default::default()
+        })
+    }
+
     fn route(
         &self,
         id: Id,
@@ -308,20 +346,45 @@ impl Sheet {
         }
         let mut branches = HashMap::new();
         for b in &self.breakouts {
-            for leg in b.ends() {
-                let a = self.resolve(&leg.end)?;
+            let targets = b
+                .outputs
+                .iter()
+                .map(|leg| self.resolve(&leg.end))
+                .collect::<Result<Vec<_>>>()?;
+            let outputs = targets.iter().map(|a| a.0).collect::<Vec<_>>();
+            for (leg, a) in b
+                .ends()
+                .zip(std::iter::once(self.resolve(&b.input.end)?).chain(targets))
+            {
                 if needs(&leg.route, a.0, b.junction)
                     || blocks
                         .iter()
                         .any(|s| Some(s.id) != leg.end.owner() && hits(&leg.route.points, s.bounds))
                 {
-                    let route = map.route(
-                        leg.id,
-                        a,
-                        (b.junction, None),
-                        PathMode::Orthogonal,
-                        &leg.route,
-                    )?;
+                    let input = leg.id == b.input.id;
+                    let fan = if input || !leg.route.via.is_empty() {
+                        None
+                    } else {
+                        map.fan(b, a.0, a.1, &outputs)
+                    };
+                    let route = if let Some(r) = fan {
+                        r
+                    } else {
+                        map.route(
+                            leg.id,
+                            a,
+                            (
+                                b.junction,
+                                Some(if input {
+                                    b.direction.opposite()
+                                } else {
+                                    b.direction
+                                }),
+                            ),
+                            PathMode::Orthogonal,
+                            &leg.route,
+                        )?
+                    };
                     map.lines.retain(|(id, _)| *id != leg.id);
                     map.record(leg.id, &route);
                     branches.insert(leg.id, route);

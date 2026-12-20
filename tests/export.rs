@@ -212,3 +212,99 @@ fn adjacent_port_bands_share_each_boundary_exactly_once() {
         }
     }
 }
+
+#[test]
+fn breakout_junction_connections_and_text_are_editable_inside_one_group() {
+    let mut e = Editor::new();
+    let mut b = Breakout::new(pt(10, 10), Side::Bottom, 4, "100G", "25G").unwrap();
+    b.name = "北棟への分岐 01".into();
+    b.preset = Some(e.doc().presets[1].id);
+    let shape = Shape::new(Kind::Device, "集約", rect(7, 1, 6, 2));
+    b.input.end = shape.anchor_at(pt(10, 3));
+    let id = b.id;
+    e.apply(&[AddShape { shape }, AddBreakout { cable: b }])
+        .unwrap();
+    let out = xlsx(e.doc()).unwrap();
+    let mut z = ZipArchive::new(Cursor::new(out.bytes)).unwrap();
+    let drawing = part(&mut z, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&drawing).unwrap();
+    let grp = xml
+        .descendants()
+        .find(|n| {
+            n.tag_name().name() == "grpSp"
+                && n.descendants().any(|q| q.text() == Some("北棟への分岐 01"))
+        })
+        .unwrap();
+    let count_of = |name: &str| {
+        grp.descendants()
+            .filter(|n| n.tag_name().name() == name)
+            .count()
+    };
+    let b = e.sheet().cable(id).unwrap();
+    assert_eq!(
+        count_of("cxnSp"),
+        b.ends()
+            .map(|leg| leg.route.points.len() - 1)
+            .sum::<usize>()
+    );
+    assert!(grp.descendants().any(|n| {
+        n.attribute("name")
+            .is_some_and(|s| s.starts_with("分岐部 "))
+    }));
+    assert!(grp.descendants().all(|n| n.tag_name().name() != "pic"));
+    assert!(out.warnings.iter().any(|s| s.contains("線分")));
+}
+
+#[test]
+fn port_pitch_and_mixed_script_rotation_survive_a_dense_sheet() {
+    let mut e = Editor::new();
+    let mut s = Shape::new(Kind::Device, "管理 SW-48", rect(4, 8, 1, 1));
+    let names = ["東京 上位 01", "倉庫側 02", "Te1/0/3", "予備 04"];
+    for (index, side) in Side::ALL.iter().enumerate() {
+        for n in 0..if *side == Side::Bottom { 48 } else { 1 } {
+            s.ports.push(Port {
+                id: Id::new_v4(),
+                name: if n == 0 {
+                    names[index].into()
+                } else {
+                    format!("GE-{:02}", n + 1)
+                },
+                side: *side,
+                row: index as u32 + 1,
+                ..Default::default()
+            });
+        }
+    }
+    e.apply(&[AddShape { shape: s }]).unwrap();
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let text = part(&mut z, "xl/drawings/drawing1.xml");
+    let doc = roxmltree::Document::parse(&text).unwrap();
+    assert_eq!(count(&doc, "pic"), 0);
+    assert_eq!(count(&doc, "grpSp"), 1);
+    let mut seen = 0;
+    for sp in doc.descendants().filter(|n| n.tag_name().name() == "sp") {
+        if sp.descendants().any(|n| {
+            n.attribute("name")
+                .is_some_and(|v| v.starts_with("ポート名 "))
+        }) {
+            let find = |tag: &str| {
+                sp.descendants()
+                    .find(|n| n.tag_name().name() == tag)
+                    .unwrap()
+            };
+            let port = &e.sheet().shapes[0].ports[seen];
+            seen += 1;
+            let horizontal = port.side.horizontal();
+            assert_eq!(
+                find("bodyPr").attribute("rot"),
+                Some(if horizontal { "-5400000" } else { "0" })
+            );
+            assert_eq!(
+                find("ext").attribute(if horizontal { "cx" } else { "cy" }),
+                Some("457200")
+            );
+            assert_eq!(find("t").text(), Some(port.name.as_str()));
+        }
+    }
+    assert_eq!(seen, 51);
+}

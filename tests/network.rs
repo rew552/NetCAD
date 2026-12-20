@@ -589,3 +589,51 @@ fn multiline_legend_and_large_title_use_their_effective_style() {
     assert!(desc.frame.h >= 70. && desc.frame.w >= text_width("北棟の新フロア", 28));
     assert!(desc.frame.bottom() <= item.bounds.bottom());
 }
+
+fn exits(path: &[Point], side: Side) -> bool {
+    let start = path[path.len() - 1];
+    let normal = side.normal();
+    path.iter().rev().find(|p| **p != start).is_some_and(|p| {
+        let d = p.delta(start);
+        pt(d.x.signum(), d.y.signum()) == normal
+    })
+}
+#[test]
+fn breakout_uses_its_direction_and_separates_near_and_far_branches() {
+    let mut e = Editor::new();
+    let b = Breakout::new(pt(20, 10), Side::Bottom, 8, "400G", "50G").unwrap();
+    e.apply(&[AddBreakout { cable: b.clone() }]).unwrap();
+    let before = e.sheet().cable(b.id).unwrap().clone();
+    assert!(exits(&before.input.route.points, Side::Top));
+    let mut levels = vec![];
+    for leg in &before.outputs {
+        let ps = &leg.route.points;
+        assert!(exits(ps, Side::Bottom), "{ps:?}");
+        assert!(ps.windows(2).all(|w| w[0].y >= w[1].y));
+        assert!(!leg.route.unresolved && leg.route.via.is_empty());
+        levels.push(ps[ps.len() - 2].y);
+    }
+    assert_eq!(levels, [11, 12, 13, 14, 14, 13, 12, 11]);
+    let mut changed = before.clone();
+    changed.direction = Side::Right;
+    e.apply(&[UpdateBreakout {
+        cable: changed,
+        confirm: false,
+    }])
+    .unwrap();
+    let after = e.sheet().cable(b.id).unwrap();
+    for (prev, next) in before.ends().zip(after.ends()) {
+        assert_eq!(prev.id, next.id);
+        assert_eq!(prev.end, next.end);
+        assert!(exits(
+            &next.route.points,
+            if next.id == after.input.id {
+                Side::Left
+            } else {
+                Side::Right
+            }
+        ));
+    }
+    assert!(e.undo());
+    assert_eq!(e.sheet().cable(b.id).unwrap(), &before);
+}
