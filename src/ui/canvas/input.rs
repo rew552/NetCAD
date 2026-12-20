@@ -1,6 +1,11 @@
 use super::*;
 use eg::{CursorIcon, PointerButton};
 impl App {
+    fn fill_at(&self, m: Map, p: Pos2) -> Option<Rect> {
+        let r = self.selection.range()?;
+        (self.header.is_none() && m.point(r.end()).distance(p) < 5_f32.min(m.step() * 0.45))
+            .then_some(r)
+    }
     fn hit(&self, m: Map, scene: &Scene, p: Pos2) -> Hit {
         m.hit(self.sheet(), scene, self.selection.ids(), p)
     }
@@ -18,6 +23,11 @@ impl App {
         if r.hovered() && m.zone.contains(pos) {
             let icon = match self.tool {
                 Tool::Pan => CursorIcon::Grab,
+                Tool::Select if self.fill_at(m, pos).is_some() => {
+                    r.clone()
+                        .on_hover_text("下または右へドラッグして範囲を繰り返す");
+                    CursorIcon::ResizeNwSe
+                }
                 Tool::Select => match self.hit(m, scene, pos) {
                     Hit::Cell => CursorIcon::Crosshair,
                     Hit::Resize(_) => CursorIcon::ResizeNwSe,
@@ -138,6 +148,12 @@ impl App {
         }
     }
     fn start_drag(&mut self, m: Map, scene: &Scene, start: Pos2, mods: eg::Modifiers) -> Gesture {
+        if self.tool == Tool::Select
+            && !mods.alt
+            && let Some(r) = self.fill_at(m, start)
+        {
+            return Gesture::Fill(r);
+        }
         let hit = self.hit(m, scene, start);
         let at = m.snap(start);
         match self.tool {
@@ -184,6 +200,22 @@ impl App {
         let to = m.snap(pos);
         match drag {
             Gesture::Range | Gesture::Header(..) | Gesture::Pan { .. } => {}
+            Gesture::Fill(r) => {
+                if let Some((axis, count, area)) = fill_target(r, to) {
+                    let cmd = Command::Repeat {
+                        selection: Selection::cells(r),
+                        axis,
+                        count,
+                        gap: 0,
+                        number: false,
+                    };
+                    if self.exec(cmd) {
+                        self.last = Some(Repeatable::Repeat(axis, count, 0, false));
+                        self.cell(r.origin(), false);
+                        self.cell(area.last(), true);
+                    }
+                }
+            }
             Gesture::Draw(tool, at) => self.place(tool, at, Some(to)),
             Gesture::Wire(start, mode) => {
                 self.connect(start, m.target(self.sheet(), scene, pos), mode)

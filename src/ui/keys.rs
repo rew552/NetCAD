@@ -188,50 +188,68 @@ impl App {
         } else {
             pt(self.cursor.x, r.y - 1)
         };
-        if jump {
-            let horizontal = d.x != 0;
-            let positive = d.x + d.y > 0;
-            let mut along: Vec<_> = s
-                .cells
-                .iter()
-                .filter(|c| !c.text.is_empty())
-                .filter_map(|c| {
-                    if horizontal && c.at.y == at.y {
-                        Some(c.at.x)
-                    } else if !horizontal && c.at.x == at.x {
-                        Some(c.at.y)
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            if !positive {
-                along.reverse();
-            }
-            let mut value = if horizontal { at.x } else { at.y };
-            let mut found = false;
-            for n in along {
-                if (positive && n < value) || (!positive && n > value) {
-                    continue;
-                }
-                if n != value && (!found || n.abs_diff(value) != 1) {
-                    if !found {
-                        value = n;
-                    }
-                    break;
-                }
-                value = n;
-                found = true;
-            }
-            if horizontal {
-                at.x = value
-            } else {
-                at.y = value
-            }
+        if jump && at.cell() {
+            at = boundary(s, r, at, d);
         }
         if at.cell() {
             self.cell(at, extend);
             self.view.jump = Some(self.sheet().cell_rect(at));
         }
+    }
+}
+
+/// Use sparse intervals instead of walking through a million empty cells.
+/// Normalizing the direction makes both ends of a merged cell act as boundaries.
+fn boundary(sheet: &Sheet, current: Rect, next: Point, d: Point) -> Point {
+    let horizontal = d.x != 0;
+    let sign = d.x + d.y;
+    let along = |p: Point| if horizontal { p.x * sign } else { p.y * sign };
+    let across = |p: Point| if horizontal { p.y } else { p.x };
+    let start = along(next);
+    let edge = if sign < 0 {
+        0
+    } else if horizontal {
+        COLS - 1
+    } else {
+        ROWS - 1
+    };
+    let mut spans: Vec<_> = sheet
+        .cells
+        .iter()
+        .filter(|c| !c.text.is_empty() && across(c.at) == across(next) && along(c.at) >= start)
+        .map(|c| (along(c.at), along(c.at)))
+        .collect();
+    for r in &sheet.merges {
+        let (a, b) = (r.origin(), r.last());
+        if !(across(a)..=across(b)).contains(&across(next))
+            || !sheet.cell(a).is_some_and(|c| !c.text.is_empty())
+        {
+            continue;
+        }
+        let (a, b) = (along(a), along(b));
+        if a.max(b) >= start {
+            spans.push((a.min(b), a.max(b)));
+        }
+    }
+    spans.sort_unstable();
+    let mut target = edge;
+    if let Some(&(a, _)) = spans.first() {
+        target = a.max(start);
+        let filled = sheet
+            .cell(current.origin())
+            .is_some_and(|c| !c.text.is_empty());
+        if filled && target == start {
+            for (a, b) in spans {
+                if a > target + 1 {
+                    break;
+                }
+                target = target.max(b);
+            }
+        }
+    }
+    if horizontal {
+        pt(target * sign, next.y)
+    } else {
+        pt(next.x, target * sign)
     }
 }

@@ -35,7 +35,7 @@ impl Hit {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Map {
     pub zone: eg::Rect,
-    pub origin: Pos2,
+    offset: Vec2,
     pub zoom: f32,
 }
 fn distance(pos: Pos2, a: Pos2, b: Pos2) -> f32 {
@@ -45,20 +45,18 @@ fn distance(pos: Pos2, a: Pos2, b: Pos2) -> f32 {
 }
 impl Map {
     pub fn new(zone: eg::Rect, offset: Vec2, zoom: f32) -> Self {
-        Self {
-            zone,
-            origin: zone.min - offset * zoom,
-            zoom,
-        }
+        Self { zone, offset, zoom }
     }
     pub fn step(self) -> f32 {
         U * self.zoom
     }
     pub fn xy(self, x: f32, y: f32) -> Pos2 {
-        self.origin + self.zoom * vec2(x, y)
+        // Subtract world coordinates before scaling so far-away adjacent grid
+        // lines have exactly the same screen pitch as those near A1.
+        self.zone.min + (vec2(x, y) - self.offset) * self.zoom
     }
     pub fn point(self, p: Point) -> Pos2 {
-        self.origin + self.step() * vec2(p.x as f32, p.y as f32)
+        self.xy(p.x as f32 * U, p.y as f32 * U)
     }
     pub fn rect(self, frame: Frame) -> eg::Rect {
         eg::Rect::from_min_size(
@@ -67,21 +65,28 @@ impl Map {
         )
     }
     pub fn zoom_offset(self, pointer: Pos2, next: f32) -> Vec2 {
-        (pointer - self.origin) / self.zoom - (pointer - self.zone.min) / next
+        self.offset + (pointer - self.zone.min) * (self.zoom.recip() - next.recip())
+    }
+    fn grid_position(self, pos: Pos2, corner: bool) -> Point {
+        let local = pos - self.zone.min;
+        let grid = |v: f32, offset: f32, limit: i32| {
+            let value = (f64::from(offset) + f64::from(v) / f64::from(self.zoom)) / f64::from(U);
+            if corner {
+                (value.round() as i32).clamp(0, limit)
+            } else {
+                ((value + 1e-5).floor() as i32).clamp(0, limit - 1)
+            }
+        };
+        pt(
+            grid(local.x, self.offset.x, COLS),
+            grid(local.y, self.offset.y, ROWS),
+        )
     }
     pub fn cell(self, pos: Pos2) -> Point {
-        let v = (pos - self.origin) / self.step();
-        pt(
-            (v.x.floor() as i32).clamp(0, COLS - 1),
-            (v.y.floor() as i32).clamp(0, ROWS - 1),
-        )
+        self.grid_position(pos, false)
     }
     pub fn snap(self, pos: Pos2) -> Point {
-        let v = (pos - self.origin) / self.step();
-        pt(
-            (v.x.round() as i32).clamp(0, COLS),
-            (v.y.round() as i32).clamp(0, ROWS),
-        )
+        self.grid_position(pos, true)
     }
     fn port(self, s: &Shape, pos: Pos2) -> Option<Id> {
         if s.ports.is_empty() {
@@ -227,6 +232,7 @@ impl Map {
 pub(super) enum Gesture {
     Pan { offset: Vec2, origin: Pos2 },
     Range,
+    Fill(Rect),
     Header(Axis, i32),
     Marquee(Pos2),
     Move(Point),
@@ -234,6 +240,24 @@ pub(super) enum Gesture {
     Wire(Endpoint, PathMode),
     Handle(Hit, Point),
     Port(Id, Id),
+}
+
+/// Preview and commit use the same whole-block count. A partial object or
+/// merge is never split to fill the last fraction of a drag.
+fn fill_target(source: Rect, to: Point) -> Option<(Axis, u32, Rect)> {
+    let dx = (to.x - source.right()).max(0);
+    let dy = (to.y - source.bottom()).max(0);
+    let mut area = source;
+    let (axis, count) = if dx > dy {
+        let n = (dx + source.w / 2) / source.w;
+        area.w += n * source.w;
+        (Axis::Column, n)
+    } else {
+        let n = (dy + source.h / 2) / source.h;
+        area.h += n * source.h;
+        (Axis::Row, n)
+    };
+    (count > 0).then_some((axis, count as u32, area))
 }
 
 mod input;

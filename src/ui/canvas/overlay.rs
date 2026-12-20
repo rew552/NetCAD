@@ -271,6 +271,29 @@ impl App {
         match &self.view.drag {
             Some(Gesture::Wire(start, mode)) => wire(start, *mode),
             Some(Gesture::Marquee(start)) => shadow(eg::Rect::from_two_pos(*start, pos)),
+            Some(Gesture::Fill(r)) => {
+                if let Some((axis, count, area)) = fill_target(*r, to) {
+                    shadow(m.rect(area.into()));
+                    let caption = format!(
+                        "{}へ {} 回",
+                        if axis == Axis::Row { "下" } else { "右" },
+                        count
+                    );
+                    let badge = eg::Rect::from_min_size(pointer + vec2(10., 10.), vec2(95., 25.));
+                    let badge = eg::Rect::from_min_size(
+                        badge.min.min(m.zone.max - badge.size()).max(m.zone.min),
+                        badge.size(),
+                    );
+                    p.rect_filled(badge, 4., INK);
+                    p.text(
+                        badge.center(),
+                        Align2::CENTER_CENTER,
+                        caption,
+                        FontId::proportional(12.),
+                        Color::WHITE,
+                    );
+                }
+            }
             Some(Gesture::Move(a)) => {
                 let d = pointer - m.point(*a);
                 for id in self.selection.ids() {

@@ -755,3 +755,101 @@ fn cell_font_family_and_weight_reach_the_layout_engine() {
         }
     }
 }
+
+#[test]
+fn ctrl_arrows_follow_content_then_sheet_edges_without_filling_empty_rows() {
+    let mut app = App::default();
+    for x in [1, 2, 3, 7, 8] {
+        app.exec(Command::SetCell {
+            at: pt(x, 1),
+            text: x.to_string(),
+        });
+    }
+    app.cell(pt(0, 1), false);
+    for x in [1, 3, 7, 8, COLS - 1] {
+        app.navigate(pt(1, 0), false, true);
+        assert_eq!(app.cursor, pt(x, 1));
+    }
+    app.navigate(pt(-1, 0), true, true);
+    assert_eq!(app.selection.range(), Some(rect(8, 1, COLS - 8, 1)));
+    app.navigate(pt(0, 1), false, true);
+    assert_eq!(app.cursor, pt(8, ROWS - 1));
+    app.navigate(pt(0, -1), false, true);
+    assert_eq!(app.cursor, pt(8, 1));
+    app.navigate(pt(0, -1), false, true);
+    assert_eq!(app.cursor, pt(8, 0));
+    assert_eq!(app.sheet().cells.len(), 5);
+    app.exec(Command::Merge {
+        range: rect(11, 1, 4, 3),
+        confirm: false,
+    });
+    app.cell(pt(11, 1), false);
+    app.set_text("結合".into());
+    app.cell(pt(2, 2), false);
+    app.navigate(pt(1, 0), false, true);
+    assert_eq!(app.selection.range(), Some(rect(11, 1, 4, 3)));
+}
+
+#[test]
+fn near_the_last_row_fractional_zoom_keeps_exact_grid_pitch_and_hit_testing() {
+    use canvas::Map;
+    let at = pt(COLS - 77, ROWS - 97);
+    let zone = eg::Rect::from_min_size(pos2(197., 117.), vec2(740., 555.));
+    for zoom in [0.35, 0.57, 1.17, 2.65, 3.] {
+        let map = Map::new(zone, vec2(at.x as f32, at.y as f32) * 24., zoom);
+        for i in 1..8 {
+            let cell = at.shifted(pt(i, i));
+            let expected = zone.min + Vec2::splat(24. * i as f32 * zoom);
+            assert!(
+                map.point(cell).distance(expected) < 0.001,
+                "zoom {zoom} at {cell:?}"
+            );
+            assert_eq!(
+                map.cell(expected - Vec2::splat(0.25)),
+                cell.shifted(pt(-1, -1))
+            );
+            assert_eq!(map.cell(expected + Vec2::splat(0.25)), cell);
+            assert_eq!(map.snap(expected), cell);
+        }
+    }
+}
+
+#[test]
+fn fill_handle_repeats_complete_blocks_with_their_contents_atomically() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.cell(pt(1, 1), false);
+    app.set_text("管理区画01".into());
+    assert!(app.exec(Command::AddShape {
+        shape: Shape::new(Kind::Rectangle, "機器01", rect(3, 2, 2, 2))
+    }));
+    app.cell(pt(4, 3), true);
+    let original = app.edit().snapshot();
+    for target in [pt(5, 10), pt(13, 4)] {
+        draw_ui(&mut app, &ctx, vec![]);
+        draw_ui(&mut app, &ctx, vec![]);
+        let map = app.view.map.unwrap();
+        let (p, q) = (map.point(pt(5, 4)), map.point(target));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![eg::Event::PointerMoved(p), pointer(p, true)],
+        );
+        draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
+        assert_eq!(app.edit().snapshot(), original);
+        draw_ui(&mut app, &ctx, vec![pointer(q, false)]);
+        let s = app.sheet();
+        assert_eq!((s.cells.len(), s.shapes.len()), (3, 3));
+        assert_eq!(
+            s.cell(pt(target.x - 4, target.y - 3)).unwrap().text,
+            "管理区画01"
+        );
+        assert_ne!(s.shapes[0].id, s.shapes[2].id);
+        assert_eq!(s.shapes[2].name, "機器01");
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), original);
+        app.cell(pt(1, 1), false);
+        app.cell(pt(4, 3), true);
+    }
+}
