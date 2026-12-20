@@ -214,7 +214,7 @@ impl Document {
                     } else {
                         String::new()
                     },
-                    (s.kind == Kind::Region).then_some(LegendSample::Region),
+                    (s.kind == Kind::Region).then_some(LegendSample::Region {}),
                 );
             }
         }

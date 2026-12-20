@@ -253,7 +253,9 @@ impl Port {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LegendSample {
-    Region,
+    // An internally tagged unit variant silently accepts additional fields.
+    // Keep the same JSON while rejecting attributes this version cannot save.
+    Region {},
     Breakout { output: Box<Style> },
 }
 

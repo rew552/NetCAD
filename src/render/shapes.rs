@@ -28,7 +28,7 @@ pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> 
                 ),
             ]
         }
-        Some(LegendSample::Region) => {
+        Some(LegendSample::Region {}) => {
             let mut region = stroke(EDGE, 1).with(&base);
             region.dashed.get_or_insert(true);
             region.fill.get_or_insert("none".into());

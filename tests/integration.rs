@@ -300,3 +300,40 @@ fn cli_reports_moved_device_and_following_links_and_finds_effective_network_attr
     assert!(has("203.0.113.0/24"));
     assert!(!has("192.0.2.0/24"));
 }
+#[test]
+fn unknown_legend_sample_fields_block_inspection_and_overwrite() {
+    use netcad::{Kind, Shape, rect};
+    let mut edit = Editor::new();
+    edit.apply(&[Command::AddShape {
+        shape: Shape::new(Kind::Region, "西棟", rect(1, 1, 4, 4)),
+    }])
+    .unwrap();
+    let mut legend = Shape::new(Kind::Legend, "凡例", rect(1, 9, 6, 1));
+    legend.entries = edit.doc().legend_candidates(edit.sheet(), &[]);
+    edit.apply(&[Command::AddShape { shape: legend }]).unwrap();
+    let good = storage::encode(edit.doc()).unwrap();
+    assert_eq!(storage::decode(&good).unwrap(), *edit.doc());
+    let mut future: Value = serde_json::from_slice(&good).unwrap();
+    let sample = &mut future["sheets"][0]["shapes"][1]["entries"][0]["sample"];
+    assert_eq!(*sample, json!({"kind":"region"}));
+    sample["future"] = json!("保留");
+
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("新形式.ncad");
+    let bytes = serde_json::to_vec(&future).unwrap();
+    fs::write(&file, &bytes).unwrap();
+    let rev = storage::revision(&file).unwrap().unwrap();
+    fs::write(
+        dir.path().join("edit.json"),
+        r#"[{"op":"set_cell","at":{"x":0,"y":0},"text":"new"}]"#,
+    )
+    .unwrap();
+    cli(
+        dir.path(),
+        &["apply", "新形式.ncad", "--revision", &rev, "edit.json"],
+        false,
+    );
+    cli(dir.path(), &["inspect", "新形式.ncad", "--summary"], false);
+    assert_eq!(fs::read(file).unwrap(), bytes);
+    assert!(storage::decode(&bytes).is_err());
+}
