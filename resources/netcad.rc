@@ -1,0 +1,27 @@
+1 ICON "NetCAD.ico"
+1 VERSIONINFO
+FILEVERSION NETCAD_NUM_VERSION
+PRODUCTVERSION NETCAD_NUM_VERSION
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0
+FILEOS 0x40004L
+FILETYPE 1
+FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "NetCAD - Network Diagram Editor"
+            VALUE "FileVersion", NETCAD_VERSION
+            VALUE "InternalName", "netcad"
+            VALUE "OriginalFilename", "netcad.exe"
+            VALUE "ProductName", "NetCAD"
+            VALUE "ProductVersion", NETCAD_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
