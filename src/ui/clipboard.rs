@@ -1,0 +1,140 @@
+use super::*;
+impl App {
+    pub fn copy(&mut self, ctx: &Context, cut: bool) {
+        let s = self.sheet();
+        let data = match s.copy(&self.selection) {
+            Ok(d) => d,
+            Err(e) => {
+                self.warn(e);
+                return;
+            }
+        };
+        let text = if data.with_cells {
+            match s.tsv(data.area) {
+                Ok(s) => s,
+                Err(e) => {
+                    self.warn(e);
+                    return;
+                }
+            }
+        } else {
+            if data.content.order.is_empty() {
+                self.warn("配線を複製するには接続先も選択してください");
+                return;
+            }
+            format!(
+                "NetCAD 図形 {} 点  {}",
+                data.content.order.len(),
+                data.content.id
+            )
+        };
+        ctx.copy_text(text.clone());
+        self.clip = Some(Clip {
+            source: s.id,
+            sel: self.selection.clone(),
+            data,
+            text,
+            cut,
+            doc: self.edit().snapshot(),
+        });
+        self.notify(if cut {
+            "切り取りを準備しました。貼り付け先を選択してください"
+        } else {
+            "コピーしました"
+        });
+    }
+    pub fn paste(&mut self, text: String, plain: bool) {
+        let mut at = self.selection.range().map_or(self.cursor, Rect::origin);
+        let clip = self
+            .clip
+            .as_ref()
+            .filter(|c| !plain && c.text.replace("\r\n", "\n") == text.replace("\r\n", "\n"))
+            .cloned();
+        let (area, op, objects, cut) = if let Some(clip) = clip {
+            if self.single().is_some() || !self.selection.ids().is_empty() {
+                at = self
+                    .sheet()
+                    .selection_rect(&self.selection)
+                    .unwrap_or(clip.data.area)
+                    .origin()
+                    .shifted(pt(1, 1));
+            }
+            let area = rect(at.x, at.y, clip.data.area.w, clip.data.area.h);
+            let objects = !clip.data.with_cells;
+            let op = if clip.cut {
+                let original = clip.doc.sheets.iter().find(|s| s.id == clip.source);
+                let source = self
+                    .edit()
+                    .doc()
+                    .sheets
+                    .iter()
+                    .find(|s| s.id == clip.source);
+                if original != source {
+                    self.warn("切り取り元が変更されました。範囲を選び直してください");
+                    return;
+                }
+                Command::Cut {
+                    source: clip.source,
+                    selection: clip.sel,
+                    to: at,
+                    confirm: false,
+                }
+            } else {
+                Command::Paste {
+                    data: Box::new(clip.data),
+                    to: at,
+                }
+            };
+            (area, op, objects, clip.cut)
+        } else {
+            if text.starts_with("NetCAD 図形 ") && !plain {
+                self.warn("図形は同じ文書内で貼り付けてください");
+                return;
+            }
+            let rows = match tsv::parse(&text) {
+                Ok(v) => v,
+                Err(e) => {
+                    self.warn(e);
+                    return;
+                }
+            };
+            let r = rect(
+                at.x,
+                at.y,
+                rows.iter().map(Vec::len).max().unwrap_or(1) as i32,
+                rows.len() as i32,
+            );
+            (r, Command::PasteTsv { at, text }, false, false)
+        };
+        let before = self.sheet().order.clone();
+        if self.exec(op) {
+            if cut {
+                self.clip = None
+            }
+            if objects {
+                let ids = self
+                    .sheet()
+                    .order
+                    .iter()
+                    .filter(|id| !before.contains(id))
+                    .copied()
+                    .collect::<Vec<_>>();
+                if !ids.is_empty() {
+                    self.objects(ids, None)
+                }
+            } else {
+                self.cell(area.origin(), false);
+                self.cell(area.last(), true);
+            }
+            self.notify(format!(
+                "{} ～ {} に貼り付けました",
+                cell_name(at),
+                cell_name(area.last())
+            ));
+        }
+    }
+    pub fn request_clipboard(&mut self, ctx: &Context, plain: bool) {
+        self.request_paste = plain;
+        ctx.send_viewport_cmd(eg::ViewportCommand::RequestPaste);
+    }
+}

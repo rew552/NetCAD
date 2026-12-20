@@ -1,0 +1,328 @@
+use super::*;
+use actions::bounds;
+use eg::{Align2, FontId, Painter, Stroke, StrokeKind};
+const GRID: Color = Color::from_rgb(230, 236, 241);
+const DOT: Color = Color::from_rgb(6, 132, 136);
+fn dot(p: &Painter, pos: Pos2, color: Color) {
+    p.circle(pos, 4., Color::WHITE, (1.6, color));
+}
+fn handle(p: &Painter, pos: Pos2, color: Color) {
+    p.rect(
+        eg::Rect::from_center_size(pos, vec2(8., 8.)),
+        1.,
+        Color::WHITE,
+        (1.5, color),
+        StrokeKind::Middle,
+    );
+}
+fn outline(p: &Painter, r: eg::Rect, color: Color) {
+    p.rect_stroke(r, 1., (1.7, color), StrokeKind::Middle);
+}
+
+impl App {
+    pub(super) fn highlight(&self, m: Map, r: Rect) -> eg::Rect {
+        let mut rect = m.rect(r.into());
+        if self.header == Some(Axis::Row) {
+            rect.set_right(m.zone.right());
+        }
+        if self.header == Some(Axis::Column) {
+            rect.set_bottom(m.zone.bottom());
+        }
+        rect
+    }
+    pub(super) fn grid(&self, p: &Painter, whole: eg::Rect, m: Map) {
+        p.rect_filled(whole, 0., PAPER);
+        let zone = m.zone;
+        p.rect_filled(zone, 0., Color::WHITE);
+        let (a, b) = (m.cell(zone.min), m.cell(zone.max));
+        let top = p.with_clip_rect(eg::Rect::from_min_max(
+            pos2(zone.left(), whole.top()),
+            zone.right_top(),
+        ));
+        let left = p.with_clip_rect(eg::Rect::from_min_max(
+            pos2(whole.left(), zone.top()),
+            zone.left_bottom(),
+        ));
+        let grid = p.with_clip_rect(zone);
+        let range = self.selection.range();
+        let step = m.step();
+        for x in a.x..=b.x {
+            let pos = m.point(pt(x, 0)).x;
+            let hot = range.is_some_and(|r| (r.x..r.right()).contains(&x))
+                && self.header != Some(Axis::Row);
+            let r = eg::Rect::from_min_size(pos2(pos, whole.top()), vec2(step, TOP));
+            if hot {
+                top.rect_filled(r, 0., ACTIVE);
+            }
+            top.vline(pos, r.y_range(), (1., LINE));
+            let label = column_name(x);
+            let stride = ((label.len() as f32 * 7. + 3.) / step).ceil() as i32;
+            if x % stride.max(1) == 0 {
+                top.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    label,
+                    FontId::proportional(11.),
+                    if hot { ACCENT } else { MUTED },
+                );
+            }
+            if self.prefs.grid {
+                grid.vline(pos, zone.y_range(), (1., GRID));
+            }
+        }
+        for y in a.y..=b.y {
+            let pos = m.point(pt(0, y)).y;
+            let hot = range.is_some_and(|r| (r.y..r.bottom()).contains(&y))
+                && self.header != Some(Axis::Column);
+            let r = eg::Rect::from_min_size(pos2(whole.left(), pos), vec2(LEFT, step));
+            if hot {
+                left.rect_filled(r, 0., ACTIVE);
+            }
+            left.hline(r.x_range(), pos, (1., LINE));
+            if y % (15. / step).ceil() as i32 == 0 {
+                left.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    (y + 1).to_string(),
+                    FontId::proportional(11.),
+                    if hot { ACCENT } else { MUTED },
+                );
+            }
+            if self.prefs.grid {
+                grid.hline(zone.x_range(), pos, (1., GRID));
+            }
+        }
+        // Merged cells have only an outside border.
+        if self.prefs.grid {
+            for &r in &self.sheet().merges {
+                let area = m.rect(r.into());
+                if zone.intersects(area) {
+                    grid.rect_filled(area.shrink(0.6), 0., Color::WHITE);
+                }
+            }
+        }
+        p.hline(whole.x_range(), zone.top(), (1., LINE));
+        p.vline(zone.left(), whole.y_range(), (1., LINE));
+        let corner = zone.min - vec2(5., 5.);
+        p.add(eg::Shape::convex_polygon(
+            vec![corner, corner - vec2(9., 0.), corner - vec2(0., 9.)],
+            LINE,
+            Stroke::NONE,
+        ));
+    }
+    pub(super) fn overlay(&self, p: &Painter, m: Map, scene: &Scene, pos: Option<Pos2>) {
+        let s = self.sheet();
+        let ids = self.selection.ids();
+        if let Some(range) = self.selection.range() {
+            let r = self.highlight(m, range);
+            outline(p, r.shrink(0.65), ACCENT);
+            if self.header.is_none() {
+                p.rect_filled(
+                    eg::Rect::from_center_size(r.max, Vec2::splat(5.)),
+                    0.,
+                    ACCENT,
+                );
+            }
+        }
+        if let Some(clip) = &self.clip
+            && clip.source == s.id
+        {
+            dashed_box(
+                p,
+                m.rect(clip.data.area.into()).expand(1.),
+                Stroke::new(1.5_f32, if clip.cut { AMBER } else { ACCENT }),
+            );
+        }
+        let hover = pos.map(|at| m.hit(s, scene, ids, at)).unwrap_or(Hit::Cell);
+        let selected = self.single();
+        let members = selected
+            .and_then(|id| s.shape(id).ok())
+            .filter(|x| x.kind.is_bundle())
+            .map(|x| x.members.as_slice())
+            .unwrap_or_default();
+        for item in &scene.items {
+            let chosen = ids.contains(&item.id);
+            let hovered = hover.id() == Some(item.id) && self.view.inline.is_none();
+            if !(chosen || hovered || members.contains(&item.id)) {
+                continue;
+            }
+            let color = if s.locked(item.id) {
+                AMBER
+            } else if chosen {
+                BLUE
+            } else {
+                DOT
+            };
+            if let Ok(shape) = s.shape(item.id) {
+                let r = m.rect(shape.bounds.into());
+                if chosen {
+                    outline(p, r.expand(2.), color);
+                    if selected.is_some() && !shape.locked {
+                        handle(p, r.max, color);
+                    }
+                } else {
+                    p.rect_stroke(r.expand(1.), 1., (1., color), StrokeKind::Middle);
+                }
+                if shape.kind.connectable() {
+                    for side in Side::ALL {
+                        let loc = side.point(shape.bounds, side.length(shape.bounds) / 2);
+                        if shape.anchor(*side, side.length(shape.bounds) / 2).is_ok() {
+                            dot(p, m.point(loc), DOT);
+                        }
+                    }
+                    for port in shape.port_layout() {
+                        if self.port == Some(port.id) || hover == Hit::Port(shape.id, port.id) {
+                            let area = m.rect(port.bounds.into());
+                            p.rect_filled(area, 1., Color::from_rgba_unmultiplied(6, 114, 116, 30));
+                            outline(p, area, DOT);
+                        }
+                        dot(p, m.point(port.point), DOT);
+                    }
+                }
+            } else {
+                for part in &item.parts {
+                    if let Geometry::Line { a, b, .. } = part.geom {
+                        p.line_segment(
+                            [m.xy(a.0, a.1), m.xy(b.0, b.1)],
+                            Stroke::new(6.0_f32, color.gamma_multiply(0.28)),
+                        );
+                    }
+                }
+                if chosen && selected.is_some() {
+                    if let Ok(l) = s.link(item.id) {
+                        let pts = &l.route.points;
+                        for (i, &at) in pts.iter().enumerate() {
+                            if i == 0 || i == pts.len() - 1 {
+                                dot(p, m.point(at), color)
+                            } else {
+                                handle(p, m.point(at), color)
+                            }
+                        }
+                        for &at in &l.route.via {
+                            p.circle_filled(m.point(at), 3., AMBER);
+                        }
+                    } else if let Ok(b) = s.cable(item.id) {
+                        handle(p, m.point(b.junction), color);
+                        for leg in b.ends() {
+                            if let Ok((at, _)) = s.resolve(&leg.end) {
+                                dot(p, m.point(at), color);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(pos) = pos {
+            self.preview(p, m, scene, pos);
+        }
+    }
+}
+
+impl App {
+    fn preview(&self, p: &Painter, m: Map, scene: &Scene, pos: Pos2) {
+        let s = self.sheet();
+        let to = m.snap(pos);
+        let pointer = m.point(to);
+        let stroke = Stroke::new(1.6_f32, BLUE);
+        let shadow = |r: eg::Rect| {
+            p.rect_filled(r, 1., Color::from_rgba_unmultiplied(28, 119, 180, 24));
+            dashed_box(p, r, stroke);
+        };
+        let target = || {
+            s.resolve(&m.target(s, scene, pos))
+                .map_or(pointer, |x| m.point(x.0))
+        };
+        let wire = |start: &Endpoint, mode: PathMode| {
+            let Ok((a, side)) = s.resolve(start) else {
+                return;
+            };
+            let first = m.point(a);
+            let end = target();
+            if mode == PathMode::Straight {
+                line(p, first, end, stroke, true);
+            } else {
+                let middle = if side.is_some_and(Side::horizontal) {
+                    pos2(first.x, end.y)
+                } else {
+                    pos2(end.x, first.y)
+                };
+                line(p, first, middle, stroke, true);
+                line(p, middle, end, stroke, true);
+            }
+            dot(p, first, BLUE);
+            dot(p, end, DOT);
+        };
+        match &self.view.drag {
+            Some(Gesture::Wire(start, mode)) => wire(start, *mode),
+            Some(Gesture::Marquee(start)) => shadow(eg::Rect::from_two_pos(*start, pos)),
+            Some(Gesture::Move(a)) => {
+                let d = pointer - m.point(*a);
+                for id in self.selection.ids() {
+                    if let Some(r) = s.object_rect(*id) {
+                        shadow(m.rect(r.into()).translate(d));
+                    }
+                }
+            }
+            Some(Gesture::Draw(t, a)) => shadow(m.rect(bounds(*t, *a, Some(to)).into())),
+            Some(Gesture::Port(id, _)) => {
+                if let Ok(shape) = s.shape(*id)
+                    && let Ok((q, _)) = s.resolve(&shape.anchor_at(to))
+                {
+                    dot(p, m.point(q), DOT);
+                }
+            }
+            Some(Gesture::Handle(hit, at)) => match *hit {
+                Hit::Resize(id) => {
+                    if let Ok(shape) = s.shape(id) {
+                        shadow(eg::Rect::from_two_pos(
+                            m.point(shape.bounds.origin()),
+                            pointer,
+                        ));
+                    }
+                }
+                Hit::Bend(id, i) => {
+                    if let Ok(l) = s.link(id) {
+                        for q in [l.route.points[i - 1], l.route.points[i + 1]] {
+                            line(p, m.point(q), pointer, stroke, true);
+                        }
+                        handle(p, pointer, BLUE);
+                    }
+                }
+                Hit::Segment(id, i) => {
+                    if let Ok(l) = s.link(id) {
+                        let a = m.point(l.route.points[i]);
+                        let b = m.point(l.route.points[i + 1]);
+                        let offset = if a.x == b.x {
+                            vec2(pointer.x - a.x, 0.)
+                        } else {
+                            vec2(0., pointer.y - a.y)
+                        };
+                        line(p, a + offset, b + offset, stroke, true);
+                    }
+                }
+                Hit::Junction(_) => handle(p, pointer, BLUE),
+                _ => {
+                    line(p, m.point(*at), target(), stroke, true);
+                    dot(p, target(), DOT);
+                }
+            },
+            None if m.zone.contains(pos) && self.view.inline.is_none() => {
+                match self.view.drop.unwrap_or(self.tool) {
+                    Tool::Draw(_) | Tool::Icon(_) | Tool::Asset(_) => {
+                        shadow(m.rect(bounds(self.view.drop.unwrap_or(self.tool), to, None).into()))
+                    }
+                    Tool::Cable => dot(p, pointer, BLUE),
+                    Tool::Link(mode) => {
+                        if let Some(start) = &self.view.wire {
+                            wire(start, mode)
+                        } else {
+                            dot(p, target(), DOT)
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+}

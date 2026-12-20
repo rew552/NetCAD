@@ -1,0 +1,345 @@
+use super::*;
+use widgets::*;
+pub(super) const BORDERS: &[(Border, &str)] = &[
+    (Border::All, "格子"),
+    (Border::Outline, "外枠"),
+    (Border::Inside, "内側"),
+    (Border::Top, "上罫線"),
+    (Border::Bottom, "下罫線"),
+    (Border::Left, "左罫線"),
+    (Border::Right, "右罫線"),
+    (Border::None, "罫線なし"),
+];
+pub(super) const ARRANGE: &[(Layout, &str)] = &[
+    (Layout::Left, "左揃え"),
+    (Layout::CenterX, "左右中央揃え"),
+    (Layout::Right, "右揃え"),
+    (Layout::Top, "上揃え"),
+    (Layout::CenterY, "上下中央揃え"),
+    (Layout::Bottom, "下揃え"),
+    (Layout::DistributeX, "左右に均等配置"),
+    (Layout::DistributeY, "上下に均等配置"),
+    (Layout::MirrorX, "左右対称"),
+    (Layout::MirrorY, "上下対称"),
+    (Layout::Front, "最前面へ"),
+    (Layout::Forward, "前面へ"),
+    (Layout::Backward, "背面へ"),
+    (Layout::Back, "最背面へ"),
+];
+pub(super) fn colors(ui: &mut Ui, base: &str, transparent: bool) -> Option<String> {
+    let mut choice = None;
+    ui.spacing_mut().item_spacing = vec2(4., 4.);
+    for row in [
+        [
+            "#162D47", "#52677D", "#94A3B8", "#CBD5E1", "#E2E8F0", "#F1F5F9", "#FFFFFF",
+        ],
+        [
+            "#2563EB", "#087D86", "#16803D", "#B46A0F", "#CC3737", "#A52464", "#7741BD",
+        ],
+        [
+            "#B7D2FF", "#9DE4E2", "#BBE5CE", "#FDE4AE", "#FFCBC4", "#F7CFE3", "#D6C7FB",
+        ],
+        [
+            "#EAF1FF", "#E2F5F6", "#EAF7EF", "#FFF6DF", "#FFF0EC", "#FFF0F7", "#F4F0FF",
+        ],
+    ] {
+        ui.horizontal(|ui| {
+            for v in row {
+                let (r, response) = ui.allocate_exact_size(Vec2::splat(22.), eg::Sense::click());
+                let stroke = if v == base || response.hovered() {
+                    (1.5, INK)
+                } else {
+                    (1., LINE)
+                };
+                ui.painter()
+                    .rect(r, 4., rgb(v), stroke, eg::StrokeKind::Inside);
+                if response.on_hover_text(v).clicked() {
+                    choice = Some(v.into());
+                }
+            }
+        });
+    }
+    ui.horizontal(|ui| {
+        if transparent && ui.button("なし").clicked() {
+            choice = Some("none".into());
+        }
+        let mut current = rgb(base);
+        if ui.color_edit_button_srgba(&mut current).changed() {
+            choice = Some(hex(current));
+        }
+        ui.label(subtle("その他の色"));
+    });
+    choice
+}
+impl App {
+    pub fn paint_button(&mut self, ui: &mut Ui, n: u8) {
+        let style = self.current_style();
+        let (mark, name, base) = match n {
+            0 => (
+                Mark::Text,
+                "文字色",
+                style.color.as_deref().unwrap_or(render::INK),
+            ),
+            1 => (
+                Mark::Fill,
+                "塗りつぶし",
+                style.fill.as_deref().unwrap_or("#FFFFFF"),
+            ),
+            _ => (
+                Mark::Stroke,
+                "線の色",
+                style.stroke.as_deref().unwrap_or(render::EDGE),
+            ),
+        };
+        let r = button(ui, mark, "", name, false);
+        ui.painter().hline(
+            r.rect.shrink(6.).x_range(),
+            r.rect.bottom() - 3.,
+            (2.5, rgb(base)),
+        );
+        eg::Popup::menu(&r).show(|ui| {
+            ui.label(emphasis(name));
+            if let Some(selected) = colors(ui, base, n != 0) {
+                let mut patch = Style::default();
+                match n {
+                    0 => patch.color = Some(selected),
+                    1 => patch.fill = Some(selected),
+                    _ => patch.stroke = Some(selected),
+                }
+                self.format(patch);
+                ui.close();
+            }
+        });
+    }
+    pub fn border_menu(&mut self, ui: &mut Ui) {
+        for &(mode, label) in BORDERS {
+            if menu(ui, label, "") {
+                self.repeat(Repeatable::Border(mode));
+            }
+        }
+    }
+    pub fn arrange_menu(&mut self, ui: &mut Ui) {
+        for &(op, name) in ARRANGE {
+            if op == Layout::Front {
+                ui.separator();
+            }
+            if menu(ui, name, "") {
+                self.repeat(Repeatable::Arrange(op));
+            }
+        }
+    }
+    pub fn legend_dialog(&mut self, id: Option<Id>, selected: bool) {
+        let mut entries = vec![];
+        let mut horizontal = false;
+        if let Some(id) = id
+            && let Ok(s) = self.sheet().shape(id)
+        {
+            entries = s.entries.clone();
+            horizontal = s.vertical;
+        }
+        if id.is_none() || selected {
+            let filter = if selected { self.selection.ids() } else { &[] };
+            for entry in self.edit().doc().legend_candidates(self.sheet(), filter) {
+                if !entries.contains(&entry) {
+                    entries.push(entry);
+                }
+            }
+        }
+        self.modal(Dialog::Legend(id, entries, horizontal));
+    }
+    pub fn bundle(&mut self, kind: Kind) {
+        let members = self
+            .selection
+            .ids()
+            .iter()
+            .copied()
+            .filter(|id| self.sheet().link(*id).is_ok())
+            .collect();
+        let count = self
+            .sheet()
+            .shapes
+            .iter()
+            .filter(|s| s.kind == kind)
+            .count();
+        self.modal(Dialog::Bundle(
+            kind,
+            members,
+            format!("{} {}", actions::kind_name(kind), count + 1),
+        ));
+    }
+    pub fn context_menu(&mut self, ui: &mut Ui) {
+        ui.set_min_width(185.);
+        let ids = self.selection.ids().to_vec();
+        let is_cells = ids.is_empty();
+        if self.target().is_some() && menu(ui, "文字を編集", "F2") {
+            self.begin_text(None);
+        }
+        if menu(ui, "切り取り", "Ctrl+X") {
+            self.copy(ui.ctx(), true);
+        }
+        if menu(ui, "コピー", "Ctrl+C") {
+            self.copy(ui.ctx(), false);
+        }
+        if menu(ui, "貼り付け", "Ctrl+V") {
+            self.request_clipboard(ui.ctx(), false);
+        }
+        if menu(ui, "形式を選択して貼り付け…", "") {
+            self.modal(Dialog::Paste);
+        }
+        ui.separator();
+        if is_cells {
+            let axis = self.header.unwrap_or(Axis::Row);
+            let row = axis == Axis::Row;
+            if menu(
+                ui,
+                if row {
+                    "行を挿入…"
+                } else {
+                    "列を挿入…"
+                },
+                "Ctrl++",
+            ) {
+                self.space(axis, 1);
+            }
+            if menu(
+                ui,
+                if row {
+                    "行を削除…"
+                } else {
+                    "列を削除…"
+                },
+                "Ctrl+−",
+            ) {
+                self.space(axis, -1);
+            }
+            if self.header.is_none() {
+                if menu(ui, "列を挿入…", "") {
+                    self.space(Axis::Column, 1);
+                }
+                if menu(ui, "列を削除…", "") {
+                    self.space(Axis::Column, -1);
+                }
+            }
+            if menu(ui, "結合 / 解除", "") {
+                self.merge();
+            }
+            ui.menu_button("罫線", |ui| self.border_menu(ui));
+        } else {
+            if let Some(id) = self.single() {
+                let kind = self.sheet().shape(id).ok().map(|s| s.kind);
+                if kind == Some(Kind::Device) && menu(ui, "ポートを追加…", "") {
+                    self.modal(Dialog::Ports(id, vec![PortRow::default()]));
+                }
+                if kind == Some(Kind::Legend) && menu(ui, "凡例を編集…", "") {
+                    self.legend_dialog(Some(id), false);
+                }
+                if self.sheet().link(id).is_ok() {
+                    if menu(ui, "トランク設定…", "") {
+                        self.modal(Dialog::Trunk(
+                            id,
+                            self.sheet().link(id).unwrap().trunk.clone(),
+                        ));
+                    }
+                    for (mode, name) in [
+                        (PathMode::Orthogonal, "自動配線に戻す"),
+                        (PathMode::Straight, "直線に変更"),
+                    ] {
+                        if menu(ui, name, "") {
+                            self.exec(Command::SetPath {
+                                id,
+                                mode,
+                                via: vec![],
+                            });
+                        }
+                    }
+                }
+            }
+            if ids
+                .iter()
+                .filter(|id| self.sheet().link(**id).is_ok())
+                .count()
+                >= 2
+            {
+                if menu(ui, "LAG を作成…", "") {
+                    self.bundle(Kind::Lag);
+                }
+                if menu(ui, "チーミングを作成…", "") {
+                    self.bundle(Kind::Team);
+                }
+            }
+            ui.menu_button("凡例に追加", |ui| {
+                if menu(ui, "新しい凡例…", "") {
+                    self.legend_dialog(None, true);
+                }
+                let doc = self.edit().snapshot();
+                for legend in doc.sheets[self.index()]
+                    .shapes
+                    .iter()
+                    .filter(|x| x.kind == Kind::Legend)
+                {
+                    if menu(ui, &legend.name, &cell_name(legend.bounds.origin())) {
+                        self.legend_dialog(Some(legend.id), true);
+                    }
+                }
+            });
+            ui.menu_button("配置・重なり順", |ui| self.arrange_menu(ui));
+            if ids.len() > 1 {
+                if menu(ui, "グループ化", "Ctrl+G") {
+                    self.exec(Command::GroupObjects { ids: ids.clone() });
+                }
+                if menu(ui, "グループ解除", "Ctrl+Shift+G") {
+                    self.exec(Command::Ungroup { ids: ids.clone() });
+                }
+            }
+            let locked = ids.iter().any(|id| self.sheet().locked(*id));
+            if menu(
+                ui,
+                if locked {
+                    "ロックを解除"
+                } else {
+                    "ロック"
+                },
+                "",
+            ) {
+                self.exec(Command::SetLocked {
+                    ids,
+                    value: !locked,
+                });
+            }
+        }
+        ui.menu_button("文字の書式", |ui| {
+            for (k, v) in [
+                (eg::Key::B, "太字"),
+                (eg::Key::I, "斜体"),
+                (eg::Key::U, "下線"),
+            ] {
+                if menu(ui, v, "") {
+                    self.font_toggle(k);
+                }
+            }
+            ui.horizontal(|ui| {
+                for n in 0..3 {
+                    self.paint_button(ui, n);
+                }
+            });
+        });
+        if menu(ui, "プロパティ", "Ctrl+1") {
+            self.prefs.right = true;
+        }
+        if menu(ui, "繰り返し展開…", "") {
+            self.modal(Dialog::Repeat(Axis::Row, 1, 1, false));
+        }
+        ui.separator();
+        if menu(
+            ui,
+            if is_cells {
+                "文字を消去"
+            } else {
+                "削除"
+            },
+            "Delete",
+        ) {
+            self.remove();
+        }
+    }
+}

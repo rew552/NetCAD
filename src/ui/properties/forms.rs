@@ -1,0 +1,249 @@
+use super::*;
+use eg::Key;
+/// Keep incomplete input (including IME pre-edit) outside the document. Commit one
+/// edit after blur. Typing a label must not create one undo step per character.
+pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) -> Option<String> {
+    let id = ui.make_persistent_id(("draft", label));
+    let mut value = ui
+        .data_mut(|data| data.get_temp::<String>(id))
+        .unwrap_or_else(|| base.into());
+    let response = ui
+        .horizontal(|ui| {
+            if !label.is_empty() {
+                ui.add_sized(
+                    [56., 24.],
+                    eg::Label::new(subtle(label)).halign(eg::Align::Min),
+                );
+            }
+            let widget = if multi {
+                eg::TextEdit::multiline(&mut value).desired_rows(2)
+            } else {
+                eg::TextEdit::singleline(&mut value)
+            };
+            ui.add(
+                widget
+                    .id(id)
+                    .desired_width(ui.available_width())
+                    .margin(eg::Margin::symmetric(6, 5)),
+            )
+        })
+        .inner;
+    let escape = ui.input(|i| i.key_pressed(Key::Escape));
+    if response.lost_focus() || (response.has_focus() && escape) {
+        ui.data_mut(|data| data.remove::<String>(id));
+        if escape {
+            response.surrender_focus();
+            return None;
+        }
+        return (value != base).then_some(value);
+    }
+    if response.has_focus() {
+        ui.data_mut(|data| data.insert_temp(id, value));
+    }
+    None
+}
+pub(in crate::ui) fn attributes(
+    ui: &mut Ui,
+    attrs: &mut Attributes,
+    preset: Option<&Preset>,
+    keys: &[(&str, &str)],
+) -> bool {
+    let mut changed = false;
+    for &(key, title) in keys {
+        let hint = preset.and_then(|p| p.attrs.get(key));
+        let value = attrs.get(key).or(hint).map_or("", String::as_str);
+        if let Some(text) = field(ui, title, value, key == "notes") {
+            if text.is_empty() && hint.is_none() || hint == Some(&text) {
+                attrs.remove(key);
+            } else {
+                attrs.insert(key.into(), text);
+            }
+            changed = true;
+        }
+    }
+    changed
+}
+pub(in crate::ui) fn side_select(ui: &mut Ui, id: impl std::hash::Hash, side: &mut Side) -> bool {
+    let before = *side;
+    eg::ComboBox::from_id_salt(id)
+        .width(63.)
+        .selected_text(side_name(*side))
+        .show_ui(ui, |ui| {
+            for &s in Side::ALL {
+                ui.selectable_value(side, s, side_name(s));
+            }
+        });
+    before != *side
+}
+pub(in crate::ui) fn color_field(
+    ui: &mut Ui,
+    name: &str,
+    base: &str,
+    transparent: bool,
+) -> Option<String> {
+    let mut change = None;
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [56., 24.],
+            eg::Label::new(subtle(name)).halign(eg::Align::Min),
+        );
+        let text = if base == "none" { "なし" } else { base };
+        let (r, response) = ui.allocate_exact_size(
+            vec2(ui.available_width().min(154.), 27.),
+            eg::Sense::click(),
+        );
+        let border = if response.hovered() { ACCENT } else { LINE };
+        let p = ui.painter();
+        p.rect_stroke(r, 5., (1., border), eg::StrokeKind::Inside);
+        let swatch = eg::Rect::from_center_size(r.left_center() + vec2(16., 0.), Vec2::splat(15.));
+        p.rect(swatch, 3., rgb(base), (1., LINE), eg::StrokeKind::Middle);
+        if base == "none" {
+            p.line_segment([swatch.left_bottom(), swatch.right_top()], (1., DANGER));
+        }
+        p.text(
+            r.left_center() + vec2(31., 0.),
+            eg::Align2::LEFT_CENTER,
+            text,
+            eg::FontId::proportional(12.),
+            INK,
+        );
+        glyph(p, Mark::Down, r.right_center() - vec2(13., 0.), 12., MUTED);
+        eg::Popup::menu(&response).show(|ui| {
+            change = menus::colors(ui, base, transparent);
+            if change.is_some() {
+                ui.close();
+            }
+        });
+    });
+    change
+}
+pub(in crate::ui) fn line_fields(ui: &mut Ui, current: &Style, fill: bool) -> Style {
+    let mut patch = Style::default();
+    if fill {
+        patch.fill = color_field(ui, "塗り", current.fill.as_deref().unwrap_or("none"), true);
+    }
+    patch.stroke = color_field(
+        ui,
+        "線の色",
+        current.stroke.as_deref().unwrap_or(render::EDGE),
+        true,
+    );
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [56., 24.],
+            eg::Label::new(subtle("線幅")).halign(eg::Align::Min),
+        );
+        let mut w = current.width.unwrap_or(1);
+        if ui
+            .add(eg::DragValue::new(&mut w).range(1..=16).suffix(" px"))
+            .changed()
+        {
+            patch.width = Some(w);
+        }
+        let mut dashed = current.dashed.unwrap_or(false);
+        if ui.checkbox(&mut dashed, "破線").changed() {
+            patch.dashed = Some(dashed);
+        }
+    });
+    patch
+}
+pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> Style {
+    let mut patch = Style::default();
+    ui.horizontal(|ui| {
+        let font = current.font.as_deref().unwrap_or(render::FONT);
+        let w = ui.available_width();
+        eg::ComboBox::from_id_salt("font")
+            .width((w - 67.).max(90.))
+            .selected_text(font)
+            .show_ui(ui, |ui| {
+                for family in [
+                    render::FONT,
+                    "Meiryo",
+                    "MS Gothic",
+                    "Yu Mincho",
+                    "Arial",
+                    "Calibri",
+                    "Consolas",
+                ] {
+                    if ui.selectable_label(family == font, family).clicked() {
+                        patch.font = Some(family.to_string());
+                    }
+                }
+            });
+        let mut size = current.size.unwrap_or(14);
+        if ui
+            .add_sized(
+                [58., 26.],
+                eg::DragValue::new(&mut size).range(6..=96).suffix(" px"),
+            )
+            .changed()
+        {
+            patch.size = Some(size);
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.;
+        for (name, attr) in [
+            ("B", current.bold),
+            ("I", current.italic),
+            ("U", current.underline),
+        ] {
+            let text = match name {
+                "B" => eg::RichText::new(name).strong(),
+                "I" => eg::RichText::new(name).italics(),
+                _ => eg::RichText::new(name).underline(),
+            };
+            let on = attr.unwrap_or(false);
+            if ui
+                .add_sized([31., 26.], eg::Button::new(text).selected(on))
+                .clicked()
+            {
+                match name {
+                    "B" => patch.bold = Some(!on),
+                    "I" => patch.italic = Some(!on),
+                    _ => patch.underline = Some(!on),
+                }
+            }
+        }
+        let mut wrap = current.wrap.unwrap_or(false);
+        if ui.checkbox(&mut wrap, "折り返し").changed() {
+            patch.wrap = Some(wrap);
+        }
+    });
+    patch.color = color_field(
+        ui,
+        "文字色",
+        current.color.as_deref().unwrap_or(render::INK),
+        false,
+    );
+    let align = current
+        .align
+        .unwrap_or(if cell { Align::Left } else { Align::Center });
+    for vertical in [false, true] {
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - 12.) / 3.;
+            let values = if vertical {
+                ["上", "中央", "下"]
+            } else {
+                ["左", "中央", "右"]
+            };
+            for (i, label) in values.into_iter().enumerate() {
+                let a = [Align::Left, Align::Center, Align::Right][i];
+                let v = [Vertical::Top, Vertical::Middle, Vertical::Bottom][i];
+                let selected = if vertical {
+                    current.vertical.unwrap_or_default() == v
+                } else {
+                    align == a
+                };
+                if toggle(ui, label, selected, w) {
+                    if vertical {
+                        patch.vertical = Some(v)
+                    } else {
+                        patch.align = Some(a)
+                    }
+                }
+            }
+        });
+    }
+    patch
+}

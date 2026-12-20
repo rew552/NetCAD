@@ -150,6 +150,20 @@ impl Lease {
     pub fn path(&self) -> &Path {
         &self.path
     }
+    // Recovery names are unique and never reused once the snapshot is gone.
+    // Ordinary documents deliberately keep a stable sidecar across saves.
+    fn retire_snapshot_lock(&self) {
+        if !is_snapshot(&self.path) || !matches!(self.path.try_exists(), Ok(false)) {
+            return;
+        }
+        let sidecar = self.path.with_extension("ncad.lock");
+        if sidecar
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == 0)
+        {
+            let _ = fs::remove_file(sidecar);
+        }
+    }
     pub fn save(&mut self, doc: &Document, expected: Option<&str>) -> Result<String> {
         let bytes = encode(doc)?;
         let check = || -> Result<()> {
@@ -196,6 +210,10 @@ fn write_checked(path: &Path, bytes: &[u8], check: impl FnOnce() -> Result<()>) 
 }
 /// For generated exports and per-user view settings, never native overwrites.
 pub fn write_output(path: &Path, bytes: &[u8]) -> Result<()> {
+    ensure!(
+        !path.symlink_metadata().is_ok_and(|m| m.is_symlink()),
+        "出力先がシンボリックリンクです。別の名前を指定してください"
+    );
     let actual = normalize(path)?;
     ensure!(
         !["ncad", "lock"].iter().any(|ext| actual
@@ -251,6 +269,13 @@ impl Recovery {
         Ok(())
     }
 }
+impl Drop for Recovery {
+    fn drop(&mut self) {
+        if self.revision.is_none() {
+            self.lease.retire_snapshot_lock();
+        }
+    }
+}
 fn is_snapshot(path: &Path) -> bool {
     path.file_name()
         .and_then(|s| s.to_str())
@@ -275,8 +300,9 @@ pub fn dismiss_snapshot(dir: &Path, path: &Path) -> Result<()> {
         is_snapshot(path) && path.parent() == Some(dir) && path.symlink_metadata()?.is_file(),
         "復旧ファイルではありません"
     );
-    let _lock = Lease::acquire(path)?;
+    let lock = Lease::acquire(path)?;
     fs::remove_file(path)?;
+    lock.retire_snapshot_lock();
     Ok(())
 }
 

@@ -1,0 +1,305 @@
+use super::*;
+use eg::{Align2, FontId, Painter, Response, Stroke, StrokeKind};
+
+#[derive(Copy, Clone)]
+pub(super) enum Mark {
+    Left,
+    Right,
+    Pointer,
+    Pan,
+    Undo,
+    Redo,
+    Connect,
+    Direct,
+    Text,
+    Device,
+    Fit,
+    Save,
+    Export,
+    Legend,
+    Merge,
+    Grid,
+    Search,
+    Open,
+    Edit,
+    Down,
+    Fill,
+    Stroke,
+}
+pub(super) fn brand(p: &Painter, r: eg::Rect) {
+    p.rect_filled(r, 7., ACCENT);
+    let a = r.min + r.size() * 0.25;
+    let b = r.max - r.size() * 0.25;
+    let c = pos2(a.x, b.y);
+    let d = pos2(b.x, a.y);
+    let sea = Color::from_rgb(136, 241, 216);
+    p.line_segment([a, d], (1.4, sea));
+    for (from, to) in [(c, a), (a, b), (b, d)] {
+        p.line_segment([from, to], (2.4, Color::WHITE));
+    }
+    for pos in [a, b, c, d] {
+        p.rect_filled(
+            eg::Rect::from_center_size(pos, Vec2::splat(6.)),
+            1.5,
+            if pos == d { sea } else { Color::WHITE },
+        );
+    }
+}
+pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Color) {
+    let stroke = Stroke::new(1.5_f32, color);
+    let unit = size / 20.;
+    let q = |x: f32, y: f32| center + vec2(x - 10., y - 10.) * unit;
+    let path = |pts: &[(f32, f32)]| {
+        p.add(eg::Shape::line(
+            pts.iter().map(|&(x, y)| q(x, y)).collect(),
+            stroke,
+        ));
+    };
+    let wire = |x, y, u, v| path(&[(x, y), (u, v)]);
+    let frame = |x, y, w, h| {
+        p.rect_stroke(
+            eg::Rect::from_min_size(q(x, y), vec2(w, h) * unit),
+            2.,
+            stroke,
+            StrokeKind::Middle,
+        );
+    };
+    let dot = |x, y| {
+        p.circle_filled(q(x, y), 1.85 * unit, color);
+    };
+    match mark {
+        Mark::Left | Mark::Right => {
+            frame(2., 2.5, 16., 15.);
+            let x = if matches!(mark, Mark::Left) {
+                7.5
+            } else {
+                12.5
+            };
+            wire(x, 3., x, 17.);
+        }
+        Mark::Pointer => {
+            p.add(eg::Shape::convex_polygon(
+                vec![q(3., 2.), q(17., 9.), q(10., 11.), q(8., 18.)],
+                color,
+                Stroke::NONE,
+            ));
+            wire(10., 10., 16., 17.);
+        }
+        Mark::Pan => {
+            path(&[
+                (6., 10.),
+                (6., 4.),
+                (7., 3.),
+                (8., 4.),
+                (8., 8.),
+                (8., 2.),
+                (10., 2.),
+                (10., 8.),
+                (11., 3.),
+                (13., 3.),
+                (13., 8.),
+                (14., 5.),
+                (16., 5.),
+                (16., 13.),
+                (13., 18.),
+                (7., 18.),
+                (2., 11.),
+                (3., 9.),
+                (6., 11.),
+            ]);
+        }
+        Mark::Undo | Mark::Redo => {
+            let f = |x: f32| {
+                if matches!(mark, Mark::Redo) {
+                    20. - x
+                } else {
+                    x
+                }
+            };
+            path(&[(f(7.), 3.), (f(2.), 8.), (f(7.), 13.)]);
+            path(&[
+                (f(3.), 8.),
+                (f(12.), 8.),
+                (f(15.), 9.),
+                (f(17.), 11.),
+                (f(18.), 16.),
+            ]);
+        }
+        Mark::Connect | Mark::Direct => {
+            dot(3., 4.);
+            dot(17., 16.);
+            if matches!(mark, Mark::Connect) {
+                path(&[(3., 4.), (10., 4.), (10., 16.), (17., 16.)]);
+            } else {
+                wire(3., 4., 17., 16.)
+            }
+        }
+        Mark::Text => {
+            path(&[(3., 6.), (3., 3.), (17., 3.), (17., 6.)]);
+            wire(10., 3., 10., 17.);
+            wire(7., 17., 13., 17.);
+        }
+        Mark::Device => {
+            frame(1., 4., 18., 12.);
+            wire(1., 10., 19., 10.);
+            for i in [5., 9., 13.] {
+                wire(i, 13., i + 2., 13.);
+            }
+        }
+        Mark::Fit => {
+            for i in [-1., 1.] {
+                for j in [-1., 1.] {
+                    path(&[
+                        (10. + 3. * i, 10. + 8. * j),
+                        (10. + 8. * i, 10. + 8. * j),
+                        (10. + 8. * i, 10. + 3. * j),
+                    ]);
+                }
+            }
+        }
+        Mark::Save => {
+            path(&[
+                (3., 2.),
+                (14., 2.),
+                (18., 6.),
+                (18., 18.),
+                (2., 18.),
+                (2., 2.),
+                (4., 2.),
+            ]);
+            frame(6., 11., 8., 7.);
+            wire(6., 3., 6., 7.);
+            wire(6., 7., 13., 7.);
+            wire(13., 7., 13., 3.);
+        }
+        Mark::Export => {
+            path(&[(2., 13.), (2., 18.), (18., 18.), (18., 13.)]);
+            wire(10., 1., 10., 13.);
+            path(&[(5., 8.), (10., 13.), (15., 8.)]);
+        }
+        Mark::Legend => {
+            for y in [4., 10., 16.] {
+                dot(3., y);
+                wire(8., y, 18., y);
+            }
+        }
+        Mark::Merge => {
+            frame(1., 3., 18., 14.);
+            wire(1., 10., 7., 10.);
+            wire(13., 10., 19., 10.);
+            path(&[(5., 7.), (8., 10.), (5., 13.)]);
+            path(&[(15., 7.), (12., 10.), (15., 13.)]);
+        }
+        Mark::Grid => {
+            frame(2., 2., 16., 16.);
+            wire(2., 10., 18., 10.);
+            wire(10., 2., 10., 18.);
+        }
+        Mark::Search => {
+            p.circle_stroke(q(8., 8.), 6. * unit, stroke);
+            wire(12.5, 12.5, 18., 18.);
+        }
+        Mark::Open => {
+            path(&[
+                (2., 16.),
+                (2., 4.),
+                (8., 4.),
+                (10., 6.),
+                (17., 6.),
+                (17., 9.),
+                (19., 9.),
+                (16., 17.),
+                (2., 17.),
+                (5., 9.),
+                (17., 9.),
+            ]);
+        }
+        Mark::Edit => {
+            path(&[
+                (3., 13.),
+                (14., 2.),
+                (18., 6.),
+                (7., 17.),
+                (2., 18.),
+                (3., 13.),
+            ]);
+            wire(11., 5., 15., 9.);
+        }
+        Mark::Down => path(&[(5., 8.), (10., 13.), (15., 8.)]),
+        Mark::Fill => {
+            path(&[(3., 9.), (10., 2.), (17., 9.), (10., 16.), (3., 9.)]);
+            wire(3., 9., 17., 9.);
+            wire(4., 2., 10., 8.);
+            dot(17., 15.);
+        }
+        Mark::Stroke => {
+            wire(1., 16., 19., 16.);
+            path(&[(5., 12.), (12., 3.), (16., 6.), (8., 13.), (5., 12.)]);
+        }
+    }
+}
+pub(super) fn button(ui: &mut Ui, mark: Mark, label: &str, hint: &str, active: bool) -> Response {
+    let text = ui
+        .painter()
+        .layout_no_wrap(label.into(), FontId::proportional(13.), INK);
+    let w = if label.is_empty() {
+        30.
+    } else {
+        36. + text.size().x
+    };
+    let (area, r) = ui.allocate_exact_size(vec2(w, 30.), eg::Sense::click());
+    let p = ui.painter();
+    if active || r.hovered() {
+        p.rect_filled(
+            area,
+            5.,
+            if active {
+                ACTIVE
+            } else {
+                Color::from_rgb(232, 238, 243)
+            },
+        );
+    }
+    let color = if active { ACCENT } else { INK };
+    glyph(p, mark, area.left_center() + vec2(15., 0.), 17., color);
+    if !label.is_empty() {
+        p.galley(
+            area.left_center() + vec2(28., -text.size().y / 2.),
+            text,
+            color,
+        );
+    }
+    r.on_hover_text(hint)
+}
+pub(super) fn toggle(ui: &mut Ui, label: &str, active: bool, width: f32) -> bool {
+    let (area, r) = ui.allocate_exact_size(vec2(width, 30.), eg::Sense::click());
+    let p = ui.painter();
+    if active || r.hovered() {
+        p.rect_filled(area, 5., if active { ACTIVE } else { PAPER });
+    }
+    p.text(
+        area.center(),
+        Align2::CENTER_CENTER,
+        label,
+        if active {
+            bold(13.)
+        } else {
+            FontId::proportional(13.)
+        },
+        if active { ACCENT } else { MUTED },
+    );
+    r.clicked()
+}
+pub(super) fn divider(ui: &mut Ui) {
+    let (r, _) = ui.allocate_exact_size(vec2(12., 22.), eg::Sense::hover());
+    ui.painter().vline(r.center().x, r.y_range(), (1., LINE));
+}
+pub(super) fn menu(ui: &mut Ui, label: &str, shortcut: &str) -> bool {
+    let r = ui.add(eg::Button::new(label).shortcut_text(shortcut));
+    if r.clicked() {
+        ui.close();
+        true
+    } else {
+        false
+    }
+}

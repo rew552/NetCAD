@@ -1,0 +1,208 @@
+mod actions;
+mod bar;
+mod clipboard;
+mod files;
+mod keys;
+mod menus;
+mod state;
+mod widgets;
+use state::*;
+use workspace::{Local, Mode, Settings};
+mod theme;
+use theme::*;
+mod canvas;
+use eframe::egui as eg;
+use eg::{Color32 as Color, Context, Pos2, Ui, Vec2, pos2, vec2};
+use netcad::*;
+use std::path::{Path, PathBuf};
+mod workspace;
+use workspace::Workspace;
+
+mod dialogs;
+mod library;
+mod properties;
+#[cfg(feature = "ui-test")]
+mod smoke;
+#[cfg(test)]
+mod tests;
+
+fn icon() -> eg::IconData {
+    let tree = resvg::usvg::Tree::from_str(
+        include_str!("../../resources/netcad.svg"),
+        &Default::default(),
+    )
+    .unwrap();
+    let mut map = resvg::tiny_skia::Pixmap::new(256, 256).unwrap();
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::identity(),
+        &mut map.as_mut(),
+    );
+    let rgba = map
+        .pixels()
+        .iter()
+        .flat_map(|c| {
+            let c = c.demultiply();
+            [c.red(), c.green(), c.blue(), c.alpha()]
+        })
+        .collect();
+    eg::IconData {
+        rgba,
+        width: 256,
+        height: 256,
+    }
+}
+pub fn run(path: Option<PathBuf>) -> eframe::Result {
+    let options = eframe::NativeOptions {
+        viewport: eg::ViewportBuilder::default()
+            .with_icon(icon())
+            .with_inner_size([1440., 900.])
+            .with_min_inner_size([900., 600.])
+            .with_title("NetCAD"),
+        persist_window: false,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "NetCAD",
+        options,
+        Box::new(move |cc| {
+            install(&cc.egui_ctx);
+            #[cfg(feature = "ui-test")]
+            if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
+                return Ok(Box::new(smoke::Capture::new(dir.into())));
+            }
+            Ok(Box::new(App::init(path)))
+        }),
+    )
+}
+
+impl App {
+    fn show(&mut self, ctx: &Context) {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
+            ctx.send_viewport_cmd(eg::ViewportCommand::CancelClose);
+            if self.dialog.is_none() {
+                self.request(Next::Quit);
+            }
+        }
+        if self.quitting {
+            ctx.send_viewport_cmd(eg::ViewportCommand::Close);
+            return;
+        }
+        self.poll_job();
+        let title = format!(
+            "{}{}{}  ·  NetCAD",
+            if self.ws.dirty() { "● " } else { "" },
+            self.ws.name(),
+            if self.ws.read_only() {
+                "  (読み取り専用)"
+            } else {
+                ""
+            }
+        );
+        if self.last_title != title {
+            self.last_title = title.clone();
+            ctx.send_viewport_cmd(eg::ViewportCommand::Title(title));
+        }
+        if self.dialog.is_none()
+            && let Some(path) =
+                ctx.input(|i| i.raw.dropped_files.iter().find_map(|x| x.path.clone()))
+        {
+            if path
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("ncad"))
+            {
+                self.request(Next::Open(path));
+            } else {
+                self.warn("開ける図面は .ncad 形式です");
+            }
+        }
+        self.keys(ctx);
+        let white = eg::Frame::NONE.fill(Color::WHITE);
+        let soft = eg::Frame::NONE.fill(PAPER);
+        eg::TopBottomPanel::top("header")
+            .exact_height(52.)
+            .frame(white)
+            .show(ctx, |ui| self.header_bar(ui));
+        eg::TopBottomPanel::top("tools")
+            .exact_height(43.)
+            .frame(soft)
+            .show(ctx, |ui| self.tool_bar(ui));
+        eg::TopBottomPanel::bottom("status")
+            .exact_height(25.)
+            .frame(soft)
+            .show(ctx, |ui| self.status(ui));
+        eg::TopBottomPanel::bottom("sheets")
+            .exact_height(40.)
+            .frame(white)
+            .show(ctx, |ui| self.footer(ui));
+        let compact = ctx.content_rect().width() < 1170.;
+        if self.prefs.left {
+            eg::SidePanel::left("left")
+                .resizable(true)
+                .default_width(if compact { 191. } else { 224. })
+                .width_range(180.0..=350.0)
+                .frame(white.inner_margin(eg::Margin::symmetric(12, 10)))
+                .show(ctx, |ui| self.library(ui));
+        }
+        if self.prefs.right {
+            eg::SidePanel::right("right")
+                .resizable(true)
+                .default_width(if compact { 218. } else { 256. })
+                .width_range(208.0..=420.0)
+                .frame(white.inner_margin(eg::Margin::symmetric(14, 12)))
+                .show(ctx, |ui| self.properties(ui));
+        }
+        eg::CentralPanel::default()
+            .frame(white)
+            .show(ctx, |ui| self.canvas(ui));
+        self.dialogs(ctx);
+        if let Err(e) = self.local.update(ctx, &self.ws) {
+            self.warn(format!("自動復旧データを保存できません。{e}"));
+        }
+        self.notice(ctx);
+    }
+    fn notice(&mut self, ctx: &Context) {
+        let Some(msg) = self.notice.as_ref() else {
+            return;
+        };
+        let limit = std::time::Duration::from_secs(if msg.message.contains('\n') { 18 } else { 5 });
+        if !msg.error && msg.time.elapsed() > limit {
+            self.notice = None;
+            return;
+        }
+        if !msg.error {
+            ctx.request_repaint_after(limit.saturating_sub(msg.time.elapsed()));
+        }
+        let mut close = false;
+        eg::Area::new(eg::Id::new("notice"))
+            .order(eg::Order::Tooltip)
+            .movable(false)
+            .anchor(eg::Align2::CENTER_BOTTOM, vec2(0., -83.))
+            .show(ctx, |ui| {
+                eg::Frame::NONE
+                    .fill(if msg.error { DANGER } else { INK })
+                    .corner_radius(7.)
+                    .inner_margin(eg::Margin::symmetric(13, 8))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.set_max_width(590.);
+                            ui.label(eg::RichText::new(&msg.message).color(Color::WHITE));
+                            close = ui
+                                .add(
+                                    eg::Button::new(eg::RichText::new("×").color(Color::WHITE))
+                                        .frame(false),
+                                )
+                                .clicked();
+                        });
+                    });
+            });
+        if close {
+            self.notice = None;
+        }
+    }
+}
+impl eframe::App for App {
+    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        self.show(ctx);
+    }
+}

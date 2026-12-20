@@ -10,6 +10,7 @@ default-run = "netcad"
 
 [features]
 default = ["desktop"]
+ui-test = ["desktop"]
 desktop = ["dep:eframe", "dep:rfd"]
 
 [dependencies]

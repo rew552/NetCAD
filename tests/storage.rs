@@ -120,3 +120,33 @@ fn aliases_do_not_bypass_writer_lock() {
     fs::hard_link(&path, &another).unwrap();
     assert!(Lease::acquire(&another).is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn exports_never_follow_a_symlink_to_another_file() {
+    let dir = tempdir().unwrap();
+    let original = dir.path().join("原本.txt");
+    fs::write(&original, "keep").unwrap();
+    let alias = dir.path().join("result.xlsx");
+    std::os::unix::fs::symlink(&original, &alias).unwrap();
+    assert!(write_output(&alias, b"workbook").is_err());
+    assert_eq!(fs::read(&original).unwrap(), b"keep");
+}
+
+#[test]
+fn ordinary_close_and_snapshot_dismissal_retire_private_locks() {
+    let dir = tempdir().unwrap();
+    let doc = Document::default();
+    let mut backup = Recovery::create(dir.path()).unwrap();
+    backup.write(&doc).unwrap();
+    backup.clear().unwrap();
+    drop(backup);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+
+    let mut backup = Recovery::create(dir.path()).unwrap();
+    backup.write(&doc).unwrap();
+    drop(backup);
+    let path = recoverable(dir.path()).unwrap().pop().unwrap();
+    dismiss_snapshot(dir.path(), &path).unwrap();
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}

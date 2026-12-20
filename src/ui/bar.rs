@@ -1,0 +1,473 @@
+use super::*;
+use actions::kind_name;
+use widgets::*;
+impl App {
+    fn file_menu(&mut self, ui: &mut Ui) {
+        ui.set_min_width(216.);
+        if menu(ui, "新規作成", "Ctrl+N") {
+            self.request(Next::Blank);
+        }
+        if menu(ui, "開く…", "Ctrl+O") {
+            self.open_dialog();
+        }
+        if menu(ui, "サンプルを開く", "") {
+            self.request(Next::Sample);
+        }
+        if !self.local.available.is_empty() && menu(ui, "自動復旧データ…", "") {
+            self.modal(Dialog::Recovery);
+        }
+        ui.separator();
+        if menu(ui, "保存", "Ctrl+S") {
+            self.save(false);
+        }
+        if menu(ui, "名前を付けて保存…", "Ctrl+Shift+S") {
+            self.save(true);
+        }
+        ui.separator();
+        for (label, ext) in [
+            ("Excel ブックを出力…", "xlsx"),
+            ("PNG を出力…", "png"),
+            ("SVG を出力…", "svg"),
+        ] {
+            if menu(ui, label, ext) {
+                self.export(ui.ctx(), ext);
+            }
+        }
+        if menu(ui, "SVG アイコンを追加…", "") {
+            self.import_asset();
+        }
+        ui.separator();
+        if menu(ui, "操作ガイド", "F1") {
+            self.modal(Dialog::Help);
+        }
+        if menu(ui, "終了", "") {
+            self.request(Next::Quit);
+        }
+    }
+    pub fn header_bar(&mut self, ui: &mut Ui) {
+        let wide = ui.available_width() > 1080.;
+        ui.horizontal_centered(|ui| {
+            ui.add_space(10.);
+            let (r, _) = ui.allocate_exact_size(Vec2::splat(30.), eg::Sense::hover());
+            brand(ui.painter(), r);
+            ui.label(eg::RichText::new("NetCAD").font(bold(19.)).color(INK));
+            divider(ui);
+            ui.menu_button("ファイル", |ui| self.file_menu(ui));
+            if wide {
+                ui.add_space(6.);
+                let title = self.ws.name();
+                let mut display = title.chars().take(17).collect::<String>();
+                if display != title {
+                    display.push('…');
+                }
+                ui.label(eg::RichText::new(display).color(MUTED))
+                    .on_hover_text(title);
+                if self.ws.read_only() {
+                    ui.label(eg::RichText::new("読取専用").size(11.).color(AMBER));
+                }
+                if self.ws.dirty() {
+                    let (r, res) = ui.allocate_exact_size(vec2(10., 16.), eg::Sense::hover());
+                    ui.painter().circle_filled(r.center(), 3.5, AMBER);
+                    res.on_hover_text("未保存の変更があります");
+                }
+            }
+            ui.add_space(12.);
+            for (mode, label, width) in [
+                (Mode::Rough, "ラフ", 52.),
+                (Mode::Logical, "論理構成図", 86.),
+                (Mode::Physical, "物理構成図", 86.),
+                (Mode::Table, "表", 43.),
+            ] {
+                if toggle(ui, label, self.prefs.mode == mode, width) {
+                    self.prefs.mode = mode;
+                    self.lib.panel = Panel::Parts;
+                }
+            }
+            ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+                ui.add_space(10.);
+                let (area, response) = ui.allocate_exact_size(vec2(116., 32.), eg::Sense::click());
+                ui.painter().rect_filled(
+                    area,
+                    6.,
+                    if response.hovered() {
+                        Color::from_rgb(4, 91, 95)
+                    } else {
+                        ACCENT
+                    },
+                );
+                glyph(
+                    ui.painter(),
+                    Mark::Export,
+                    area.left_center() + vec2(18., 0.),
+                    16.,
+                    Color::WHITE,
+                );
+                ui.painter().text(
+                    area.left_center() + vec2(34., 0.),
+                    eg::Align2::LEFT_CENTER,
+                    if self.job.is_some() {
+                        "出力中…"
+                    } else {
+                        "Excel 出力"
+                    },
+                    bold(13.),
+                    Color::WHITE,
+                );
+                if response
+                    .on_hover_text("全シートを編集可能な XLSX に出力")
+                    .clicked()
+                {
+                    self.export(ui.ctx(), "xlsx");
+                }
+                if button(
+                    ui,
+                    Mark::Save,
+                    if wide { "保存" } else { "" },
+                    "保存  Ctrl+S",
+                    false,
+                )
+                .clicked()
+                {
+                    self.save(false);
+                }
+                if wide && button(ui, Mark::Open, "", "開く  Ctrl+O", false).clicked() {
+                    self.open_dialog();
+                }
+            });
+        });
+    }
+    pub fn tool_bar(&mut self, ui: &mut Ui) {
+        let width = ui.available_width();
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.;
+            ui.add_space(9.);
+            if button(ui, Mark::Left, "", "左パネル", self.prefs.left).clicked() {
+                self.prefs.left ^= true;
+            }
+            divider(ui);
+            for (redo, mark, hint, enabled) in [
+                (
+                    false,
+                    Mark::Undo,
+                    "元に戻す  Ctrl+Z",
+                    self.edit().can_undo(),
+                ),
+                (true, Mark::Redo, "やり直す  Ctrl+Y", self.edit().can_redo()),
+            ] {
+                ui.add_enabled_ui(enabled, |ui| {
+                    if button(ui, mark, "", hint, false).clicked() {
+                        self.history(redo)
+                    }
+                });
+            }
+            divider(ui);
+            for (tool, mark, name) in [
+                (Tool::Select, Mark::Pointer, "選択"),
+                (Tool::Pan, Mark::Pan, "移動"),
+                (Tool::Draw(Kind::Device), Mark::Device, "機器"),
+                (Tool::Link(PathMode::Orthogonal), Mark::Connect, "接続"),
+                (Tool::Link(PathMode::Straight), Mark::Direct, "直線"),
+                (Tool::Draw(Kind::Text), Mark::Text, "文字"),
+            ] {
+                let use_label = width > 1110.
+                    && matches!(
+                        tool,
+                        Tool::Select | Tool::Draw(_) | Tool::Link(PathMode::Orthogonal)
+                    );
+                if button(
+                    ui,
+                    mark,
+                    if use_label { name } else { "" },
+                    name,
+                    self.tool == tool,
+                )
+                .clicked()
+                {
+                    self.use_tool(tool);
+                }
+            }
+            if button(
+                ui,
+                Mark::Legend,
+                if width > 1110. { "凡例" } else { "" },
+                "凡例を作成",
+                false,
+            )
+            .clicked()
+            {
+                self.legend_dialog(None, false);
+            }
+            divider(ui);
+            let style = self.current_style();
+            let size = style.size.unwrap_or(14);
+            eg::ComboBox::from_id_salt("size")
+                .width(53.)
+                .selected_text(size.to_string())
+                .show_ui(ui, |ui| {
+                    for n in [
+                        8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64,
+                    ] {
+                        if ui.selectable_label(size == n, n.to_string()).clicked() {
+                            self.format(Style {
+                                size: Some(n),
+                                ..Default::default()
+                            });
+                        }
+                    }
+                });
+            for (text, key, enabled, hint) in [
+                (
+                    eg::RichText::new("B").strong(),
+                    eg::Key::B,
+                    style.bold,
+                    "太字  Ctrl+B",
+                ),
+                (
+                    eg::RichText::new("I").italics(),
+                    eg::Key::I,
+                    style.italic,
+                    "斜体  Ctrl+I",
+                ),
+                (
+                    eg::RichText::new("U").underline(),
+                    eg::Key::U,
+                    style.underline,
+                    "下線  Ctrl+U",
+                ),
+            ] {
+                if ui
+                    .add_sized(
+                        [27., 28.],
+                        eg::Button::new(text)
+                            .selected(enabled.unwrap_or(false))
+                            .frame_when_inactive(false),
+                    )
+                    .on_hover_text(hint)
+                    .clicked()
+                {
+                    self.font_toggle(key);
+                }
+            }
+            if width > 980. {
+                self.paint_button(ui, 0);
+                self.paint_button(ui, 1);
+                self.paint_button(ui, 2);
+            }
+            if let Some(range) = self.selection.range() {
+                divider(ui);
+                let r = button(ui, Mark::Grid, "", "罫線", false);
+                eg::Popup::menu(&r).show(|ui| self.border_menu(ui));
+                if button(
+                    ui,
+                    Mark::Merge,
+                    if width > 1210. { "結合" } else { "" },
+                    "結合 / 結合解除",
+                    self.sheet().merges.contains(&range),
+                )
+                .clicked()
+                {
+                    self.merge();
+                }
+            } else {
+                ui.menu_button("配置", |ui| self.arrange_menu(ui));
+            }
+            ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+                ui.add_space(9.);
+                if button(ui, Mark::Right, "", "プロパティ  Ctrl+1", self.prefs.right).clicked()
+                {
+                    self.prefs.right ^= true;
+                }
+                if button(ui, Mark::Search, "", "シート内を検索  Ctrl+F", false).clicked() {
+                    self.search_panel(false);
+                }
+                if ui.small_button(" ? ").on_hover_text("操作ガイド").clicked() {
+                    self.modal(Dialog::Help);
+                }
+            });
+        });
+    }
+    pub fn footer(&mut self, ui: &mut Ui) {
+        ui.horizontal_centered(|ui| {
+            ui.add_space(7.);
+            if ui.button("＋").on_hover_text("シートを追加").clicked() {
+                self.add_sheet();
+            }
+            let width = (ui.available_width() - 425.).max(200.);
+            let doc = self.edit().snapshot();
+            ui.allocate_ui(vec2(width, 32.), |ui| {
+                eg::ScrollArea::horizontal()
+                    .id_salt("sheets")
+                    .auto_shrink([false, true])
+                    .scroll_bar_visibility(eg::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            for (i, s) in doc.sheets.iter().enumerate() {
+                                let active = s.id == self.sheet().id;
+                                let label = if s.name.chars().count() > 22 {
+                                    format!("{}…", s.name.chars().take(21).collect::<String>())
+                                } else {
+                                    s.name.clone()
+                                };
+                                let r = ui
+                                    .add(
+                                        eg::Button::new(
+                                            eg::RichText::new(label).color(if active {
+                                                ACCENT
+                                            } else {
+                                                MUTED
+                                            }),
+                                        )
+                                        .min_size(vec2(72., 27.))
+                                        .frame_when_inactive(false),
+                                    )
+                                    .on_hover_text(&s.name);
+                                if active {
+                                    ui.painter().hline(
+                                        r.rect.x_range(),
+                                        r.rect.bottom() + 1.,
+                                        (2., ACCENT),
+                                    );
+                                }
+                                if r.clicked() {
+                                    self.exec(Command::SelectSheet { id: s.id });
+                                }
+                                if r.double_clicked() {
+                                    self.modal(Dialog::Rename(s.id, s.name.clone()));
+                                }
+                                r.context_menu(|ui| {
+                                    if menu(ui, "名前を変更", "") {
+                                        self.modal(Dialog::Rename(s.id, s.name.clone()));
+                                    }
+                                    if menu(ui, "複製", "") {
+                                        self.exec(Command::DuplicateSheet { id: s.id });
+                                    }
+                                    if i > 0 && menu(ui, "左へ移動", "") {
+                                        self.exec(Command::ReorderSheet {
+                                            id: s.id,
+                                            index: i - 1,
+                                        });
+                                    }
+                                    if i + 1 < doc.sheets.len() && menu(ui, "右へ移動", "") {
+                                        self.exec(Command::ReorderSheet {
+                                            id: s.id,
+                                            index: i + 1,
+                                        });
+                                    }
+                                    if menu(ui, "削除", "") {
+                                        self.exec(Command::DeleteSheet {
+                                            id: s.id,
+                                            confirm: false,
+                                        });
+                                    }
+                                });
+                            }
+                        })
+                    });
+            });
+            ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+                ui.add_space(9.);
+                if button(ui, Mark::Fit, "", "図面全体を表示", false).clicked() {
+                    self.view.fit = true;
+                }
+                let mut zoom = self.prefs.zoom * 100.;
+                if ui
+                    .add_sized(
+                        [54., 26.],
+                        eg::Button::new(format!("{zoom:.0}%")).frame(false),
+                    )
+                    .on_hover_text("100% に戻す")
+                    .clicked()
+                {
+                    self.set_zoom(1., None);
+                }
+                if ui.small_button("＋").clicked() {
+                    self.set_zoom(self.prefs.zoom + 0.1, None);
+                }
+                ui.spacing_mut().slider_width = 92.;
+                let slider = ui.add(eg::Slider::new(&mut zoom, 25.0..=300.0).show_value(false));
+                if slider.changed() && (slider.dragged() || slider.clicked() || slider.has_focus())
+                {
+                    self.set_zoom(zoom.round() * 0.01, None);
+                }
+                if ui.small_button("−").clicked() {
+                    self.set_zoom(self.prefs.zoom - 0.1, None);
+                }
+                divider(ui);
+                ui.checkbox(&mut self.prefs.grid, "グリッド");
+            });
+        });
+    }
+    pub fn status(&mut self, ui: &mut Ui) {
+        let s = self.sheet();
+        let current = if let Some(r) = self.selection.range() {
+            if r.w == 1 && r.h == 1 {
+                cell_name(r.origin())
+            } else {
+                format!(
+                    "{} – {}   {} 行 × {} 列",
+                    cell_name(r.origin()),
+                    cell_name(r.last()),
+                    r.h,
+                    r.w
+                )
+            }
+        } else if let Some(id) = self.single() {
+            if self.port.is_some() {
+                "ポート".into()
+            } else {
+                s.shape(id)
+                    .map(|x| kind_name(x.kind))
+                    .unwrap_or("配線")
+                    .into()
+            }
+        } else {
+            format!("{} 個を選択", self.selection.ids().len())
+        };
+        ui.horizontal_centered(|ui| {
+            ui.add_space(10.);
+            ui.label(eg::RichText::new(current).color(ACCENT).size(12.));
+            divider(ui);
+            let hint = if self.view.inline.is_some() {
+                "Enter で確定   Alt+Enter で改行   Esc でキャンセル"
+            } else if self.view.wire.is_some() {
+                "終点をクリック   Esc で中止"
+            } else {
+                match self.tool {
+                    Tool::Select if self.port.is_some() => {
+                        "ドラッグで配線   Alt+ドラッグでポートを移動   F2 で名前を編集"
+                    }
+                    Tool::Select if !self.selection.ids().is_empty() => {
+                        "ドラッグで移動   Ctrl+クリックで複数選択   F2 で編集"
+                    }
+                    Tool::Select => {
+                        "文字入力で編集   ドラッグで範囲選択   Alt+ドラッグで図形を選択"
+                    }
+                    Tool::Pan => "ドラッグで表示位置を移動   Esc で選択に戻る",
+                    Tool::Link(_) => "接続元から接続先へドラッグ、または順にクリック   Esc で中止",
+                    _ => "クリックで配置、ドラッグで大きさを指定   Esc で中止",
+                }
+            };
+            ui.label(subtle(hint));
+            ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+                ui.add_space(10.);
+                ui.label(subtle(&format!(
+                    "図形 {}   配線 {}",
+                    s.shapes.len(),
+                    s.links.len() + s.breakouts.len()
+                )));
+                let unresolved = s.links.iter().filter(|l| l.route.unresolved).count()
+                    + s.breakouts
+                        .iter()
+                        .filter(|b| b.ends().any(|l| l.route.unresolved))
+                        .count();
+                if unresolved > 0 {
+                    ui.label(
+                        eg::RichText::new(format!("暫定経路 {unresolved}"))
+                            .size(12.)
+                            .color(AMBER),
+                    );
+                }
+            });
+        });
+    }
+}

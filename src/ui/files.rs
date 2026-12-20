@@ -1,0 +1,237 @@
+use super::*;
+use rfd::FileDialog;
+
+fn extension(path: PathBuf, ext: &str) -> PathBuf {
+    if path.extension().is_none() {
+        path.with_extension(ext)
+    } else {
+        path
+    }
+}
+fn choose_target(ws: &Workspace, ext: &str) -> Option<PathBuf> {
+    let label = match ext {
+        "ncad" => "NetCAD 図面",
+        "xlsx" => "Excel ブック",
+        "svg" => "SVG 画像",
+        _ => "PNG 画像",
+    };
+    let mut dialog = FileDialog::new().add_filter(label, &[ext]);
+    let mut stem = "無題".to_string();
+    if let Some(path) = &ws.path {
+        if let Some(parent) = path.parent() {
+            dialog = dialog.set_directory(parent);
+        }
+        if let Some(name) = path.file_stem() {
+            stem = name.to_string_lossy().into_owned();
+        }
+    }
+    dialog
+        .set_file_name(format!("{stem}.{ext}"))
+        .save_file()
+        .map(|path| extension(path, ext))
+}
+impl App {
+    pub fn init(path: Option<PathBuf>) -> Self {
+        let mut app = Self::default();
+        let init = storage::user_folder().and_then(Local::init);
+        let warning;
+        match init {
+            Ok((local, prefs)) => {
+                warning = local.settings_warning.clone();
+                app.local = local;
+                app.prefs = prefs;
+            }
+            Err(e) => warning = Some(format!("表示設定・自動復旧が利用できません。{e}")),
+        }
+        if let Some(path) = path {
+            app.proceed(Next::Open(path));
+        } else if !app.local.available.is_empty() {
+            app.modal(Dialog::Recovery);
+        }
+        if let Some(text) = warning {
+            app.warn(text);
+        }
+        app
+    }
+    pub fn open_dialog(&mut self) {
+        if let Some(path) = FileDialog::new()
+            .add_filter("NetCAD 図面", &["ncad"])
+            .pick_file()
+        {
+            self.request(Next::Open(path));
+        }
+    }
+    pub fn request(&mut self, next: Next) {
+        if !self.commit_text() {
+            return;
+        }
+        if matches!(next, Next::Quit) && self.job.is_some() {
+            self.warn("出力処理が終わってから閉じてください");
+            return;
+        }
+        if let Next::Open(path) = &next
+            && self.ws.path.is_some()
+            && storage::normalize(path).ok() == self.ws.path
+        {
+            self.notify("この図面はすでに開いています");
+            return;
+        }
+        if self.ws.dirty() {
+            self.modal(Dialog::Unsaved(next));
+        } else {
+            self.proceed(next);
+        }
+    }
+    pub fn proceed(&mut self, next: Next) {
+        let fit = matches!(next, Next::Sample | Next::Open(_) | Next::Recover(_));
+        let quit = matches!(next, Next::Quit);
+        let candidate = match next {
+            Next::Quit | Next::Blank => Ok((Workspace::default(), None)),
+            Next::Sample => Workspace::example().map(|ws| (ws, None)),
+            Next::Open(path) => Workspace::open(&path),
+            Next::Recover(path) => Workspace::recovered(&path).map(|ws| {
+                (
+                    ws,
+                    Some("復旧したコピーです。別名で保存してください".into()),
+                )
+            }),
+        };
+        let (ws, msg) = match candidate {
+            Ok(x) => x,
+            Err(e) => {
+                self.warn(e);
+                return;
+            }
+        };
+        self.dialog = None;
+        self.notice = None;
+        if let Err(e) = self.local.clear() {
+            self.warn(e);
+        }
+        if quit {
+            if let Err(e) = self.local.save_settings(&self.prefs) {
+                self.warn(e);
+            }
+            self.quitting = true;
+            return;
+        }
+        self.ws = ws;
+        self.lib = Library::default();
+        self.view = View {
+            fit,
+            ..Default::default()
+        };
+        self.tool = Tool::Select;
+        self.clip = None;
+        self.last = None;
+        self.cell(pt(0, 0), false);
+        if let Some(msg) = msg {
+            self.warn(msg);
+        }
+    }
+    pub fn save(&mut self, as_new: bool) -> bool {
+        if !self.commit_text() {
+            return false;
+        }
+        let result = if as_new || self.ws.path.is_none() || self.ws.read_only() {
+            let Some(path) = choose_target(&self.ws, "ncad") else {
+                return false;
+            };
+            storage::revision(&path).and_then(|rev| self.ws.save_as(&path, rev.as_deref()))
+        } else {
+            self.ws.save()
+        };
+        match result {
+            Ok(()) => {
+                self.notify(format!("{} を保存しました", self.ws.name()));
+                if let Err(e) = self.local.clear() {
+                    self.warn(e);
+                }
+                if let Some(src) = self.ws.recovery_source.take()
+                    && let Err(e) = self.local.forget(&src)
+                {
+                    self.warn(e);
+                }
+                true
+            }
+            Err(e) => {
+                self.warn(e);
+                false
+            }
+        }
+    }
+    pub fn export(&mut self, ctx: &Context, ext: &str) {
+        if self.job.is_some() || !self.commit_text() {
+            return;
+        }
+        let Some(path) = choose_target(&self.ws, ext) else {
+            return;
+        };
+        if !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+        {
+            self.warn(format!("拡張子 .{ext} を指定してください"));
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let doc = self.edit().snapshot();
+        let sheet = self.index();
+        self.job = Some(rx);
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let result = export::write(&path, &doc, sheet).map(|warnings| {
+                let mut message = format!(
+                    "{} を出力しました",
+                    path.file_name().unwrap_or_default().to_string_lossy()
+                );
+                for warning in warnings {
+                    message.push('\n');
+                    message.push_str(&warning);
+                }
+                message
+            });
+            let _ = tx.send(result);
+            ctx.request_repaint();
+        });
+    }
+    pub fn poll_job(&mut self) {
+        let Some(rx) = &self.job else { return };
+        match rx.try_recv() {
+            Ok(Ok(message)) => self.notify(message),
+            Ok(Err(e)) => self.warn(e),
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(_) => self.warn("出力に失敗しました。保存先と図面を確認してください"),
+        }
+        self.job = None;
+    }
+    pub fn import_asset(&mut self) {
+        let Some(path) = FileDialog::new()
+            .add_filter("SVG 画像", &["svg"])
+            .pick_file()
+        else {
+            return;
+        };
+        let data = storage::bounded_read(&path, 256 * 1024).and_then(|bytes| {
+            String::from_utf8(bytes).map_err(|_| Error::invalid("SVG は UTF-8 で保存してください"))
+        });
+        let svg = match data {
+            Ok(s) => s,
+            Err(e) => {
+                self.warn(e);
+                return;
+            }
+        };
+        let id = Id::new_v4();
+        let name = path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        if self.exec(Command::AddAsset {
+            asset: Asset { id, name, svg },
+        }) {
+            self.use_tool(Tool::Asset(id));
+        }
+    }
+}

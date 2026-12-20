@@ -1,0 +1,263 @@
+use super::*;
+fn port_row(ui: &mut Ui, spec: &mut PortRow, editing: bool) -> bool {
+    ui.horizontal(|ui| {
+        forms::side_select(ui, "side", &mut spec.side);
+        ui.add(
+            eg::TextEdit::singleline(&mut spec.prefix)
+                .hint_text("接頭辞")
+                .desired_width(92.),
+        );
+        ui.add(
+            eg::TextEdit::singleline(&mut spec.start)
+                .hint_text("開始番号")
+                .desired_width(96.),
+        );
+        ui.add(
+            eg::DragValue::new(&mut spec.count)
+                .suffix(" 個")
+                .range(u16::from(!editing)..=MAX_PORTS as u16),
+        );
+    });
+    if editing && spec.count == 0 {
+        return true;
+    }
+    match geometry::port_series(&spec.prefix, &spec.start, spec.count) {
+        Ok(names) => {
+            let sample = if names.len() > 4 {
+                format!("{}、{}、…、{}", names[0], names[1], names.last().unwrap())
+            } else {
+                names.join("、")
+            };
+            ui.label(subtle(&sample));
+            true
+        }
+        Err(e) => {
+            ui.colored_label(DANGER, e.message);
+            false
+        }
+    }
+}
+impl App {
+    pub(super) fn ports_dialog(&self, ui: &mut Ui, id: Id, rows: &mut Vec<PortRow>) -> bool {
+        let Ok(s) = self.sheet().shape(id) else {
+            return false;
+        };
+        ui.label(format!("{}　現在 {} ポート", s.name, s.ports.len()));
+        ui.label(subtle("配置面、接頭辞、開始番号、個数の順に入力します。"));
+        let mut remove = None;
+        let mut valid = true;
+        let many = rows.len() > 1;
+        for (i, row) in rows.iter_mut().enumerate() {
+            ui.push_id(i, |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(395.);
+                        valid &= port_row(ui, row, false);
+                    });
+                    if many && ui.small_button("削除").clicked() {
+                        remove = Some(i);
+                    }
+                });
+            });
+            ui.separator();
+        }
+        if let Some(i) = remove {
+            rows.remove(i);
+        }
+        if ui.button("＋  設定行を追加").clicked() {
+            rows.push(PortRow {
+                side: rows.last().unwrap().side,
+                prefix: "TE".into(),
+                ..Default::default()
+            });
+        }
+        let total = s.ports.len() + rows.iter().map(|r| r.count as usize).sum::<usize>();
+        if total > MAX_PORTS {
+            ui.colored_label(DANGER, format!("1台あたりの上限は {MAX_PORTS} 個です"));
+            return false;
+        }
+        if valid {
+            let mut demo = s.clone();
+            for r in rows {
+                if let Ok(names) = geometry::port_series(&r.prefix, &r.start, r.count) {
+                    demo.ports.extend(names.into_iter().map(|name| Port {
+                        name,
+                        side: r.side,
+                        ..Default::default()
+                    }))
+                }
+            }
+            demo.fit(false);
+            ui.label(format!(
+                "合計 {total} ポート　変更後の外形 {} × {} セル",
+                demo.bounds.w, demo.bounds.h
+            ));
+        }
+        valid
+    }
+    pub(super) fn row_dialog(
+        &self,
+        ui: &mut Ui,
+        id: Id,
+        row: u32,
+        spec: &mut PortRow,
+        renumber: &mut bool,
+    ) -> bool {
+        let Ok(s) = self.sheet().shape(id) else {
+            return false;
+        };
+        ui.label(subtle("配置面、接頭辞、開始番号、個数"));
+        let valid = port_row(ui, spec, true);
+        ui.checkbox(renumber, "既存ポートも再採番する");
+        if *renumber {
+            ui.colored_label(AMBER, "個別に変更した名称も置き換わります。");
+        } else {
+            ui.label(subtle("接頭辞と開始番号の変更は、追加分だけに適用します。"));
+        }
+        let removed = s
+            .ports
+            .iter()
+            .filter(|p| p.row == row)
+            .skip(spec.count as usize)
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>();
+        if !removed.is_empty() {
+            ui.colored_label(AMBER, format!("削除するポート　{}", removed.join("、")));
+        }
+        valid
+    }
+    pub(super) fn cable_dialog(&self, ui: &mut Ui, c: &mut CableConfig) {
+        ui.label(emphasis("プリセット"));
+        ui.horizontal_wrapped(|ui| {
+            for (from, n, to) in palette::BREAKOUT_PRESETS {
+                if ui
+                    .selectable_label(
+                        c.from == from && c.to == to && c.count == n,
+                        format!("{from} → {n}×{to}"),
+                    )
+                    .clicked()
+                {
+                    c.from = from.into();
+                    c.to = to.into();
+                    c.count = n;
+                }
+            }
+        });
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label("分岐数");
+            ui.add(eg::DragValue::new(&mut c.count).range(2..=64));
+            ui.label("方向");
+            forms::side_select(ui, "direction", &mut c.side);
+        });
+        field(ui, "分岐元速度", &mut c.from, false);
+        field(ui, "分岐先速度", &mut c.to, false);
+        field(ui, "接続方式", &mut c.medium, false);
+        ui.label(subtle("配置後、分岐点や各端点をドラッグして接続できます。"));
+    }
+    pub(super) fn trunk_dialog(&self, ui: &mut Ui, ids: &mut Vec<Id>) {
+        ui.label("このリンクで表示するネットワークを選択します。");
+        for p in self
+            .edit()
+            .doc()
+            .presets
+            .iter()
+            .filter(|p| p.category == Category::Network && (!p.hidden || ids.contains(&p.id)))
+            .cloned()
+            .collect::<Vec<_>>()
+        {
+            ui.push_id(p.id, |ui| {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(29., 12.), eg::Sense::hover());
+                    ui.painter().rect_filled(
+                        r,
+                        2.,
+                        rgb(p.style.stroke.as_deref().unwrap_or(render::EDGE)),
+                    );
+                    let mut active = ids.contains(&p.id);
+                    let vlan = p
+                        .attrs
+                        .get("vlan")
+                        .map_or(String::new(), |v| format!("  VLAN {v}"));
+                    if ui
+                        .checkbox(&mut active, format!("{}{vlan}", p.name))
+                        .changed()
+                    {
+                        if active {
+                            ids.push(p.id)
+                        } else {
+                            ids.retain(|id| *id != p.id)
+                        }
+                    }
+                })
+            });
+        }
+        if ui.button("選択をすべて解除").clicked() {
+            ids.clear();
+        }
+    }
+    pub(super) fn preset_dialog(
+        &self,
+        ui: &mut Ui,
+        p: &mut Preset,
+        new: bool,
+        first: bool,
+        action: &mut Answer,
+    ) -> bool {
+        field(ui, "定義名", &mut p.name, first);
+        ui.horizontal(|ui| {
+            for (cat, label) in [
+                (Category::Network, "ネットワーク"),
+                (Category::Physical, "物理リンク"),
+                (Category::Format, "共通書式"),
+            ] {
+                ui.add_enabled_ui(new, |ui| ui.selectable_value(&mut p.category, cat, label));
+            }
+        });
+        let keys = match p.category {
+            Category::Network => NET_KEYS,
+            Category::Physical => PHYS_KEYS,
+            Category::Format => &[],
+        };
+        for &(k, title) in keys {
+            let mut value = p.attrs.get(k).cloned().unwrap_or_default();
+            if field(ui, title, &mut value, false).changed() {
+                if value.is_empty() {
+                    p.attrs.remove(k);
+                } else {
+                    p.attrs.insert(k.into(), value);
+                }
+            }
+        }
+        ui.separator();
+        let patch = forms::line_fields(ui, &p.style, true);
+        p.style.patch(&patch);
+        eg::CollapsingHeader::new("文字の詳細").show(ui, |ui| {
+            let patch = forms::font_fields(ui, &p.style, false);
+            p.style.patch(&patch);
+        });
+        if !new {
+            ui.separator();
+            let refs = self.edit().doc().references(p.id);
+            if !refs.is_empty() {
+                ui.label(subtle(&format!("参照シート　{}", refs.join("、"))));
+            }
+            ui.horizontal(|ui| {
+                if ui.button("複製して新規作成").clicked() {
+                    *action = Answer::Duplicate;
+                }
+                if ui
+                    .button(if refs.is_empty() {
+                        "削除"
+                    } else {
+                        "一覧から非表示"
+                    })
+                    .clicked()
+                {
+                    *action = Answer::Remove;
+                }
+            });
+        }
+        !p.name.trim().is_empty()
+    }
+}

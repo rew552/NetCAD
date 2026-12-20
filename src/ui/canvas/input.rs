@@ -1,0 +1,314 @@
+use super::*;
+use eg::{CursorIcon, PointerButton};
+impl App {
+    fn hit(&self, m: Map, scene: &Scene, p: Pos2) -> Hit {
+        m.hit(self.sheet(), scene, self.selection.ids(), p)
+    }
+    fn header_at(&self, m: Map, p: Pos2) -> Option<(Axis, i32)> {
+        if p.y < m.zone.top() {
+            Some((Axis::Column, m.cell(p).x))
+        } else if p.x < m.zone.left() {
+            Some((Axis::Row, m.cell(p).y))
+        } else {
+            None
+        }
+    }
+    pub(super) fn pointer(&mut self, ui: &Ui, r: &eg::Response, m: Map, scene: &Scene, pos: Pos2) {
+        let mods = ui.input(|i| i.modifiers);
+        if r.hovered() && m.zone.contains(pos) {
+            let icon = match self.tool {
+                Tool::Pan => CursorIcon::Grab,
+                Tool::Select => match self.hit(m, scene, pos) {
+                    Hit::Cell => CursorIcon::Crosshair,
+                    Hit::Resize(_) => CursorIcon::ResizeNwSe,
+                    Hit::Object(_) => CursorIcon::Move,
+                    Hit::Segment(_, _) | Hit::Bend(_, _) | Hit::Junction(_) => CursorIcon::Grab,
+                    _ => CursorIcon::Crosshair,
+                },
+                _ => CursorIcon::Crosshair,
+            };
+            ui.ctx().set_cursor_icon(icon);
+        }
+        if r.secondary_clicked() {
+            if let Some((axis, n)) = self.header_at(m, pos) {
+                if self.header != Some(axis)
+                    || self
+                        .selection
+                        .range()
+                        .is_none_or(|r| !r.contains(m.cell(pos)))
+                {
+                    self.header(axis, n, n);
+                }
+            } else {
+                let hit = self.hit(m, scene, pos);
+                if let Some(id) = hit.id() {
+                    if !self.selection.ids().contains(&id) {
+                        self.select_object(
+                            id,
+                            if let Hit::Port(_, p) = hit {
+                                Some(p)
+                            } else {
+                                None
+                            },
+                            false,
+                        );
+                    }
+                } else if self
+                    .selection
+                    .range()
+                    .is_none_or(|range| !range.contains(m.cell(pos)))
+                {
+                    self.cell(m.cell(pos), false);
+                }
+            }
+        }
+        if r.clicked() || r.double_clicked() {
+            if let Some((axis, n)) = self.header_at(m, pos) {
+                self.header(axis, n, n);
+                return;
+            }
+            if !m.zone.contains(pos) {
+                return;
+            }
+            let hit = self.hit(m, scene, pos);
+            match self.tool {
+                Tool::Pan => {}
+                Tool::Select => {
+                    if let Some(id) = hit.id() {
+                        let port = if let Hit::Port(_, p) = hit {
+                            Some(p)
+                        } else {
+                            None
+                        };
+                        self.select_object(id, port, mods.command || mods.ctrl);
+                    } else {
+                        self.cell(m.cell(pos), mods.shift);
+                    }
+                    if r.double_clicked() {
+                        self.begin_text(None);
+                    }
+                }
+                Tool::Link(mode) => {
+                    let end = m.target(self.sheet(), scene, pos);
+                    if let Some(start) = self.view.wire.take() {
+                        self.connect(start, end, mode);
+                    } else {
+                        self.view.wire = Some(end);
+                    }
+                }
+                tool => self.place(tool, m.snap(pos), None),
+            }
+        }
+        if r.drag_started() && !r.drag_started_by(PointerButton::Secondary) {
+            let start = ui.input(|i| i.pointer.press_origin().unwrap_or(pos));
+            let drag = if self.tool == Tool::Pan || r.drag_started_by(PointerButton::Middle) {
+                Gesture::Pan {
+                    offset: self.view.offset,
+                    origin: start,
+                }
+            } else if let Some((axis, n)) = self.header_at(m, start) {
+                Gesture::Header(axis, n)
+            } else {
+                self.start_drag(m, scene, start, mods)
+            };
+            self.view.drag = Some(drag);
+        }
+        if let Some(op) = self.view.drag.clone() {
+            match op {
+                Gesture::Range => self.cell(m.cell(pos), true),
+                Gesture::Header(axis, start) => self.header(
+                    axis,
+                    start,
+                    if axis == Axis::Row {
+                        m.cell(pos).y
+                    } else {
+                        m.cell(pos).x
+                    },
+                ),
+                Gesture::Pan { offset, origin } => {
+                    self.view.offset = offset - (pos - origin) / m.zoom;
+                    ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+                }
+                _ => {}
+            }
+            if r.drag_stopped() || ui.input(|i| i.pointer.any_released()) {
+                self.view.drag = None;
+                self.finish_drag(op, m, scene, pos);
+            }
+        }
+    }
+    fn start_drag(&mut self, m: Map, scene: &Scene, start: Pos2, mods: eg::Modifiers) -> Gesture {
+        let hit = self.hit(m, scene, start);
+        let at = m.snap(start);
+        match self.tool {
+            Tool::Link(mode) => Gesture::Wire(
+                self.view
+                    .wire
+                    .take()
+                    .unwrap_or_else(|| m.target(self.sheet(), scene, start)),
+                mode,
+            ),
+            Tool::Select => match hit {
+                Hit::Cell if mods.alt => Gesture::Marquee(start),
+                Hit::Cell => {
+                    self.cell(m.cell(start), mods.shift);
+                    Gesture::Range
+                }
+                Hit::Port(id, p) if mods.alt => Gesture::Port(id, p),
+                Hit::Port(id, port) => {
+                    Gesture::Wire(Endpoint::Port { shape: id, port }, PathMode::Orthogonal)
+                }
+                Hit::Object(id) => {
+                    if let Ok(s) = self.sheet().shape(id)
+                        && s.kind.connectable()
+                    {
+                        let anchor = s.anchor_at(at);
+                        if let Ok((point, _)) = self.sheet().resolve(&anchor)
+                            && m.point(point).distance(start) <= 5.
+                        {
+                            return Gesture::Wire(anchor, PathMode::Orthogonal);
+                        }
+                    }
+                    if !self.selection.ids().contains(&id) {
+                        self.select_object(id, None, mods.command || mods.ctrl);
+                    }
+                    Gesture::Move(at)
+                }
+                _ => Gesture::Handle(hit, at),
+            },
+            tool => Gesture::Draw(tool, at),
+        }
+    }
+    fn finish_drag(&mut self, drag: Gesture, m: Map, scene: &Scene, pos: Pos2) {
+        let to = m.snap(pos);
+        match drag {
+            Gesture::Range | Gesture::Header(..) | Gesture::Pan { .. } => {}
+            Gesture::Draw(tool, at) => self.place(tool, at, Some(to)),
+            Gesture::Wire(start, mode) => {
+                self.connect(start, m.target(self.sheet(), scene, pos), mode)
+            }
+            Gesture::Move(at) => self.move_selection(to.delta(at)),
+            Gesture::Marquee(start) => {
+                let r = eg::Rect::from_two_pos(start, pos);
+                let ids = scene
+                    .items
+                    .iter()
+                    .filter(|item| {
+                        r.contains_rect(m.rect(item.bounds)) && !self.sheet().locked(item.id)
+                    })
+                    .map(|item| item.id)
+                    .collect();
+                self.objects(ids, None)
+            }
+            Gesture::Port(id, p) => self.reorder_port(id, p, to),
+            Gesture::Handle(hit, at) => {
+                self.drag_handle(hit, at, to, m.target(self.sheet(), scene, pos))
+            }
+        }
+    }
+    fn reorder_port(&mut self, id: Id, p: Id, to: Point) {
+        let Ok(s) = self.sheet().shape(id) else {
+            return;
+        };
+        let Endpoint::Anchor { side, .. } = s.anchor_at(to) else {
+            return;
+        };
+        let mut ports = s.ports.clone();
+        let Some(i) = ports.iter().position(|x| x.id == p) else {
+            return;
+        };
+        let mut port = ports.remove(i);
+        port.side = side;
+        let slot = if side.horizontal() {
+            to.x - s.bounds.x
+        } else {
+            to.y - s.center_box().y
+        };
+        let idx = ports
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| x.side == side)
+            .nth((slot.max(0) / 2) as usize)
+            .map_or(ports.len(), |(i, _)| i);
+        ports.insert(idx, port);
+        if self.exec(Command::SetPorts {
+            shape: id,
+            ports,
+            confirm: false,
+        }) {
+            self.objects(vec![id], Some(p));
+        }
+    }
+}
+
+impl App {
+    pub(super) fn drag_handle(&mut self, hit: Hit, at: Point, to: Point, target: Endpoint) {
+        let sheet = self.sheet();
+        let op = match hit {
+            Hit::Resize(id) => {
+                let Ok(s) = sheet.shape(id) else { return };
+                let r = s.bounds;
+                Command::Resize {
+                    id,
+                    bounds: rect(r.x, r.y, (to.x - r.x).max(1), (to.y - r.y).max(1)),
+                }
+            }
+            Hit::End(id, start) => {
+                let Ok(mut link) = sheet.link(id).cloned() else {
+                    return;
+                };
+                if start {
+                    link.start = target
+                } else {
+                    link.end = target
+                }
+                Command::UpdateLink { link }
+            }
+            Hit::Bend(id, i) | Hit::Segment(id, i) => {
+                let Ok(link) = sheet.link(id) else { return };
+                let p = &link.route.points;
+                let mut via = vec![];
+                // Preserve earlier manual constraints in path order. Do not pin auto-generated corners.
+                for (j, &v) in p.iter().enumerate() {
+                    if j < i || j > i + usize::from(matches!(hit, Hit::Segment(..))) {
+                        if link.route.via.contains(&v) {
+                            via.push(v);
+                        }
+                    } else if matches!(hit, Hit::Bend(..)) {
+                        via.push(to);
+                    } else if p[i].x == p[i + 1].x {
+                        via.push(pt(to.x, v.y));
+                    } else {
+                        via.push(pt(v.x, to.y));
+                    }
+                }
+                via.dedup();
+                Command::SetPath {
+                    id,
+                    mode: PathMode::Orthogonal,
+                    via,
+                }
+            }
+            Hit::Junction(id) | Hit::Branch(id, _) => {
+                let Ok(mut cable) = sheet.cable(id).cloned() else {
+                    return;
+                };
+                if let Hit::Branch(_, branch) = hit {
+                    if let Some(leg) = cable.ends_mut().find(|l| l.id == branch) {
+                        leg.end = target;
+                    }
+                } else {
+                    cable.junction = to;
+                }
+                Command::UpdateBreakout {
+                    cable,
+                    confirm: false,
+                }
+            }
+            _ => return,
+        };
+        if to != at || matches!(hit, Hit::Branch(..) | Hit::End(..)) {
+            self.exec(op);
+        }
+    }
+}

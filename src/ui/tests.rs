@@ -1,0 +1,581 @@
+use super::*;
+use tempfile::tempdir;
+
+#[test]
+fn opening_holds_lease_read_only_can_save_copy_and_conflicts_keep_edits() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("原本.ncad");
+    let mut a = Workspace::default();
+    a.save_as(&path, None).unwrap();
+    let (mut reader, message) = Workspace::open(&path).unwrap();
+    assert!(message.is_some() && reader.read_only());
+    reader
+        .editor
+        .apply(&[Command::SetCell {
+            at: pt(1, 2),
+            text: "別版".into(),
+        }])
+        .unwrap();
+    assert!(reader.save().is_err());
+    let copy = dir.path().join("別版.ncad");
+    reader.save_as(&copy, None).unwrap();
+    assert!(!reader.dirty() && !reader.read_only());
+    a.editor
+        .apply(&[Command::SetCell {
+            at: pt(1, 2),
+            text: "未保存".into(),
+        }])
+        .unwrap();
+    std::fs::write(&path, storage::encode(&Document::default()).unwrap()).unwrap();
+    assert_eq!(a.save().unwrap_err().code, "conflict");
+    assert!(a.dirty() && a.editor.sheet().cell(pt(1, 2)).is_some());
+    assert!(storage::read(&path).unwrap().0.sheets[0].cells.is_empty());
+    assert!(
+        a.save_as(&path, storage::revision(&path).unwrap().as_deref())
+            .is_err()
+    );
+    drop(a);
+    assert!(storage::Lease::acquire(&path).is_ok());
+}
+
+#[test]
+fn recovery_is_an_untitled_copy_until_explicit_save() {
+    let dir = tempdir().unwrap();
+    let mut backup = storage::Recovery::create(dir.path()).unwrap();
+    backup.write(&sample::example().unwrap()).unwrap();
+    drop(backup);
+    let path = storage::recoverable(dir.path()).unwrap().pop().unwrap();
+    let mut recovered = Workspace::recovered(&path).unwrap();
+    assert!(recovered.dirty() && recovered.path.is_none());
+    assert!(path.exists());
+    let copy = dir.path().join("復旧版.ncad");
+    recovered.save_as(&copy, None).unwrap();
+    assert!(!recovered.dirty());
+    assert_eq!(storage::read(&copy).unwrap().0.sheets.len(), 3);
+}
+
+#[test]
+fn screen_roundtrip_and_target_priority_survive_pan_zoom_and_grouping() {
+    use canvas::{Hit, Map};
+    let doc = sample::example().unwrap();
+    let sheet = &doc.sheets[0];
+    let scene = render::render(sheet, &doc);
+    let dev = &sheet.shapes[0];
+    let port = &dev.port_layout()[0];
+    for zoom in [0.35, 0.8, 1., 1.75, 3.] {
+        let map = Map::new(
+            eg::Rect::from_min_size(pos2(200., 110.), vec2(850., 620.)),
+            vec2(10., 50.),
+            zoom,
+        );
+        let pos = map.point(port.point);
+        assert_eq!(map.snap(pos), port.point);
+        let hit = map.hit(sheet, &scene, &[], pos);
+        assert_eq!(hit, Hit::Port(dev.id, port.id));
+        assert_eq!(
+            map.target(sheet, &scene, pos),
+            Endpoint::Port {
+                shape: dev.id,
+                port: port.id
+            }
+        );
+        assert_eq!(
+            map.hit(sheet, &scene, &[dev.id], map.point(dev.bounds.end())),
+            Hit::Resize(dev.id)
+        );
+        let center = map.point(dev.center_box().center());
+        assert_eq!(map.hit(sheet, &scene, &[], center), Hit::Object(dev.id));
+        let offset = map.zoom_offset(center, zoom * 1.2);
+        let bigger = Map::new(map.zone, offset, zoom * 1.2);
+        assert!(center.distance(bigger.point(dev.center_box().center())) < 0.01);
+    }
+}
+#[test]
+fn region_interiors_do_not_steal_cell_selection() {
+    use canvas::{Hit, Map};
+    let mut e = Editor::new();
+    let shape = Shape::new(Kind::Region, "エリア", rect(3, 4, 12, 8));
+    let id = shape.id;
+    e.apply(&[Command::AddShape { shape }]).unwrap();
+    let scene = render::render(e.sheet(), e.doc());
+    let map = Map::new(
+        eg::Rect::from_min_size(Pos2::ZERO, vec2(800., 600.)),
+        Vec2::ZERO,
+        1.,
+    );
+    assert_eq!(map.hit(e.sheet(), &scene, &[], pos2(144., 160.)), Hit::Cell);
+    assert_eq!(
+        map.hit(e.sheet(), &scene, &[], pos2(144., 105.)),
+        Hit::Object(id)
+    );
+}
+
+#[test]
+fn modes_and_view_do_not_mutate_model_and_batch_confirmation_is_reversible() {
+    let mut app = App::default();
+    app.cell(pt(2, 3), false);
+    app.set_text("元の値".into());
+    app.cell(pt(3, 3), false);
+    app.set_text("削除予定".into());
+    let serial = app.edit().serial();
+    app.cell(pt(2, 3), false);
+    app.cell(pt(3, 3), true);
+    let range = app.selection.range().unwrap();
+    assert_eq!(range, rect(2, 3, 2, 1));
+    app.prefs.mode = Mode::Physical;
+    app.prefs.grid = false;
+    app.prefs.zoom = 2.;
+    assert_eq!(serial, app.edit().serial());
+    assert!(!app.exec(Command::Merge {
+        range,
+        confirm: false
+    }));
+    assert_eq!(serial, app.edit().serial());
+    app.confirm_pending();
+    assert_eq!(app.sheet().merges.len(), 1);
+    app.history(false);
+    assert_eq!(app.sheet().cell(pt(3, 3)).unwrap().text, "削除予定");
+    app.history(true);
+    assert_eq!(app.sheet().merges.len(), 1);
+}
+#[test]
+fn diagram_tools_create_resize_attach_and_undo_on_one_sheet() {
+    let mut app = App::default();
+    app.place(Tool::Draw(Kind::Device), pt(3, 5), None);
+    let id = app.selection.ids()[0];
+    let before = app.sheet().shape(id).unwrap().bounds;
+    assert_eq!(before.w, 6);
+    app.exec(Command::AddPorts {
+        shape: id,
+        side: Side::Bottom,
+        prefix: "GE".into(),
+        start: "1".into(),
+        count: 3,
+    });
+    let port = app.sheet().shape(id).unwrap().ports[1].id;
+    app.connect(
+        Endpoint::Port { shape: id, port },
+        Endpoint::free(15, 16),
+        PathMode::Orthogonal,
+    );
+    let old = app.sheet().links[0].route.points[0];
+    app.objects(vec![id], None);
+    app.move_selection(pt(4, 2));
+    assert_eq!(app.sheet().links[0].route.points[0], old.shifted(pt(4, 2)));
+    app.history(false);
+    assert_eq!(app.sheet().links[0].route.points[0], old);
+}
+
+#[test]
+fn clipboard_handles_external_tsv_internal_cut_and_conflict() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    app.cell(pt(1, 2), false);
+    app.paste("日本語\t=1+1\r\n\"改行\nあり\"\t20".into(), false);
+    assert_eq!(app.selection.range(), Some(rect(1, 2, 2, 2)));
+    assert_eq!(app.sheet().cell(pt(1, 3)).unwrap().text, "改行\nあり");
+    app.copy(&ctx, true);
+    assert!(app.sheet().cell(pt(1, 2)).is_some());
+    app.add_sheet();
+    app.cell(pt(11, 3), false);
+    app.paste(app.clip.as_ref().unwrap().text.clone(), false);
+    assert!(app.edit().doc().sheets[0].cells.is_empty());
+    assert_eq!(app.sheet().cell(pt(11, 3)).unwrap().text, "日本語");
+    app.history(false);
+    assert_eq!(app.edit().doc().sheets[0].cells.len(), 4);
+    app.sheet_step(-1);
+    app.cell(pt(1, 2), false);
+    app.copy(&ctx, true);
+    app.set_text("更新".into());
+    app.cell(pt(8, 8), false);
+    app.paste(app.clip.as_ref().unwrap().text.clone(), false);
+    assert!(app.sheet().cell(pt(8, 8)).is_none());
+    assert_eq!(app.sheet().cell(pt(1, 2)).unwrap().text, "更新");
+}
+#[test]
+fn key_context_never_deletes_the_diagram_while_typing() {
+    let ctx = Context::default();
+    let mut app = App::default();
+    app.place(Tool::Draw(Kind::Device), pt(5, 5), None);
+    let key = |key| eg::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: eg::Modifiers::NONE,
+    };
+    app.begin_text(None);
+    app.key_event(&ctx, key(eg::Key::Delete));
+    assert_eq!(app.sheet().shapes.len(), 1);
+    app.cancel();
+    app.key_event(&ctx, key(eg::Key::Delete));
+    assert_eq!(app.sheet().shapes.len(), 0);
+}
+#[test]
+fn replacing_dirty_document_can_be_cancelled_and_failed_open_keeps_state() {
+    let mut app = App::default();
+    app.set_text("大切な変更".into());
+    app.request(Next::Blank);
+    assert!(matches!(app.dialog, Some(Dialog::Unsaved(_))));
+    app.dialog = None;
+    let dir = tempdir().unwrap();
+    app.proceed(Next::Open(dir.path().join("missing.ncad")));
+    assert_eq!(app.sheet().cells[0].text, "大切な変更");
+    assert!(app.ws.dirty());
+    app.proceed(Next::Blank);
+    assert!(app.sheet().empty() && !app.ws.dirty());
+}
+
+fn draw_ui(app: &mut App, ctx: &Context, events: Vec<eg::Event>) -> eg::FullOutput {
+    let input = eg::RawInput {
+        screen_rect: Some(eg::Rect::from_min_size(Pos2::ZERO, vec2(1450., 900.))),
+        events,
+        ..Default::default()
+    };
+    ctx.run(input, |ctx| app.show(ctx))
+}
+fn pointer(pos: Pos2, pressed: bool) -> eg::Event {
+    eg::Event::PointerButton {
+        pos,
+        button: eg::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    }
+}
+fn click(app: &mut App, ctx: &Context, pos: Pos2) {
+    draw_ui(
+        app,
+        ctx,
+        vec![eg::Event::PointerMoved(pos), pointer(pos, true)],
+    );
+    draw_ui(app, ctx, vec![pointer(pos, false)]);
+}
+#[test]
+fn real_widgets_accept_text_cell_range_and_drag() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    draw_ui(&mut app, &ctx, vec![]);
+    let output = draw_ui(&mut app, &ctx, vec![]);
+    assert!(output.shapes.len() > 100);
+    let map = app.view.map.unwrap();
+    let pos = map.point(pt(3, 4)) + Vec2::splat(6.);
+    click(&mut app, &ctx, pos);
+    assert_eq!(app.cursor, pt(3, 4));
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("東京事業所".into())]);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![eg::Event::Key {
+            key: eg::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: eg::Modifiers::NONE,
+        }],
+    );
+    assert_eq!(app.sheet().cell(pt(3, 4)).unwrap().text, "東京事業所");
+    let end = map.point(pt(7, 7)) + vec2(6., 6.);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![eg::Event::PointerMoved(pos), pointer(pos, true)],
+    );
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(end)]);
+    draw_ui(&mut app, &ctx, vec![pointer(end, false)]);
+    assert_eq!(app.selection.range(), Some(rect(3, 4, 5, 4)));
+    app.use_tool(Tool::Draw(Kind::Device));
+    let at = map.point(pt(9, 11));
+    click(&mut app, &ctx, at);
+    assert_eq!(app.sheet().shapes[0].bounds.origin(), pt(9, 11));
+    let p = at + vec2(60., 21.);
+    let q = p + vec2(72., 48.);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![eg::Event::PointerMoved(p), pointer(p, true)],
+    );
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
+    draw_ui(&mut app, &ctx, vec![pointer(q, false)]);
+    assert_eq!(app.sheet().shapes[0].bounds.origin(), pt(12, 13));
+}
+
+#[test]
+fn settings_row_preserves_individual_names_until_explicit_renumber() {
+    let mut app = App::default();
+    app.place(Tool::Draw(Kind::Device), pt(2, 2), None);
+    let id = app.single().unwrap();
+    app.exec(Command::AddPorts {
+        shape: id,
+        side: Side::Top,
+        prefix: "GE".into(),
+        start: "01".into(),
+        count: 4,
+    });
+    let p = app.sheet().shape(id).unwrap().ports[0].clone();
+    app.set_label(Target::Port(id, p.id), "uplink".into());
+    let spec = PortRow {
+        side: Side::Left,
+        prefix: "GE".into(),
+        start: "01".into(),
+        count: 6,
+    };
+    let shape = app.sheet().shape(id).unwrap();
+    let ports = spec.update(shape, p.row, false).unwrap();
+    assert_eq!(ports.len(), 6);
+    assert_eq!((&ports[0].name, ports[0].id), (&"uplink".to_string(), p.id));
+    assert_eq!(ports[5].name, "GE06");
+    assert_eq!(ports[5].side, Side::Left);
+    assert_eq!(spec.update(shape, p.row, true).unwrap()[0].name, "GE01");
+}
+
+#[test]
+fn all_property_panels_render_without_side_effects() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.proceed(Next::Sample);
+    for mode in [Mode::Rough, Mode::Logical, Mode::Physical, Mode::Table] {
+        app.prefs.mode = mode;
+        for panel in [Panel::Parts, Panel::Styles, Panel::Objects] {
+            app.lib.panel = panel;
+            draw_ui(&mut app, &ctx, vec![]);
+        }
+    }
+    for index in 0..3 {
+        let doc = app.edit().snapshot();
+        let sheet = &doc.sheets[index];
+        app.exec(Command::SelectSheet { id: sheet.id });
+        let serial = app.edit().serial();
+        for &id in &sheet.order {
+            app.objects(vec![id], None);
+            draw_ui(&mut app, &ctx, vec![]);
+            if let Some(port) = sheet.shape(id).ok().and_then(|s| s.ports.first()) {
+                app.port = Some(port.id);
+                draw_ui(&mut app, &ctx, vec![]);
+            }
+        }
+        assert_eq!(app.edit().serial(), serial);
+    }
+}
+
+#[test]
+fn row_preview_reports_new_overlap_without_moving_original() {
+    let mut app = App::default();
+    for at in [pt(3, 4), pt(3, 9)] {
+        app.place(Tool::Draw(Kind::Device), at, None);
+    }
+    let before = app.edit().snapshot();
+    let preview = app.preview_space(Axis::Row, 5, -4).unwrap();
+    assert_eq!(preview.collisions.len(), 2);
+    assert_eq!(before, app.edit().snapshot());
+}
+#[test]
+fn modal_previews_show_and_cancel_without_committing() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.proceed(Next::Sample);
+    let doc = app.edit().snapshot();
+    let s = &doc.sheets[0];
+    let shape = &s.shapes[0];
+    let serial = app.edit().serial();
+    for dialog in [
+        Dialog::Rename(s.id, s.name.clone()),
+        Dialog::Ports(shape.id, vec![PortRow::default()]),
+        Dialog::Preset(Box::new(doc.presets[0].clone()), false),
+        Dialog::Legend(None, doc.legend_candidates(s, &[]), false),
+        Dialog::Cable(CableConfig::default()),
+        Dialog::Trunk(s.links[0].id, vec![]),
+        Dialog::Bundle(
+            Kind::Lag,
+            vec![s.links[0].id, s.links[1].id],
+            "LAG 1".into(),
+        ),
+        Dialog::Space(Axis::Column, 5, -2),
+        Dialog::Repeat(Axis::Row, 2, 1, false),
+        Dialog::Unsaved(Next::Blank),
+        Dialog::Help,
+        Dialog::Paste,
+    ] {
+        app.modal(dialog);
+        for _ in 0..2 {
+            draw_ui(&mut app, &ctx, vec![]);
+        }
+        assert!(app.dialog.is_some());
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![eg::Event::Key {
+                key: eg::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+        );
+        assert!(app.dialog.is_none());
+        assert_eq!(serial, app.edit().serial());
+    }
+}
+
+#[test]
+fn invalid_preferences_do_not_disable_recovery_or_overwrite_the_settings_file() {
+    let dir = tempdir().unwrap();
+    let settings = dir.path().join("view.json");
+    std::fs::write(&settings, b"bad settings").unwrap();
+    let (mut local, prefs) = Local::init(dir.path().into()).unwrap();
+    assert_eq!(prefs.zoom, 1.);
+    let ctx = Context::default();
+    local.update(&ctx, &Workspace::default()).unwrap();
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    local.save_settings(&prefs).unwrap();
+    assert_eq!(std::fs::read(settings).unwrap(), b"bad settings");
+}
+
+#[test]
+fn os_close_request_with_unsaved_text_waits_for_a_decision() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.set_text("未保存".into());
+    let mut input = eg::RawInput::default();
+    input
+        .viewports
+        .get_mut(&eg::ViewportId::ROOT)
+        .unwrap()
+        .events
+        .push(eg::ViewportEvent::Close);
+    let out = ctx.run(input, |ctx| app.show(ctx));
+    assert!(
+        out.viewport_output[&eg::ViewportId::ROOT]
+            .commands
+            .iter()
+            .any(|cmd| matches!(cmd, eg::ViewportCommand::CancelClose))
+    );
+    assert!(matches!(app.dialog, Some(Dialog::Unsaved(Next::Quit))));
+    assert!(app.ws.dirty() && !app.quitting);
+}
+
+/// Drive actual painted controls instead of duplicating their positions in tests.
+fn click_label(app: &mut App, ctx: &Context, text: &str, area: impl Fn(Pos2) -> bool) {
+    for _ in 0..4 {
+        draw_ui(app, ctx, vec![]);
+    }
+    let output = draw_ui(app, ctx, vec![]);
+    let pos = output
+        .shapes
+        .iter()
+        .rev()
+        .find_map(|shape| {
+            if let eg::Shape::Text(t) = &shape.shape {
+                let center = t.pos + t.galley.size() * 0.5;
+                if t.galley.text() == text && shape.clip_rect.contains(center) && area(center) {
+                    return Some(center);
+                }
+            }
+            None
+        })
+        .unwrap_or_else(|| panic!("visible control not found {text:?}"));
+    click(app, ctx, pos);
+}
+
+#[test]
+fn from_blank_through_port_dialog_drag_and_file_round_trip() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    for x in [4, 21] {
+        click_label(&mut app, &ctx, "機器", |p| p.x < 250. && p.y > 100.);
+        assert_eq!(app.tool, Tool::Draw(Kind::Device));
+        let pos = app.view.map.unwrap().point(pt(x, 4));
+        click(&mut app, &ctx, pos);
+        click_label(&mut app, &ctx, "＋  追加", |p| p.x > 1100.);
+        assert!(matches!(app.dialog, Some(Dialog::Ports(..))));
+        click_label(&mut app, &ctx, "追加", |p| p.x < 1100.);
+        assert!(app.dialog.is_none());
+        assert_eq!(app.sheet().shapes.last().unwrap().ports.len(), 4);
+    }
+    for _ in 0..4 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    let map = app.view.map.unwrap();
+    let target = |s: &Shape| map.point(s.port_layout()[1].point);
+    let p = target(&app.sheet().shapes[0]);
+    let q = target(&app.sheet().shapes[1]);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![eg::Event::PointerMoved(p), pointer(p, true)],
+    );
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
+    draw_ui(&mut app, &ctx, vec![pointer(q, false)]);
+    assert_eq!(app.sheet().links.len(), 1);
+    let link = &app.sheet().links[0];
+    assert!(
+        matches!(link.start, Endpoint::Port { .. }) && matches!(link.end, Endpoint::Port { .. })
+    );
+    assert!(!link.route.unresolved);
+    let before = app.edit().snapshot();
+    app.history(false);
+    assert_eq!(app.sheet().links.len(), 0);
+    app.history(true);
+    assert_eq!(app.edit().snapshot(), before);
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("接続.ncad");
+    app.ws.save_as(&file, None).unwrap();
+    app.request(Next::Blank);
+    assert!(app.sheet().empty());
+    app.request(Next::Open(file));
+    assert_eq!(app.edit().snapshot(), before);
+    assert!(!app.ws.read_only());
+    let output = dir.path().join("接続.xlsx");
+    export::write(&output, app.edit().doc(), 0).unwrap();
+    assert!(std::fs::metadata(&output).unwrap().len() > 1024);
+}
+
+fn pressed(key: eg::Key, modifiers: eg::Modifiers) -> eg::Event {
+    eg::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+#[test]
+fn enter_during_preedit_does_not_commit_and_save_finishes_confirmed_text() {
+    use eg::{Event::Ime, ImeEvent::*, Key, Modifiers};
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("文字.ncad");
+    let mut app = App::default();
+    app.ws.save_as(&file, None).unwrap();
+    let ctx = Context::default();
+    install(&ctx);
+    draw_ui(&mut app, &ctx, vec![]);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Ime(Enabled), Ime(Preedit("はいせん".into()))],
+    );
+    draw_ui(&mut app, &ctx, vec![pressed(Key::Enter, Modifiers::NONE)]);
+    assert!(app.sheet().cells.is_empty());
+    assert!(app.view.inline.is_some());
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Ime(Preedit(String::new())),
+            Ime(Commit("配線".into())),
+            Ime(Disabled),
+        ],
+    );
+    draw_ui(&mut app, &ctx, vec![pressed(Key::S, Modifiers::COMMAND)]);
+    assert!(app.view.inline.is_none());
+    assert!(!app.ws.dirty());
+    assert_eq!(
+        storage::read(&file).unwrap().0.sheets[0].cells[0].text,
+        "配線"
+    );
+}

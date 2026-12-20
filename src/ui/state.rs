@@ -1,0 +1,455 @@
+use super::*;
+use std::sync::Arc;
+use std::time::Instant;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Tool {
+    #[default]
+    Select,
+    Pan,
+    Draw(Kind),
+    Icon(&'static str),
+    Asset(Id),
+    Link(PathMode),
+    Cable,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Panel {
+    #[default]
+    Parts,
+    Styles,
+    Objects,
+}
+#[derive(Clone, Debug)]
+pub(super) enum Next {
+    Blank,
+    Open(PathBuf),
+    Sample,
+    Recover(PathBuf),
+    Quit,
+}
+#[derive(Clone)]
+pub(super) struct CableConfig {
+    pub count: usize,
+    pub from: String,
+    pub to: String,
+    pub side: Side,
+    pub medium: String,
+}
+impl Default for CableConfig {
+    fn default() -> Self {
+        Self {
+            count: 4,
+            from: "100G".into(),
+            to: "25G".into(),
+            side: Side::Bottom,
+            medium: String::new(),
+        }
+    }
+}
+#[derive(Clone)]
+pub(super) struct PortRow {
+    pub side: Side,
+    pub prefix: String,
+    pub start: String,
+    pub count: u16,
+}
+impl Default for PortRow {
+    fn default() -> Self {
+        Self {
+            side: Side::Bottom,
+            prefix: "GE".into(),
+            start: "1".into(),
+            count: 4,
+        }
+    }
+}
+pub(super) enum Dialog {
+    Confirm { message: String, ops: Vec<Command> },
+    Unsaved(Next),
+    Recovery,
+    Rename(Id, String),
+    Ports(Id, Vec<PortRow>),
+    EditRow(Id, u32, PortRow, bool),
+    Preset(Box<Preset>, bool),
+    Legend(Option<Id>, Vec<Entry>, bool),
+    Trunk(Id, Vec<Id>),
+    Bundle(Kind, Vec<Id>, String),
+    Cable(CableConfig),
+    Paste,
+    Space(Axis, i32, i32),
+    Repeat(Axis, u32, i32, bool),
+    Help,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Target {
+    Cell(Point),
+    Object(Id),
+    Port(Id, Id),
+}
+pub(super) struct Inline {
+    pub target: Target,
+    pub text: String,
+    pub initial: bool,
+    pub replace: bool,
+    pub composing: bool,
+}
+#[derive(Clone)]
+pub(super) struct Clip {
+    pub source: Id,
+    pub sel: Selection,
+    pub data: Fragment,
+    pub text: String,
+    pub cut: bool,
+    pub doc: Arc<Document>,
+}
+pub(super) struct Notice {
+    pub message: String,
+    pub error: bool,
+    pub time: Instant,
+}
+#[derive(Default)]
+pub(super) struct Library {
+    pub panel: Panel,
+    pub query: String,
+    pub find: String,
+    pub replace: String,
+    pub replacing: bool,
+    pub focus_search: bool,
+    pub style: Option<Id>,
+    pub cable: CableConfig,
+    pub legend: Vec<Entry>,
+    pub horizontal: bool,
+}
+#[derive(Default)]
+pub(super) struct View {
+    pub offset: Vec2,
+    pub map: Option<canvas::Map>,
+    pub fit: bool,
+    pub jump: Option<Rect>,
+    pub drag: Option<canvas::Gesture>,
+    pub wire: Option<Endpoint>,
+    pub inline: Option<Inline>,
+    pub scene: Option<(u64, Arc<render::Scene>)>,
+    pub images: canvas::paint::Images,
+    pub hover: Option<Point>,
+    pub drop: Option<Tool>,
+}
+#[derive(Clone)]
+pub(super) enum Repeatable {
+    Format(Style),
+    Border(Border),
+    Arrange(Layout),
+    Move(Point),
+    Repeat(Axis, u32, i32, bool),
+    Preset(Id),
+}
+pub(super) struct App {
+    pub ws: Workspace,
+    pub local: Local,
+    pub prefs: Settings,
+    pub view: View,
+    pub tool: Tool,
+    pub lib: Library,
+    pub selection: Selection,
+    pub pivot: Point,
+    pub cursor: Point,
+    pub header: Option<Axis>,
+    pub port: Option<Id>,
+    pub clip: Option<Clip>,
+    pub dialog: Option<Dialog>,
+    pub notice: Option<Notice>,
+    pub last: Option<Repeatable>,
+    pub job: Option<std::sync::mpsc::Receiver<Result<String>>>,
+    pub quitting: bool,
+    pub request_paste: bool,
+    pub last_title: String,
+    pub first_focus: bool,
+}
+impl Default for App {
+    fn default() -> Self {
+        Self {
+            ws: Workspace::default(),
+            local: Local::default(),
+            prefs: Settings::default(),
+            view: View::default(),
+            tool: Tool::Select,
+            lib: Library::default(),
+            selection: Selection::cells(rect(0, 0, 1, 1)),
+            pivot: pt(0, 0),
+            cursor: pt(0, 0),
+            header: None,
+            port: None,
+            clip: None,
+            dialog: None,
+            notice: None,
+            last: None,
+            job: None,
+            quitting: false,
+            request_paste: false,
+            last_title: String::new(),
+            first_focus: false,
+        }
+    }
+}
+
+impl App {
+    pub fn edit(&self) -> &Editor {
+        &self.ws.editor
+    }
+    pub fn sheet(&self) -> &Sheet {
+        self.edit().sheet()
+    }
+    pub fn index(&self) -> usize {
+        self.edit().doc().sheet_index(self.sheet().id).unwrap()
+    }
+    pub fn scene(&mut self) -> Arc<render::Scene> {
+        let serial = self.edit().serial();
+        if let Some((n, scene)) = &self.view.scene
+            && *n == serial
+        {
+            return scene.clone();
+        }
+        let scene = Arc::new(render::render(self.sheet(), self.edit().doc()));
+        self.view.scene = Some((serial, scene.clone()));
+        scene
+    }
+    pub fn notify(&mut self, message: impl Into<String>) {
+        self.notice = Some(Notice {
+            message: message.into(),
+            error: false,
+            time: Instant::now(),
+        });
+    }
+    pub fn warn(&mut self, message: impl ToString) {
+        self.notice = Some(Notice {
+            message: message.to_string(),
+            error: true,
+            time: Instant::now(),
+        });
+    }
+    pub fn modal(&mut self, dialog: Dialog) {
+        self.dialog = Some(dialog);
+        self.first_focus = true;
+    }
+    pub fn exec(&mut self, command: Command) -> bool {
+        self.batch(vec![command])
+    }
+    pub fn batch(&mut self, ops: Vec<Command>) -> bool {
+        let sheet = self.sheet().id;
+        match self.ws.editor.apply(&ops) {
+            Ok(()) => {
+                self.notice = None;
+                self.reconcile(sheet);
+                true
+            }
+            Err(e) if e.code == "confirmation_required" => {
+                self.modal(Dialog::Confirm {
+                    message: e.message,
+                    ops,
+                });
+                false
+            }
+            Err(e) => {
+                self.warn(e);
+                false
+            }
+        }
+    }
+    pub fn confirm_pending(&mut self) {
+        if let Some(Dialog::Confirm { mut ops, .. }) = self.dialog.take() {
+            for op in &mut ops {
+                confirm(op);
+            }
+            let is_cut = ops.iter().any(|op| matches!(op, Command::Cut { .. }));
+            if self.batch(ops) && is_cut {
+                self.clip = None;
+            }
+        }
+    }
+    fn reconcile(&mut self, before: Id) {
+        if self.sheet().id != before {
+            self.cell(pt(0, 0), false);
+            self.view.offset = Vec2::ZERO;
+            self.view.wire = None;
+            self.view.drag = None;
+            self.view.inline = None;
+        } else if let Selection::Objects { ids } = &mut self.selection {
+            let s = self.ws.editor.sheet();
+            ids.retain(|id| s.order.contains(id));
+            if ids.len() != 1
+                || self
+                    .port
+                    .is_some_and(|p| s.shape(ids[0]).and_then(|s| s.port(p)).is_err())
+            {
+                self.port = None;
+            }
+            if ids.is_empty() {
+                self.cell(self.cursor, false);
+            }
+        } else if let Some(r) = self.selection.range()
+            && let Some(m) = self.sheet().merged(r.origin())
+            && m.encloses(r)
+        {
+            self.selection = Selection::cells(m);
+        }
+        if self
+            .lib
+            .style
+            .is_some_and(|id| self.edit().doc().preset(id).is_err())
+        {
+            self.lib.style = None;
+        }
+    }
+    pub fn history(&mut self, redo: bool) {
+        self.cancel();
+        let before = self.sheet().id;
+        let changed = if redo {
+            self.ws.editor.redo()
+        } else {
+            self.ws.editor.undo()
+        };
+        if changed {
+            self.reconcile(before);
+            self.notice = None;
+        }
+    }
+    pub fn cancel(&mut self) {
+        self.view.drag = None;
+        self.view.inline = None;
+        self.view.wire = None;
+        self.view.drop = None;
+        self.tool = Tool::Select;
+    }
+    pub fn use_tool(&mut self, t: Tool) {
+        self.cancel();
+        self.tool = t;
+    }
+    pub fn cell(&mut self, at: Point, extend: bool) {
+        if !at.cell() {
+            return;
+        }
+        self.cursor = at;
+        self.header = None;
+        self.port = None;
+        if !extend {
+            self.pivot = at;
+        }
+        self.selection = Selection::cells(
+            self.sheet()
+                .cell_rect(self.pivot)
+                .union(self.sheet().cell_rect(at)),
+        );
+    }
+    pub fn objects(&mut self, ids: Vec<Id>, port: Option<Id>) {
+        if ids.is_empty() {
+            self.cell(self.cursor, false);
+            return;
+        }
+        self.port = if ids.len() == 1 { port } else { None };
+        self.header = None;
+        self.selection = Selection::objects(ids);
+    }
+    pub fn select_object(&mut self, id: Id, port: Option<Id>, add: bool) {
+        let members = self.sheet().expand_groups(&[id]);
+        if add {
+            let mut ids = self.selection.ids().to_vec();
+            if ids.contains(&id) {
+                ids.retain(|i| !members.contains(i));
+            } else {
+                ids.extend(members);
+            }
+            self.objects(ids, None)
+        } else {
+            self.objects(members, port)
+        }
+    }
+    pub fn single(&self) -> Option<Id> {
+        if let [id] = self.selection.ids() {
+            Some(*id)
+        } else {
+            None
+        }
+    }
+    pub fn target(&self) -> Option<Target> {
+        if let Some(r) = self.selection.range() {
+            Some(Target::Cell(r.origin()))
+        } else {
+            let id = self.single()?;
+            Some(
+                self.port
+                    .map_or(Target::Object(id), |p| Target::Port(id, p)),
+            )
+        }
+    }
+    pub fn label(&self, t: Target) -> Option<String> {
+        let sheet = self.sheet();
+        Some(match t {
+            Target::Cell(at) => sheet.cell(at).map(|c| c.text.clone()).unwrap_or_default(),
+            Target::Object(id) => sheet
+                .shape(id)
+                .map(|x| x.name.clone())
+                .or_else(|_| sheet.link(id).map(|x| x.name.clone()))
+                .or_else(|_| sheet.cable(id).map(|x| x.name.clone()))
+                .ok()?,
+            Target::Port(id, p) => sheet.shape(id).ok()?.port(p).ok()?.name.clone(),
+        })
+    }
+    pub fn set_text(&mut self, text: String) -> bool {
+        self.target().is_some_and(|t| self.set_label(t, text))
+    }
+    pub fn set_label(&mut self, t: Target, text: String) -> bool {
+        let sheet = self.sheet();
+        let op = match t {
+            Target::Cell(at) => Command::SetCell { at, text },
+            Target::Object(id) => {
+                if let Ok(s) = sheet.shape(id) {
+                    let mut shape = s.clone();
+                    shape.name = text;
+                    Command::UpdateShape { shape }
+                } else if let Ok(l) = sheet.link(id) {
+                    let mut link = l.clone();
+                    link.name = text;
+                    Command::UpdateLink { link }
+                } else if let Ok(b) = sheet.cable(id) {
+                    let mut cable = b.clone();
+                    cable.name = text;
+                    Command::UpdateBreakout {
+                        cable,
+                        confirm: false,
+                    }
+                } else {
+                    return false;
+                }
+            }
+            Target::Port(id, p) => {
+                let Ok(s) = sheet.shape(id) else { return false };
+                let mut ports = s.ports.clone();
+                let Some(port) = ports.iter_mut().find(|x| x.id == p) else {
+                    return false;
+                };
+                port.name = text;
+                Command::SetPorts {
+                    shape: id,
+                    ports,
+                    confirm: false,
+                }
+            }
+        };
+        self.exec(op)
+    }
+}
+pub(super) fn confirm(op: &mut Command) {
+    use Command::*;
+    match op {
+        SetPorts { confirm, .. }
+        | UpdateBreakout { confirm, .. }
+        | UpdatePreset { confirm, .. }
+        | Delete { confirm, .. }
+        | DeleteSheet { confirm, .. }
+        | Space { confirm, .. }
+        | Merge { confirm, .. }
+        | Cut { confirm, .. } => *confirm = true,
+        _ => {}
+    }
+}

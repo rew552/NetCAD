@@ -1,0 +1,187 @@
+//! Restrained UI colours and OS-provided typefaces. No bundled vendor fonts.
+use super::*;
+pub const INK: Color = Color::from_rgb(30, 50, 70);
+pub const MUTED: Color = Color::from_rgb(81, 103, 124);
+pub const LINE: Color = Color::from_rgb(213, 223, 231);
+pub const PAPER: Color = Color::from_rgb(248, 250, 252);
+pub const ACCENT: Color = Color::from_rgb(6, 114, 116);
+pub const ACTIVE: Color = Color::from_rgb(222, 242, 240);
+pub const BLUE: Color = Color::from_rgb(18, 103, 180);
+pub const AMBER: Color = Color::from_rgb(186, 85, 13);
+pub const DANGER: Color = Color::from_rgb(183, 48, 57);
+pub fn rgb(s: &str) -> Color {
+    if s == "none" {
+        return Color::TRANSPARENT;
+    }
+    let Ok(hex) = u32::from_str_radix(s.trim_start_matches('#'), 16) else {
+        return INK;
+    };
+    Color::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+pub fn hex(c: Color) -> String {
+    format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b())
+}
+pub fn install(ctx: &Context) {
+    let mut defs = eg::FontDefinitions::default();
+    let windows = std::env::var_os("WINDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("C:/Windows"))
+        .join("Fonts");
+    for (key, candidates) in [
+        (
+            "jp",
+            &[
+                "YuGothM.ttc",
+                "meiryo.ttc",
+                "/System/Library/Fonts/ヒラギノ角ゴシック W4.ttc",
+                "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            ][..],
+        ),
+        (
+            "bold",
+            &[
+                "YuGothB.ttc",
+                "meiryob.ttc",
+                "/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc",
+                "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+            ][..],
+        ),
+        (
+            "serif",
+            &[
+                "yumin.ttf",
+                "msmincho.ttc",
+                "/System/Library/Fonts/ヒラギノ明朝 ProN.ttc",
+            ][..],
+        ),
+    ] {
+        if let Some(data) = candidates
+            .iter()
+            .find_map(|p| std::fs::read(windows.join(p)).ok())
+        {
+            defs.font_data
+                .insert(key.into(), eg::FontData::from_owned(data).into());
+        }
+    }
+    if defs.font_data.contains_key("jp") {
+        for family in defs.families.values_mut() {
+            family.push("jp".into());
+        }
+    }
+    for name in ["bold", "serif"] {
+        let mut family = defs.families[&eg::FontFamily::Proportional].clone();
+        if defs.font_data.contains_key(name) {
+            family.insert(0, name.into());
+        }
+        defs.families
+            .insert(eg::FontFamily::Name(name.into()), family);
+    }
+    ctx.set_fonts(defs);
+    let mut style = (*ctx.style()).clone();
+    style.visuals = eg::Visuals::light();
+    let v = &mut style.visuals;
+    v.window_fill = Color::WHITE;
+    v.panel_fill = Color::WHITE;
+    v.faint_bg_color = PAPER;
+    v.extreme_bg_color = Color::WHITE;
+    v.window_stroke = eg::Stroke::new(1.0_f32, LINE);
+    v.selection.bg_fill = Color::from_rgb(185, 226, 224);
+    v.selection.stroke = eg::Stroke::new(1.5_f32, ACCENT);
+    v.hyperlink_color = ACCENT;
+    v.widgets.noninteractive.fg_stroke = eg::Stroke::new(1.0_f32, INK);
+    v.widgets.noninteractive.bg_stroke = eg::Stroke::new(1.0_f32, LINE);
+    v.widgets.inactive.weak_bg_fill = Color::from_rgb(240, 244, 248);
+    v.widgets.inactive.bg_fill = Color::from_rgb(222, 231, 237);
+    v.widgets.inactive.bg_stroke = eg::Stroke::new(1.0_f32, LINE);
+    v.widgets.inactive.fg_stroke = eg::Stroke::new(1.0_f32, INK);
+    v.widgets.hovered.weak_bg_fill = ACTIVE;
+    v.widgets.hovered.bg_fill = ACTIVE;
+    v.widgets.hovered.bg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
+    v.widgets.hovered.fg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
+    v.widgets.active.weak_bg_fill = Color::from_rgb(203, 234, 231);
+    v.widgets.active.fg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
+    v.widgets.active.bg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
+    for item in [
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.noninteractive,
+    ] {
+        item.corner_radius = eg::CornerRadius::same(5);
+        item.expansion = 0.;
+    }
+    style.spacing.button_padding = vec2(8., 5.);
+    style.spacing.item_spacing = vec2(6., 6.);
+    style.spacing.interact_size = vec2(32., 26.);
+    style.spacing.combo_width = 105.;
+    style.spacing.text_edit_width = 146.;
+    style.spacing.scroll = eg::style::ScrollStyle::thin();
+    for (name, px) in [
+        (eg::TextStyle::Heading, 16.),
+        (eg::TextStyle::Body, 13.),
+        (eg::TextStyle::Button, 13.),
+        (eg::TextStyle::Small, 11.5),
+    ] {
+        style.text_styles.insert(name, eg::FontId::proportional(px));
+    }
+    ctx.set_style(style);
+    ctx.options_mut(|o| o.zoom_with_keyboard = false);
+}
+pub fn bold(size: f32) -> eg::FontId {
+    eg::FontId::new(size, eg::FontFamily::Name("bold".into()))
+}
+pub fn emphasis(text: &str) -> eg::RichText {
+    eg::RichText::new(text).font(bold(13.)).color(INK)
+}
+pub fn subtle(text: &str) -> eg::RichText {
+    eg::RichText::new(text).size(12.).color(MUTED)
+}
+pub fn primary(ui: &mut Ui, label: &str) -> eg::Response {
+    ui.add(
+        eg::Button::new(eg::RichText::new(label).color(Color::WHITE).font(bold(13.)))
+            .fill(ACCENT)
+            .stroke((1., ACCENT))
+            .min_size(vec2(65., 29.)),
+    )
+}
+pub fn line(p: &eg::Painter, a: Pos2, b: Pos2, stroke: eg::Stroke, dashed: bool) {
+    if dashed {
+        // Limit geometry even for links stretching across a very large sheet.
+        let delta = b - a;
+        let clip = p.clip_rect().expand(8.);
+        let mut lo = 0_f32;
+        let mut hi = 1_f32;
+        for (d, start, min, max) in [
+            (delta.x, a.x, clip.left(), clip.right()),
+            (delta.y, a.y, clip.top(), clip.bottom()),
+        ] {
+            if d.abs() > 1e-5 {
+                let (t, u) = ((min - start) / d, (max - start) / d);
+                lo = lo.max(t.min(u));
+                hi = hi.min(t.max(u));
+            }
+        }
+        if lo < hi {
+            p.extend(eg::Shape::dashed_line(
+                &[a + delta * lo, a + delta * hi],
+                stroke,
+                5.,
+                4.,
+            ));
+        }
+    } else {
+        p.line_segment([a, b], stroke);
+    }
+}
+pub fn dashed_box(p: &eg::Painter, r: eg::Rect, stroke: eg::Stroke) {
+    let pts = [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+    ];
+    for w in pts.windows(2) {
+        line(p, w[0], w[1], stroke, true);
+    }
+}

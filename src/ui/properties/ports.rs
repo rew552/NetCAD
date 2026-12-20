@@ -1,0 +1,176 @@
+use super::*;
+use forms::side_select;
+impl PortRow {
+    pub fn from_shape(s: &Shape, row: u32) -> Self {
+        let group = s.ports.iter().filter(|p| p.row == row).collect::<Vec<_>>();
+        let Some(first) = group.first() else {
+            return Self::default();
+        };
+        let mut prefix = first.name.clone();
+        let mut start = "1".to_string();
+        for (i, p) in group.iter().enumerate() {
+            let head = p.name.trim_end_matches(|c: char| c.is_ascii_digit());
+            let tail = &p.name[head.len()..];
+            if let Some(n) = tail
+                .parse::<u64>()
+                .ok()
+                .and_then(|v| v.checked_sub(i as u64))
+            {
+                prefix = head.into();
+                start = format!("{n:0w$}", w = tail.len());
+                break;
+            }
+        }
+        Self {
+            side: first.side,
+            prefix,
+            start,
+            count: group.len() as u16,
+        }
+    }
+    pub fn update(&self, s: &Shape, row: u32, renumber: bool) -> Result<Vec<Port>> {
+        let names = if self.count == 0 {
+            vec![]
+        } else {
+            geometry::port_series(&self.prefix, &self.start, self.count)?
+        };
+        let mut ports = vec![];
+        let mut i = 0;
+        let mut insert = None;
+        let old_side = Self::from_shape(s, row).side;
+        for p in &s.ports {
+            if p.row != row {
+                ports.push(p.clone());
+                continue;
+            }
+            if let Some(name) = names.get(i) {
+                let mut port = p.clone();
+                if old_side != self.side {
+                    port.side = self.side;
+                }
+                if renumber {
+                    port.name = name.clone();
+                }
+                ports.push(port);
+                insert = Some(ports.len());
+            }
+            i += 1;
+        }
+        let at = insert.unwrap_or(ports.len());
+        ports.splice(
+            at..at,
+            names.into_iter().skip(i).map(|name| Port {
+                id: Id::new_v4(),
+                name,
+                side: self.side,
+                row,
+                ..Default::default()
+            }),
+        );
+        Ok(ports)
+    }
+}
+impl App {
+    pub(super) fn port_fields(&mut self, ui: &mut Ui, s: &Shape, pid: Id) {
+        let Some(i) = s.ports.iter().position(|p| p.id == pid) else {
+            return;
+        };
+        let mut ports = s.ports.clone();
+        let p = &mut ports[i];
+        if let Some(name) = forms::field(ui, "名称", &p.name, false) {
+            p.name = name;
+        }
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                [56., 24.],
+                eg::Label::new(subtle("配置面")).halign(eg::Align::Min),
+            );
+            side_select(ui, "side", &mut p.side);
+        });
+        ui.label(subtle("トランシーバー"));
+        if let Some(value) = forms::field(ui, "", &p.transceiver, false) {
+            p.transceiver = value;
+        }
+        ui.checkbox(&mut p.show_transceiver, "ポート名に併記");
+        let side = p.side;
+        ui.horizontal_wrapped(|ui| {
+            let prev = (0..i).rev().find(|&k| ports[k].side == side);
+            let next = (i + 1..ports.len()).find(|&k| ports[k].side == side);
+            if ui
+                .add_enabled(prev.is_some(), eg::Button::new("前へ"))
+                .clicked()
+                && let Some(k) = prev
+            {
+                ports.swap(i, k)
+            }
+            if ui
+                .add_enabled(next.is_some(), eg::Button::new("後へ"))
+                .clicked()
+                && let Some(k) = next
+            {
+                ports.swap(i, k)
+            }
+            if ui.button("削除").clicked() {
+                ports.remove(i);
+            }
+        });
+        if ports != s.ports {
+            self.exec(Command::SetPorts {
+                shape: s.id,
+                ports,
+                confirm: false,
+            });
+        }
+        if ui.link(format!("{} の設定へ", s.name)).clicked() {
+            self.port = None;
+        }
+    }
+    pub(super) fn ports(&mut self, ui: &mut Ui, s: &Shape) {
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(emphasis(&format!("ポート  {}", s.ports.len())));
+            ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+                if ui.button("＋  追加").clicked() {
+                    self.modal(Dialog::Ports(s.id, vec![PortRow::default()]));
+                }
+            });
+        });
+        let rows = s
+            .ports
+            .iter()
+            .map(|p| p.row)
+            .collect::<std::collections::BTreeSet<_>>();
+        for row in rows {
+            let spec = PortRow::from_shape(s, row);
+            let label = format!(
+                "{}面  {}  × {}",
+                side_name(spec.side),
+                spec.prefix,
+                spec.count
+            );
+            ui.push_id(row, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(subtle(&label));
+                    if ui.small_button("設定").clicked() {
+                        self.modal(Dialog::EditRow(s.id, row, spec, false));
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(3., 3.);
+                    for port in s.ports.iter().filter(|p| p.row == row) {
+                        if ui
+                            .add(eg::Button::new(eg::RichText::new(&port.name).size(11.5)).small())
+                            .on_hover_text(port.label())
+                            .clicked()
+                        {
+                            self.port = Some(port.id);
+                        }
+                    }
+                });
+            });
+        }
+        if !s.ports.is_empty() {
+            ui.label(subtle("ポートからドラッグで接続\nAlt+ドラッグで並べ替え"));
+        }
+    }
+}

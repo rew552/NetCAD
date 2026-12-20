@@ -1,0 +1,358 @@
+mod inline;
+pub(super) mod paint;
+use super::*;
+use netcad::{
+    geometry::PITCH as U,
+    render::{Frame, Geometry, Scene},
+};
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Hit {
+    Cell,
+    Object(Id),
+    Port(Id, Id),
+    Resize(Id),
+    End(Id, bool),
+    Bend(Id, usize),
+    Segment(Id, usize),
+    Junction(Id),
+    Branch(Id, Id),
+}
+impl Hit {
+    fn id(self) -> Option<Id> {
+        Some(match self {
+            Self::Cell => return None,
+            Self::Object(id)
+            | Self::Port(id, _)
+            | Self::Resize(id)
+            | Self::End(id, _)
+            | Self::Bend(id, _)
+            | Self::Segment(id, _)
+            | Self::Junction(id)
+            | Self::Branch(id, _) => id,
+        })
+    }
+}
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Map {
+    pub zone: eg::Rect,
+    pub origin: Pos2,
+    pub zoom: f32,
+}
+fn distance(pos: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let t = ((pos - a).dot(ab) / ab.length_sq().max(0.0001)).clamp(0., 1.);
+    pos.distance(a + t * ab)
+}
+impl Map {
+    pub fn new(zone: eg::Rect, offset: Vec2, zoom: f32) -> Self {
+        Self {
+            zone,
+            origin: zone.min - offset * zoom,
+            zoom,
+        }
+    }
+    pub fn step(self) -> f32 {
+        U * self.zoom
+    }
+    pub fn xy(self, x: f32, y: f32) -> Pos2 {
+        self.origin + self.zoom * vec2(x, y)
+    }
+    pub fn point(self, p: Point) -> Pos2 {
+        self.origin + self.step() * vec2(p.x as f32, p.y as f32)
+    }
+    pub fn rect(self, frame: Frame) -> eg::Rect {
+        eg::Rect::from_min_size(
+            self.xy(frame.x, frame.y),
+            vec2(frame.w, frame.h) * self.zoom,
+        )
+    }
+    pub fn zoom_offset(self, pointer: Pos2, next: f32) -> Vec2 {
+        (pointer - self.origin) / self.zoom - (pointer - self.zone.min) / next
+    }
+    pub fn cell(self, pos: Pos2) -> Point {
+        let v = (pos - self.origin) / self.step();
+        pt(
+            (v.x.floor() as i32).clamp(0, COLS - 1),
+            (v.y.floor() as i32).clamp(0, ROWS - 1),
+        )
+    }
+    pub fn snap(self, pos: Pos2) -> Point {
+        let v = (pos - self.origin) / self.step();
+        pt(
+            (v.x.round() as i32).clamp(0, COLS),
+            (v.y.round() as i32).clamp(0, ROWS),
+        )
+    }
+    fn port(self, s: &Shape, pos: Pos2) -> Option<Id> {
+        if s.ports.is_empty() {
+            return None;
+        }
+        let ports = s.port_layout();
+        ports
+            .iter()
+            .find(|p| self.point(p.point).distance(pos) <= 5.)
+            .or_else(|| {
+                ports
+                    .iter()
+                    .find(|p| self.rect(p.bounds.into()).contains(pos))
+            })
+            .map(|p| p.id)
+    }
+    pub fn target(self, sheet: &Sheet, scene: &Scene, pos: Pos2) -> Endpoint {
+        let at = self.snap(pos);
+        for item in scene.items.iter().rev() {
+            if !self.rect(item.bounds).expand(6.).contains(pos) {
+                continue;
+            }
+            let Ok(s) = sheet.shape(item.id) else {
+                continue;
+            };
+            if !s.kind.connectable() {
+                continue;
+            }
+            if let Some(port) = self.port(s, pos) {
+                return Endpoint::Port { shape: s.id, port };
+            }
+            return s.anchor_at(at);
+        }
+        Endpoint::Free { at }
+    }
+    fn handle(self, sheet: &Sheet, id: Id, pos: Pos2) -> Option<Hit> {
+        if sheet.locked(id) {
+            return None;
+        }
+        let near = |p| self.point(p).distance(pos) < 7.;
+        if let Ok(s) = sheet.shape(id)
+            && near(s.bounds.end())
+        {
+            return Some(Hit::Resize(id));
+        }
+        if let Ok(l) = sheet.link(id) {
+            let points = &l.route.points;
+            if near(points[0]) {
+                return Some(Hit::End(id, true));
+            }
+            if near(*points.last()?) {
+                return Some(Hit::End(id, false));
+            }
+            for (i, &p) in points
+                .iter()
+                .enumerate()
+                .skip(1)
+                .take(points.len().saturating_sub(2))
+            {
+                if near(p) {
+                    return Some(Hit::Bend(id, i));
+                }
+            }
+            if l.mode == PathMode::Orthogonal {
+                for (i, w) in points.windows(2).enumerate() {
+                    if distance(pos, self.point(w[0]), self.point(w[1])) <= 5. {
+                        return Some(Hit::Segment(id, i));
+                    }
+                }
+            }
+        }
+        if let Ok(b) = sheet.cable(id) {
+            if near(b.junction) {
+                return Some(Hit::Junction(id));
+            }
+            for leg in b.ends() {
+                if near(sheet.resolve(&leg.end).ok()?.0) {
+                    return Some(Hit::Branch(id, leg.id));
+                }
+            }
+        }
+        None
+    }
+    pub fn hit(self, sheet: &Sheet, scene: &Scene, ids: &[Id], pos: Pos2) -> Hit {
+        if let [id] = ids
+            && let Some(hit) = self.handle(sheet, *id, pos)
+        {
+            return hit;
+        }
+        // A port connection point stays accessible even under an incoming line.
+        for item in scene.items.iter().rev() {
+            if !self.rect(item.bounds).expand(5.).contains(pos) {
+                continue;
+            }
+            if let Ok(s) = sheet.shape(item.id)
+                && let Some(port) = self.port(s, pos)
+            {
+                return Hit::Port(item.id, port);
+            }
+        }
+        for item in scene.items.iter().rev() {
+            let r = self.rect(item.bounds);
+            if !r.expand(5.).contains(pos) {
+                continue;
+            }
+            if let Ok(s) = sheet.shape(item.id) {
+                match s.kind {
+                    Kind::Region | Kind::Lag | Kind::Team => {
+                        if r.shrink(4.).contains(pos) && pos.y > r.top() + self.step() {
+                            continue;
+                        }
+                    }
+                    Kind::Line | Kind::Arrow => {}
+                    Kind::Segment if s.thin => {}
+                    _ => return Hit::Object(s.id),
+                }
+                if s.kind == Kind::Region || s.kind.is_bundle() {
+                    return Hit::Object(s.id);
+                }
+            }
+            if item.parts.iter().any(|p| match p.geom {
+                Geometry::Line { a, b, .. } => {
+                    distance(pos, self.xy(a.0, a.1), self.xy(b.0, b.1)) <= 5.
+                }
+                _ => self.rect(p.frame).contains(pos),
+            }) {
+                return Hit::Object(item.id);
+            }
+        }
+        Hit::Cell
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum Gesture {
+    Pan { offset: Vec2, origin: Pos2 },
+    Range,
+    Header(Axis, i32),
+    Marquee(Pos2),
+    Move(Point),
+    Draw(Tool, Point),
+    Wire(Endpoint, PathMode),
+    Handle(Hit, Point),
+    Port(Id, Id),
+}
+
+mod input;
+mod overlay;
+const LEFT: f32 = 43.;
+const TOP: f32 = 24.;
+impl App {
+    pub fn set_zoom(&mut self, z: f32, anchor: Option<Pos2>) {
+        let next = z.clamp(0.25, 3.);
+        if let Some(map) = self.view.map {
+            let target = anchor.unwrap_or_else(|| map.zone.center());
+            self.view.offset = map.zoom_offset(target, next).max(Vec2::ZERO);
+        }
+        self.prefs.zoom = next;
+    }
+    pub fn focus_selection(&mut self) {
+        self.view.jump = self.sheet().selection_rect(&self.selection).ok();
+    }
+    fn viewport(&mut self, zone: eg::Rect, scene: &Scene) -> Map {
+        if self.view.fit {
+            self.view.fit = false;
+            if !self.sheet().empty() {
+                let frame = scene.bounds.grow(24.);
+                self.prefs.zoom = (zone.width() / frame.w.max(1.))
+                    .min(zone.height() / frame.h.max(1.))
+                    .clamp(0.25, 1.25);
+                self.view.offset = vec2(frame.x, frame.y).max(Vec2::ZERO);
+            } else {
+                self.view.offset = Vec2::ZERO;
+                self.prefs.zoom = 1.;
+            }
+        }
+        let size = zone.size() / self.prefs.zoom;
+        if let Some(r) = self.view.jump.take() {
+            let rect = Map::new(zone, self.view.offset, self.prefs.zoom).rect(r.into());
+            if !zone.contains_rect(rect) {
+                let center = Frame::from(r).mid();
+                self.view.offset = (vec2(center.0, center.1) - size * 0.5).max(Vec2::ZERO);
+            }
+        }
+        self.view.offset = self.view.offset.clamp(
+            Vec2::ZERO,
+            (vec2(COLS as f32, ROWS as f32) * U - size).max(Vec2::ZERO),
+        );
+        let map = Map::new(zone, self.view.offset, self.prefs.zoom);
+        self.view.map = Some(map);
+        map
+    }
+    pub fn canvas(&mut self, ui: &mut Ui) {
+        let (whole, response) =
+            ui.allocate_exact_size(ui.available_size(), eg::Sense::click_and_drag());
+        let zone = eg::Rect::from_min_max(whole.min + vec2(LEFT, TOP), whole.max);
+        if !zone.is_positive() {
+            return;
+        }
+        let scene = self.scene();
+        let map = self.viewport(zone, &scene);
+        let pointer = ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos()));
+        self.view.hover = pointer
+            .filter(|p| zone.contains(*p) && response.hovered())
+            .map(|p| map.cell(p));
+        if let Some(pos) = pointer
+            && self.dialog.is_none()
+        {
+            if response.hovered() && self.view.inline.is_none() {
+                let (zoom, scroll) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta));
+                if (zoom - 1.).abs() > 0.0001 {
+                    self.set_zoom(map.zoom * zoom, Some(pos));
+                } else if scroll != Vec2::ZERO {
+                    self.view.offset -= scroll / map.zoom;
+                }
+            }
+            if self.view.inline.is_none() {
+                self.pointer(ui, &response, map, &scene, pos);
+            }
+            if ui.input(|i| i.pointer.any_released())
+                && let Some(tool) = self.view.drop.take()
+                && zone.contains(pos)
+            {
+                self.place(tool, map.snap(pos), None);
+            }
+        }
+        if self.view.drag.is_some() && ui.input(|i| !i.pointer.any_down()) {
+            self.view.drag = None;
+        }
+        if self.dialog.is_none() {
+            response.context_menu(|ui| self.context_menu(ui));
+        }
+        let scene = self.scene();
+        let map = self.viewport(zone, &scene);
+        let p = ui.painter_at(zone);
+        self.grid(ui.painter(), whole, map);
+        let doc = self.ws.editor.snapshot();
+        for part in &scene.cells {
+            paint::primitive(&p, map, part, Some((&mut self.view.images, &doc)));
+        }
+        if let Some(range) = self.selection.range() {
+            let r = self.highlight(map, range);
+            p.rect_filled(r, 0., Color::from_rgba_unmultiplied(4, 142, 143, 19));
+        }
+        for item in &scene.items {
+            if !p.clip_rect().intersects(map.rect(item.bounds).expand(10.)) {
+                continue;
+            }
+            for part in &item.parts {
+                paint::primitive(&p, map, part, Some((&mut self.view.images, &doc)));
+            }
+            if item.unresolved {
+                for part in &item.parts {
+                    if let Geometry::Line { a, b, .. } = part.geom {
+                        line(
+                            &p,
+                            map.xy(a.0, a.1),
+                            map.xy(b.0, b.1),
+                            eg::Stroke::new(2.0_f32, AMBER),
+                            true,
+                        );
+                    }
+                }
+            }
+        }
+        self.overlay(
+            &p,
+            map,
+            &scene,
+            pointer.filter(|p| zone.contains(*p) || self.view.drag.is_some()),
+        );
+        self.inline(ui, map);
+    }
+}

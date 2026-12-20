@@ -1,0 +1,328 @@
+use super::*;
+pub(super) fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Rectangle => "矩形",
+        Kind::RoundRect => "角丸矩形",
+        Kind::Ellipse => "楕円",
+        Kind::Arrow => "矢印",
+        Kind::Line => "線",
+        Kind::Text => "テキスト",
+        Kind::Region => "領域",
+        Kind::Device => "機器",
+        Kind::Icon => "アイコン",
+        Kind::Segment => "セグメント",
+        Kind::Lag => "LAG",
+        Kind::Team => "チーミング",
+        Kind::Legend => "凡例",
+    }
+}
+pub(super) fn side_name(side: Side) -> &'static str {
+    match side {
+        Side::Top => "上",
+        Side::Bottom => "下",
+        Side::Left => "左",
+        Side::Right => "右",
+    }
+}
+pub(super) const ICONS: &[(&str, &str)] = &[
+    ("switch", "スイッチ"),
+    ("router", "ルーター"),
+    ("firewall", "FW"),
+    ("lb", "負荷分散"),
+    ("ap", "AP"),
+    ("server", "サーバー"),
+    ("vm", "仮想マシン"),
+    ("storage", "ストレージ"),
+    ("cloud", "クラウド"),
+    ("pc", "端末"),
+    ("rack", "ラック"),
+    ("ups", "UPS"),
+    ("pdu", "PDU"),
+    ("patch", "パッチ盤"),
+];
+pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
+    if let Some(end) = to
+        && end != at
+    {
+        return rect(
+            at.x.min(end.x),
+            at.y.min(end.y),
+            (at.x - end.x).abs().max(1),
+            (at.y - end.y).abs().max(1),
+        );
+    }
+    let (w, h) = match tool {
+        Tool::Draw(Kind::Device) => (6, 2),
+        Tool::Draw(Kind::Region) => (12, 8),
+        Tool::Draw(Kind::Segment) => (12, 1),
+        Tool::Draw(Kind::Legend) => (1, 1),
+        Tool::Draw(Kind::Text) => (4, 1),
+        Tool::Icon(_) | Tool::Asset(_) => (3, 3),
+        _ => (5, 3),
+    };
+    rect(at.x, at.y, w, h)
+}
+impl App {
+    pub fn place(&mut self, tool: Tool, at: Point, to: Option<Point>) {
+        let r = bounds(tool, at, to);
+        let drawing = match tool {
+            Tool::Draw(kind) => kind,
+            Tool::Icon(_) | Tool::Asset(_) => Kind::Icon,
+            Tool::Cable => {
+                let config = &self.lib.cable;
+                match Breakout::new(at, config.side, config.count, &config.from, &config.to) {
+                    Ok(mut cable) => {
+                        let id = cable.id;
+                        if !config.medium.is_empty() {
+                            cable.attrs.insert("medium".into(), config.medium.clone());
+                        }
+                        cable.preset = self.lib.style;
+                        if self.exec(Command::AddBreakout { cable }) {
+                            self.objects(vec![id], None);
+                            self.use_tool(Tool::Select);
+                        }
+                    }
+                    Err(e) => self.warn(e),
+                }
+                return;
+            }
+            _ => return,
+        };
+        let label = match drawing {
+            Kind::Device | Kind::Region | Kind::Legend | Kind::Segment => kind_name(drawing),
+            _ => "",
+        };
+        let mut shape = Shape::new(drawing, label, r);
+        match tool {
+            Tool::Icon(key) => shape.icon = key.into(),
+            Tool::Asset(id) => shape.asset = Some(id),
+            Tool::Draw(Kind::Segment) => shape.vertical = r.h > r.w,
+            Tool::Draw(Kind::Legend) => {
+                shape.entries = self.lib.legend.clone();
+                shape.vertical = self.lib.horizontal;
+            }
+            _ => {}
+        }
+        shape.preset = self.lib.style;
+        let id = shape.id;
+        if self.exec(Command::AddShape { shape }) {
+            self.objects(vec![id], None);
+            self.use_tool(Tool::Select);
+            if drawing == Kind::Text {
+                self.begin_text(None);
+            }
+        }
+    }
+    pub fn begin_text(&mut self, start: Option<String>) {
+        let Some(target) = self.target() else { return };
+        if self.single().is_some_and(|id| self.sheet().locked(id)) {
+            self.warn("ロックを解除してください");
+            return;
+        }
+        let Some(label) = self.label(target) else {
+            return;
+        };
+        self.view.inline = Some(Inline {
+            target,
+            text: start.clone().unwrap_or(label),
+            initial: true,
+            replace: start.is_none(),
+            composing: false,
+        });
+    }
+    pub fn commit_text(&mut self) -> bool {
+        if self.view.inline.as_ref().is_some_and(|e| e.composing) {
+            self.warn("日本語の変換を確定または取り消してください");
+            return false;
+        }
+        let Some(mut input) = self.view.inline.take() else {
+            return true;
+        };
+        if self.set_label(input.target, input.text.clone()) {
+            true
+        } else {
+            input.initial = true;
+            input.replace = false;
+            self.view.inline = Some(input);
+            false
+        }
+    }
+    pub fn connect(&mut self, a: Endpoint, b: Endpoint, mode: PathMode) {
+        let mut link = Link::new(a, b);
+        link.mode = mode;
+        link.preset = self.lib.style;
+        let id = link.id;
+        if self.exec(Command::AddLink { link }) {
+            self.objects(vec![id], None);
+            self.use_tool(Tool::Select);
+            if self.sheet().link(id).is_ok_and(|l| l.route.unresolved) {
+                self.warn("回避できない区間があります。折れ点をドラッグして調整できます");
+            }
+        }
+    }
+    pub fn move_selection(&mut self, delta: Point) {
+        if delta == Point::default() {
+            return;
+        }
+        let ids = self.selection.ids().to_vec();
+        if self.exec(Command::Move { ids, delta }) {
+            self.last = Some(Repeatable::Move(delta));
+        }
+    }
+    pub fn remove(&mut self) {
+        let op = if let Some(range) = self.selection.range() {
+            Command::ClearCells {
+                range,
+                formats: false,
+            }
+        } else if let (Some(shape), Some(port)) = (self.single(), self.port) {
+            let Ok(s) = self.sheet().shape(shape) else {
+                return;
+            };
+            Command::SetPorts {
+                shape,
+                ports: s.ports.iter().filter(|p| p.id != port).cloned().collect(),
+                confirm: false,
+            }
+        } else {
+            Command::Delete {
+                ids: self.selection.ids().to_vec(),
+                confirm: false,
+            }
+        };
+        self.exec(op);
+    }
+    pub fn format(&mut self, style: Style) {
+        let op = if let Some(range) = self.selection.range() {
+            Command::FormatCells {
+                range,
+                style: style.clone(),
+            }
+        } else {
+            Command::FormatObjects {
+                ids: self.selection.ids().to_vec(),
+                style: style.clone(),
+            }
+        };
+        if self.exec(op) {
+            self.last = Some(Repeatable::Format(style));
+        }
+    }
+    pub fn current_style(&self) -> Style {
+        let s = self.sheet();
+        let d = self.edit().doc();
+        if let Some(r) = self.selection.range() {
+            return s
+                .cell(r.origin())
+                .map(|c| c.style.clone())
+                .unwrap_or_default();
+        }
+        if let Some(&id) = self.selection.ids().first() {
+            if let Ok(x) = s.shape(id) {
+                return d.style(x.preset, &x.style);
+            }
+            if let Ok(x) = s.link(id) {
+                return d.style(x.preset, &x.style);
+            }
+            if let Ok(x) = s.cable(id) {
+                return d.style(x.preset, &x.style);
+            }
+        }
+        Style::default()
+    }
+    pub fn repeat(&mut self, action: Repeatable) {
+        let ids = self.selection.ids().to_vec();
+        let op = match &action {
+            Repeatable::Format(s) => return self.format(s.clone()),
+            Repeatable::Move(d) => return self.move_selection(*d),
+            Repeatable::Arrange(a) => Command::Arrange { ids, action: *a },
+            Repeatable::Preset(id) => Command::ApplyPreset { ids, preset: *id },
+            Repeatable::Border(mode) => {
+                let Some(range) = self.selection.range() else {
+                    self.warn("セル範囲を選択してください");
+                    return;
+                };
+                Command::Borders { range, mode: *mode }
+            }
+            Repeatable::Repeat(axis, count, gap, number) => Command::Repeat {
+                selection: self.selection.clone(),
+                axis: *axis,
+                count: *count,
+                gap: *gap,
+                number: *number,
+            },
+        };
+        if self.exec(op) {
+            self.last = Some(action);
+        }
+    }
+    pub fn merge(&mut self) {
+        if let Some(range) = self.selection.range() {
+            let op = if self.sheet().merges.contains(&range) {
+                Command::Unmerge { range }
+            } else {
+                Command::Merge {
+                    range,
+                    confirm: false,
+                }
+            };
+            self.exec(op);
+        }
+    }
+    pub fn header(&mut self, axis: Axis, start: i32, end: i32) {
+        let a = start.min(end);
+        let n = start.abs_diff(end) as i32 + 1;
+        let used = self.sheet().used_cells().unwrap_or_default();
+        let diagrams = self
+            .sheet()
+            .shapes
+            .iter()
+            .map(|s| s.bounds)
+            .reduce(Rect::union)
+            .unwrap_or_default();
+        let last = used.union(diagrams).end();
+        let range = if axis == Axis::Row {
+            rect(0, a, last.x.max(1), n)
+        } else {
+            rect(a, 0, n, last.y.max(1))
+        };
+        self.header = Some(axis);
+        self.port = None;
+        self.cursor = range.origin();
+        self.pivot = self.cursor;
+        self.selection = Selection::cells(range);
+    }
+    pub fn space(&mut self, axis: Axis, sign: i32) {
+        let range = self
+            .selection
+            .range()
+            .unwrap_or_else(|| self.sheet().cell_rect(self.cursor));
+        let (at, count) = if axis == Axis::Column {
+            (range.x, range.w)
+        } else {
+            (range.y, range.h)
+        };
+        self.modal(Dialog::Space(axis, at, sign * count));
+    }
+    pub fn sheet_step(&mut self, d: i32) {
+        let i =
+            (self.index() as i32 + d).clamp(0, self.edit().doc().sheets.len() as i32 - 1) as usize;
+        let id = self.edit().doc().sheets[i].id;
+        self.exec(Command::SelectSheet { id });
+    }
+    pub fn add_sheet(&mut self) {
+        for n in 1.. {
+            let name = format!("Sheet{n}");
+            if !self
+                .edit()
+                .doc()
+                .sheets
+                .iter()
+                .any(|s| s.name.eq_ignore_ascii_case(&name))
+            {
+                self.exec(Command::AddSheet { name });
+                return;
+            }
+        }
+    }
+}
