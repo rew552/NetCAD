@@ -1,6 +1,7 @@
 """Optional protocol and schema check using the official Python MCP SDK."""
 import argparse
 import asyncio
+import json
 import tempfile
 from pathlib import Path
 
@@ -28,10 +29,19 @@ async def check(executable):
             Draft202012Validator.check_schema(schema)
             name = "作図.ncad"
             created = await invoke("new", path=name)
-            batch = [{"op": "set_cell", "at": {"x": 0, "y": 1}, "text": "疎通試験"}]
+            example = Path(__file__).resolve().parents[1] / "examples/commands.json"
+            batch = json.loads(example.read_text(encoding="utf-8"))
+            batch.append({"op": "set_cell", "at": {"x": 0, "y": 0}, "text": "疎通試験"})
             Draft202012Validator(schema).validate(batch)
             result = await invoke("apply", path=name, revision=created["revision"], commands=batch)
-            assert (await invoke("inspect", path=name))["revision"] == result["revision"]
+            inspected = await invoke("inspect", path=name)
+            assert inspected["revision"] == result["revision"]
+            sheet = inspected["document"]["sheets"][0]
+            assert len(sheet["shapes"]) == 2 and len(sheet["links"]) == 1
+            link = sheet["links"][0]
+            assert link["start"]["port"] == sheet["shapes"][0]["ports"][0]["id"]
+            assert link["end"]["port"] == sheet["shapes"][1]["ports"][0]["id"]
+            assert not link["route"]["unresolved"]
             assert (await invoke("search", path=name, query="試験"))["matches"][0]["name"] == "疎通試験"
             image = await client.call_tool("netcad_render", arguments={"path": name})
             assert image.content[0].type == "image" and image.content[0].mimeType == "image/png"

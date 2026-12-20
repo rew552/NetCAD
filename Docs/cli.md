@@ -1,0 +1,76 @@
+# CLI と MCP の使い方
+
+`netcad-cli` はGUIと同じコマンドを使い、保存済みの図面を操作する。ポートを開く必要はない。通常の作図にはCLIもMCPも不要。
+
+## 2台の機器を接続する
+
+展開した `NetCAD` フォルダーで実行する。例は新しい名前を使い、既存の図面や出力ファイルを上書きしない。ソースから試す場合は `netcad-cli` を `target/release` に、[commands.json](../examples/commands.json) を `examples` に読み替える。
+
+### Windows PowerShell
+
+```powershell
+$cli = ".\netcad-cli.exe"
+$dir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $dir | Out-Null
+$file = Join-Path $dir "試作.ncad"
+$initial = & $cli new $file | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "新規作成に失敗しました" }
+& $cli apply $file --revision $initial.revision .\samples\commands.json
+if ($LASTEXITCODE -ne 0) { throw "編集に失敗しました" }
+& $cli inspect $file --summary
+& $cli search $file GE02
+& $cli export $file (Join-Path $dir "出力.xlsx")
+& $cli export $file (Join-Path $dir "確認.png") --sheet 1
+$dir
+```
+
+### macOS
+
+サンプルではJSONの読み取りにPython 3を使用する。
+
+```sh
+set -e
+dir=$(mktemp -d)
+file="$dir/試作.ncad"
+initial=$(./netcad-cli new "$file")
+rev=$(printf '%s' "$initial" | python3 -c 'import json,sys; print(json.load(sys.stdin)["revision"])')
+./netcad-cli apply "$file" --revision "$rev" samples/commands.json
+./netcad-cli inspect "$file" --summary
+./netcad-cli search "$file" GE02
+./netcad-cli export "$file" "$dir/出力.xlsx"
+./netcad-cli export "$file" "$dir/確認.png" --sheet 1
+printf '%s\n' "$dir"
+```
+
+1セルに見出し、2台の機器、上面にGE01〜04、TE1同士を結ぶ10Gの線ができる。変更は5コマンドで1回の保存。新規作成の代わりに `sample` を指定すると、GUIと同じ3シートの合成例ができる。
+
+## 編集と確認
+
+| コマンド | 入出力 |
+|---|---|
+| `new FILE`、`sample FILE` | 新しい .ncad、最初のシートIDとリビジョン |
+| `inspect FILE` | 文書全体とリビジョン。`--summary` で各シート名、ID、件数を取得 |
+| `search FILE TEXT` | 名称、ID、セル、属性、参照先などの検索。最大1,000件と `truncated` |
+| `schema` | 編集コマンドの配列に対応したJSON Schema |
+| `apply FILE --revision SHA256 COMMANDS` | UTF-8のJSON配列を一括適用。`COMMANDS` はファイル名または標準入力を表す `-`。結果のリビジョン、シートID、件数、差分を返す |
+| `export FILE OUTPUT` | .xlsxは全シート。.svgと.pngは `--sheet 2` などで指定、既定は1。出力先は未使用の名前を指定 |
+| `mcp --root DIR` | 既存の作業フォルダーをルートに標準入出力で待ち受ける |
+
+座標は左上が `{"x":0,"y":0}` の整数グリッドで、幅・高さもセル単位。1回のapplyは先頭シートから始まる。別シートを編集するときは `{"op":"select_sheet","id":"対象シートのUUID"}` を配列の先頭に置く。同じバッチ内で後続のコマンドが参照する機器やポートには、一意なUUIDを先に割り当てる。自動生成されたIDは `inspect` で確認できる。
+
+結果はJSONで標準出力に返す。異常時は終了コードが非ゼロとなり、`error.code` と `error.message` が理由を示す。`conflict` は再読込して差分を確認する。`locked` はGUIなど別プロセスが編集中。`confirmation_required` は値や接続が失われる可能性を示す。対象と影響を確認したコマンドだけ `"confirm":true` で再実行する。失敗時は全体を取り消す。保存後の履歴は次のプロセスに引き継がれない。
+
+## MCPクライアントと接続する
+
+クライアントのstdioサーバー設定で、実行ファイルと作業用フォルダーを絶対パスで指定する。例のパスは実際の配置に合わせる。
+
+```json
+{
+  "command": "C:\\Tools\\NetCAD\\netcad-cli.exe",
+  "args": ["mcp", "--root", "C:\\Diagrams"]
+}
+```
+
+[初期化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)の後にツールを列挙する。ファイルはすべてルート内の相対パス。新規作成の `netcad_new`、調査の `netcad_inspect` と `netcad_search`、コマンド定義の `netcad_schema`、一括編集の `netcad_apply`、PNG取得の `netcad_render`、ファイル出力の `netcad_export` を使える。引数と呼出順は[公式Python SDKを使った例](../tests/mcp_client.py)を参照。
+
+GUIが開いている文書は保存済みの状態だけを参照できる。ローカル接続でも、接続先のクライアントがデータを外部送信する場合がある。作業用フォルダーとクライアントの送信設定は、扱う図面に合わせて選ぶ。

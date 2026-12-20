@@ -18,15 +18,7 @@ fn cli(dir: &Path, args: &[&str], ok: bool) -> Value {
     serde_json::from_slice(&output.stdout).unwrap_or_else(|_| panic!("{output:?}"))
 }
 fn batch() -> Value {
-    let a = "2481ee99-542a-426e-be64-a408d17a7baf";
-    let b = "c450331d-c6bf-4688-8f21-3998b86cb3d6";
-    json!([
-        {"op":"add_shape","shape":{"id":a,"kind":"device","name":"Core 東京","bounds":{"x":4,"y":5,"w":8,"h":2}}},
-        {"op":"add_shape","shape":{"id":b,"kind":"device","name":"Edge","bounds":{"x":4,"y":15,"w":8,"h":2}}},
-        {"op":"add_ports","shape":a,"side":"bottom","prefix":"GE","start":"01","count":4},
-        {"op":"add_link","link":{"name":"10G","start":{"kind":"anchor","shape":a,"side":"bottom","offset":4},"end":{"kind":"anchor","shape":b,"side":"top","offset":4}}},
-        {"op":"set_cell","at":{"x":2,"y":5},"text":"回線表"}
-    ])
+    serde_json::from_str(include_str!("../examples/commands.json")).unwrap()
 }
 #[test]
 fn separate_process_matches_command_layer_and_reports_diff() {

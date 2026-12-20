@@ -129,6 +129,7 @@ def build_package(target, dest, mingw):
         shutil.copyfile(ROOT / "Docs/portable.txt", folder / "README.txt")
         samples = folder / "samples"
         samples.mkdir()
+        shutil.copyfile(ROOT / "examples/commands.json", samples / "commands.json")
         for subdir in ("normal", "ports"):
             for f in sorted((tmp / subdir).iterdir()):
                 if f.suffix in (".ncad", ".xlsx"):

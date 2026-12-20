@@ -27,6 +27,8 @@ def verify(path):
         for name in ["LICENSE", "README.txt", "samples/NetCAD.ncad", "samples/NetCAD.xlsx",
                      "samples/Port-Test.ncad", "samples/Port-Test.xlsx", "licenses/Rust.html"]:
             assert get(name)
+        commands = Path(__file__).resolve().parents[1] / "examples/commands.json"
+        assert get("samples/commands.json") == commands.read_bytes()
         notices = get("THIRD_PARTY_NOTICES.txt").decode()
         for key in ("eframe 0.33.3", "resvg 0.45.1", "Unicode", "LICENCE Version 1.0",
                     "SIL OPEN FONT LICENSE", "Google Inc.", "John Slegers", "Canonical Ltd.",

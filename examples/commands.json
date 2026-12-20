@@ -1,0 +1,55 @@
+[
+  {
+    "op": "set_cell",
+    "at": { "x": 1, "y": 1 },
+    "text": "回線表　拠点間接続"
+  },
+  {
+    "op": "add_shape",
+    "shape": {
+      "id": "2481ee99-542a-426e-be64-a408d17a7baf",
+      "kind": "device",
+      "name": "Core 東京",
+      "bounds": { "x": 4, "y": 4, "w": 8, "h": 2 },
+      "ports": [
+        { "id": "1e7fe0b3-f849-4158-a476-97debaef9725", "name": "TE1", "side": "bottom", "row": 1 }
+      ]
+    }
+  },
+  {
+    "op": "add_ports",
+    "shape": "2481ee99-542a-426e-be64-a408d17a7baf",
+    "side": "top",
+    "prefix": "GE",
+    "start": "01",
+    "count": 4
+  },
+  {
+    "op": "add_shape",
+    "shape": {
+      "id": "c450331d-c6bf-4688-8f21-3998b86cb3d6",
+      "kind": "device",
+      "name": "Edge",
+      "bounds": { "x": 4, "y": 16, "w": 8, "h": 2 },
+      "ports": [
+        { "id": "29fd16d4-d5e5-4246-9e81-bc1ccc58d940", "name": "TE1", "side": "top", "row": 1 }
+      ]
+    }
+  },
+  {
+    "op": "add_link",
+    "link": {
+      "name": "10G",
+      "start": {
+        "kind": "port",
+        "shape": "2481ee99-542a-426e-be64-a408d17a7baf",
+        "port": "1e7fe0b3-f849-4158-a476-97debaef9725"
+      },
+      "end": {
+        "kind": "port",
+        "shape": "c450331d-c6bf-4688-8f21-3998b86cb3d6",
+        "port": "29fd16d4-d5e5-4246-9e81-bc1ccc58d940"
+      }
+    }
+  }
+]

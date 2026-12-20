@@ -29,6 +29,8 @@ NetCAD    ネットワーク構成図エディター    0.1.0 検証用
 
 samples/NetCAD は編集例、samples/Port-Test は四面・48ポート・分岐・文字列の
 確認用です。どちらも架空の構成です。.ncad と .xlsx を同梱しています。
+samples/commands.json は新しい空の図面に機器2台と10Gの配線を作るCLI用の
+操作例です。netcad-cli --help でコマンドを確認できます。
 
 このビルドは公開用の署名・公証を受けていません。OSや組織による実行制限が
 ある場合は管理方針に従ってください。Windows 11 x64の実機起動・IME・高DPI、
