@@ -19,6 +19,11 @@ def verify(path):
             assert not name.endswith((".lock", ".pdb", ".dylib", ".dll", ".log"))
         def get(file):
             return z.read("NetCAD/" + file)
+        for name in paths:
+            data = z.read(name)
+            for marker in ("/Users/", "\\Users\\", "/private/var/folders/"):
+                for encoding in ("utf-8", "utf-16-le"):
+                    assert marker.encode(encoding) not in data, f"Local path in {name}"
         for name in ["LICENSE", "README.txt", "samples/NetCAD.ncad", "samples/NetCAD.xlsx",
                      "samples/Port-Test.ncad", "samples/Port-Test.xlsx", "licenses/Rust.html"]:
             assert get(name)

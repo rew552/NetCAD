@@ -16,8 +16,22 @@ sys.dont_write_bytecode = True
 from notices import ROOT, notices, output
 
 
-def run(*args, work=ROOT):
-    subprocess.run(args, cwd=work, check=True)
+def run(*args, work=ROOT, env=None):
+    subprocess.run(args, cwd=work, env=env, check=True)
+
+
+def release_env(build):
+    # Stripping symbols does not remove file!() or panic locations. Remap
+    # paths at compile time, including generated bindings in OUT_DIR.
+    env = os.environ.copy()
+    flags = env.get("CARGO_ENCODED_RUSTFLAGS")
+    args = flags.split("\x1f") if flags else env.get("RUSTFLAGS", "").split()
+    cargo = Path(env.get("CARGO_HOME", Path.home() / ".cargo")).resolve()
+    paths = [(Path.home(), "home"), (ROOT, "netcad"), (cargo, "cargo"), (build, "build")]
+    for path, alias in paths:
+        args.append(f"--remap-path-prefix={path}={alias}")
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(args)
+    return env
 
 
 def icon(icons, mac):
@@ -87,6 +101,7 @@ def build_package(target, dest, mingw):
     platform = ("macos-arm64" if target.startswith("aarch64") else "macos-x64") if mac else "windows-x64"
     flags = ["--locked", "--offline", "--release"]
     build = Path(metadata["target_directory"])
+    env = release_env(build)
     if host != target:
         flags.extend(["--target", target])
         build /= target
@@ -100,13 +115,13 @@ def build_package(target, dest, mingw):
         for example, subdir in [("icons", "icons"), ("draw", "normal"), ("acceptance", "ports")]:
             run("cargo", "run", "--locked", "--offline", "--no-default-features",
                 "--example", example, "--", tmp / subdir)
-        run("cargo", "build", *flags, "--bin", "netcad-cli")
+        run("cargo", "build", *flags, "--bin", "netcad-cli", env=env)
         if mac:
-            run("cargo", "build", *flags, "--bin", "netcad")
+            run("cargo", "build", *flags, "--bin", "netcad", env=env)
             macos(build, tmp, folder, version)
         else:
             res = resource(tmp, version, target)
-            run("cargo", "rustc", *flags, "--bin", "netcad", "--", "-C", f"link-arg={res}")
+            run("cargo", "rustc", *flags, "--bin", "netcad", "--", "-C", f"link-arg={res}", env=env)
             for name in ("netcad.exe", "netcad-cli.exe"):
                 shutil.copy(build / name, folder)
         notices(target, folder, mingw)
