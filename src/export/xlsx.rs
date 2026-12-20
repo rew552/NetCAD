@@ -128,7 +128,9 @@ fn worksheet(
                 out.push_str("</row>");
             }
             row = c.at.y + 1;
-            write!(out, r#"<row r="{row}">"#).unwrap();
+            // Readers can auto-fit rows containing large text even when the
+            // worksheet has a default height. Pin only the rows we emit.
+            write!(out, r#"<row r="{row}" ht="18" customHeight="1">"#).unwrap();
         }
         let name = cell_name(c.at);
         let style = styles.index(&c.style)?;

@@ -2,6 +2,10 @@
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 if (args.Length == 0) return 2;
+if (args is ["--edit-sample", var source, var target]) {
+    SampleEdit.Run(source, target);
+    args = [target];
+}
 var errors = 0;
 foreach (var filename in args) {
     using var book = SpreadsheetDocument.Open(filename, false);

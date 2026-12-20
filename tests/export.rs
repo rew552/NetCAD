@@ -40,6 +40,19 @@ fn native_groups_port_rotation_connections_and_spreadsheet_cells() {
             && sheet.contains("inlineStr")
             && sheet.contains("defaultRowHeight=\"18\"")
     );
+    for i in 1..=3 {
+        let raw = part(&mut z, &format!("xl/worksheets/sheet{i}.xml"));
+        let xml = roxmltree::Document::parse(&raw).unwrap();
+        for row in xml.descendants().filter(|n| n.has_tag_name("row")) {
+            assert_eq!(
+                row.attribute("ht"),
+                Some("18"),
+                "text must not grow row {:?}",
+                row.attribute("r")
+            );
+            assert_eq!(row.attribute("customHeight"), Some("1"));
+        }
+    }
     let drawing = part(&mut z, "xl/drawings/drawing1.xml");
     let xml = roxmltree::Document::parse(&drawing).unwrap();
     assert!(count(&xml, "grpSp") >= 5);
