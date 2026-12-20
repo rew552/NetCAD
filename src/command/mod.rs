@@ -230,6 +230,7 @@ impl State {
                 | Arrange { .. }
                 | Repeat { .. }
                 | Replace { .. }
+                | ApplyPreset { .. }
                 | FormatObjects { .. }
         );
         let previous: std::collections::HashMap<Id, Rect> = if layout {
@@ -265,7 +266,12 @@ impl State {
                     .ok_or_else(|| Error::invalid("定義が見つかりません"))?;
                 *old = preset.clone();
                 for k in 0..doc.sheets.len() {
-                    doc.fit_legends(k);
+                    let previous = doc.sheets[k]
+                        .shapes
+                        .iter()
+                        .map(|s| (s.id, s.bounds))
+                        .collect();
+                    doc.fit_sheet(k, &previous)?;
                 }
             }
             DeletePreset { id } => {
@@ -303,7 +309,11 @@ impl State {
                     .find(|s| s.id == *id)
                     .ok_or_else(|| Error::invalid("図形を選択してください"))?;
                 s.bounds = *bounds;
-                s.fit(true);
+                s.fit(
+                    true,
+                    s.preset
+                        .and_then(|id| doc.presets.iter().find(|p| p.id == id)),
+                );
             }
             AddLink { link } => {
                 let mut link = link.clone();
@@ -510,24 +520,7 @@ impl State {
             Delete { ids, confirm } => doc.sheets[i].delete_objects(ids, *confirm)?,
         }
         if layout {
-            doc.fit_legends(i);
-            let sheet = &mut doc.sheets[i];
-            let mut changed = vec![];
-            for s in &mut sheet.shapes {
-                ensure!(
-                    s.bounds.valid()
-                        && s.depths.iter().all(|n| (0..=COLS).contains(n))
-                        && s.ports.len() <= MAX_PORTS,
-                    "機器サイズ、座標、ポート数が範囲外です"
-                );
-                s.fit(false);
-                ensure!(s.bounds.valid(), "図形がシートの範囲を超えます");
-                if previous.get(&s.id) != Some(&s.bounds) {
-                    changed.push(s.id);
-                }
-            }
-            sheet.clamp_anchors();
-            sheet.refresh(&changed)?;
+            doc.fit_sheet(i, &previous)?;
         } else if matches!(
             c,
             AddLink { .. }
@@ -543,6 +536,35 @@ impl State {
 }
 
 impl Document {
+    fn fit_sheet(
+        &mut self,
+        i: usize,
+        previous: &std::collections::HashMap<Id, Rect>,
+    ) -> Result<()> {
+        self.fit_legends(i);
+        let sheet = &mut self.sheets[i];
+        let mut changed = vec![];
+        for s in &mut sheet.shapes {
+            ensure!(
+                s.bounds.valid()
+                    && s.depths.iter().all(|n| (0..=COLS).contains(n))
+                    && s.ports.len() <= MAX_PORTS,
+                "機器サイズ、座標、ポート数が範囲外です"
+            );
+            s.fit(
+                false,
+                s.preset
+                    .and_then(|id| self.presets.iter().find(|p| p.id == id)),
+            );
+            ensure!(s.bounds.valid(), "図形がシートの範囲を超えます");
+            if previous.get(&s.id) != Some(&s.bounds) {
+                changed.push(s.id);
+            }
+        }
+        sheet.clamp_anchors();
+        sheet.refresh(&changed)?;
+        Ok(())
+    }
     pub fn available_name(&self, stem: &str) -> String {
         let stem: String = stem.chars().take(120).collect();
         (2..)

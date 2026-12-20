@@ -479,3 +479,113 @@ fn breakout_count_keeps_ids_and_confirms_connected_removal() {
         Endpoint::free(14, 45)
     );
 }
+
+#[test]
+fn preset_details_and_font_grow_connected_devices_on_all_sheets_without_losing_local_values() {
+    let mut e = Editor::new();
+    let mut p = e.doc().presets[1].clone();
+    let mut d = dev("SW", 3, 4);
+    d.show_details = true;
+    d.attrs.insert("model".into(), "専用".into());
+    let mut segment = Shape::new(Kind::Segment, "本社", rect(2, 35, 10, 1));
+    segment.show_details = true;
+    e.apply(&[
+        add(&d),
+        add(&segment),
+        ApplyPreset {
+            ids: vec![d.id, segment.id],
+            preset: p.id,
+        },
+        AddPorts {
+            shape: d.id,
+            side: Side::Bottom,
+            prefix: "Ethernet".into(),
+            start: "1/1".into(),
+            count: 2,
+        },
+    ])
+    .unwrap();
+    let shape = e.sheet().shape(d.id).unwrap();
+    let depth = shape.depths[1];
+    let l = Link::new(port(shape, 0), Endpoint::free(4, 25));
+    e.apply(&[link(&l), DuplicateSheet { id: e.sheet().id }])
+        .unwrap();
+    let original = e.snapshot();
+    p.attrs.insert("model".into(), "共通".into());
+    p.attrs.insert("vlan".into(), "987".into());
+    p.attrs.insert("subnet".into(), "10.2.3.0/24".into());
+    p.style.size = Some(24);
+    e.apply(&[UpdatePreset {
+        preset: p.clone(),
+        confirm: true,
+    }])
+    .unwrap();
+    for sheet in &e.doc().sheets {
+        let dev = &sheet.shapes[0];
+        assert!(dev.depths[1] > depth);
+        assert_eq!(dev.bounds.origin(), pt(3, 4));
+        assert!(dev.center_box().h >= 5);
+        assert_eq!(sheet.links[0].route.points[0], dev.port_layout()[0].point);
+        let scene = render::render(sheet, e.doc());
+        for s in &sheet.shapes {
+            let labels = scene
+                .items
+                .iter()
+                .find(|item| item.id == s.id)
+                .unwrap()
+                .parts
+                .iter()
+                .filter_map(|piece| {
+                    if let render::Geometry::Text { text, .. } = &piece.geom {
+                        Some(text.as_str())
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert!(
+                labels.contains("VLAN 987") && labels.contains("10.2.3.0/24"),
+                "{labels}"
+            );
+            if s.kind == Kind::Device {
+                assert!(labels.contains("専用") && !labels.contains("共通"));
+            }
+        }
+    }
+    assert!(e.undo());
+    assert_eq!(original, e.snapshot());
+}
+
+#[test]
+fn multiline_legend_and_large_title_use_their_effective_style() {
+    let mut e = Editor::new();
+    let mut p = e.doc().presets[1].clone();
+    p.style.size = Some(28);
+    let mut s = Shape::new(Kind::Legend, "配線の説明", rect(12, 4, 1, 1));
+    s.preset = Some(p.id);
+    s.entries.push(Entry {
+        description: "予備回線\n北棟の新フロア".into(),
+        ..Default::default()
+    });
+    e.apply(&[
+        UpdatePreset {
+            preset: p,
+            confirm: false,
+        },
+        add(&s),
+    ])
+    .unwrap();
+    let scene = render::render(e.sheet(), e.doc());
+    let item = &scene.items[0];
+    let pieces = item
+        .parts
+        .iter()
+        .filter(|part| matches!(part.geom, render::Geometry::Text { .. }))
+        .collect::<Vec<_>>();
+    let title = pieces[0];
+    let desc = pieces[1];
+    assert!(title.frame.h >= 35. && title.frame.bottom() <= desc.frame.y);
+    assert!(desc.frame.h >= 70. && desc.frame.w >= text_width("北棟の新フロア", 28));
+    assert!(desc.frame.bottom() <= item.bounds.bottom());
+}

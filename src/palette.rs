@@ -228,22 +228,39 @@ impl Document {
         }
         entries
     }
-    pub fn legend_size(&self, legend: &Shape) -> Point {
-        let size = legend.style.size.unwrap_or(13);
+    pub(crate) fn legend_title_rows(&self, legend: &Shape) -> i32 {
+        let size = legend.font_size(legend.preset.and_then(|id| self.preset(id).ok()), 14);
+        ((legend.name.lines().count().max(1) as f32 * f32::from(size) * 1.4 + 3.) / geometry::PITCH)
+            .ceil() as i32
+    }
+    pub(crate) fn legend_item_size(desc: &str, size: u8) -> Point {
         let stride = (i32::from(size) * 2 + 23) / 24;
-        let widths = legend
-            .entries
-            .iter()
-            .map(|e| geometry::columns(&self.entry_info(e).0, size) + 4);
-        let (w, h) = if legend.vertical {
-            (widths.sum::<i32>(), stride)
-        } else {
-            (
-                widths.max().unwrap_or(4),
-                legend.entries.len() as i32 * stride,
-            )
-        };
-        pt(w.max(geometry::columns(&legend.name, size) + 1), h + 2)
+        pt(
+            geometry::columns(desc, size).saturating_add(4),
+            stride.saturating_mul(desc.lines().count().max(1) as i32),
+        )
+    }
+    pub fn legend_size(&self, legend: &Shape) -> Point {
+        let preset = legend.preset.and_then(|id| self.preset(id).ok());
+        let size = legend.font_size(preset, 13);
+        let mut w: i32 = 0;
+        let mut h: i32 = 0;
+        for e in &legend.entries {
+            let dims = Self::legend_item_size(&self.entry_info(e).0, size);
+            if legend.vertical {
+                w = w.saturating_add(dims.x);
+                h = h.max(dims.y);
+            } else {
+                w = w.max(dims.x);
+                h = h.saturating_add(dims.y);
+            }
+        }
+        let title_width = geometry::columns(&legend.name, legend.font_size(preset, 14)) + 1;
+        pt(
+            w.max(title_width).max(4),
+            h.saturating_add(self.legend_title_rows(legend))
+                .saturating_add(1),
+        )
     }
     pub(crate) fn fit_legends(&mut self, index: usize) {
         let sizes: Vec<_> = self.sheets[index]

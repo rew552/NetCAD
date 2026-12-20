@@ -201,7 +201,12 @@ impl Document {
                     s.depths.iter().all(|d| (0..=COLS).contains(d)),
                     "ポート帯の奥行きが不正です"
                 );
-                let required = s.required_depths();
+                let preset = s.preset.and_then(|id| self.preset(id).ok());
+                ensure!(
+                    s.ports.is_empty() || s.font_size(preset, 13) <= 32,
+                    "2セルのポート区画には32px以下の文字サイズを指定してください"
+                );
+                let required = s.required_depths(preset);
                 ensure!(
                     required.iter().zip(s.depths).all(|(min, d)| if *min == 0 {
                         d == 0
@@ -210,7 +215,7 @@ impl Document {
                     }),
                     "機器のポート帯が不正です"
                 );
-                let size = s.min_size();
+                let size = s.min_size(preset);
                 ensure!(
                     s.bounds.w >= size.x && s.bounds.h >= size.y,
                     "図形が最小外形を下回っています"

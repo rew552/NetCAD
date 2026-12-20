@@ -54,13 +54,28 @@ pub fn port_series(prefix: &str, start: &str, count: u16) -> Result<Vec<String>>
         .collect())
 }
 impl Shape {
-    pub fn central_label(&self) -> String {
+    pub fn font_size(&self, preset: Option<&Preset>, fallback: u8) -> u8 {
+        self.style
+            .size
+            .or_else(|| preset.and_then(|p| p.style.size))
+            .unwrap_or(fallback)
+    }
+    pub fn central_label(&self, preset: Option<&Preset>) -> String {
         let mut label = self.name.clone();
         if self.show_details {
             for key in ["role", "model", "network", "vlan", "subnet", "notes"] {
-                if let Some(s) = self.attrs.get(key).filter(|s| !s.is_empty()) {
+                if let Some(s) = self
+                    .attrs
+                    .get(key)
+                    .or_else(|| preset.and_then(|p| p.attrs.get(key)))
+                    .filter(|s| !s.is_empty())
+                {
                     if !label.is_empty() {
-                        label.push('\n');
+                        if self.kind == Kind::Segment {
+                            label.push_str("  ");
+                        } else {
+                            label.push('\n');
+                        }
                     }
                     if key == "vlan" {
                         label.push_str("VLAN ");
@@ -103,17 +118,17 @@ impl Shape {
             })
             .collect()
     }
-    pub fn required_depths(&self) -> [i32; 4] {
+    pub fn required_depths(&self, preset: Option<&Preset>) -> [i32; 4] {
         let mut d = [0; 4];
         for p in &self.ports {
             let i = p.side as usize;
-            d[i] = d[i].max(columns(&p.label(), self.style.size.unwrap_or(13)).max(3));
+            d[i] = d[i].max(columns(&p.label(), self.font_size(preset, 13)).max(3));
         }
         d
     }
-    pub fn min_size(&self) -> Point {
-        let label = self.central_label();
-        let size = self.style.size.unwrap_or(14);
+    pub fn min_size(&self, preset: Option<&Preset>) -> Point {
+        let label = self.central_label(preset);
+        let size = self.font_size(preset, 14);
         let label_width = columns(&label, size);
         let label_height =
             ((label.lines().count().max(1) as f32 * size as f32 * 1.4 + 10.) / PITCH).ceil() as i32;
@@ -136,17 +151,27 @@ impl Shape {
                 )
             }
             Kind::Text => pt(label_width.max(1), label_height.max(1)),
+            Kind::Segment if self.show_details && !label.is_empty() => {
+                let across = ((label.lines().count().max(1) as f32 * size as f32 * 1.4 + 4.)
+                    / PITCH)
+                    .ceil() as i32;
+                if self.vertical {
+                    pt(across, label_width)
+                } else {
+                    pt(label_width, across)
+                }
+            }
             _ => pt(1, 1),
         }
     }
-    pub fn fit(&mut self, shrink: bool) {
+    pub fn fit(&mut self, shrink: bool, preset: Option<&Preset>) {
         if self.kind == Kind::Device {
-            let required = self.required_depths();
+            let required = self.required_depths(preset);
             for (d, req) in self.depths.iter_mut().zip(required) {
                 *d = if shrink || req == 0 { req } else { req.max(*d) };
             }
         }
-        let min = self.min_size();
+        let min = self.min_size(preset);
         self.bounds.w = self.bounds.w.max(min.x);
         self.bounds.h = self.bounds.h.max(min.y);
     }

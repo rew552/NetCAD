@@ -87,7 +87,10 @@ impl App {
                     }))
                 }
             }
-            demo.fit(false);
+            demo.fit(
+                false,
+                demo.preset.and_then(|id| self.edit().doc().preset(id).ok()),
+            );
             ui.label(format!(
                 "合計 {total} ポート　変更後の外形 {} × {} セル",
                 demo.bounds.w, demo.bounds.h

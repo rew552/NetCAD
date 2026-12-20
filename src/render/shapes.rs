@@ -32,7 +32,7 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
     let color = style.stroke.as_deref().unwrap_or(EDGE);
     let mut outline = stroke(color, 1).with(&style);
     let face = label(14, s.kind == Kind::Device).with(&style);
-    let name = s.central_label();
+    let name = s.central_label(s.preset.and_then(|id| doc.preset(id).ok()));
     match s.kind {
         Kind::Device => {
             let base = style.fill.as_deref().unwrap_or("#FFFFFF");
@@ -84,23 +84,25 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
             outline.fill.get_or_insert("#FFFFFF".into());
             body.add(Primitive::new("凡例枠", Geometry::Box, r, outline));
             let mut title = label(14, true).with(&style);
+            let title_height = doc.legend_title_rows(s) as f32 * U;
             title.align = Some(Align::Left);
             text(
                 &mut body,
-                frame(r.x + 9., r.y + 4., r.w - 18., U),
+                frame(r.x + 9., r.y + 4., r.w - 18., title_height),
                 &s.name,
                 &title,
             );
             let mut x = r.x + 12.;
-            let mut y = r.y + U + 6.;
+            let mut y = r.y + title_height + 6.;
             let mut item_style = label(13, false).with(&style);
             item_style.align = Some(Align::Left);
             let size = item_style.size.unwrap_or(13);
-            let stride = ((i32::from(size) * 2 + 23) / 24) as f32 * U;
             for e in &s.entries {
                 let (desc, mut line) = doc.entry_info(e);
+                let dims = Document::legend_item_size(&desc, size);
+                let stride = dims.y as f32 * U;
                 let w = if s.vertical {
-                    (geometry::columns(&desc, size) + 4) as f32 * U
+                    dims.x as f32 * U
                 } else {
                     r.w - 24.
                 };
@@ -118,7 +120,12 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
                 }
                 text(
                     &mut body,
-                    frame(x + 58., y, w - 58., stride),
+                    frame(
+                        x + 58.,
+                        y,
+                        w - 58. - if s.vertical { 16. } else { 0. },
+                        stride,
+                    ),
                     &desc,
                     &item_style,
                 );
@@ -283,24 +290,30 @@ pub fn link(doc: &Document, l: &Link) -> Item {
     let mut title = l.name.clone();
     if l.show_details {
         for (k, v) in doc.attributes(l.preset, &l.attrs) {
-            if k == "vlan" {
-                title.push_str(" VLAN");
-            }
             if !v.is_empty() {
-                title.push(' ');
+                if !title.is_empty() {
+                    title.push(' ');
+                }
+                if k == "vlan" {
+                    title.push_str("VLAN ");
+                }
                 title.push_str(&v);
             }
         }
     }
+    let mut tag_y = y + 11.;
     if !title.trim().is_empty() {
-        let w = text_width(&title, 13) + 12.;
-        let box_ = frame((x - w / 2.).max(0.), (y - 9.).max(0.), w, 18.);
+        let size = style.size.unwrap_or(13);
+        let w = text_width(&title, size) + 12.;
+        let h = (f32::from(size) * 1.4 * title.lines().count().max(1) as f32).ceil() + 2.;
+        let box_ = frame((x - w / 2.).max(0.), (y - h / 2.).max(0.), w, h);
         item.add(Primitive::new(
             "リンク名背景",
             Geometry::Box,
             box_,
             fill("#FFFFFF"),
         ));
+        tag_y = box_.bottom() + 2.;
         text(&mut item, box_, &title, &label(13, false).with(&style));
     }
     let mut used = std::collections::HashMap::new();
@@ -326,7 +339,7 @@ pub fn link(doc: &Document, l: &Link) -> Item {
         }
         let r = frame(
             (x - 12.).max(0.) + offset,
-            y + 11. + (i / 6) as f32 * 19.,
+            tag_y + (i / 6) as f32 * 19.,
             w,
             if ambiguous { 16. } else { 10. },
         );
