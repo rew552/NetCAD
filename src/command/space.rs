@@ -54,6 +54,7 @@ impl Transform {
         for p in route.via.iter_mut().chain(&mut route.points) {
             *p = self.point(*p);
         }
+        route.points.dedup();
     }
 }
 impl Sheet {

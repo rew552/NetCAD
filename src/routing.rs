@@ -2,11 +2,66 @@
 use crate::*;
 use std::{
     cmp::Reverse,
-    collections::{BinaryHeap, HashMap, HashSet},
+    collections::{BinaryHeap, HashMap},
     time::{Duration, Instant},
 };
 
 type Line = (Point, Point);
+type Connection = (Point, Option<Side>);
+
+impl Route {
+    pub(crate) fn follows_via(&self) -> bool {
+        let mut rest = self.points.as_slice();
+        for p in &self.via {
+            let Some(index) = rest.iter().position(|q| q == p) else {
+                return false;
+            };
+            // Adjacent waypoints can coincide after a row/column deletion.
+            rest = &rest[index..];
+        }
+        true
+    }
+
+    pub(crate) fn leaves_outward(&self, start: Option<Side>, end: Option<Side>) -> bool {
+        let leaves = |a: Point, b: Point, side: Side| {
+            let d = b.delta(a);
+            pt(d.x.signum(), d.y.signum()) == side.normal()
+        };
+        let p = &self.points;
+        let n = p.len();
+        n >= 2
+            && start.is_none_or(|s| leaves(p[0], p[1], s))
+            && end.is_none_or(|s| leaves(p[n - 1], p[n - 2], s))
+    }
+}
+
+/// Capture only the geometry needed to distinguish translated routes from
+/// unaffected routes. Changing a label never requires copying the paths.
+#[derive(Default)]
+pub(crate) struct Before {
+    bounds: HashMap<Id, Rect>,
+    paths: Option<HashMap<Id, Vec<Point>>>,
+}
+impl Before {
+    pub(crate) fn new(sheet: &Sheet, shift_paths: bool) -> Self {
+        Self {
+            bounds: sheet.shapes.iter().map(|s| (s.id, s.bounds)).collect(),
+            paths: shift_paths.then(|| {
+                sheet
+                    .links
+                    .iter()
+                    .map(|l| (l.id, l.route.points.clone()))
+                    .chain(
+                        sheet
+                            .breakouts
+                            .iter()
+                            .flat_map(|b| b.ends().map(|l| (l.id, l.route.points.clone()))),
+                    )
+                    .collect()
+            }),
+        }
+    }
+}
 fn span(a: i32, b: i32) -> (i32, i32) {
     (a.min(b), a.max(b))
 }
@@ -312,32 +367,69 @@ impl Map {
 }
 
 impl Sheet {
-    /// Pass the IDs of just-added or moved obstacles. Endpoint changes are detected separately.
-    pub(crate) fn refresh(&mut self, changed: &[Id]) -> Result<()> {
+    pub(crate) fn refresh(&mut self, before: Option<&Before>) -> Result<()> {
         if self.links.is_empty() && self.breakouts.is_empty() {
             return Ok(());
         }
-        let changed: HashSet<_> = changed.iter().copied().collect();
-        let blocks: Vec<_> = self
-            .shapes
+        let blocks: Vec<_> = self.shapes.iter().filter(|s| obstacle(s)).collect();
+        let changed: Vec<_> = blocks
             .iter()
-            .filter(|s| changed.contains(&s.id) && obstacle(s))
+            .copied()
+            .filter(|s| before.is_some_and(|old| old.bounds.get(&s.id) != Some(&s.bounds)))
             .collect();
         let mut map = Map::new(self);
-        let needs = |r: &Route, a: Point, b: Point| {
-            r.points.first() != Some(&a) || r.points.last() != Some(&b)
+        let needs = |id: Id,
+                     r: &Route,
+                     a: Connection,
+                     b: Connection,
+                     mode: PathMode,
+                     owners: (Option<Id>, Option<Id>)| {
+            if r.points.len() < 2 || r.points.first() != Some(&a.0) || r.points.last() != Some(&b.0)
+            {
+                return true;
+            }
+            if mode == PathMode::Straight {
+                return false;
+            }
+            let moved = before
+                .and_then(|p| p.paths.as_ref())
+                .is_some_and(|paths| paths.get(&id) != Some(&r.points));
+            if r.unresolved {
+                return moved
+                    || changed.iter().any(|s| {
+                        owners.0 == Some(s.id)
+                            || owners.1 == Some(s.id)
+                            || hits(&r.points, s.bounds)
+                    });
+            }
+            if !r.leaves_outward(a.1, b.1) {
+                return true;
+            }
+            let check = if moved { &blocks } else { &changed };
+            check.iter().any(|s| {
+                // The first and last outward segments necessarily touch the
+                // respective owners. Other segments still have to clear them.
+                let first = usize::from(owners.0 == Some(s.id));
+                let last = r.points.len() - usize::from(owners.1 == Some(s.id));
+                let path = &r.points[first..last];
+                match path {
+                    [p] => s.bounds.covers(*p),
+                    _ => hits(path, s.bounds),
+                }
+            })
         };
         let mut updates = vec![];
         for (i, l) in self.links.iter().enumerate() {
             let a = self.resolve(&l.start)?;
             let b = self.resolve(&l.end)?;
-            let blocked = l.mode == PathMode::Orthogonal
-                && blocks.iter().any(|s| {
-                    Some(s.id) != l.start.owner()
-                        && Some(s.id) != l.end.owner()
-                        && hits(&l.route.points, s.bounds)
-                });
-            if needs(&l.route, a.0, b.0) || blocked {
+            if needs(
+                l.id,
+                &l.route,
+                a,
+                b,
+                l.mode,
+                (l.start.owner(), l.end.owner()),
+            ) {
                 let route = map.route(l.id, a, b, l.mode, &l.route)?;
                 map.lines.retain(|(id, _)| *id != l.id);
                 map.record(l.id, &route);
@@ -356,12 +448,23 @@ impl Sheet {
                 .ends()
                 .zip(std::iter::once(self.resolve(&b.input.end)?).chain(targets))
             {
-                if needs(&leg.route, a.0, b.junction)
-                    || blocks
-                        .iter()
-                        .any(|s| Some(s.id) != leg.end.owner() && hits(&leg.route.points, s.bounds))
-                {
-                    let input = leg.id == b.input.id;
+                let input = leg.id == b.input.id;
+                let joint = (
+                    b.junction,
+                    Some(if input {
+                        b.direction.opposite()
+                    } else {
+                        b.direction
+                    }),
+                );
+                if needs(
+                    leg.id,
+                    &leg.route,
+                    a,
+                    joint,
+                    PathMode::Orthogonal,
+                    (leg.end.owner(), None),
+                ) {
                     let fan = if input || !leg.route.via.is_empty() {
                         None
                     } else {
@@ -370,20 +473,7 @@ impl Sheet {
                     let route = if let Some(r) = fan {
                         r
                     } else {
-                        map.route(
-                            leg.id,
-                            a,
-                            (
-                                b.junction,
-                                Some(if input {
-                                    b.direction.opposite()
-                                } else {
-                                    b.direction
-                                }),
-                            ),
-                            PathMode::Orthogonal,
-                            &leg.route,
-                        )?
+                        map.route(leg.id, a, joint, PathMode::Orthogonal, &leg.route)?
                     };
                     map.lines.retain(|(id, _)| *id != leg.id);
                     map.record(leg.id, &route);

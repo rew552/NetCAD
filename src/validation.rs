@@ -340,9 +340,13 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
             "配線経路が不正です"
         );
     }
-    let valid = |r: &Route, start: Point, end: Point, mode: PathMode| -> Result<()> {
+    let valid = |r: &Route,
+                 start: (Point, Option<Side>),
+                 end: (Point, Option<Side>),
+                 mode: PathMode|
+     -> Result<()> {
         ensure!(
-            r.points.first() == Some(&start) && r.points.last() == Some(&end),
+            r.points.first() == Some(&start.0) && r.points.last() == Some(&end.0),
             "経路と接続先が一致しません"
         );
         if mode == PathMode::Orthogonal {
@@ -353,8 +357,12 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
                 "直交経路に斜線があります"
             );
             ensure!(
-                r.unresolved || r.via.iter().all(|p| r.points.contains(p)),
-                "手動経由点が経路に含まれていません"
+                r.unresolved || r.follows_via(),
+                "手動経由点と通過順を確認してください"
+            );
+            ensure!(
+                r.unresolved || r.leaves_outward(start.1, end.1),
+                "直交配線が接続面の外向きに出ていません"
             );
         } else {
             ensure!(
@@ -367,8 +375,8 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
     for link in &sheet.links {
         valid(
             &link.route,
-            sheet.resolve(&link.start)?.0,
-            sheet.resolve(&link.end)?.0,
+            sheet.resolve(&link.start)?,
+            sheet.resolve(&link.end)?,
             link.mode,
         )?;
     }
@@ -376,8 +384,15 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
         for leg in b.ends() {
             valid(
                 &leg.route,
-                sheet.resolve(&leg.end)?.0,
-                b.junction,
+                sheet.resolve(&leg.end)?,
+                (
+                    b.junction,
+                    Some(if leg.id == b.input.id {
+                        b.direction.opposite()
+                    } else {
+                        b.direction
+                    }),
+                ),
                 PathMode::Orthogonal,
             )?;
         }

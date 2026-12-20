@@ -233,15 +233,21 @@ impl State {
                 | ApplyPreset { .. }
                 | FormatObjects { .. }
         );
-        let previous: std::collections::HashMap<Id, Rect> = if layout {
-            doc.sheets[i]
-                .shapes
-                .iter()
-                .map(|s| (s.id, s.bounds))
-                .collect()
-        } else {
-            Default::default()
-        };
+        let previous = layout.then(|| {
+            routing::Before::new(
+                &doc.sheets[i],
+                matches!(
+                    c,
+                    Move { .. }
+                        | Arrange { .. }
+                        | Space { .. }
+                        | Paste { .. }
+                        | Copy { .. }
+                        | Cut { .. }
+                        | Repeat { .. }
+                ),
+            )
+        });
         match c {
             AddPreset { preset } => {
                 let mut p = preset.clone();
@@ -266,11 +272,7 @@ impl State {
                     .ok_or_else(|| Error::invalid("定義が見つかりません"))?;
                 *old = preset.clone();
                 for k in 0..doc.sheets.len() {
-                    let previous = doc.sheets[k]
-                        .shapes
-                        .iter()
-                        .map(|s| (s.id, s.bounds))
-                        .collect();
+                    let previous = routing::Before::new(&doc.sheets[k], false);
                     doc.fit_sheet(k, &previous)?;
                 }
             }
@@ -522,7 +524,7 @@ impl State {
             }
             Delete { ids, confirm } => doc.sheets[i].delete_objects(ids, *confirm)?,
         }
-        if layout {
+        if let Some(previous) = previous {
             doc.fit_sheet(i, &previous)?;
         } else if matches!(
             c,
@@ -532,21 +534,16 @@ impl State {
                 | AddBreakout { .. }
                 | UpdateBreakout { .. }
         ) {
-            doc.sheets[i].refresh(&[])?;
+            doc.sheets[i].refresh(None)?;
         }
         Ok(())
     }
 }
 
 impl Document {
-    fn fit_sheet(
-        &mut self,
-        i: usize,
-        previous: &std::collections::HashMap<Id, Rect>,
-    ) -> Result<()> {
+    fn fit_sheet(&mut self, i: usize, previous: &routing::Before) -> Result<()> {
         self.fit_legends(i);
         let sheet = &mut self.sheets[i];
-        let mut changed = vec![];
         for s in &mut sheet.shapes {
             ensure!(
                 s.bounds.valid()
@@ -560,12 +557,9 @@ impl Document {
                     .and_then(|id| self.presets.iter().find(|p| p.id == id)),
             );
             ensure!(s.bounds.valid(), "図形がシートの範囲を超えます");
-            if previous.get(&s.id) != Some(&s.bounds) {
-                changed.push(s.id);
-            }
         }
         sheet.clamp_anchors();
-        sheet.refresh(&changed)?;
+        sheet.refresh(Some(previous))?;
         Ok(())
     }
     pub fn available_name(&self, stem: &str) -> String {

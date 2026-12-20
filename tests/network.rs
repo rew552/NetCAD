@@ -637,3 +637,94 @@ fn breakout_uses_its_direction_and_separates_near_and_far_branches() {
     assert!(e.undo());
     assert_eq!(e.sheet().cable(b.id).unwrap(), &before);
 }
+
+#[test]
+fn deleting_a_row_reestablishes_outward_port_exit_and_keeps_shifted_waypoint() {
+    let mut e = Editor::new();
+    let sw = dev("SW", 3, 3);
+    e.apply(&[add(&sw), row(sw.id, Side::Bottom, 1)]).unwrap();
+    let endpoint = port(&e.sheet().shapes[0], 0);
+    let start = e.sheet().resolve(&endpoint).unwrap().0;
+    let mut l = Link::new(endpoint, Endpoint::free(start.x + 9, start.y + 6));
+    l.route.via.push(start.shifted(pt(7, 1)));
+    e.apply(&[link(&l)]).unwrap();
+    let saved = e.snapshot();
+    e.apply(&[Space {
+        axis: Axis::Row,
+        at: start.y,
+        count: -1,
+        confirm: false,
+    }])
+    .unwrap();
+    let route = &e.sheet().link(l.id).unwrap().route;
+    assert!(!route.unresolved);
+    assert_eq!(route.via, [start.shifted(pt(7, 0))]);
+    assert!(route.points.contains(&route.via[0]));
+    assert_eq!(route.points[0], start);
+    assert!(
+        route.points[1].x == start.x && route.points[1].y > start.y,
+        "{:?}",
+        route.points
+    );
+    e.undo();
+    assert_eq!(e.snapshot(), saved);
+}
+
+#[test]
+fn moving_and_copying_a_complete_path_rechecks_existing_obstacles_locally() {
+    let mut e = Editor::new();
+    let obstacle = Shape::new(Kind::Rectangle, "別の機器", rect(8, 10, 4, 4));
+    let l = Link::new(Endpoint::free(2, 3), Endpoint::free(20, 3));
+    let fixed = Link::new(Endpoint::free(2, 20), Endpoint::free(20, 20));
+    e.apply(&[add(&obstacle), link(&l), link(&fixed)]).unwrap();
+    let unrelated = e.sheet().link(fixed.id).unwrap().clone();
+    e.apply(&[Move {
+        ids: vec![l.id],
+        delta: pt(0, 9),
+    }])
+    .unwrap();
+    let moved = &e.sheet().link(l.id).unwrap().route;
+    assert!(
+        !moved.unresolved && !routing::hits(&moved.points, obstacle.bounds),
+        "{:?}",
+        moved
+    );
+    assert_eq!(e.sheet().link(fixed.id).unwrap(), &unrelated);
+    e.undo();
+    e.apply(&[Copy {
+        selection: Selection::Objects { ids: vec![l.id] },
+        to: pt(2, 12),
+    }])
+    .unwrap();
+    let copy = &e.sheet().links.last().unwrap().route;
+    assert!(!copy.unresolved && !routing::hits(&copy.points, obstacle.bounds));
+    assert_eq!(e.sheet().link(fixed.id).unwrap(), &unrelated);
+}
+
+#[test]
+fn persisted_routes_must_follow_their_constraints_in_order_and_leave_ports_outwards() {
+    let mut e = Editor::new();
+    let sw = dev("SW", 4, 4);
+    e.apply(&[add(&sw), row(sw.id, Side::Bottom, 1)]).unwrap();
+    let endpoint = port(&e.sheet().shapes[0], 0);
+    let p = e.sheet().resolve(&endpoint).unwrap().0;
+    let q = p.shifted(pt(10, 5));
+    let mut l = Link::new(endpoint, Endpoint::Free { at: q });
+    l.route.via = vec![p.shifted(pt(0, 2)), p.shifted(pt(4, 2))];
+    e.apply(&[link(&l)]).unwrap();
+    let mut invalid = e.doc().clone();
+    invalid.sheets[0].links[0].route.via.reverse();
+    assert!(invalid.validate().is_err(), "out of order via");
+    for reverse in [false, true] {
+        let l = &mut invalid.sheets[0].links[0];
+        l.route.via.clear();
+        l.route.points = vec![p, pt(q.x, p.y), q];
+        if reverse {
+            std::mem::swap(&mut l.start, &mut l.end);
+            l.route.points.reverse();
+        }
+        assert!(invalid.validate().is_err(), "port direction");
+    }
+    invalid.sheets[0].links[0].route.unresolved = true;
+    invalid.validate().unwrap();
+}
