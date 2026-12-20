@@ -2,6 +2,12 @@
 
 このディレクトリはNetCADの製品仕様の正本である。2026-12-09時点の構想、合意事項、レビュー結果を初期ベースラインとする。ポートやグリッドなどの設計判断と、仕様レビューで採用した改善事項を反映している。ここに記載された機能が実装済みであることを意味しない。開発時の共通ルールは [AGENTS.md](../AGENTS.md) を参照する。実装着手前の検証計画は [第18章](18-testing.md) を参照する。
 
+## 0.1.0 検証版
+
+- [最初の図を描く](../README.md)・[CLIとMCPの例](cli.md)
+- [開発環境と試験コマンド](development.md)・[判断記録](decisions.md)
+- [実行結果](18-testing.md#開発時の検証記録)・[WindowsとExcelでの確認表](windows-check.md)
+
 ## 参照方法
 - 実装対象に対応する主担当章を先に読む。必要になった関連章のみ追加参照する。全章の一括読み込みを前提にしない。
 - 製品の目的やスコープに関する判断は第01章を参照する。
@@ -33,7 +39,7 @@
 | [12 凡例](12-legend.md) | 定義の選択、配置、表示、更新 | [08](08-logical.md), [10](10-physical.md), [11](11-palette.md) |
 | [13 出力・互換性](13-export.md) | 編集可能なXLSX、PNG、SVG、受け入れ条件 | [03](03-canvas.md), [04](04-editing.md), [05](05-cells.md), [06](06-shapes.md), [07](07-routing.md), [08](08-logical.md), [09](09-ports.md), [10](10-physical.md), [11](11-palette.md), [12](12-legend.md) |
 | [14 ファイル形式](14-document.md) | シート、ID、保存、内包アセット、復旧 | [04](04-editing.md), [11](11-palette.md), [15](15-architecture.md) |
-| [15 アーキテクチャ](15-architecture.md) | Rust、GPUI、責務、編集コマンド、依存 | [03](03-canvas.md), [07](07-routing.md), [13](13-export.md), [14](14-document.md), [16](16-integration.md) |
+| [15 アーキテクチャ](15-architecture.md) | Rust、eframe、描画と編集コマンド、依存 | [03](03-canvas.md), [07](07-routing.md), [13](13-export.md), [14](14-document.md), [16](16-integration.md) |
 | [16 外部連携](16-integration.md) | CLI、MCP、トランザクション、排他 | [04](04-editing.md), [14](14-document.md), [15](15-architecture.md), [17](17-nonfunctional.md) |
 | [17 非機能・配布](17-nonfunctional.md) | ポータブル、対応OS、性能、IME、通信、ライセンス | [13](13-export.md), [15](15-architecture.md), [16](16-integration.md) |
 | [18 品質・検証](18-testing.md) | PoC、評価シナリオ、リリース判定 | [01](01-product.md), [13](13-export.md), [15](15-architecture.md), [17](17-nonfunctional.md) |

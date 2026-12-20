@@ -57,5 +57,20 @@ Render Modelは派生情報であるため保存しない。確定した外形�
 serde/JSON、整数グリッド座標（描画・文字測定には必要な内部精度を確保）、空間インデックス（R-tree等）、グリッドベースA*（第07章の優先順位に従う）を候補とする。編集用サブグリッドは導入しない。特定のグラフDB・petgraph等の採用を必須としない。XLSXは既存ライブラリとDrawingML生成を評価する。
 可視範囲の描画、局所的な配線計算、ドラッグ中の軽いプレビューを重視。アルゴリズム・データ構造は[第18章](18-testing.md)のPoCを通して決定する。
 
+## 0.1.0の構成
+
+Cargoの単一パッケージにライブラリとGUI・CLIの実行ファイルを置いた。画面はeframe 0.33.3のeguiとGlow、ファイル選択はrfd。依存の厳密な版は[Cargo.lock](../Cargo.lock)に記録する。
+
+| 処理 | 主な実装 |
+|---|---|
+| 文書と検査 | [model](../src/model.rs)、[validation](../src/validation.rs)、[SVG受入条件](../src/assets.rs) |
+| 一括適用・履歴 | [EditorとCommand](../src/command/mod.rs)、[範囲編集](../src/command/copy.rs)、[空間の挿入と削除](../src/command/space.rs) |
+| レイアウト | [機器とポート](../src/geometry.rs)、[定義・凡例](../src/palette.rs)、[経路探索](../src/routing.rs) |
+| 共通描画と変換 | [Scene](../src/render.rs)、[XLSX](../src/export/xlsx.rs)、[SVG・PNG](../src/export/vector.rs) |
+| 永続化 | [保存・リビジョン・排他](../src/storage.rs)、[GUIの文書と復旧](../src/ui/workspace.rs) |
+| 入力と外部操作 | [画面](../src/ui/mod.rs)、[ファイル操作](../src/integration.rs)、[CLI](../src/integration/cli.rs)、[MCP](../src/integration/mcp.rs) |
+
+文書の変更とシート切替を通し番号で判別して画面の描画情報を再利用する。ファイル出力は確定した文書のスナップショットを背後のスレッドへ渡す。作図中に表示設定や出力処理が文書を書き換えることはない。
+
 ## 受け入れ条件
 GUIなしで文書編集・保存・出力・配線ロジックをテストできる。外部操作がGUIの疑似クリックに依存しない。未検証の技術案を、採用が確定した依存ライブラリとして実装に組み込まない。

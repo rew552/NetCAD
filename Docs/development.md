@@ -1,0 +1,85 @@
+# ビルドと検証
+
+すべてリポジトリ直下から実行する。初回は依存関係を取得する。通常の作図・編集・エクスポートには開発用ツールも外部接続も不要。
+
+## Rust
+
+Rust 2024のプロジェクト。検証環境はRust / Cargo 1.100.1、macOS arm64、Apple M4。MacではCommand Line Tools、WindowsのMSVCを使う場合はC++用ビルドツールとWindows SDKが必要。日本語の表示にはOSの日本語フォントを使用する。
+
+```sh
+cargo fetch --locked
+cargo fmt --check
+cargo clippy --locked --offline --all-targets --all-features -- -D warnings
+cargo test --locked --offline --all-targets --all-features
+cargo test --locked --offline --no-default-features
+cargo test --locked --offline --release --no-default-features --test scale -- --nocapture
+cargo build --locked --offline --release --bins
+cargo run --locked --offline --release --bin netcad
+```
+
+`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac上では次のコマンドで合成図面13場面を描画し、初回UI処理とスクロール時の間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
+
+```sh
+NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
+```
+
+[画面試験](../src/ui/smoke.rs)は空白と合成例だけを使用し、実図面や他アプリの画面を読み取らない。設定していないと通常起動になる。配布物にこの試験機能は含まれない。
+
+## XLSXと描画の再現
+
+[独立検証](../probes/README.md)は技術比較用。本体から試料を再生成するには次の手順を使用する。生成先は新しいディレクトリにする。
+
+```sh
+cargo run --locked --offline --no-default-features --example draw -- target/normal-check
+cargo run --locked --offline --no-default-features --example acceptance -- target/ports-check
+```
+
+通常例と四面・48ポートの検証例が、それぞれ編集用 .ncad、XLSX、シート別PNGで作られる。通常例にはSVGも含む。次のオプション検査は.NET 10 SDK、Microsoft Open XML SDK 3.3.0、[ibisOffice 0.8.13](https://github.com/ibisjp/ibis-office/tree/v0.8.13) を使用した。ibisOfficeは実行ファイルの場所を指定する。
+
+```sh
+dotnet restore tests/validate/Validate.csproj --locked-mode
+dotnet build tests/validate/Validate.csproj --no-restore -warnaserror
+validator=tests/validate/bin/Debug/net10.0/Validate.dll
+ibis=/Applications/ibisOffice.app/Contents/MacOS/ibisOffice
+dotnet "$validator" target/normal-check/NetCAD.xlsx target/ports-check/Port-Test.xlsx
+python3 tests/ibis_roundtrip.py target/normal-check/NetCAD.xlsx --binary "$ibis" --validator "$validator"
+python3 tests/ibis_roundtrip.py target/ports-check/Port-Test.xlsx --binary "$ibis" --validator "$validator"
+```
+
+[再保存試験](../tests/ibis_roundtrip.py)は合成例専用。試料のコピーを一時ディレクトリに作り、ibisOfficeのローカルMCPをそのディレクトリに限定する。機器グループの移動、文字・塗り・線・セル編集、再保存と座標照合を行う。[Windows版Excelの受け入れ確認](windows-check.md)は別途必要。
+
+## 外部操作
+
+[CLIとMCP](cli.md)で同じ[コマンド例](../examples/commands.json)を使用する。Python 3.12の仮想環境に `mcp==1.30.0` と `jsonschema==4.26.0` を用意すると、公式クライアントで初期化、スキーマ検査、ツール7種の実行を確認できる。
+
+```sh
+python tests/mcp_client.py target/release/netcad-cli
+```
+
+## 配布用ZIP
+
+[パッケージ作成](../scripts/package.py)はPython 3.9以降の標準ライブラリ、Rustのリリースビルド、OSのリソース作成ツールを使用する。Cargoの依存関係を取得してから実行する。ホストOSでは次のように作成する。WindowsのMSVC環境では `rc.exe` を使える開発用シェルを使用する。
+
+```sh
+python3 scripts/package.py
+```
+
+Windows x64のクロスビルドではLLVM-MinGW 20261215の `bin` をPATHに追加した。Rustターゲットが必要。Macで実行した設定は次のとおり。
+
+```sh
+rustup target add x86_64-pc-windows-gnullvm
+export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=x86_64-w64-mingw32-clang
+export CC_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-clang
+export AR_x86_64_pc_windows_gnullvm=llvm-ar
+python3 scripts/package.py --target x86_64-pc-windows-gnullvm
+```
+
+`dist` にZIPとSHA-256を作成する。Mac版はアドホック署名、Windows版は署名なし。検証用であり公開用署名・公証は実施しない。WindowsのMSVCビルドは未検証。
+
+[第三者通知](../scripts/notices.py)はターゲットごとの実行時依存、使用素材、Rust標準ライブラリ、該当する場合はMinGWランタイムの帰属・文面を収集する。[ZIP検査](../tests/verify_package.py)はチェックサム、アーキテクチャ、GUI・コンソール種別、アイコン、試料、ライセンス、ローカルパスの混入を確認する。Pythonはアサーションを有効にして使う。
+
+```sh
+python3 tests/verify_package.py dist/NetCAD-0.1.0-windows-x64.zip dist/NetCAD-0.1.0-macos-arm64.zip
+```
+
+各試験の実測と限界は[第18章](18-testing.md#開発時の検証記録)に記録する。

@@ -61,5 +61,11 @@ Excel出力後は、NetCAD固有の自動回避、ポート数に応じた自動
 ## その他出力
 PNG、SVGによる貼り付け・レビュー用出力を提供する。グリッド、選択ハンドル、UIを通常の成果物に含めない。使用範囲に適切な外周余白を付け、白背景を既定値とする。印刷/PDFは優先度・方式を検証後決定する。Visio等への完全互換は対象外。
 
-## 技術案・PoC
+## 0.1.0の実装
+
+Rustの[出力処理](../src/export/xlsx.rs)でSpreadsheetMLとDrawingMLを生成し、ZIPとしてまとめる。全シートに対し、セルは文字列型、機器と付属図形はグループ、配線はコネクタまたは線分として出力する。図形全体と各子要素の座標を同じグリッドから計算する。外部SVGだけをPNGへ変換して内包する。
+
+アンカー、グループ内の相対位置、行高によるずれの検証に[ibisOffice](https://github.com/ibisjp/ibis-office/tree/v0.8.13)を参考にした。検証結果は[第18章](18-testing.md#編集されたexcelブックの再検査)、出力上限は[判断D35](decisions.md)を参照。Windows版Excelについては[実機試験](windows-check.md)が残っている。
+
+## 技術案・PoC（実装前）
 RustのXLSXライブラリと必要なSpreadsheetDrawingML生成の組み合わせを候補とする。各ライブラリの対応状況、ZIPパッケージ内の関連付け、図形ID、アンカー、フォント寸法、接続先とコネクタの互換性は未検証である。SpreadsheetDrawingMLの標準図形・コネクタ・セルアンカーは仕様上存在するが、実際のExcel上での挙動は別に検証する。参考: [Microsoft Learn: TwoCellAnchor](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.spreadsheet.twocellanchor?view=openxml-3.0.1)。実際のWindows版Excelで開く/編集/保存/再読み込みのPoCを最優先とする（[第18章](18-testing.md)）。技術選定は実測で決め、見た目のために編集性を一律に捨てない。
