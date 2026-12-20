@@ -49,6 +49,8 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
                 let port_text = label(style.size.unwrap_or(13), false).with(&Style {
                     bold: Some(false),
                     align: Some(Align::Center),
+                    vertical: Some(Vertical::Middle),
+                    wrap: Some(false),
                     ..style.clone()
                 });
                 let mut port = Primitive::text("ポート名", f, p.label(), &port_text, b.angle);

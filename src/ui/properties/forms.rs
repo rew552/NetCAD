@@ -156,15 +156,7 @@ pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> St
             .width((w - 67.).max(90.))
             .selected_text(font)
             .show_ui(ui, |ui| {
-                for family in [
-                    render::FONT,
-                    "Meiryo",
-                    "MS Gothic",
-                    "Yu Mincho",
-                    "Arial",
-                    "Calibri",
-                    "Consolas",
-                ] {
+                for family in FONTS {
                     if ui.selectable_label(family == font, family).clicked() {
                         patch.font = Some(family.to_string());
                     }

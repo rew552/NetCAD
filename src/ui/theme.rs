@@ -21,7 +21,36 @@ pub fn rgb(s: &str) -> Color {
 pub fn hex(c: Color) -> String {
     format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b())
 }
-pub fn install(ctx: &Context) {
+pub const FONTS: [&str; 7] = [
+    render::FONT,
+    "Meiryo",
+    "MS Gothic",
+    "Yu Mincho",
+    "Arial",
+    "Calibri",
+    "Consolas",
+];
+fn face(name: &str, strong: bool) -> eg::FontFamily {
+    eg::FontFamily::Name(if strong {
+        format!("{name} Bold").into()
+    } else {
+        name.into()
+    })
+}
+pub fn document_font(style: &Style, size: f32) -> eg::FontId {
+    let strong = style.bold.unwrap_or(false);
+    let name = match style.font.as_deref() {
+        Some("ＭＳ ゴシック") => "MS Gothic",
+        Some("游明朝") => "Yu Mincho",
+        Some("游ゴシック") => render::FONT,
+        Some("メイリオ") => "Meiryo",
+        Some(name) if FONTS.contains(&name) => name,
+        _ if strong => return bold(size),
+        _ => return eg::FontId::proportional(size),
+    };
+    eg::FontId::new(size, face(name, strong))
+}
+fn fonts() -> eg::FontDefinitions {
     let mut defs = eg::FontDefinitions::default();
     let windows = std::env::var_os("WINDIR")
         .map(PathBuf::from)
@@ -54,6 +83,37 @@ pub fn install(ctx: &Context) {
                 "/System/Library/Fonts/ヒラギノ明朝 ProN.ttc",
             ][..],
         ),
+        ("serif-b", &["yumindb.ttf"]),
+        ("meiryo", &["meiryo.ttc"]),
+        ("meiryo-b", &["meiryob.ttc"]),
+        ("gothic", &["msgothic.ttc"]),
+        (
+            "arial",
+            &["arial.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf"],
+        ),
+        (
+            "arial-b",
+            &[
+                "arialbd.ttf",
+                "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+            ],
+        ),
+        ("calibri", &["calibri.ttf"]),
+        ("calibri-b", &["calibrib.ttf"]),
+        (
+            "consolas",
+            &[
+                "consola.ttf",
+                "/System/Library/Fonts/Supplemental/Courier New.ttf",
+            ],
+        ),
+        (
+            "consolas-b",
+            &[
+                "consolab.ttf",
+                "/System/Library/Fonts/Supplemental/Courier New Bold.ttf",
+            ],
+        ),
     ] {
         if let Some(data) = candidates
             .iter()
@@ -68,15 +128,46 @@ pub fn install(ctx: &Context) {
             family.push("jp".into());
         }
     }
-    for name in ["bold", "serif"] {
-        let mut family = defs.families[&eg::FontFamily::Proportional].clone();
-        if defs.font_data.contains_key(name) {
-            family.insert(0, name.into());
-        }
-        defs.families
-            .insert(eg::FontFamily::Name(name.into()), family);
+    let mut bold = defs.families[&eg::FontFamily::Proportional].clone();
+    if defs.font_data.contains_key("bold") {
+        bold.insert(0, "bold".into());
     }
-    ctx.set_fonts(defs);
+    defs.families
+        .insert(eg::FontFamily::Name("bold".into()), bold);
+    for (name, regular, heavy) in [
+        (render::FONT, "jp", "bold"),
+        ("Meiryo", "meiryo", "meiryo-b"),
+        ("MS Gothic", "gothic", "gothic"),
+        ("Yu Mincho", "serif", "serif-b"),
+        ("Arial", "arial", "arial-b"),
+        ("Calibri", "calibri", "calibri-b"),
+        ("Consolas", "consolas", "consolas-b"),
+    ] {
+        for strong in [false, true] {
+            let base = if matches!(name, "Consolas" | "MS Gothic") {
+                eg::FontFamily::Monospace
+            } else {
+                eg::FontFamily::Proportional
+            };
+            let mut family = defs.families[&base].clone();
+            for key in [
+                if strong { "bold" } else { "jp" },
+                regular,
+                if strong { heavy } else { regular },
+            ] {
+                if defs.font_data.contains_key(key) {
+                    family.retain(|s| s != key);
+                    family.insert(0, key.into());
+                }
+            }
+            defs.families.insert(face(name, strong), family);
+        }
+    }
+    defs
+}
+pub fn install(ctx: &Context) {
+    static FONTS_CACHE: std::sync::OnceLock<eg::FontDefinitions> = std::sync::OnceLock::new();
+    ctx.set_fonts(FONTS_CACHE.get_or_init(fonts).clone());
     let mut style = (*ctx.style()).clone();
     style.visuals = eg::Visuals::light();
     let v = &mut style.visuals;

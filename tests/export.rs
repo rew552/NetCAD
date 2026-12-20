@@ -259,6 +259,8 @@ fn breakout_junction_connections_and_text_are_editable_inside_one_group() {
 fn port_pitch_and_mixed_script_rotation_survive_a_dense_sheet() {
     let mut e = Editor::new();
     let mut s = Shape::new(Kind::Device, "管理 SW-48", rect(4, 8, 1, 1));
+    s.style.wrap = Some(true);
+    s.style.vertical = Some(Vertical::Top);
     let names = ["東京 上位 01", "倉庫側 02", "Te1/0/3", "予備 04"];
     for (index, side) in Side::ALL.iter().enumerate() {
         for n in 0..if *side == Side::Bottom { 48 } else { 1 } {
@@ -293,6 +295,8 @@ fn port_pitch_and_mixed_script_rotation_survive_a_dense_sheet() {
                     .unwrap()
             };
             let port = &e.sheet().shapes[0].ports[seen];
+            assert_eq!(find("bodyPr").attribute("wrap"), Some("none"));
+            assert_eq!(find("bodyPr").attribute("anchor"), Some("ctr"));
             seen += 1;
             let horizontal = port.side.horizontal();
             assert_eq!(

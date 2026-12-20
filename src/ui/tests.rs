@@ -705,3 +705,53 @@ fn selected_arrow_can_be_reversed_and_redrawn_from_either_end() {
     app.history(false);
     assert_eq!(app.sheet().shapes[0].line_points(), (pt(9, 9), pt(14, 9)));
 }
+
+#[test]
+fn cell_font_family_and_weight_reach_the_layout_engine() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    let mut seen = std::collections::HashSet::new();
+    for family in [
+        render::FONT,
+        "Meiryo",
+        "MS Gothic",
+        "Yu Mincho",
+        "Arial",
+        "Calibri",
+        "Consolas",
+    ] {
+        for bold in [false, true] {
+            let style = Style {
+                font: Some(family.into()),
+                bold: Some(bold),
+                ..Default::default()
+            };
+            app.set_text("試験 H02".into());
+            app.repeat(Repeatable::Format(style));
+            let out = draw_ui(&mut app, &ctx, vec![]);
+            let font = out
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    eg::Shape::Text(t)
+                        if t.galley.text() == "試験 H02"
+                            && app
+                                .view
+                                .map
+                                .unwrap()
+                                .zone
+                                .contains(t.pos + t.galley.size() * 0.5) =>
+                    {
+                        Some(t.galley.job.sections[0].format.font_id.family.clone())
+                    }
+                    _ => None,
+                })
+                .expect("painted cell");
+            assert!(
+                seen.insert(font),
+                "font or weight discarded: {family} {bold}"
+            );
+        }
+    }
+}

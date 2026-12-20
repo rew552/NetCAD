@@ -43,14 +43,7 @@ fn text(p: &Painter, map: Map, item: &Primitive, contents: &str, angle: i16) {
     let p = p.with_clip_rect(clip);
     let color = s.color.as_deref().map_or(INK, rgb);
     let size = (f32::from(s.size.unwrap_or(14)) * map.zoom).max(2.);
-    let font = match s.font.as_deref() {
-        Some("Consolas" | "MS Gothic" | "ＭＳ ゴシック") => eg::FontId::monospace(size),
-        Some("Yu Mincho" | "游明朝") => {
-            eg::FontId::new(size, eg::FontFamily::Name("serif".into()))
-        }
-        _ if s.bold.unwrap_or(false) => bold(size),
-        _ => eg::FontId::proportional(size),
-    };
+    let font = document_font(s, size);
     let style = eg::TextFormat {
         font_id: font,
         color,
