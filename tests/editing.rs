@@ -223,3 +223,140 @@ fn arrange_and_replace_only_explicit_selection() {
     e.undo();
     assert_eq!(e.sheet().shapes, objects);
 }
+
+#[test]
+fn invalid_clipboard_content_is_rejected_before_any_translation_or_repair() {
+    let mut e = Editor::new();
+    let device = Shape::new(Kind::Device, "SW", rect(2, 3, 6, 2));
+    e.apply(&[add(&device), put(15, 17, "保護")]).unwrap();
+    let data = e
+        .sheet()
+        .copy(&Selection::cells(rect(1, 1, 10, 8)))
+        .unwrap();
+    let before = e.snapshot();
+    let mut outside = data.clone();
+    outside.content.shapes[0].bounds.x = -1;
+    let mut omitted = data.clone();
+    omitted.with_cells = false;
+    omitted.content.cells.push(Cell {
+        at: pt(1, 1),
+        text: "欠落".into(),
+        ..Cell::default()
+    });
+    let mut broken = data.clone();
+    let l = Link::new(Endpoint::free(1, 1), Endpoint::free(3, 3));
+    broken.content.order.push(l.id);
+    broken.content.links.push(l);
+    for bad in [outside, omitted, broken] {
+        assert!(
+            e.apply(&[Paste {
+                data: Box::new(bad),
+                to: pt(15, 17)
+            }])
+            .is_err()
+        );
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
+fn cutting_one_side_across_sheets_needs_confirmation_and_restores_all_ids_on_undo() {
+    let mut e = Editor::new();
+    let d = Shape::new(Kind::Device, "ルータ", rect(4, 3, 6, 2));
+    let line = Link::new(d.anchor_at(pt(10, 4)), Endpoint::free(14, 4));
+    let src = e.sheet().id;
+    e.apply(&[
+        add(&d),
+        AddLink { link: line.clone() },
+        put(4, 6, "主系"),
+        AddSheet {
+            name: "別紙".into(),
+        },
+    ])
+    .unwrap();
+    let before = e.snapshot();
+    let cut = |confirm| Cut {
+        source: src,
+        selection: Selection::cells(rect(4, 3, 6, 5)),
+        to: pt(1, 2),
+        confirm,
+    };
+    assert_eq!(
+        e.apply(&[cut(false)]).unwrap_err().code,
+        "confirmation_required"
+    );
+    assert_eq!(e.snapshot(), before);
+    e.apply(&[cut(true)]).unwrap();
+    assert!(e.sheet().links.is_empty());
+    assert_eq!(e.doc().sheets[0].links[0].start, Endpoint::free(10, 4));
+    assert_eq!(e.sheet().cell(pt(1, 5)).unwrap().text, "主系");
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn shrinking_a_blank_merge_preserves_surviving_style_and_does_not_prompt_for_retained_values() {
+    let mut e = Editor::new();
+    let area = rect(1, 3, 2, 3);
+    let style = Style {
+        fill: Some("#66BBCC".into()),
+        ..Default::default()
+    };
+    let remove = Space {
+        axis: Axis::Row,
+        at: 3,
+        count: -1,
+        confirm: false,
+    };
+    e.apply(&[
+        Merge {
+            range: area,
+            confirm: false,
+        },
+        FormatCells {
+            range: rect(1, 4, 1, 1),
+            style: style.clone(),
+        },
+    ])
+    .unwrap();
+    e.apply(std::slice::from_ref(&remove)).unwrap();
+    assert_eq!(e.sheet().cell(pt(1, 3)).map(|c| &c.style), Some(&style));
+    e.undo();
+    e.apply(&[
+        ClearCells {
+            range: area,
+            formats: true,
+        },
+        put(1, 3, "残る"),
+    ])
+    .unwrap();
+    e.apply(&[remove]).unwrap();
+    assert_eq!(e.sheet().cell(pt(1, 3)).unwrap().text, "残る");
+}
+
+#[test]
+fn row_and_column_operations_refuse_to_displace_a_locked_cable() {
+    let mut e = Editor::new();
+    let l = Link::new(Endpoint::free(2, 4), Endpoint::free(14, 4));
+    e.apply(&[
+        AddLink { link: l.clone() },
+        SetLocked {
+            ids: vec![l.id],
+            value: true,
+        },
+    ])
+    .unwrap();
+    let before = e.snapshot();
+    for axis in Axis::ALL {
+        assert!(
+            e.apply(&[Space {
+                axis: *axis,
+                at: 1,
+                count: 2,
+                confirm: true
+            }])
+            .is_err()
+        );
+        assert_eq!(e.snapshot(), before);
+    }
+}

@@ -93,6 +93,23 @@ fn check_groups(sheet: &Sheet, ids: &HashSet<Id>, seen: &mut HashSet<Id>) -> Res
 }
 impl Document {
     pub fn validate(&self) -> Result<()> {
+        self.validate_sheets(&self.sheets)
+    }
+    pub(crate) fn validate_fragment(&self, fragment: &Fragment) -> Result<()> {
+        let src = &fragment.content;
+        ensure!(
+            fragment.area.valid()
+                && (fragment.with_cells || (src.cells.is_empty() && src.merges.is_empty()))
+                && src
+                    .shapes
+                    .iter()
+                    .all(|s| !fragment.with_cells && s.kind.is_bundle()
+                        || fragment.area.encloses(s.bounds)),
+            "クリップボードの内容と範囲が一致しません"
+        );
+        self.validate_sheets(std::slice::from_ref(src))
+    }
+    fn validate_sheets(&self, sheets: &[Sheet]) -> Result<()> {
         if self.schema_version != SCHEMA_VERSION {
             return Err(Error::new(
                 "unsupported_version",
@@ -103,7 +120,7 @@ impl Document {
             ));
         }
         ensure!(
-            !self.sheets.is_empty() && self.sheets.len() <= 256,
+            !sheets.is_empty() && sheets.len() <= 256,
             "シート数は 1〜256 です"
         );
         ensure!(
@@ -124,7 +141,7 @@ impl Document {
             text(&asset.name, 256)?;
             crate::assets::validate_svg(&asset.svg)?;
         }
-        for sheet in &self.sheets {
+        for sheet in sheets {
             register(&mut seen, sheet.id)?;
             text(&sheet.name, 256)?;
             ensure!(

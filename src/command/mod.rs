@@ -368,7 +368,10 @@ impl State {
                 doc.sheets[i].merges.retain(|m| !m.intersects(*range));
             }
             PasteTsv { at, text } => doc.sheets[i].paste_tsv(*at, text)?,
-            Paste { data, to } => doc.sheets[i].paste(data, *to, 0)?,
+            Paste { data, to } => {
+                doc.validate_fragment(data)?;
+                doc.sheets[i].paste(data, *to, 0)?;
+            }
             Copy { selection, to } => {
                 let data = doc.sheets[i].copy(selection)?;
                 doc.sheets[i].paste(&data, *to, 0)?;

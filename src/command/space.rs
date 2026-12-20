@@ -64,9 +64,6 @@ impl Sheet {
             "行・列の範囲が不正です"
         );
         let shift = Transform { axis, at, count };
-        if !confirm && self.cells.iter().any(|c| shift.deleted(c.at)) {
-            return Err(Error::confirm("削除範囲に文字または書式が含まれます"));
-        }
         let mut moved = vec![];
         self.merges.retain_mut(|r| {
             let old = *r;
@@ -88,12 +85,26 @@ impl Sheet {
                 })
             })
             .collect();
+        let sources: std::collections::HashSet<_> = moved.iter().map(|(p, _)| *p).collect();
+        let destinations: std::collections::HashSet<_> = preserved.iter().map(|c| c.at).collect();
+        if !confirm
+            && count < 0
+            && self.cells.iter().any(|c| {
+                if shift.deleted(c.at) {
+                    !sources.contains(&c.at)
+                } else {
+                    destinations.contains(&shift.point(c.at))
+                }
+            })
+        {
+            return Err(Error::confirm("削除範囲に文字または書式が含まれます"));
+        }
         self.cells.retain_mut(|cell| {
             if shift.deleted(cell.at) {
                 return false;
             }
             cell.at = shift.point(cell.at);
-            !moved.iter().any(|(_, dst)| *dst == cell.at)
+            !destinations.contains(&cell.at)
         });
         self.cells.extend(preserved);
         self.sort_cells();
@@ -110,11 +121,30 @@ impl Sheet {
             s.bounds = next;
         }
         for l in &mut self.links {
+            ensure!(
+                !l.locked
+                    || l.route
+                        .points
+                        .iter()
+                        .chain(&l.route.via)
+                        .all(|&p| shift.point(p) == p),
+                "ロックされた配線の位置が変わります"
+            );
             shift.endpoint(&mut l.start);
             shift.endpoint(&mut l.end);
             shift.route(&mut l.route);
         }
         for b in &mut self.breakouts {
+            ensure!(
+                !b.locked
+                    || b.ends().all(|leg| leg
+                        .route
+                        .points
+                        .iter()
+                        .chain(&leg.route.via)
+                        .all(|&p| shift.point(p) == p)),
+                "ロックされたブレークアウトの位置が変わります"
+            );
             b.junction = shift.point(b.junction);
             for leg in b.ends_mut() {
                 shift.endpoint(&mut leg.end);
