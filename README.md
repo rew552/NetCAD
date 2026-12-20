@@ -4,9 +4,11 @@
 
 NetCADは日本語のネットワーク構成図エディターです。方眼の上で表と図形を一緒に編集し、機器・ポート名・線・凡例を受け取った人が修正できるXLSXを作成します。作図・保存・出力はローカルで完結し、Office、アカウント、ネット接続は不要です。
 
+**[NetCAD v0.1.0](https://github.com/rew552/NetCAD/releases/tag/v0.1.0)**　[Windows x64 用 ZIP](https://github.com/rew552/NetCAD/releases/download/v0.1.0/NetCAD-0.1.0-windows-x64.zip) · [Appleシリコン搭載Mac用 DMG](https://github.com/rew552/NetCAD/releases/download/v0.1.0/NetCAD-0.1.0-macos-arm64.dmg) · [Mac用 ZIP](https://github.com/rew552/NetCAD/releases/download/v0.1.0/NetCAD-0.1.0-macos-arm64.zip)
+
 ![NetCADで物理構成図のコアスイッチを選択した画面。右側で各面のポートを設定できます。](Docs/media/editor.png)
 
-**0.1.0 検証版**　Windows 11 x64を優先対象とし、Windows x64向けにクロスビルド、Apple Silicon Macで画面操作とファイル出力を検証しています。Windowsでの起動・日本語IME・DPIと、Windows版Excelでの修復警告や再編集は[実機での確認](Docs/windows-check.md)が残っています。正式な配布版ではありません。
+**初回リリースの検証範囲**　Appleシリコン搭載Macで作図・保存・復旧・出力を確認しました。Windows版はクロスビルド済みです。Windows 11での起動・日本語IME・高DPI表示、Windows版Excelで開いたときの修復警告の有無と再編集は[実機での確認](Docs/windows-check.md)が残っています。Windows版は未署名、Mac版はアドホック署名のみで未公証です。OSや組織の設定によっては起動できない場合があります。
 
 ## 最初の図を描く
 
@@ -26,6 +28,8 @@ NetCADは日本語のネットワーク構成図エディターです。方眼�
 - **外部操作**　[CLI・MCP](Docs/cli.md)から保存済み図面の確認・編集・出力ができます。[サンプルJSON](examples/commands.json)で2台の機器を接続できます。
 
 ## Excelとのやり取り
+
+出力例をダウンロードできます。 [物理構成・論理構成・作業メモ](https://github.com/rew552/NetCAD/releases/download/v0.1.0/NetCAD.xlsx) · [四面配置・48ポート・分岐配線](https://github.com/rew552/NetCAD/releases/download/v0.1.0/Port-Test.xlsx)
 
 グリッドはExcelのセル、機器とポートはグループ内の図形と文字、配線はコネクタ・線分として出力します。複雑な配線は線分に分かれるため、Excelで機器を移動した後に経路の調整が必要な場合があります。利用者が追加したSVGはXLSXではPNGに変換します。
 

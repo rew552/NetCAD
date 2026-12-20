@@ -257,4 +257,8 @@ macOS 27.2.1で、書類フォルダーに展開してしばらく経過した�
 
 DMG上の16ファイルは元のZIPと一致。起動の前後にアプリとCLIの厳密な署名検査に合格した。CLIのサンプル再出力が元のXLSXと一致。IP通信を禁止した専用プロセスでDMGからアプリを起動し、白紙に表を貼り付け、Command+Sで日本語のパスに保存し、ツールバーからExcelブックを出力した。空白以外の6セル「DMG 作図試験」「接続先」「=1+1」「SW-01」「西棟」「00001」が .ncad とXLSXで文字列として一致し、Open XML SDKのエラーは0件だった。
 
-**公開判定は保留**。Windows実機の項目に加え、同条件でのExcelとの作図時間比較、初見利用者による操作性、30%短縮の暫定目標は未評価。Windows/MSVC、Linux、Intel Macのビルド・実行も未検証。
+### 初回リリースの検証範囲
+
+[v0.1.0](https://github.com/rew552/NetCAD/releases/tag/v0.1.0) には上記の検証に使用したWindows x64用ZIP、Appleシリコン搭載Mac用DMGとZIP、各ファイルのSHA-256、合成図面のXLSX出力例2件を収録する。
+
+**[Windows 11とWindows版Excelの実機確認](windows-check.md)は未実施**。同条件でのExcelとの作図時間比較、初見利用者による操作性、30%短縮の暫定目標は未評価。Windows/MSVC、Linux、Intel Macのビルド・実行も未検証。

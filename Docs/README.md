@@ -2,8 +2,9 @@
 
 このディレクトリはNetCADの製品仕様の正本である。2026-12-09時点の構想、合意事項、レビュー結果を初期ベースラインとする。ポートやグリッドなどの設計判断と、仕様レビューで採用した改善事項を反映している。ここに記載された機能が実装済みであることを意味しない。開発時の共通ルールは [AGENTS.md](../AGENTS.md) を参照する。実装着手前の検証計画は [第18章](18-testing.md) を参照する。
 
-## 0.1.0 検証版
+## NetCAD 0.1.0
 
+- [ダウンロードとリリースノート](https://github.com/rew552/NetCAD/releases/tag/v0.1.0)
 - [最初の図を描く](../README.md)・[CLIとMCPの例](cli.md)
 - [開発環境と試験コマンド](development.md)・[判断記録](decisions.md)
 - [実行結果](18-testing.md#開発時の検証記録)・[WindowsとExcelでの確認表](windows-check.md)
