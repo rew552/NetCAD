@@ -52,3 +52,4 @@
 | D46 | 利用者SVGの描画領域を短辺に合わせた正方形に統一する。見えないセル罫線はExcelでも線なしとする | 横長や縦長の枠でも画像の縦横比を維持する。罫線の位置を保持して非表示にしたセルに既定色の罫線が出力されるのを防ぐ。 |
 | D47 | XLSXに全行共通の固定行高を示す customHeight も設定する | D29に加え、未使用行の高さが別ソフトで再計算されるのを防ぐ。[シートの高さ](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.sheetformatproperties?view=openxml-3.0.1)の共通指定で空白行を列挙せず18ptを指定できる。列幅は[Excelの換算式](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.column?view=openxml-3.0.1)でCalibri 11pt、96dpiのとき24pxになる値を維持する。代替フォントでの表示差は残る。 |
 | D48 | 配布用バイナリは通常のビルド先の下に専用の portable ディレクトリを設けて作る | 通常テストと同時にビルドした際、コンソール用の実行ファイルがパス置換前のものに入れ替わり、ZIP検査で出力を停止した。出力先を分け、検査のアサーションが無効なときも失敗させる。初回のビルド時間とキャッシュ容量は増える。 |
+| D49 | Appleシリコン搭載Macには検査済みZIPを展開した読み取り専用DMGも用意する | 同期対象の書類フォルダーで展開後のアプリに拡張属性が付き、厳密な署名検査に失敗した。DMGから直接起動して検査した。保存先は別の書き込み可能な場所を選ぶ。署名・公証の範囲はD21と同じ。 |

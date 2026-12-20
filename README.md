@@ -10,11 +10,11 @@ NetCADは日本語のネットワーク構成図エディターです。方眼�
 
 ## 最初の図を描く
 
-1. ZIPを展開し、Windowsでは `NetCAD/netcad.exe`、Macでは `NetCAD/NetCAD.app` を開きます。ソースから起動する場合は下の手順を使います。
+1. WindowsではZIPを展開して `NetCAD\netcad.exe` を起動します。Appleシリコン搭載MacではDMGを開き、中の `NetCAD.app` を起動します。Mac用ZIPを使う場合は展開して `NetCAD/NetCAD.app` を開きます。
 2. 「ファイル」→「サンプルを開く」で物理構成、論理構成、作業メモの3シートを試せます。白紙から始めるときは上部の「物理構成図」を選びます。
 3. 「機器」を選んで方眼をクリックし、F2で名前を変更します。右の「ポート」で「＋ 追加」を押し、面・接頭辞・開始番号・個数を指定します。もう1台を配置し、片方のポートからもう片方へドラッグして配線します。
 4. セルに文字を入力したり、Excelから表を貼り付けたりできます。文字の確定はEnter、セル内改行はAlt+Enter、取り消しはCtrl+Z。F1で操作ガイドを開けます。
-5. Ctrl+Sで編集用の **.ncad** を保存します。「Excel 出力」で全シートのXLSX、「ファイル」から表示中シートのPNG・SVGを出力できます。
+5. Ctrl+S（MacではCommand+S）で編集用の **.ncad** を保存します。DMGは読み取り専用のため、保存先はディスクイメージの外を選びます。「Excel 出力」で全シートのXLSX、「ファイル」から表示中シートのPNG・SVGを出力できます。
 
 [同梱する操作ガイド](Docs/portable.txt)には保存・復旧とサンプルの説明があります。
 
@@ -41,7 +41,7 @@ cargo test --locked --all-targets --all-features
 cargo run --locked --bin netcad-cli -- --help
 ```
 
-- [ビルド・テスト・配布用ZIPの作成](Docs/development.md)
+- [ビルド・テスト・ZIPとDMGの作成](Docs/development.md)
 - [仕様書索引](Docs/README.md)と[製品概要](Docs/01-product.md)
 - [実装上の判断記録](Docs/decisions.md)と[技術構成](Docs/15-architecture.md)
 - [検証結果・未検証の項目](Docs/18-testing.md#開発時の検証記録)

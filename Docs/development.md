@@ -82,4 +82,31 @@ python3 scripts/package.py --target x86_64-pc-windows-gnullvm
 python3 tests/verify_package.py dist/NetCAD-0.1.0-windows-x64.zip dist/NetCAD-0.1.0-macos-arm64.zip
 ```
 
+## Mac用の読み取り専用DMG
+
+macOS 27.2.1では検査済みのMac用ZIPから次の手順で作成した。作業用フォルダーは同期対象外の一時領域を使う。新しいファイル名で実行する。DMGにはZIPの中の `NetCAD` フォルダーの内容を展開した状態で収録する。同梱ガイドのZIP展開は不要。
+
+```sh
+(
+  set -e
+  work=$(mktemp -d /private/tmp/netcad-dmg.XXXXXXXX)
+  base=NetCAD-0.1.0-macos-arm64
+  image="$PWD/dist/$base.dmg"
+  test ! -e "$image"
+  (cd dist && shasum -a 256 -c "$base.zip.sha256")
+  unzip -q "dist/$base.zip" -d "$work"
+  codesign --verify --strict "$work/NetCAD/NetCAD.app"
+  codesign --verify --strict "$work/NetCAD/netcad-cli"
+  diskutil image create from --format UDZO --volumeName 'NetCAD 0.1.0' "$work/NetCAD" "$image"
+  mkdir "$work/mounted"
+  diskutil image attach --readOnly --nobrowse --mountPoint "$work/mounted" "$image"
+  trap 'diskutil eject "$work/mounted"' EXIT
+  codesign --verify --strict "$work/mounted/NetCAD.app"
+  codesign --verify --strict "$work/mounted/netcad-cli"
+  (cd dist && shasum -a 256 "$base.dmg" > "$base.dmg.sha256")
+)
+```
+
+アプリとCLIのアドホック署名を検査する。開発者IDによる署名、Appleの公証や別の端末での実行許可はこの手順では確認できない。
+
 各試験の実測と限界は[第18章](18-testing.md#開発時の検証記録)に記録する。
