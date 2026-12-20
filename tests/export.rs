@@ -308,3 +308,34 @@ fn port_pitch_and_mixed_script_rotation_survive_a_dense_sheet() {
     }
     assert_eq!(seen, 51);
 }
+
+#[test]
+fn editable_arrows_keep_their_direction_and_exact_zero_height_or_width_in_excel() {
+    let mut e = Editor::new();
+    for b in [pt(3, 8), pt(8, 5)] {
+        let mut shape = Shape::new(Kind::Arrow, "", rect(0, 0, 1, 1));
+        shape.set_line(pt(8, 8), b);
+        e.apply(&[AddShape { shape }]).unwrap();
+    }
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut z, "xl/drawings/drawing1.xml");
+    let d = roxmltree::Document::parse(&xml).unwrap();
+    assert_eq!(count(&d, "tailEnd"), 2);
+    let flips: Vec<_> = d
+        .descendants()
+        .filter(|n| n.has_tag_name("xfrm"))
+        .map(|n| {
+            let ext = n.children().find(|n| n.has_tag_name("ext")).unwrap();
+            (
+                n.attribute("flipH").unwrap(),
+                n.attribute("flipV").unwrap(),
+                ext.attribute("cx").unwrap(),
+                ext.attribute("cy").unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        flips,
+        [("1", "0", "1143000", "0"), ("0", "1", "0", "685800")]
+    );
+}

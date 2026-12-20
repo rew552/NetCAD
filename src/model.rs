@@ -152,6 +152,17 @@ values!(
 );
 values!(Category, Network, Physical, Format);
 values!(PathMode, Orthogonal, Straight);
+values!(
+    LineDirection,
+    DownRight,
+    DownLeft,
+    UpRight,
+    UpLeft,
+    Left,
+    Right,
+    Up,
+    Down
+);
 impl Kind {
     pub fn is_bundle(self) -> bool {
         matches!(self, Self::Lag | Self::Team)
@@ -277,10 +288,53 @@ pub struct Shape {
     pub depths: [i32; 4],
     pub vertical: bool,
     pub thin: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_direction: Option<LineDirection>,
     pub members: Vec<Id>,
     pub entries: Vec<Entry>,
 }
 impl Shape {
+    /// Axis-aligned lines occupy one row/column for selection and layout.
+    /// Their actual endpoints lie on the first grid line of that row/column.
+    pub fn line_points(&self) -> (Point, Point) {
+        use LineDirection::*;
+        let r = self.bounds;
+        let (tl, tr, bl, br) = (r.origin(), pt(r.right(), r.y), pt(r.x, r.bottom()), r.end());
+        match self.line_direction.unwrap_or_default() {
+            DownRight => (tl, br),
+            DownLeft => (tr, bl),
+            UpRight => (bl, tr),
+            UpLeft => (br, tl),
+            Right => (tl, tr),
+            Left => (tr, tl),
+            Up => (bl, tl),
+            Down => (tl, bl),
+        }
+    }
+
+    pub fn set_line(&mut self, a: Point, b: Point) {
+        use LineDirection::*;
+        let d = b.delta(a);
+        let direction = match (d.x.signum(), d.y.signum()) {
+            (0, 0) => return,
+            (0, 1) => Down,
+            (0, _) => Up,
+            (1, 0) => Right,
+            (-1, 0) => Left,
+            (1, 1) => DownRight,
+            (1, _) => UpRight,
+            (_, 1) => DownLeft,
+            _ => UpLeft,
+        };
+        self.bounds = rect(
+            a.x.min(b.x),
+            a.y.min(b.y),
+            d.x.saturating_abs().max(1),
+            d.y.saturating_abs().max(1),
+        );
+        self.line_direction = Some(direction);
+    }
+
     pub fn new(kind: Kind, name: impl Into<String>, bounds: Rect) -> Self {
         Self {
             id: Id::new_v4(),

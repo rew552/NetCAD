@@ -161,6 +161,7 @@ impl App {
                 Hit::Object(id) => {
                     if let Ok(s) = self.sheet().shape(id)
                         && s.kind.connectable()
+                        && !matches!(s.kind, Kind::Line | Kind::Arrow)
                     {
                         let anchor = s.anchor_at(at);
                         if let Ok((point, _)) = self.sheet().resolve(&anchor)
@@ -254,15 +255,25 @@ impl App {
                 }
             }
             Hit::End(id, start) => {
-                let Ok(mut link) = sheet.link(id).cloned() else {
-                    return;
-                };
-                if start {
-                    link.start = target
+                if let Ok(mut shape) = sheet.shape(id).cloned() {
+                    let (a, b) = shape.line_points();
+                    if start {
+                        shape.set_line(to, b)
+                    } else {
+                        shape.set_line(a, to)
+                    }
+                    Command::UpdateShape { shape }
                 } else {
-                    link.end = target
+                    let Ok(mut link) = sheet.link(id).cloned() else {
+                        return;
+                    };
+                    if start {
+                        link.start = target
+                    } else {
+                        link.end = target
+                    }
+                    Command::UpdateLink { link }
                 }
-                Command::UpdateLink { link }
             }
             Hit::Bend(id, i) | Hit::Segment(id, i) => {
                 let Ok(link) = sheet.link(id) else { return };

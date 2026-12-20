@@ -244,7 +244,9 @@ impl App {
             Kind::Segment => {
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut edit.thin, "線状");
-                    ui.checkbox(&mut edit.vertical, "縦向き");
+                    if ui.checkbox(&mut edit.vertical, "縦向き").changed() {
+                        std::mem::swap(&mut edit.bounds.w, &mut edit.bounds.h);
+                    }
                 });
                 group(ui, "ネットワーク", true, |ui| {
                     forms::attributes(
@@ -255,6 +257,12 @@ impl App {
                     );
                     ui.checkbox(&mut edit.show_details, "図中にも表示");
                 });
+            }
+            Kind::Line | Kind::Arrow => {
+                if ui.button("始点と終点を入れ替え").clicked() {
+                    let (a, b) = edit.line_points();
+                    edit.set_line(b, a);
+                }
             }
             Kind::Lag | Kind::Team => self.members(ui, &mut edit),
             Kind::Legend => {

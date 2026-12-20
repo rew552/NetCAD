@@ -579,3 +579,77 @@ fn enter_during_preedit_does_not_commit_and_save_finishes_confirmed_text() {
         "配線"
     );
 }
+
+#[test]
+fn lines_and_arrows_keep_the_drag_direction_even_on_a_single_axis() {
+    let mut app = App::default();
+    let a = pt(9, 9);
+    for (dx, dy) in [
+        (5, 0),
+        (-7, 0),
+        (0, 6),
+        (0, -2),
+        (-4, -2),
+        (4, -1),
+        (-3, 2),
+        (3, 3),
+    ] {
+        let b = a.shifted(pt(dx, dy));
+        app.place(Tool::Draw(Kind::Arrow), a, Some(b));
+        let scene = app.scene();
+        let part = &scene.items.last().unwrap().parts[0];
+        let render::Geometry::Line {
+            a: from,
+            b: to,
+            arrow: true,
+        } = part.geom
+        else {
+            panic!("missing arrow")
+        };
+        assert_eq!(from, (a.x as f32 * 24., a.y as f32 * 24.));
+        assert_eq!(to, (b.x as f32 * 24., b.y as f32 * 24.));
+    }
+    let bytes = storage::encode(app.edit().doc()).unwrap();
+    let doc = storage::decode(&bytes).unwrap();
+    assert_eq!(*app.edit().doc(), doc);
+}
+#[test]
+fn each_library_symbol_has_distinct_geometry() {
+    let mut symbols = std::collections::HashSet::new();
+    for (key, _) in actions::ICONS {
+        let parts = render::symbol(key, render::frame(0., 0., 32., 32.), "#134B6A");
+        let geometry = parts
+            .iter()
+            .map(|p| format!("{:?} {:?}", p.frame, p.geom))
+            .collect::<String>();
+        assert!(symbols.insert(geometry), "duplicate library icon {key}");
+    }
+}
+
+#[test]
+fn selected_arrow_can_be_reversed_and_redrawn_from_either_end() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.place(Tool::Draw(Kind::Arrow), pt(9, 9), Some(pt(4, 9)));
+    for (start, end, expected) in [
+        (pt(4, 9), pt(14, 9), (pt(9, 9), pt(14, 9))),
+        (pt(9, 9), pt(14, 12), (pt(14, 12), pt(14, 9))),
+    ] {
+        draw_ui(&mut app, &ctx, vec![]);
+        draw_ui(&mut app, &ctx, vec![]);
+        let map = app.view.map.unwrap();
+        let (p, q) = (map.point(start), map.point(end));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![eg::Event::PointerMoved(p), pointer(p, true)],
+        );
+        draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
+        draw_ui(&mut app, &ctx, vec![pointer(q, false)]);
+        assert!(app.sheet().links.is_empty());
+        assert_eq!(app.sheet().shapes[0].line_points(), expected);
+    }
+    app.history(false);
+    assert_eq!(app.sheet().shapes[0].line_points(), (pt(9, 9), pt(14, 9)));
+}

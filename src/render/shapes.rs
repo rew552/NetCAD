@@ -187,7 +187,8 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
             text(&mut body, tag, &name, &label(13, true).with(&style));
         }
         Kind::Line | Kind::Arrow => {
-            let mut p = Primitive::line("線", (r.x, r.y), (r.right(), r.bottom()), &outline);
+            let (a, b) = s.line_points();
+            let mut p = Primitive::line("線", xy(a), xy(b), &outline);
             if let Geometry::Line { arrow, .. } = &mut p.geom {
                 *arrow = s.kind == Kind::Arrow;
             }

@@ -97,6 +97,13 @@ impl App {
             Tool::Icon(key) => shape.icon = key.into(),
             Tool::Asset(id) => shape.asset = Some(id),
             Tool::Draw(Kind::Segment) => shape.vertical = r.h > r.w,
+            Tool::Draw(Kind::Line | Kind::Arrow) => {
+                if let Some(b) = to.filter(|b| *b != at) {
+                    shape.set_line(at, b);
+                } else {
+                    shape.line_direction = Some(LineDirection::UpRight);
+                }
+            }
             Tool::Draw(Kind::Legend) => {
                 shape.entries = self.lib.legend.clone();
                 shape.vertical = self.lib.horizontal;

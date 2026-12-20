@@ -114,7 +114,31 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
                 out.extend([line(x + 4., 16., x + 4., 22.), body(x, 22., 8., 7.)]);
             }
         }
-        "rack" | "ups" | "pdu" | "patch" => {
+        "ups" => {
+            out.extend([
+                port(12., 2., 8., 3.),
+                box_part(Geometry::Round, 6., 5., 20., 24., &light, color),
+                line(18., 9., 12., 17.),
+                line(12., 17., 20., 17.),
+                line(20., 17., 14., 25.),
+            ]);
+        }
+        "pdu" => {
+            out.push(box_part(Geometry::Round, 10., 1., 12., 30., &light, color));
+            out.push(port(13., 4., 6., 3.));
+            for y in [11., 17., 23.] {
+                out.extend([port(13., y, 2., 4.), port(17., y, 2., 4.)]);
+            }
+        }
+        "patch" => {
+            out.push(body(1., 8., 30., 16.));
+            for y in [11., 17.] {
+                for x in [4., 10., 18., 24.] {
+                    out.push(port(x, y, 4., 4.));
+                }
+            }
+        }
+        "rack" => {
             out.push(body(6., 1., 20., 30.));
             for j in 0..5 {
                 out.extend([

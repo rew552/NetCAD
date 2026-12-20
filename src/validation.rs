@@ -204,6 +204,10 @@ impl Document {
             for s in &sheet.shapes {
                 item(s.id, &s.name, &s.style, s.preset, &s.attrs)?;
                 ensure!(s.bounds.valid(), "図形の大きさか位置が範囲外です");
+                ensure!(
+                    s.line_direction.is_none() || matches!(s.kind, Kind::Line | Kind::Arrow),
+                    "線と矢印以外に線の向きは指定できません"
+                );
                 text(&s.icon, 64)?;
                 ensure!(
                     s.asset

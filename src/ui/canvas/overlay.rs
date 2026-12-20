@@ -158,12 +158,21 @@ impl App {
                 if chosen {
                     outline(p, r.expand(2.), color);
                     if selected.is_some() && !shape.locked {
-                        handle(p, r.max, color);
+                        if matches!(shape.kind, Kind::Line | Kind::Arrow) {
+                            let (a, b) = shape.line_points();
+                            handle(p, m.point(a), color);
+                            handle(p, m.point(b), color);
+                        } else {
+                            handle(p, r.max, color);
+                        }
                     }
                 } else {
                     p.rect_stroke(r.expand(1.), 1., (1., color), StrokeKind::Middle);
                 }
-                if shape.kind.connectable() {
+                if shape.kind.connectable()
+                    && (!matches!(shape.kind, Kind::Line | Kind::Arrow)
+                        || matches!(self.tool, Tool::Link(_)))
+                {
                     for side in Side::ALL {
                         let loc = side.point(shape.bounds, side.length(shape.bounds) / 2);
                         if shape.anchor(*side, side.length(shape.bounds) / 2).is_ok() {
@@ -224,6 +233,13 @@ impl App {
         let to = m.snap(pos);
         let pointer = m.point(to);
         let stroke = Stroke::new(1.6_f32, BLUE);
+        let preview_line = |kind, a, b| {
+            if kind == Kind::Arrow && a != b {
+                p.arrow(a, b - a, stroke);
+            } else {
+                line(p, a, b, stroke, true);
+            }
+        };
         let shadow = |r: eg::Rect| {
             p.rect_filled(r, 1., Color::from_rgba_unmultiplied(28, 119, 180, 24));
             dashed_box(p, r, stroke);
@@ -263,6 +279,9 @@ impl App {
                     }
                 }
             }
+            Some(Gesture::Draw(Tool::Draw(k @ (Kind::Arrow | Kind::Line)), a)) => {
+                preview_line(*k, m.point(*a), pointer)
+            }
             Some(Gesture::Draw(t, a)) => shadow(m.rect(bounds(*t, *a, Some(to)).into())),
             Some(Gesture::Port(id, _)) => {
                 if let Ok(shape) = s.shape(*id)
@@ -301,6 +320,21 @@ impl App {
                     }
                 }
                 Hit::Junction(_) => handle(p, pointer, BLUE),
+                Hit::End(id, start) => {
+                    if let Ok(shape) = s.shape(id) {
+                        let (a, b) = shape.line_points();
+                        if start {
+                            preview_line(shape.kind, pointer, m.point(b));
+                        } else {
+                            preview_line(shape.kind, m.point(a), pointer);
+                        }
+                    } else if let Ok(link) = s.link(id) {
+                        let points = &link.route.points;
+                        let fixed = points[if start { 1 } else { points.len() - 2 }];
+                        line(p, m.point(fixed), target(), stroke, true);
+                        dot(p, target(), DOT);
+                    }
+                }
                 _ => {
                     line(p, m.point(*at), target(), stroke, true);
                     dot(p, target(), DOT);
@@ -308,6 +342,10 @@ impl App {
             },
             None if m.zone.contains(pos) && self.view.inline.is_none() => {
                 match self.view.drop.unwrap_or(self.tool) {
+                    t @ Tool::Draw(k @ (Kind::Arrow | Kind::Line)) => {
+                        let r = bounds(t, to, None);
+                        preview_line(k, m.point(pt(r.x, r.bottom())), m.point(pt(r.right(), r.y)));
+                    }
                     Tool::Draw(_) | Tool::Icon(_) | Tool::Asset(_) => {
                         shadow(m.rect(bounds(self.view.drop.unwrap_or(self.tool), to, None).into()))
                     }

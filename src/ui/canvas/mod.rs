@@ -122,10 +122,18 @@ impl Map {
             return None;
         }
         let near = |p| self.point(p).distance(pos) < 7.;
-        if let Ok(s) = sheet.shape(id)
-            && near(s.bounds.end())
-        {
-            return Some(Hit::Resize(id));
+        if let Ok(s) = sheet.shape(id) {
+            if matches!(s.kind, Kind::Line | Kind::Arrow) {
+                let (a, b) = s.line_points();
+                if near(a) || near(b) {
+                    return Some(Hit::End(
+                        id,
+                        self.point(a).distance(pos) <= self.point(b).distance(pos),
+                    ));
+                }
+            } else if near(s.bounds.end()) {
+                return Some(Hit::Resize(id));
+            }
         }
         if let Ok(l) = sheet.link(id) {
             let points = &l.route.points;
