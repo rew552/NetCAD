@@ -53,6 +53,8 @@ fn icon() -> eg::IconData {
     }
 }
 pub fn run(path: Option<PathBuf>) -> eframe::Result {
+    #[cfg(feature = "ui-test")]
+    let start = std::time::Instant::now();
     let options = eframe::NativeOptions {
         viewport: eg::ViewportBuilder::default()
             .with_icon(icon())
@@ -69,7 +71,7 @@ pub fn run(path: Option<PathBuf>) -> eframe::Result {
             install(&cc.egui_ctx);
             #[cfg(feature = "ui-test")]
             if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
-                return Ok(Box::new(smoke::Capture::new(dir.into())));
+                return Ok(Box::new(smoke::Capture::new(dir.into(), start)));
             }
             Ok(Box::new(App::init(path)))
         }),
