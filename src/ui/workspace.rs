@@ -115,6 +115,8 @@ pub(super) struct Settings {
     pub right: bool,
     pub zoom: f32,
     pub mode: Mode,
+    pub favorites: Vec<String>,
+    pub recent: Vec<String>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -124,6 +126,8 @@ impl Default for Settings {
             right: true,
             zoom: 1.,
             mode: Mode::Rough,
+            favorites: vec![],
+            recent: vec![],
         }
     }
 }

@@ -459,11 +459,15 @@ fn os_close_request_with_unsaved_text_waits_for_a_decision() {
 
 /// Drive actual painted controls instead of duplicating their positions in tests.
 fn click_label(app: &mut App, ctx: &Context, text: &str, area: impl Fn(Pos2) -> bool) {
+    let pos = label_position(app, ctx, text, area);
+    click(app, ctx, pos);
+}
+fn label_position(app: &mut App, ctx: &Context, text: &str, area: impl Fn(Pos2) -> bool) -> Pos2 {
     for _ in 0..4 {
         draw_ui(app, ctx, vec![]);
     }
     let output = draw_ui(app, ctx, vec![]);
-    let pos = output
+    output
         .shapes
         .iter()
         .rev()
@@ -476,8 +480,56 @@ fn click_label(app: &mut App, ctx: &Context, text: &str, area: impl Fn(Pos2) -> 
             }
             None
         })
-        .unwrap_or_else(|| panic!("visible control not found {text:?}"));
-    click(app, ctx, pos);
+        .unwrap_or_else(|| panic!("visible control not found {text:?}"))
+}
+
+#[test]
+fn library_favorites_and_recent_tools_survive_restart_without_document_data() {
+    let dir = tempdir().unwrap();
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    let pos = label_position(&mut app, &ctx, "スイッチ", |p| p.x < 300.);
+    for pressed in [true, false] {
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                eg::Event::PointerMoved(pos),
+                eg::Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: eg::PointerButton::Secondary,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    click_label(&mut app, &ctx, "お気に入りに追加", |_| true);
+    assert!(!app.ws.dirty());
+    app.place(Tool::Draw(Kind::Device), pt(2, 2), None);
+    app.set_text("非公開機器名".into());
+    let (local, _) = Local::init(dir.path().into()).unwrap();
+    local.save_settings(&app.prefs).unwrap();
+    assert!(
+        !std::fs::read_to_string(dir.path().join("view.json"))
+            .unwrap()
+            .contains("非公開")
+    );
+    let (_, prefs) = Local::init(dir.path().into()).unwrap();
+    let mut app = App {
+        prefs,
+        ..Default::default()
+    };
+    let ctx = Context::default();
+    install(&ctx);
+    click_label(&mut app, &ctx, "お気に入り", |p| p.x < 300.);
+    click_label(&mut app, &ctx, "スイッチ", |p| p.x < 300.);
+    assert_eq!(app.tool, Tool::Icon("switch"));
+    click_label(&mut app, &ctx, "最近", |p| p.x < 300.);
+    click_label(&mut app, &ctx, "機器", |p| p.x < 300.);
+    assert_eq!(app.tool, Tool::Draw(Kind::Device));
+    assert!(!app.ws.dirty());
 }
 
 #[test]

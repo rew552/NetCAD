@@ -78,6 +78,7 @@ impl App {
                         }
                         cable.preset = self.lib.style;
                         if self.exec(Command::AddBreakout { cable }) {
+                            self.prefs.used(tool);
                             self.objects(vec![id], None);
                             self.use_tool(Tool::Select);
                         }
@@ -113,6 +114,7 @@ impl App {
         shape.preset = self.lib.style;
         let id = shape.id;
         if self.exec(Command::AddShape { shape }) {
+            self.prefs.used(tool);
             self.objects(vec![id], None);
             self.use_tool(Tool::Select);
             if drawing == Kind::Text {
@@ -160,6 +162,7 @@ impl App {
         link.preset = self.lib.style;
         let id = link.id;
         if self.exec(Command::AddLink { link }) {
+            self.prefs.used(Tool::Link(mode));
             self.objects(vec![id], None);
             self.use_tool(Tool::Select);
             if self.sheet().link(id).is_ok_and(|l| l.route.unresolved) {

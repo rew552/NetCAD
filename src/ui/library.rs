@@ -4,6 +4,29 @@ use canvas::{Map, paint};
 use eg::{Align2, FontId, Stroke, StrokeKind};
 use widgets::*;
 
+impl Tool {
+    /// Only stock tools have stable, application-wide keys.
+    fn library_key(self) -> Option<String> {
+        Some(match self {
+            Tool::Draw(k) => format!("shape/{k:?}"),
+            Tool::Icon(k) => format!("icon/{k}"),
+            Tool::Link(mode) => format!("link/{mode:?}"),
+            Tool::Cable => "breakout".into(),
+            _ => return None,
+        })
+    }
+}
+
+impl Settings {
+    pub fn used(&mut self, tool: Tool) {
+        if let Some(key) = tool.library_key() {
+            self.recent.retain(|item| *item != key);
+            self.recent.insert(0, key);
+            self.recent.truncate(9);
+        }
+    }
+}
+
 fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
     let c = r.center();
     let edge = Stroke::new(1.35_f32, color);
@@ -140,7 +163,7 @@ impl App {
             return;
         }
         let is_style = self.lib.panel == Panel::Styles;
-        search_box(
+        let search = search_box(
             ui,
             &mut self.lib.query,
             if is_style {
@@ -149,9 +172,39 @@ impl App {
                 "部品を検索"
             },
         );
+        if !is_style {
+            if search.changed() {
+                self.lib.parts = Parts::All;
+            }
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 3.;
+                for (kind, name) in [
+                    (Parts::All, "すべて"),
+                    (Parts::Recent, "最近"),
+                    (Parts::Favorites, "お気に入り"),
+                ] {
+                    if ui
+                        .selectable_label(
+                            self.lib.parts == kind,
+                            eg::RichText::new(name).size(11.5),
+                        )
+                        .clicked()
+                    {
+                        self.lib.parts = kind;
+                        self.lib.query.clear();
+                    }
+                }
+            });
+        }
         ui.add_space(2.);
         eg::ScrollArea::vertical()
-            .id_salt(("library", self.lib.panel as u8, self.prefs.mode as u8))
+            .id_salt((
+                "library",
+                self.lib.panel as u8,
+                self.prefs.mode as u8,
+                self.lib.parts as u8,
+                !self.lib.query.is_empty(),
+            ))
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if is_style {
@@ -231,6 +284,29 @@ impl App {
                             FontId::proportional(size),
                             if active { ACCENT } else { INK },
                         );
+                        if let Some(key) = tool.library_key() {
+                            let saved = self.prefs.favorites.contains(&key);
+                            if saved {
+                                p.circle_filled(area.right_top() + vec2(-7., 7.), 2.7, AMBER);
+                            }
+                            response.context_menu(|ui| {
+                                if menu(
+                                    ui,
+                                    if saved {
+                                        "お気に入りから外す"
+                                    } else {
+                                        "お気に入りに追加"
+                                    },
+                                    "",
+                                ) {
+                                    if saved {
+                                        self.prefs.favorites.retain(|k| *k != key);
+                                    } else {
+                                        self.prefs.favorites.push(key);
+                                    }
+                                }
+                            });
+                        }
                         if response.clicked() {
                             if tool == Tool::Draw(Kind::Legend) {
                                 self.legend_dialog(None, false);
@@ -240,18 +316,25 @@ impl App {
                                 self.use_tool(tool);
                             }
                         }
-                        if response.drag_started() && !matches!(tool, Tool::Draw(Kind::Legend)) {
+                        if response.drag_started_by(eg::PointerButton::Primary)
+                            && !matches!(tool, Tool::Draw(Kind::Legend))
+                        {
                             self.use_tool(tool);
                             self.view.drop = Some(tool);
                         }
-                        response.on_hover_text(format!("{name}  クリックして配置"));
+                        response.on_hover_text(format!(
+                            "{name}  クリックして配置\n右クリックでお気に入りを変更"
+                        ));
                     }
                 });
             }
         });
     }
     fn parts(&mut self, ui: &mut Ui) {
-        if self.prefs.mode == Mode::Table && self.lib.query.is_empty() {
+        if self.prefs.mode == Mode::Table
+            && self.lib.query.is_empty()
+            && self.lib.parts == Parts::All
+        {
             section(ui, "表の編集", true, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("結合 / 解除").clicked() {
@@ -282,6 +365,48 @@ impl App {
             (Tool::Cable, "分岐"),
             (Tool::Draw(Kind::Legend), "凡例"),
         ];
+        let common = [
+            Kind::Rectangle,
+            Kind::RoundRect,
+            Kind::Ellipse,
+            Kind::Line,
+            Kind::Arrow,
+            Kind::Text,
+            Kind::Region,
+        ]
+        .map(|k| (Tool::Draw(k), kind_name(k)));
+        let icons: Vec<_> = ICONS.iter().map(|&(k, n)| (Tool::Icon(k), n)).collect();
+        if self.lib.parts != Parts::All {
+            let (keys, title, empty) = if self.lib.parts == Parts::Favorites {
+                (
+                    &self.prefs.favorites,
+                    "お気に入り",
+                    "部品を右クリックしてお気に入りに追加できます。",
+                )
+            } else {
+                (
+                    &self.prefs.recent,
+                    "最近使った部品",
+                    "配置した部品がここに表示されます。",
+                )
+            };
+            let catalog = special.iter().chain(&common).chain(&icons);
+            let items: Vec<_> = keys
+                .iter()
+                .filter_map(|key| {
+                    catalog
+                        .clone()
+                        .find(|(tool, _)| tool.library_key().as_ref() == Some(key))
+                        .copied()
+                })
+                .collect();
+            if items.is_empty() {
+                ui.label(subtle(empty));
+            } else {
+                self.tiles(ui, title, &items);
+            }
+            return;
+        }
         if network {
             self.tiles(ui, "機器と配線", &special);
             if self.lib.query.is_empty() {
@@ -296,29 +421,13 @@ impl App {
                 );
             }
         }
-        let common = [
-            Kind::Rectangle,
-            Kind::RoundRect,
-            Kind::Ellipse,
-            Kind::Line,
-            Kind::Arrow,
-            Kind::Text,
-            Kind::Region,
-        ]
-        .map(|k| (Tool::Draw(k), kind_name(k)));
         self.tiles(ui, "基本図形", &common);
-        let icons = |range: std::ops::Range<usize>| {
-            ICONS[range]
-                .iter()
-                .map(|&(k, n)| (Tool::Icon(k), n))
-                .collect::<Vec<_>>()
-        };
-        self.tiles(ui, "ネットワーク", &icons(0..5));
+        self.tiles(ui, "ネットワーク", &icons[..5]);
         if !network {
             self.tiles(ui, "機器と配線", &special);
         }
-        self.tiles(ui, "サーバーと端末", &icons(5..10));
-        self.tiles(ui, "設備", &icons(10..14));
+        self.tiles(ui, "サーバーと端末", &icons[5..10]);
+        self.tiles(ui, "設備", &icons[10..]);
         ui.separator();
         let doc = self.edit().snapshot();
         for asset in &doc.assets {

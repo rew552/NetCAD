@@ -20,6 +20,13 @@ pub(super) enum Panel {
     Styles,
     Objects,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Parts {
+    #[default]
+    All,
+    Recent,
+    Favorites,
+}
 #[derive(Clone, Debug)]
 pub(super) enum Next {
     Blank,
@@ -111,6 +118,7 @@ pub(super) struct Notice {
 #[derive(Default)]
 pub(super) struct Library {
     pub panel: Panel,
+    pub parts: Parts,
     pub query: String,
     pub find: String,
     pub replace: String,
