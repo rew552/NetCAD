@@ -1,12 +1,80 @@
 use super::*;
 use eg::Key;
+
+#[derive(Clone, Default)]
+struct Draft {
+    value: String,
+    composing: bool,
+}
+
+// Hand off the file operation only after the field's normal property command
+// has run. The form owns the draft until that command succeeds.
+#[derive(Clone, Default)]
+struct Finish {
+    save: Option<bool>,
+    draft: Option<(eg::Id, Draft)>,
+}
+
+fn finish_id() -> eg::Id {
+    eg::Id::new("property-file-action")
+}
+
+impl App {
+    pub(in crate::ui) fn finish_properties(&mut self, ctx: &Context, before: u64) -> bool {
+        let finish = ctx.data_mut(|d| d.remove_temp::<Finish>(finish_id()));
+        let Some(finish) = finish else { return true };
+        if let Some((id, draft)) = finish.draft
+            && (draft.composing || self.edit().serial() == before)
+        {
+            if draft.composing {
+                self.warn("日本語の変換を確定または取り消してください");
+            }
+            ctx.data_mut(|d| d.insert_temp(id, draft));
+            ctx.memory_mut(|m| m.request_focus(id));
+            return false;
+        }
+        if let Some(as_new) = finish.save {
+            self.save(as_new);
+        }
+        true
+    }
+}
+
 /// Keep incomplete input (including IME pre-edit) outside the document. Commit one
 /// edit after blur. Typing a label must not create one undo step per character.
 pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) -> Option<String> {
     let id = ui.make_persistent_id(("draft", label));
-    let mut value = ui
-        .data_mut(|data| data.get_temp::<String>(id))
-        .unwrap_or_else(|| base.into());
+    let Draft {
+        mut value,
+        mut composing,
+    } = ui
+        .data_mut(|data| data.get_temp::<Draft>(id))
+        .unwrap_or_else(|| Draft {
+            value: base.into(),
+            composing: false,
+        });
+    let focused = ui.memory(|m| m.has_focus(id));
+    let mut save = None;
+    let leaving = ui.input(|i| {
+        if focused {
+            for event in &i.events {
+                match event {
+                    eg::Event::Ime(eg::ImeEvent::Preedit(text)) => composing = !text.is_empty(),
+                    eg::Event::Ime(eg::ImeEvent::Commit(_) | eg::ImeEvent::Disabled) => {
+                        composing = false
+                    }
+                    eg::Event::Key {
+                        key: Key::S,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.ctrl || modifiers.command => save = Some(modifiers.shift),
+                    _ => {}
+                }
+            }
+        }
+        i.viewport().close_requested() || !i.raw.dropped_files.is_empty()
+    });
     let response = ui
         .horizontal(|ui| {
             if !label.is_empty() {
@@ -28,17 +96,33 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
             )
         })
         .inner;
-    let escape = ui.input(|i| i.key_pressed(Key::Escape));
-    if response.lost_focus() || (response.has_focus() && escape) {
-        ui.data_mut(|data| data.remove::<String>(id));
+    let finish = (focused || response.lost_focus()) && (save.is_some() || leaving);
+    if finish {
+        let draft = (composing || value != base).then(|| {
+            (
+                id,
+                Draft {
+                    value: value.clone(),
+                    composing,
+                },
+            )
+        });
+        ui.data_mut(|d| d.insert_temp(finish_id(), Finish { save, draft }));
+    }
+    if composing && (response.lost_focus() || finish) {
+        response.request_focus();
+    }
+    let escape = !composing && ui.input(|i| i.key_pressed(Key::Escape));
+    if !composing && (finish || response.lost_focus() || (response.has_focus() && escape)) {
+        ui.data_mut(|data| data.remove::<Draft>(id));
+        response.surrender_focus();
         if escape {
-            response.surrender_focus();
             return None;
         }
         return (value != base).then_some(value);
     }
     if response.has_focus() {
-        ui.data_mut(|data| data.insert_temp(id, value));
+        ui.data_mut(|data| data.insert_temp(id, Draft { value, composing }));
     }
     None
 }

@@ -80,11 +80,9 @@ pub fn run(path: Option<PathBuf>) -> eframe::Result {
 
 impl App {
     fn show(&mut self, ctx: &Context) {
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
+        let closing = ctx.input(|i| i.viewport().close_requested());
+        if closing && !self.quitting {
             ctx.send_viewport_cmd(eg::ViewportCommand::CancelClose);
-            if self.dialog.is_none() {
-                self.request(Next::Quit);
-            }
         }
         if self.quitting {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
@@ -104,19 +102,6 @@ impl App {
         if self.last_title != title {
             self.last_title = title.clone();
             ctx.send_viewport_cmd(eg::ViewportCommand::Title(title));
-        }
-        if self.dialog.is_none()
-            && let Some(path) =
-                ctx.input(|i| i.raw.dropped_files.iter().find_map(|x| x.path.clone()))
-        {
-            if path
-                .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case("ncad"))
-            {
-                self.request(Next::Open(path));
-            } else {
-                self.warn("開ける図面は .ncad 形式です");
-            }
         }
         self.keys(ctx);
         let white = eg::Frame::NONE.fill(Color::WHITE);
@@ -146,6 +131,7 @@ impl App {
                 .frame(white.inner_margin(eg::Margin::symmetric(12, 10)))
                 .show(ctx, |ui| self.library(ui));
         }
+        let before_properties = self.edit().serial();
         if self.prefs.right {
             eg::SidePanel::right("right")
                 .resizable(true)
@@ -157,6 +143,23 @@ impl App {
         eg::CentralPanel::default()
             .frame(white)
             .show(ctx, |ui| self.canvas(ui));
+        if self.finish_properties(ctx, before_properties) && self.dialog.is_none() {
+            if closing {
+                self.request(Next::Quit);
+                ctx.request_repaint();
+            } else if let Some(path) =
+                ctx.input(|i| i.raw.dropped_files.iter().find_map(|x| x.path.clone()))
+            {
+                if path
+                    .extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("ncad"))
+                {
+                    self.request(Next::Open(path));
+                } else {
+                    self.warn("開ける図面は .ncad 形式です");
+                }
+            }
+        }
         self.dialogs(ctx);
         if let Err(e) = self.local.update(ctx, &self.ws) {
             self.warn(format!("自動復旧データを保存できません。{e}"));

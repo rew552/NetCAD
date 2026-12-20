@@ -932,3 +932,122 @@ fn invalid_or_composing_text_stays_editable_when_switching_context() {
     assert_eq!(app.view.inline.as_ref().unwrap().text.len(), 32768);
     assert!(app.sheet().cells.is_empty());
 }
+
+fn enter_property_text(app: &mut App, ctx: &Context, value: &str) {
+    install(ctx);
+    draw_ui(app, ctx, vec![]);
+    let title = label_position(app, ctx, "セルの内容", |pos| pos.x > 1100.);
+    click(app, ctx, title + vec2(0., 26.));
+    assert!(ctx.wants_keyboard_input());
+    draw_ui(app, ctx, vec![eg::Event::Text(value.into())]);
+    assert!(app.view.inline.is_none());
+}
+
+fn close_window(app: &mut App, ctx: &Context) {
+    let mut input = eg::RawInput {
+        screen_rect: Some(eg::Rect::from_min_size(Pos2::ZERO, vec2(1450., 900.))),
+        ..Default::default()
+    };
+    input
+        .viewports
+        .get_mut(&eg::ViewportId::ROOT)
+        .unwrap()
+        .events
+        .push(eg::ViewportEvent::Close);
+    let _ = ctx.run(input, |ctx| app.show(ctx));
+}
+
+#[test]
+fn close_with_focused_property_draft_offers_to_save_the_change() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, "編集中のセル");
+    assert!(!app.ws.dirty());
+    close_window(&mut app, &ctx);
+    assert!(!app.quitting);
+    assert!(matches!(app.dialog, Some(Dialog::Unsaved(Next::Quit))));
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "編集中のセル");
+}
+
+#[test]
+fn keyboard_save_commits_property_draft_to_the_file() {
+    let mut app = App::default();
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("テスト.ncad");
+    app.ws.save_as(&file, None).unwrap();
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, "接続先ポート");
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::S, eg::Modifiers::COMMAND)],
+    );
+    assert!(!app.ws.dirty());
+    assert_eq!(
+        storage::read(&file).unwrap().0.sheets[0]
+            .cell(pt(0, 0))
+            .unwrap()
+            .text,
+        "接続先ポート"
+    );
+}
+
+#[test]
+fn preedit_in_a_property_blocks_close_until_commit_and_drop_offers_to_save() {
+    use eg::{Event::Ime, ImeEvent::*};
+    let mut app = App::default();
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, "");
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Ime(Enabled), Ime(Preedit("かいせん".into()))],
+    );
+    close_window(&mut app, &ctx);
+    assert!(!app.quitting && app.dialog.is_none() && !app.ws.dirty());
+    assert!(ctx.wants_keyboard_input());
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Ime(Preedit(String::new())),
+            Ime(Commit("回線".into())),
+            Ime(Disabled),
+        ],
+    );
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("次の図面.ncad");
+    let mut ws = Workspace::default();
+    ws.save_as(&path, None).unwrap();
+    drop(ws);
+    let input = eg::RawInput {
+        screen_rect: Some(eg::Rect::from_min_size(Pos2::ZERO, vec2(1450., 900.))),
+        dropped_files: vec![eg::DroppedFile {
+            path: Some(path),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let _ = ctx.run(input, |ctx| app.show(ctx));
+    assert!(matches!(app.dialog, Some(Dialog::Unsaved(Next::Open(_)))));
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "回線");
+}
+
+#[test]
+fn invalid_property_input_cannot_close_a_clean_document() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, &"A".repeat(32768));
+    close_window(&mut app, &ctx);
+    assert!(!app.quitting && app.dialog.is_none() && !app.ws.dirty());
+    assert!(app.notice.as_ref().is_some_and(|n| n.error));
+    assert!(ctx.wants_keyboard_input());
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Backspace, eg::Modifiers::NONE)],
+    );
+    close_window(&mut app, &ctx);
+    assert!(matches!(app.dialog, Some(Dialog::Unsaved(Next::Quit))));
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text.len(), 32767);
+}
