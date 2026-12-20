@@ -68,6 +68,8 @@ pub fn run(path: Option<PathBuf>) -> eframe::Result {
         "NetCAD",
         options,
         Box::new(move |cc| {
+            #[cfg(target_os = "macos")]
+            remove_direct_quit();
             install(&cc.egui_ctx);
             #[cfg(feature = "ui-test")]
             if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
@@ -78,15 +80,65 @@ pub fn run(path: Option<PathBuf>) -> eframe::Result {
     )
 }
 
+// winit's built-in Quit invokes terminate: directly, bypassing window close
+// events. Keep the other system menu items and let the editor handle Cmd-Q.
+#[cfg(target_os = "macos")]
+fn remove_direct_quit() {
+    use objc2::{MainThreadMarker, sel};
+    use objc2_app_kit::NSApplication;
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let Some(menu) = NSApplication::sharedApplication(mtm)
+        .mainMenu()
+        .and_then(|bar| bar.itemAtIndex(0))
+        .and_then(|item| item.submenu())
+    else {
+        return;
+    };
+    for index in 0..menu.numberOfItems() {
+        if menu
+            .itemAtIndex(index)
+            .is_some_and(|item| item.action() == Some(sel!(terminate:)))
+        {
+            menu.removeItemAtIndex(index);
+            if index > 0
+                && menu
+                    .itemAtIndex(index - 1)
+                    .is_some_and(|item| item.isSeparatorItem())
+            {
+                menu.removeItemAtIndex(index - 1);
+            }
+            break;
+        }
+    }
+}
+
+fn close_requested(input: &eg::InputState) -> bool {
+    input.viewport().close_requested()
+        || input.events.iter().any(|event| {
+            matches!(
+                event,
+                eg::Event::Key {
+                    key: eg::Key::Q | eg::Key::W,
+                    modifiers,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                } if (modifiers.command || modifiers.ctrl) && !modifiers.alt && !modifiers.shift
+            )
+        })
+}
+
 impl App {
     fn show(&mut self, ctx: &Context) {
-        let closing = ctx.input(|i| i.viewport().close_requested());
-        if closing && !self.quitting {
-            ctx.send_viewport_cmd(eg::ViewportCommand::CancelClose);
-        }
         if self.quitting {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
             return;
+        }
+        let closing = ctx.input(close_requested);
+        if ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(eg::ViewportCommand::CancelClose);
         }
         self.poll_job();
         let title = format!(
@@ -161,7 +213,9 @@ impl App {
             }
         }
         self.dialogs(ctx);
-        if let Err(e) = self.local.update(ctx, &self.ws) {
+        if !self.quitting
+            && let Err(e) = self.local.update(ctx, &self.ws)
+        {
             self.warn(format!("自動復旧データを保存できません。{e}"));
         }
         self.notice(ctx);
@@ -209,5 +263,19 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.show(ctx);
+    }
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        if self.quitting {
+            return;
+        }
+        // Direct OS termination can bypass Close. The loop is already exiting,
+        // so we can only preserve confirmed edits in a separate recovery file.
+        self.commit_text();
+        if let Err(err) = self.local.checkpoint(&self.ws) {
+            eprintln!("復旧データを保存できません。{err}");
+        }
+        if let Err(err) = self.local.save_settings(&self.prefs) {
+            eprintln!("表示設定を保存できません。{err}");
+        }
     }
 }

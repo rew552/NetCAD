@@ -40,7 +40,7 @@ impl App {
         if menu(ui, "操作ガイド", "F1") {
             self.modal(Dialog::Help);
         }
-        if menu(ui, "終了", "") {
+        if menu(ui, "終了", "Ctrl+Q") {
             self.request(Next::Quit);
         }
     }

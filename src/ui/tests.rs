@@ -1103,3 +1103,75 @@ fn selected_wire_highlight_does_not_cross_over_text() {
     let label=output.shapes.iter().position(|s|matches!(&s.shape, eg::Shape::Text(t) if t.galley.text()=="認証系の回線" && map.zone.contains(t.pos))).unwrap();
     assert!(halo < label);
 }
+#[test]
+fn quit_shortcuts_confirm_focused_changes_and_save_preferences_on_clean_exit() {
+    for key in [eg::Key::Q, eg::Key::W] {
+        let mut app = App::default();
+        let dir = tempdir().unwrap();
+        (app.local, app.prefs) = Local::init(dir.path().to_owned()).unwrap();
+        app.prefs.mode = Mode::Physical;
+        let ctx = Context::default();
+        enter_property_text(&mut app, &ctx, "終了確認");
+        let quit = || pressed(key, eg::Modifiers::COMMAND);
+        draw_ui(&mut app, &ctx, vec![quit()]);
+        assert!(!app.quitting);
+        assert!(matches!(app.dialog, Some(Dialog::Unsaved(Next::Quit))));
+        assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "終了確認");
+        app.dialog = None;
+        app.history(false);
+        assert!(!app.ws.dirty());
+        let mut release = quit();
+        if let eg::Event::Key { pressed, .. } = &mut release {
+            *pressed = false;
+        }
+        draw_ui(&mut app, &ctx, vec![release]);
+        draw_ui(&mut app, &ctx, vec![quit()]);
+        assert!(app.quitting);
+        assert_eq!(
+            Local::init(dir.path().to_owned()).unwrap().1.mode,
+            Mode::Physical
+        );
+    }
+}
+
+#[test]
+fn system_termination_checkpoints_last_edit_without_writing_the_original() {
+    let mut app = App::default();
+    let dir = tempdir().unwrap();
+    (app.local, app.prefs) = Local::init(dir.path().to_owned()).unwrap();
+    app.prefs.mode = Mode::Table;
+    let original = dir.path().join("原本.ncad");
+    app.ws.save_as(&original, None).unwrap();
+    app.begin_text(Some("復旧内容".into()));
+    eframe::App::on_exit(&mut app, None);
+    drop(app);
+    let (local, prefs) = Local::init(dir.path().to_owned()).unwrap();
+    assert_eq!(prefs.mode, Mode::Table);
+    assert_eq!(local.available.len(), 1);
+    assert_eq!(
+        storage::read(&local.available[0]).unwrap().0.sheets[0]
+            .cell(pt(0, 0))
+            .unwrap()
+            .text,
+        "復旧内容"
+    );
+    assert!(
+        storage::read(&original).unwrap().0.sheets[0]
+            .cells
+            .is_empty()
+    );
+}
+
+#[test]
+fn intentional_discard_never_leaves_a_recovery_on_exit() {
+    let mut app = App::default();
+    let dir = tempdir().unwrap();
+    (app.local, app.prefs) = Local::init(dir.path().to_owned()).unwrap();
+    app.request(Next::Sample);
+    app.request(Next::Quit);
+    assert!(matches!(app.dialog, Some(Dialog::Unsaved(Next::Quit))));
+    app.proceed(Next::Quit);
+    eframe::App::on_exit(&mut app, None);
+    drop(app);
+    assert!(storage::recoverable(dir.path()).unwrap().is_empty());
+}

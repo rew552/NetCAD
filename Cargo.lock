@@ -1709,6 +1709,8 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "eframe",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
  "resvg",
  "rfd",
  "roxmltree 0.20.0",

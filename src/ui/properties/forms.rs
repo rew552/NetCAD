@@ -73,7 +73,7 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
                 }
             }
         }
-        i.viewport().close_requested() || !i.raw.dropped_files.is_empty()
+        close_requested(i) || !i.raw.dropped_files.is_empty()
     });
     let response = ui
         .horizontal(|ui| {

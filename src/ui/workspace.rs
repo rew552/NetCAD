@@ -199,9 +199,9 @@ impl Local {
         Ok(())
     }
     pub fn update(&mut self, ctx: &Context, ws: &Workspace) -> Result<()> {
-        let Some(folder) = &self.folder else {
+        if self.folder.is_none() {
             return Ok(());
-        };
+        }
         if !ws.dirty() {
             if self.backup.is_some() || self.next_backup.is_some() {
                 self.clear()?;
@@ -219,17 +219,27 @@ impl Local {
         if now >= deadline {
             self.next_backup = Some(now + Duration::from_secs(15));
             ctx.request_repaint_after(Duration::from_secs(15));
-            if self.backup.is_none() {
-                self.backup = Some(Recovery::create(folder)?);
-            }
-            if let Some(backup) = &mut self.backup {
-                backup.write(ws.editor.doc())?;
-            }
-            self.next_backup = None;
-            self.last_serial = Some(serial);
+            self.checkpoint(ws)?;
         } else {
             ctx.request_repaint_after(deadline - now);
         }
+        Ok(())
+    }
+    pub fn checkpoint(&mut self, ws: &Workspace) -> Result<()> {
+        let Some(folder) = &self.folder else {
+            return Ok(());
+        };
+        if !ws.dirty() {
+            return self.clear();
+        }
+        if self.backup.is_none() {
+            self.backup = Some(Recovery::create(folder)?);
+        }
+        if let Some(backup) = &mut self.backup {
+            backup.write(ws.editor.doc())?;
+        }
+        self.next_backup = None;
+        self.last_serial = Some(ws.editor.serial());
         Ok(())
     }
 }
