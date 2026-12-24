@@ -56,6 +56,7 @@ impl Workspace {
             msg,
         ))
     }
+    #[cfg(any(test, feature = "ui-test"))]
     pub fn example() -> Result<Self> {
         Ok(Self {
             editor: Editor::from_document(sample::example()?)?,
@@ -63,10 +64,9 @@ impl Workspace {
             ..Default::default()
         })
     }
-    pub fn infrastructure() -> Result<Self> {
+    pub fn from_example(key: &str) -> Result<Self> {
         Ok(Self {
-            editor: Editor::from_document(sample::infrastructure()?)?,
-            untitled: true,
+            editor: Editor::from_document(sample::example_sheet(key)?)?,
             ..Default::default()
         })
     }
@@ -154,6 +154,7 @@ impl Default for Settings {
 pub(super) struct Local {
     folder: Option<PathBuf>,
     pub settings_warning: Option<String>,
+    pub temporary_view: bool,
     backup: Option<Recovery>,
     last_serial: Option<u64>,
     next_backup: Option<Instant>,
@@ -196,6 +197,7 @@ impl Local {
     pub fn save_settings(&self, prefs: &Settings) -> Result<()> {
         if let Some(folder) = &self.folder
             && self.settings_warning.is_none()
+            && !self.temporary_view
         {
             storage::write_output(
                 &folder.join("view.json"),

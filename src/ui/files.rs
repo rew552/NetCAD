@@ -1,6 +1,23 @@
 use super::*;
 use rfd::FileDialog;
 
+/// Only a catalog key crosses the process boundary. The parent never changes
+/// its active document, recovery lease or save target to display a sample.
+pub(super) fn launch_example(executable: &Path, key: &str) -> Result<()> {
+    let info = sample::example_info(key)?;
+    let mut child = std::process::Command::new(executable)
+        .args(["--example", info.key])
+        .env_remove("NETCAD_TEST_OUTPUT")
+        .spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+pub(super) fn open_example_window(key: &str) -> Result<()> {
+    launch_example(&std::env::current_exe()?, key)
+}
+
 fn extension(path: PathBuf, ext: &str) -> PathBuf {
     if path.extension().is_none() {
         path.with_extension(ext)
@@ -31,7 +48,7 @@ fn choose_target(ws: &Workspace, ext: &str) -> Option<PathBuf> {
         .map(|path| extension(path, ext))
 }
 impl App {
-    pub fn init(path: Option<PathBuf>) -> Self {
+    pub fn init(path: Option<PathBuf>, example: Option<&sample::ExampleInfo>) -> Self {
         let mut app = Self::default();
         let init = storage::user_folder().and_then(Local::init);
         let warning;
@@ -43,7 +60,19 @@ impl App {
             }
             Err(e) => warning = Some(format!("表示設定・自動復旧が利用できません。{e}")),
         }
-        if let Some(path) = path {
+        if let Some(info) = example {
+            app.local.temporary_view = true;
+            match Workspace::from_example(info.key) {
+                Ok(ws) => {
+                    app.ws = ws;
+                    app.view.fit = true;
+                    app.prefs.mode = info.usage.into();
+                    app.prefs.left = true;
+                    app.prefs.right = true;
+                }
+                Err(e) => app.warn(e),
+            }
+        } else if let Some(path) = path {
             app.proceed(Next::Open(path));
         } else if !app.local.available.is_empty() {
             app.modal(Dialog::Recovery);
@@ -87,15 +116,12 @@ impl App {
         }
     }
     pub fn proceed(&mut self, next: Next) {
-        let fit = matches!(
-            next,
-            Next::Sample | Next::Infrastructure | Next::Open(_) | Next::Recover(_)
-        );
+        let fit = !matches!(next, Next::Blank | Next::Quit);
         let quit = matches!(next, Next::Quit);
         let candidate = match next {
             Next::Quit | Next::Blank => Ok((Workspace::default(), None)),
+            #[cfg(any(test, feature = "ui-test"))]
             Next::Sample => Workspace::example().map(|ws| (ws, None)),
-            Next::Infrastructure => Workspace::infrastructure().map(|ws| (ws, None)),
             Next::Open(path) => Workspace::open(&path),
             Next::Recover(path) => Workspace::recovered(&path).map(|ws| {
                 (

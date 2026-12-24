@@ -10,6 +10,15 @@ use std::{
 
 pub const VERSION: u32 = 1;
 
+/// Hints for finding a part or example. They never constrain an existing drawing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DiagramUse {
+    Rough,
+    Physical,
+    Logical,
+}
+
 /// These are ordinary, self-contained .ncadlib files. Only the palette uses
 /// the display name and member list. Drawing commands never check the vendor.
 pub const PRODUCT_LIBRARIES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/libraries.rs"));

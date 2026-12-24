@@ -123,10 +123,15 @@ fn damaged_or_concurrently_changed_library_cannot_be_replaced() {
 fn switch_port_directly_in_inspector_and_undo_without_touching_second_path() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
-    click_label(&mut app, &ctx, "作例を開く", |p| p.x < 300.);
-    assert_eq!(app.edit().doc().sheets.len(), 9);
-    click_label(&mut app, &ctx, "SAS とシェルフ", |p| p.y > 800.);
-    assert!(app.dialog.is_none(), "sheet tab opened a dialog");
+    preview_examples(&mut app, &ctx);
+    click_label(&mut app, &ctx, "SAS とシェルフ", |_| true);
+    let Some(Dialog::Examples(gallery)) = app.dialog.take() else {
+        panic!("preview")
+    };
+    assert_eq!(gallery.key, "sas");
+    app.ws = Workspace::from_example(gallery.key).unwrap();
+    app.view = View::default();
+    assert_eq!(app.edit().doc().sheets.len(), 1);
     let l = app.sheet().links[0].clone();
     let controller = app.sheet().shape(l.start.owner().unwrap()).unwrap();
     let new = controller.ports[1].clone();
@@ -145,7 +150,7 @@ fn switch_port_directly_in_inspector_and_undo_without_touching_second_path() {
         app.sheet().link(l.id).unwrap().start.port_id(),
         Some(new.id)
     );
-    assert_eq!(&app.sheet().links[1..], &old.sheets[8].links[1..]);
+    assert_eq!(&app.sheet().links[1..], &old.sheets[0].links[1..]);
     app.history(false);
     assert_eq!(app.edit().snapshot(), old);
 }
@@ -274,9 +279,7 @@ fn drop_an_independent_library_review_then_use_its_suggestion_and_persist() {
 fn filter_48_ports_by_name_side_and_availability_then_retarget() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
-    app.proceed(Next::Infrastructure);
-    app.sheet_step(1);
-    app.sheet_step(1);
+    app.ws = Workspace::from_example("expansion").unwrap();
     let link = app.sheet().links[0].clone();
     let sw = app.sheet().shape(link.end.owner().unwrap()).unwrap();
     let target = sw.ports[47].id;
@@ -295,7 +298,7 @@ fn filter_48_ports_by_name_side_and_availability_then_retarget() {
         app.sheet().link(link.id).unwrap().end.port_id(),
         Some(target)
     );
-    assert_eq!(app.sheet().breakouts, before.sheets[2].breakouts);
+    assert_eq!(app.sheet().breakouts, before.sheets[0].breakouts);
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);
 }
@@ -342,10 +345,7 @@ fn first_large_template_fits_and_placing_another_does_not_reset_zoom() {
 fn retarget_lif_by_node_and_vlan_in_inspector_preserves_ownership_and_other_node() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
-    app.proceed(Next::Infrastructure);
-    for _ in 0..6 {
-        app.sheet_step(1);
-    }
+    app.ws = Workspace::from_example("ontap").unwrap();
     let sheet = app.sheet();
     let lif = sheet
         .shapes
@@ -387,7 +387,7 @@ fn retarget_lif_by_node_and_vlan_in_inspector_preserves_ownership_and_other_node
     assert_eq!(new.end.owner(), Some(vlan.id));
     assert!(!new.route.unresolved);
     assert_eq!(app.sheet().shape(lif.id).unwrap(), &lif);
-    for old in &before.sheets[6].links {
+    for old in &before.sheets[0].links {
         if old.id != link.id {
             assert_eq!(app.sheet().link(old.id).unwrap(), old);
         }
@@ -569,4 +569,98 @@ fn shared_vm_is_discoverable_by_product_or_short_name_without_duplicate_entries(
     }
     assert_eq!(app.edit().snapshot(), placed);
     assert!(!dir.path().join("parts.ncadlib").exists());
+}
+
+#[test]
+fn preview_preserves_workspace() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    let before = app.edit().snapshot();
+    preview_examples(&mut app, &ctx);
+    assert_eq!(
+        app.edit().doc().sheets.len(),
+        1,
+        "preview switched the open document"
+    );
+    assert_eq!(app.edit().snapshot(), before);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Escape, Default::default())],
+    );
+    assert!(!app.ws.dirty());
+    let path = dir.path().join("親図面.ncad");
+    app.ws.save_as(&path, None).unwrap();
+    let (mut reader, reader_ctx) = isolated(dir.path());
+    reader.ws = Workspace::open(&path).unwrap().0;
+    preview_examples(&mut reader, &reader_ctx);
+    assert!(reader.ws.read_only());
+    assert_eq!(reader.ws.path, app.ws.path);
+    assert!(app.exec(Command::AddSheet {
+        name: "作業中".into()
+    }));
+    app.cell(pt(4, 6), false);
+    app.prefs.zoom = 1.5;
+    app.local.checkpoint(&app.ws).unwrap();
+    let backup = std::fs::read_dir(dir.path())
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("recover-")
+                && p.extension().is_some_and(|e| e == "ncad")
+        })
+        .unwrap();
+    let original = std::fs::read(&backup).unwrap();
+    let before = app.edit().snapshot();
+    let selection = app.selection.clone();
+    let serial = app.edit().serial();
+    app.begin_text(Some("未確定 12".into()));
+    draw_ui(&mut app, &ctx, vec![]);
+    preview_examples(&mut app, &ctx);
+    click_label(&mut app, &ctx, "SAS とシェルフ", |_| true);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Escape, Default::default())],
+    );
+    assert!(app.dialog.is_none());
+    assert_eq!(app.edit().serial(), serial);
+    assert_eq!(app.edit().snapshot(), before);
+    assert_eq!(app.selection, selection);
+    assert_eq!(app.prefs.zoom, 1.5);
+    assert_eq!(app.ws.path, reader.ws.path);
+    assert!(app.edit().can_undo());
+    assert!(storage::Lease::acquire(&path).is_err());
+    assert_eq!(std::fs::read(&backup).unwrap(), original);
+    assert!(storage::Lease::acquire(&backup).is_err());
+    assert_eq!(app.view.inline.as_ref().unwrap().text, "未確定 12");
+    draw_ui(&mut app, &ctx, vec![]);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("3".into())]);
+    assert_eq!(app.view.inline.as_ref().unwrap().text, "未確定 123");
+}
+
+fn preview_examples(app: &mut App, ctx: &Context) {
+    let open = label_position(app, ctx, "開く", |p| p.y < 55.);
+    click_label(app, ctx, "▼", |p| {
+        (p.y - open.y).abs() < 8. && p.x > open.x && p.x < open.x + 57.
+    });
+    click_label(app, ctx, "作例を見る", |_| true);
+    assert!(matches!(app.dialog, Some(Dialog::Examples(_))));
+}
+
+#[test]
+fn single_example_is_untitled() {
+    let copy = Workspace::from_example("sas").unwrap();
+    assert_eq!(copy.editor.doc().sheets.len(), 1);
+    assert_eq!(copy.editor.sheet().name, "SAS とシェルフ");
+    assert!(copy.path.is_none() && !copy.read_only());
+    assert!(copy.recovery_source.is_none());
+    assert!(!copy.editor.can_undo());
+    assert!(Workspace::from_example("../../foo.ncad").is_err());
+    let dir = tempdir().unwrap();
+    assert!(files::launch_example(&dir.path().join("missing"), "sas").is_err());
 }

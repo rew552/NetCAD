@@ -435,22 +435,124 @@ impl Example {
     }
 }
 
-/// A single self-contained workbook with port-level and logical examples.
-pub fn infrastructure() -> Result<Document> {
+pub struct ExampleInfo {
+    pub key: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub usage: parts::DiagramUse,
+    build: fn(&mut Example) -> Result<()>,
+}
+
+impl ExampleInfo {
+    const fn new(
+        key: &'static str,
+        title: &'static str,
+        description: &'static str,
+        usage: parts::DiagramUse,
+        build: fn(&mut Example) -> Result<()>,
+    ) -> Self {
+        Self {
+            key,
+            title,
+            description,
+            usage,
+            build,
+        }
+    }
+}
+
+use parts::DiagramUse as Use;
+pub const EXAMPLES: &[ExampleInfo] = &[
+    ExampleInfo::new(
+        "network",
+        "冗長ネットワーク",
+        "上流スイッチからファイアウォールまでの配線と HA 接続。",
+        Use::Physical,
+        Example::network,
+    ),
+    ExampleInfo::new(
+        "vsphere",
+        "vSphere 仮想基盤",
+        "ホストごとの標準スイッチと、ホスト間で共有する分散ポートグループ。",
+        Use::Logical,
+        Example::vsphere,
+    ),
+    ExampleInfo::new(
+        "expansion",
+        "増設と分岐",
+        "増設カードから 48 ポートの機器へ。ブレークアウトの分岐と接続先を確認。",
+        Use::Physical,
+        Example::expansion,
+    ),
+    ExampleInfo::new(
+        "rack",
+        "ラックと設備",
+        "ラック内のサーバー、NIC、HBA と電源の接続先。",
+        Use::Physical,
+        Example::rack,
+    ),
+    ExampleInfo::new(
+        "cloud",
+        "クラウド",
+        "サブネットごとのサービスと通信経路。",
+        Use::Logical,
+        Example::cloud,
+    ),
+    ExampleInfo::new(
+        "hyperv",
+        "Hyper-V",
+        "外部・内部・プライベートの各仮想スイッチから接続できる範囲。",
+        Use::Logical,
+        Example::hyperv,
+    ),
+    ExampleInfo::new(
+        "ontap",
+        "ONTAP",
+        "SVM に所属する LIF とノード側ポートの対応。",
+        Use::Logical,
+        Example::ontap,
+    ),
+    ExampleInfo::new(
+        "storage",
+        "ストレージ利用",
+        "NFS・SMB・iSCSI・FC の接続先とデータの利用先。",
+        Use::Logical,
+        Example::storage,
+    ),
+    ExampleInfo::new(
+        "sas",
+        "SAS とシェルフ",
+        "コントローラーから IOM A と IOM B へ。棚間の SAS 配線を追えます。",
+        Use::Physical,
+        Example::sas,
+    ),
+];
+
+pub fn example_info(key: &str) -> Result<&'static ExampleInfo> {
+    EXAMPLES
+        .iter()
+        .find(|e| e.key == key)
+        .ok_or_else(|| Error::invalid("作例が見つかりません"))
+}
+
+fn build_examples(examples: &[ExampleInfo]) -> Result<Document> {
     let mut demo = Example {
         e: Editor::new(),
         lib: parts::Bundled::load()?.all,
     };
-    demo.network()?;
-    demo.vsphere()?;
-    demo.expansion()?;
-    demo.rack()?;
-    demo.cloud()?;
-    demo.hyperv()?;
-    demo.ontap()?;
-    demo.storage()?;
-    demo.sas()?;
+    for example in examples {
+        (example.build)(&mut demo)?;
+    }
     let first = demo.e.doc().sheets[0].id;
     demo.e.apply(&[SelectSheet { id: first }])?;
     Ok(demo.e.doc().clone())
+}
+
+/// Build just the requested drawing, with its own IDs and definitions.
+pub fn example_sheet(key: &str) -> Result<Document> {
+    build_examples(std::slice::from_ref(example_info(key)?))
+}
+
+pub fn infrastructure() -> Result<Document> {
+    build_examples(EXAMPLES)
 }

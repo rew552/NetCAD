@@ -241,16 +241,6 @@ impl App {
                     {
                         self.register_selection();
                     }
-                } else if self.sheet().empty() {
-                    if ui
-                        .link("作例を開く")
-                        .on_hover_text(
-                            "冗長ネットワーク・ラック・仮想基盤・ストレージなど 9 シート",
-                        )
-                        .clicked()
-                    {
-                        self.request(Next::Infrastructure);
-                    }
                 } else if ui
                     .link("取り込む…")
                     .on_hover_text("部品集をインポート")

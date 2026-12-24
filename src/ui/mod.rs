@@ -55,7 +55,7 @@ fn icon() -> eg::IconData {
         height: 256,
     }
 }
-pub fn run(path: Option<PathBuf>) -> eframe::Result {
+pub fn run(path: Option<PathBuf>, example: Option<&'static sample::ExampleInfo>) -> eframe::Result {
     #[cfg(feature = "ui-test")]
     let start = std::time::Instant::now();
     let options = eframe::NativeOptions {
@@ -78,7 +78,7 @@ pub fn run(path: Option<PathBuf>) -> eframe::Result {
             if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
                 return Ok(Box::new(smoke::Capture::new(dir.into(), start)));
             }
-            Ok(Box::new(App::init(path)))
+            Ok(Box::new(App::init(path, example)))
         }),
     )
 }

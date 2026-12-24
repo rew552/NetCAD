@@ -1,4 +1,4 @@
-//! End-to-end edits of the same fictional workbook available from the File menu.
+//! End-to-end edits of the drawings in the gallery and the bundled example workbook.
 use netcad::{Command::*, Relation::*, *};
 use std::sync::OnceLock;
 
@@ -326,4 +326,21 @@ fn sas_port_retarget_leaves_other_path_intact() {
     check_file(&e);
     assert!(e.undo());
     assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn same_examples_open_alone_and_in_the_workbook() {
+    let doc = original();
+    assert_eq!(doc.sheets.len(), sample::EXAMPLES.len());
+    for (info, sheet) in sample::EXAMPLES.iter().zip(&doc.sheets) {
+        let single = sample::example_sheet(info.key).unwrap();
+        let only = &single.sheets[0];
+        assert_eq!(single.sheets.len(), 1);
+        assert_eq!(only.name, sheet.name);
+        assert_eq!(only.shapes.len(), sheet.shapes.len());
+        assert_eq!(only.links.len(), sheet.links.len());
+        assert!(!only.empty());
+        assert!(storage::encode(&single).is_ok());
+    }
+    assert!(sample::example_sheet("invalid").is_err());
 }

@@ -250,4 +250,4 @@ pub fn example() -> Result<Document> {
 }
 
 mod infrastructure;
-pub use infrastructure::infrastructure;
+pub use infrastructure::{EXAMPLES, ExampleInfo, example_info, example_sheet, infrastructure};

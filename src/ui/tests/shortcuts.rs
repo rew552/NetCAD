@@ -607,7 +607,7 @@ fn tab_and_enter_visit_each_merged_heading_once_in_both_directions() {
 #[test]
 fn pasted_and_moved_assemblies_keep_the_selected_host_ready_for_f2() {
     let (mut app, ctx) = blank();
-    app.proceed(Next::Infrastructure);
+    app.ws.editor = Editor::from_document(sample::infrastructure().unwrap()).unwrap();
     app.sheet_step(1);
     assert_eq!(app.sheet().name, "仮想基盤");
     let source = app.sheet().shapes[0].id;
@@ -647,7 +647,7 @@ fn pasted_and_moved_assemblies_keep_the_selected_host_ready_for_f2() {
 #[test]
 fn moving_a_wired_host_to_another_sheet_keeps_it_selected_after_confirmation() {
     let (mut app, ctx) = blank();
-    app.proceed(Next::Infrastructure);
+    app.ws.editor = Editor::from_document(sample::infrastructure().unwrap()).unwrap();
     app.sheet_step(1);
     assert_eq!(app.sheet().name, "仮想基盤");
     let host = app.sheet().shapes[0].id;

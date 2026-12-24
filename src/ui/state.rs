@@ -34,8 +34,8 @@ pub(super) enum Parts {
 pub(super) enum Next {
     Blank,
     Open(PathBuf),
+    #[cfg(any(test, feature = "ui-test"))]
     Sample,
-    Infrastructure,
     Recover(PathBuf),
     Quit,
 }
@@ -75,7 +75,12 @@ impl Default for PortRow {
         }
     }
 }
+pub(super) struct ExamplePreview {
+    pub key: &'static str,
+    pub scene: render::Scene,
+}
 pub(super) enum Dialog {
+    Examples(Box<ExamplePreview>),
     Library(LibraryAction),
     Confirm { message: String, ops: Vec<Command> },
     Unsaved(Next),

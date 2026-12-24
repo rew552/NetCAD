@@ -10,11 +10,8 @@ impl App {
         if menu(ui, "開く…", "Ctrl+O") {
             self.open_dialog();
         }
-        if menu(ui, "インフラ構成の作例", "9 シート") {
-            self.request(Next::Infrastructure);
-        }
-        if menu(ui, "サンプルを開く", "") {
-            self.request(Next::Sample);
+        if menu(ui, "作例を見る", "") {
+            self.show_examples();
         }
         if !self.local.available.is_empty() && menu(ui, "自動復旧データ…", "") {
             self.modal(Dialog::Recovery);
@@ -134,7 +131,22 @@ impl App {
                 {
                     self.save(false);
                 }
-                if wide && button(ui, Mark::Open, "", "開く  Ctrl+O", false).clicked() {
+                let arrow = ui.menu_button(eg::RichText::new("▼").size(10.), |ui| {
+                    ui.set_min_width(170.);
+                    if menu(ui, "作例を見る", "") {
+                        self.show_examples();
+                    }
+                    if menu(ui, "自動復旧データ…", "") {
+                        self.modal(Dialog::Recovery);
+                    }
+                });
+                let hold = arrow.inner.is_some()
+                    || arrow.response.is_pointer_button_down_on()
+                    || matches!(self.dialog, Some(Dialog::Examples(_)));
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(eg::Id::new("hold-editor"), hold));
+                arrow.response.on_hover_text("作例・復旧データ");
+                if button(ui, Mark::Open, "開く", "開く  Ctrl+O", false).clicked() {
                     self.open_dialog();
                 }
             });

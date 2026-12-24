@@ -315,8 +315,7 @@ impl eframe::App for Capture {
                 }
                 16 => {
                     self.app = App::default();
-                    self.app.proceed(Next::Infrastructure);
-                    self.app.sheet_step(1);
+                    self.app.ws = Workspace::from_example("vsphere").unwrap();
                     self.app.prefs.mode = Mode::Logical;
                     self.app.lib.query = "vSphere".into();
                     let id = self.app.sheet().shapes[0].id;
@@ -326,9 +325,8 @@ impl eframe::App for Capture {
                 17 => self.app.modal(Dialog::Help),
                 18 => {
                     self.app.dialog = None;
-                    for _ in 0..7 {
-                        self.app.sheet_step(1);
-                    }
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example("sas").unwrap();
                     self.app.prefs.mode = Mode::Physical;
                     self.app.lib.query = "SAS".into();
                     let id = self.app.sheet().links[0].id;
@@ -388,7 +386,7 @@ impl eframe::App for Capture {
                 25 => {
                     ctx.set_zoom_factor(1.);
                     self.app = App::default();
-                    self.app.proceed(Next::Infrastructure);
+                    self.app.ws = Workspace::from_example("network").unwrap();
                     self.app.prefs.mode = Mode::Physical;
                     self.app.lib.parts = Parts::Templates;
                     self.app.view.fit = true;
@@ -435,8 +433,7 @@ impl eframe::App for Capture {
                 }
                 COMPOSITE => {
                     self.app = App::default();
-                    self.app.proceed(Next::Infrastructure);
-                    self.app.sheet_step(1);
+                    self.app.ws = Workspace::from_example("vsphere").unwrap();
                     self.app.prefs.mode = Mode::Logical;
                     self.app.lib.query = "vSphere".into();
                     let id = self.app.sheet().shapes[0].id;

@@ -1,6 +1,7 @@
 use super::*;
 use properties::{NET_KEYS, PHYS_KEYS, forms};
 use widgets::*;
+mod examples;
 mod legend;
 mod network;
 mod space;
@@ -19,6 +20,7 @@ enum Answer {
 impl Dialog {
     fn title(&self) -> (&'static str, &'static str) {
         match self {
+            Dialog::Examples(_) => ("作例を見る", "別ウィンドウで開く"),
             Dialog::Library(action) => action.title(),
             Dialog::Confirm { .. } => ("変更内容の確認", "続ける"),
             Dialog::Unsaved(_) => ("変更を保存しますか？", "保存"),
@@ -82,7 +84,7 @@ impl App {
         });
         let modal = eg::Modal::new(eg::Id::new(("settings", label))).show(ctx, |ui| {
             ui.set_width(
-                if matches!(
+                if matches!(dialog, Dialog::Examples(_)) { 780. } else if matches!(
                     dialog,
                     Dialog::Legend(..) | Dialog::Help | Dialog::Ports(..) | Dialog::Library(_)
                 ) {
@@ -100,6 +102,7 @@ impl App {
                 .max_height((ctx.content_rect().height() - 200.).max(220.))
                 .auto_shrink([false, true])
                 .show(ui, |ui| match &mut dialog {
+                    Dialog::Examples(preview) => self.examples_dialog(ui, preview),
                     Dialog::Library(action) => valid = self.library_dialog(ui, action, first),
                     Dialog::Confirm { message, .. } => {
                         ui.label(&*message);
@@ -242,6 +245,12 @@ impl App {
     }
     fn accept(&mut self, ctx: &Context, dialog: Dialog) {
         let command = match dialog {
+            Dialog::Examples(preview) => {
+                if let Err(e) = files::open_example_window(preview.key) {
+                    self.warn(format!("作例を開けません。{e}"));
+                }
+                return;
+            }
             Dialog::Library(action) => {
                 if let Err(e) = self.apply_library(&action) {
                     self.warn(e);
@@ -373,7 +382,7 @@ impl App {
     }
 }
 fn help(ui: &mut Ui) {
-    ui.label("「ファイル」から「インフラ構成の作例」を開くと、9 枚の図を編集できます。");
+    ui.label("「開く」の横の矢印から「作例を見る」を選ぶと、1 枚ずつ別ウィンドウで試せます。");
     let section = |ui: &mut Ui, name: &str, open: bool, rows: &[(&str, &str)]| {
         eg::CollapsingHeader::new(emphasis(name))
             .default_open(open)

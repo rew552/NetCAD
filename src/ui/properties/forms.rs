@@ -86,6 +86,11 @@ pub(in crate::ui) fn hold_ime_focus(response: &eg::Response) {
     });
 }
 
+pub(in crate::ui) fn hold_editor(ctx: &Context) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(eg::Id::new("hold-editor")))
+        .unwrap_or(false)
+}
+
 fn finish_id() -> eg::Id {
     eg::Id::new("property-file-action")
 }
@@ -124,6 +129,14 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
             value: base.into(),
             composing: false,
         });
+    let paused = id.with("resume-after-preview");
+    if ui.data(|d| d.get_temp::<bool>(paused) == Some(true))
+        && !hold_editor(ui.ctx())
+        && ui.memory(|m| m.allows_interaction(ui.layer_id()))
+    {
+        ui.data_mut(|d| d.remove::<bool>(paused));
+        ui.memory_mut(|m| m.request_focus(id));
+    }
     let focused = ui.memory(|m| m.has_focus(id) || composing && m.had_focus_last_frame(id));
     if focused {
         ime_input(ui.ctx(), id, &mut composing);
@@ -176,6 +189,15 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
         .inner;
     if composing {
         hold_ime_focus(&response);
+    }
+    if hold_editor(ui.ctx()) {
+        if response.lost_focus() || response.has_focus() {
+            ui.data_mut(|data| {
+                data.insert_temp(id, Draft { value, composing });
+                data.insert_temp(paused, true);
+            });
+        }
+        return None;
     }
     let finish = (focused || response.lost_focus()) && (save.is_some() || leaving);
     if finish {

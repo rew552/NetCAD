@@ -48,6 +48,15 @@ impl App {
             }
             return;
         };
+        // egui retains the modal layer for one frame after closing it. Wait for
+        // the canvas to become focusable before restoring the draft.
+        if properties::forms::hold_editor(ui.ctx())
+            || edit.initial && !ui.memory(|m| m.allows_interaction(ui.layer_id()))
+        {
+            edit.initial = true;
+            self.view.inline = Some(edit);
+            return;
+        }
         let cell = matches!(edit.target, Target::Cell(_));
         let port = matches!(edit.target, Target::Port(..));
         let r = self.text_area(m, edit.target);

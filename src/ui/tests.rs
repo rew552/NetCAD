@@ -480,7 +480,25 @@ fn label_position(app: &mut App, ctx: &Context, text: &str, area: impl Fn(Pos2) 
             }
             None
         })
-        .unwrap_or_else(|| panic!("visible control not found {text:?}"))
+        .unwrap_or_else(|| {
+            let labels = output
+                .shapes
+                .iter()
+                .filter_map(|s| {
+                    if let eg::Shape::Text(t) = &s.shape {
+                        let p = t.pos + t.galley.size() * 0.5;
+                        if s.clip_rect.contains(p)
+                            && (area(p) || t.galley.text() == text || p.y < 55.)
+                        {
+                            return Some(format!("{}@{:.0},{:.0}", t.galley.text(), p.x, p.y));
+                        }
+                    }
+                    None
+                })
+                .take(45)
+                .collect::<Vec<_>>();
+            panic!("visible control not found {text:?}, visible labels {labels:?}")
+        })
 }
 
 #[test]
