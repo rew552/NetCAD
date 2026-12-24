@@ -1265,3 +1265,173 @@ fn readable_labels_beside_parallel_wires_need_no_numbered_callout() {
         assert!(item.parts.iter().all(|p| p.name != "引き出し線"));
     }
 }
+
+fn bundled_lines(paths: &[(Point, Point)], name: &str) -> (Editor, Id) {
+    let mut e = Editor::new();
+    let mut ids = vec![];
+    for &(a, b) in paths {
+        let mut l = Link::new(Endpoint::Free { at: a }, Endpoint::Free { at: b });
+        l.mode = PathMode::Straight;
+        e.apply(&[link(&l)]).unwrap();
+        ids.push(l.id);
+    }
+    let mut group = Shape::new(Kind::Lag, name, rect(19, 8, 5, 2));
+    group.members = ids[..2].to_vec();
+    let before = e.sheet().links.clone();
+    e.apply(&[add(&group)]).unwrap();
+    assert_eq!(before, e.sheet().links, "grouping must not rewire");
+    (e, group.id)
+}
+fn marks(e: &Editor, id: Id) -> (Vec<render::Frame>, Vec<render::Frame>) {
+    let scene = render::render(e.sheet(), e.doc());
+    let item = scene.items.iter().find(|item| item.id == id).unwrap();
+    let mut labels = vec![];
+    let mut boxes = vec![];
+    for p in &item.parts {
+        match &p.geom {
+            render::Geometry::Text { text, .. } => {
+                assert_eq!(text, &e.sheet().shape(id).unwrap().name);
+                labels.push(p.frame);
+            }
+            render::Geometry::Round => boxes.push(p.frame),
+            _ => {}
+        }
+    }
+    (labels, boxes)
+}
+#[test]
+fn bundle_marks_follow_members() {
+    let vertical = |x| (pt(x, 3), pt(x, 15));
+    let horizontal = |y| (pt(3, y), pt(20, y));
+    let a = vertical(4);
+    for inputs in [
+        vec![a, vertical(40)],
+        vec![a, horizontal(8)],
+        vec![a, (pt(6, 14), pt(6, 24))],
+        vec![a, vertical(6), vertical(5)],
+        vec![a, vertical(4)],
+    ] {
+        let (e, id) = bundled_lines(&inputs, "LAG 7");
+        let (labels, boxes) = marks(&e, id);
+        assert_eq!(labels.len(), 2, "{inputs:?}");
+        assert!(boxes.is_empty());
+        assert!(!labels[0].overlaps(labels[1]));
+        if inputs[1] == vertical(40) {
+            for (r, x) in labels.iter().zip([4., 40.]) {
+                assert!((r.mid().0 - x * 24.).abs() <= 24.);
+            }
+        }
+        assert!(
+            e.sheet()
+                .links
+                .iter()
+                .all(|l| l.trunk.is_empty() && l.attrs.is_empty())
+        );
+    }
+    for inputs in [[a, vertical(6)], [horizontal(4), horizontal(6)]] {
+        let (e, id) = bundled_lines(&inputs, "LAG 9");
+        let (labels, boxes) = marks(&e, id);
+        assert_eq!((labels.len(), boxes.len()), (1, 1));
+        let b = boxes[0];
+        assert!(b.w <= 6. * 24. && b.h <= 6. * 24.);
+        if inputs[0] == a {
+            assert!(b.x < 4. * 24. && b.right() > 6. * 24., "{b:?}");
+        } else {
+            assert!(b.y < 4. * 24. && b.bottom() > 6. * 24., "{b:?}");
+        }
+    }
+}
+#[test]
+fn bundle_marks_avoid_equipment_and_follow_manual_routes_without_changing_them() {
+    let (mut e, id) = bundled_lines(&[(pt(4, 3), pt(4, 15)), (pt(6, 3), pt(6, 15))], "LAG");
+    let block = Shape::new(Kind::Rectangle, "装置", rect(5, 3, 1, 12));
+    let (free, _) = marks(&e, id);
+    assert_eq!(free.len(), 1);
+    let first = e.sheet().links[0].id;
+    let via = vec![pt(4, 4), pt(30, 4), pt(30, 14), pt(4, 14)];
+    e.apply(&[SetPath {
+        id: first,
+        mode: PathMode::Orthogonal,
+        via: via.clone(),
+    }])
+    .unwrap();
+    let (m, b) = marks(&e, id);
+    assert_eq!(m.len(), 2);
+    assert!(b.is_empty());
+    assert_eq!(e.sheet().links[0].route.via, via);
+    let snapshot = e.snapshot();
+    e.apply(&[Move {
+        ids: vec![id],
+        delta: pt(3, 1),
+    }])
+    .unwrap();
+    let manual = marks(&e, id);
+    assert_eq!(e.sheet().links, snapshot.sheets[0].links);
+    e.apply(&[SetPath {
+        id: first,
+        mode: PathMode::Orthogonal,
+        via: vec![],
+    }])
+    .unwrap();
+    assert_eq!(marks(&e, id), manual);
+    let saved = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    assert_eq!(marks(&Editor::from_document(saved).unwrap(), id), manual);
+    assert!(e.undo());
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), snapshot);
+    assert!(e.undo());
+    // A straight connector keeps the test obstruction in the enclosure even
+    // though a routed cable would usually seek a different path.
+    for i in 0..2 {
+        let wire = e.sheet().links[i].id;
+        e.apply(&[SetPath {
+            id: wire,
+            mode: PathMode::Straight,
+            via: vec![],
+        }])
+        .unwrap();
+    }
+    e.apply(&[add(&block)]).unwrap();
+    assert_eq!(marks(&e, id).0.len(), 2);
+}
+
+#[test]
+fn bundle_marks_are_independent_across_groups_and_follow_updates_and_undo() {
+    let mut e = Editor::new();
+    let mut ids = vec![];
+    for x in [6, 8, 28] {
+        let l = Link::new(Endpoint::free(x, 2), Endpoint::free(x, 20));
+        ids.push(l.id);
+        e.apply(&[link(&l)]).unwrap();
+    }
+    let lag = Shape::automatic_bundle(Kind::Lag, "LAG 8", ids[0..2].to_vec());
+    let team = Shape::automatic_bundle(Kind::Team, "Team A", ids[0..2].to_vec());
+    e.apply(&[add(&lag), add(&team)]).unwrap();
+    let first = marks(&e, lag.id).0;
+    let second = marks(&e, team.id).0;
+    assert_eq!((first.len(), second.len()), (1, 1));
+    assert!(!first[0].overlaps(second[0]));
+    let links = e.sheet().links.clone();
+    let mut shape = e.sheet().shape(lag.id).unwrap().clone();
+    shape.members.push(ids[2]);
+    e.apply(&[UpdateShape { shape }]).unwrap();
+    assert_eq!(marks(&e, lag.id).0.len(), 3);
+    assert_eq!(e.sheet().links, links);
+    let before = e.snapshot();
+    e.apply(&[Delete {
+        ids: vec![ids[0]],
+        confirm: false,
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().shape(lag.id).unwrap().members, ids[1..]);
+    assert!(e.sheet().shape(team.id).is_err());
+    assert_eq!(e.sheet().links, links[1..]);
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+    let reopened =
+        Editor::from_document(storage::decode(&storage::encode(e.doc()).unwrap()).unwrap())
+            .unwrap();
+    for id in [lag.id, team.id] {
+        assert_eq!(marks(&reopened, id), marks(&e, id));
+    }
+}

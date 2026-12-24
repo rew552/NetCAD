@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 49;
+const CAMPUS: usize = 51;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const WARMUP: u32 = 30;
@@ -569,6 +569,28 @@ impl eframe::App for Capture {
                 48 => {
                     let l = self.app.sheet().links.last().unwrap();
                     self.app.modal(Dialog::Trunk(l.id, vec![l.trunk[0]]));
+                }
+                49 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    for x in [5, 27, 16] {
+                        self.app.connect(
+                            Endpoint::free(x, 3),
+                            Endpoint::free(x, 19),
+                            PathMode::Orthogonal,
+                        );
+                    }
+                    let ids = self.app.sheet().links[..2].iter().map(|l| l.id).collect();
+                    self.app.objects(ids, None);
+                    self.app.bundle(Kind::Lag);
+                }
+                50 => {
+                    self.app.dialog = None;
+                    let members = self.app.sheet().links[..2].iter().map(|l| l.id).collect();
+                    let shape = Shape::automatic_bundle(Kind::Lag, "LAG 1", members);
+                    let id = shape.id;
+                    assert!(self.app.exec(Command::AddShape { shape }));
+                    self.app.objects(vec![id], None);
                 }
                 COMPOSITE => {
                     self.app = App::default();

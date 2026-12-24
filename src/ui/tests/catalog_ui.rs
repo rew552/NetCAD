@@ -1246,3 +1246,79 @@ fn trunk_editor_previews_the_label_then_updates_only_one_wire() {
     app.history(false);
     assert_eq!(app.sheet().links[1].trunk, vec![id]);
 }
+#[test]
+fn distant_lag_has_two_real_click_targets_and_one_membership_editor() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.prefs.mode = Mode::Physical;
+    app.prefs.zoom = 1.;
+    app.view.fit = false;
+    for x in [4, 26, 16] {
+        app.connect(
+            Endpoint::free(x, 3),
+            Endpoint::free(x, 16),
+            PathMode::Orthogonal,
+        );
+    }
+    let keep = app.sheet().links.clone();
+    app.objects(keep[..2].iter().map(|l| l.id).collect(), None);
+    app.bundle(Kind::Lag);
+    click_label(&mut app, &ctx, "作成", |_| true);
+    let id = app.single().unwrap();
+    for _ in 0..3 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    let scene = app.scene();
+    let group = scene.items.iter().find(|i| i.id == id).unwrap();
+    let map = app.view.map.unwrap();
+    let mid = map.rect(group.bounds).center() - eg::vec2(50., 0.);
+    assert_eq!(map.hit(app.sheet(), &scene, &[], mid), canvas::Hit::Cell);
+    let markers: Vec<_> = group.bundle_frames().collect();
+    assert_eq!(markers.len(), 2);
+    for frame in &markers {
+        app.cell(pt(1, 1), false);
+        assert!(
+            map.zone.contains_rect(map.rect(*frame)),
+            "{map:?} {frame:?}"
+        );
+        assert_eq!(
+            map.hit(app.sheet(), &scene, &[], map.rect(*frame).center()),
+            canvas::Hit::Object(id)
+        );
+        click(&mut app, &ctx, map.rect(*frame).center());
+        assert_eq!(app.single(), Some(id));
+        label_position(&mut app, &ctx, "各リンクに表示", |p| p.x > 1080.);
+    }
+    let p = map.rect(markers[1]).center();
+    let q = p + eg::vec2(24., 48.);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![eg::Event::PointerMoved(p), pointer(p, true)],
+    );
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
+    draw_ui(&mut app, &ctx, vec![pointer(q, false)]);
+    let moved = app.sheet().shape(id).unwrap();
+    assert!(moved.manual_bundle);
+    assert!(map.rect(moved.bounds.into()).contains(q));
+    click_label(&mut app, &ctx, "自動配置に戻す", |p| p.x > 1080.);
+    assert!(!app.sheet().shape(id).unwrap().manual_bundle);
+    assert_eq!(
+        app.scene()
+            .items
+            .iter()
+            .find(|i| i.id == id)
+            .unwrap()
+            .bundle_frames()
+            .count(),
+        2
+    );
+    click_label(&mut app, &ctx, "LAG を解除", |p| p.x > 1080.);
+    assert!(app.sheet().shape(id).is_err());
+    assert_eq!(app.sheet().links, keep);
+    app.history(false);
+    assert_eq!(
+        app.sheet().shape(id).unwrap().members,
+        vec![keep[0].id, keep[1].id]
+    );
+}

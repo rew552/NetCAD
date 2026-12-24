@@ -208,7 +208,13 @@ impl Map {
                     continue;
                 }
                 match s.kind {
-                    Kind::Region | Kind::Lag | Kind::Team => {
+                    Kind::Lag | Kind::Team => {
+                        if item.bundle_frames().any(|f| self.rect(f).contains(pos)) {
+                            return Hit::Object(s.id);
+                        }
+                        continue;
+                    }
+                    Kind::Region => {
                         if r.shrink(4.).contains(pos) && pos.y > r.top() + self.step() {
                             continue;
                         }
@@ -217,7 +223,7 @@ impl Map {
                     Kind::Segment if s.thin => {}
                     _ => return Hit::Object(s.id),
                 }
-                if s.kind == Kind::Region || s.kind.is_bundle() {
+                if s.kind == Kind::Region {
                     return Hit::Object(s.id);
                 }
             }

@@ -366,6 +366,9 @@ impl State {
                     .iter_mut()
                     .find(|s| s.id == *id)
                     .unwrap();
+                if s.kind.is_bundle() && *bounds != s.bounds {
+                    s.manual_bundle = true;
+                }
                 s.resize(
                     *bounds,
                     s.preset
@@ -562,11 +565,16 @@ impl State {
                     "ポートの編集操作を使用してください"
                 );
                 ensure!(shape.bounds.valid(), "大きさまたは位置が不正です");
+                let mut shape = shape.clone();
+                if shape.kind.is_bundle() && shape.bounds != prev.bounds {
+                    shape.manual_bundle = true;
+                }
                 let delta = shape.bounds.origin().delta(prev.bounds.origin());
                 if delta != Point::default() {
                     s.translate(&[shape.id], delta)?;
                 }
-                *s.shapes.iter_mut().find(|x| x.id == shape.id).unwrap() = shape.clone();
+                let target = s.shapes.iter_mut().find(|x| x.id == shape.id).unwrap();
+                *target = shape;
             }
             Move { ids, delta } => doc.sheets[i].translate(ids, *delta)?,
             SetLocked { ids, value } => {

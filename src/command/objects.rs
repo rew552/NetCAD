@@ -42,6 +42,9 @@ impl Sheet {
         );
         for s in &mut self.shapes {
             if ids.contains(&s.id) {
+                if s.kind.is_bundle() && ids.len() == 1 && delta != Point::default() {
+                    s.manual_bundle = true;
+                }
                 s.bounds = s.bounds.shifted(delta);
             }
         }

@@ -162,17 +162,11 @@ impl App {
             .copied()
             .filter(|id| self.sheet().link(*id).is_ok())
             .collect();
-        let count = self
-            .sheet()
-            .shapes
-            .iter()
-            .filter(|s| s.kind == kind)
-            .count();
-        self.modal(Dialog::Bundle(
-            kind,
-            members,
-            format!("{} {}", actions::kind_name(kind), count + 1),
-        ));
+        let name = (1..)
+            .map(|n| format!("{} {n}", actions::kind_name(kind)))
+            .find(|name| !self.sheet().shapes.iter().any(|s| s.name == *name))
+            .unwrap();
+        self.modal(Dialog::Bundle(kind, members, name));
     }
     pub fn context_menu(&mut self, ui: &mut Ui) {
         ui.set_min_width(185.);

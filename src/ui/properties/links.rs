@@ -40,6 +40,22 @@ fn endpoint_parts(sheet: &Sheet, e: &Endpoint) -> (Option<String>, String) {
 impl App {
     pub(super) fn link_fields(&mut self, ui: &mut Ui, l: &Link, doc: &Document) {
         let mut edit = l.clone();
+        for group in doc.sheets[self.index()]
+            .shapes
+            .iter()
+            .filter(|s| s.members.contains(&l.id))
+        {
+            ui.horizontal(|ui| {
+                ui.label(subtle("所属"));
+                if ui
+                    .link(&group.name)
+                    .on_hover_text("所属リンクを編集")
+                    .clicked()
+                {
+                    self.objects(vec![group.id], None);
+                }
+            });
+        }
         if l.route.unresolved {
             ui.colored_label(AMBER, "暫定経路です。経由点と障害物を確認してください。");
         }
@@ -251,19 +267,50 @@ impl App {
     }
     pub(super) fn members(&mut self, ui: &mut Ui, s: &mut Shape) {
         let mut remove = false;
+        let count = self
+            .scene()
+            .items
+            .iter()
+            .find(|i| i.id == s.id)
+            .map_or(0, |i| i.bundle_frames().count());
         group(ui, "所属リンク", true, |ui| {
+            if s.manual_bundle {
+                ui.horizontal(|ui| {
+                    ui.label("位置を固定");
+                    if ui.button("自動配置に戻す").clicked() {
+                        s.manual_bundle = false;
+                    }
+                });
+            } else {
+                ui.label(subtle(if count > 1 {
+                    "各リンクに表示"
+                } else {
+                    "並走部分を囲む"
+                }));
+            }
             let sheet = self.sheet();
-            for l in &sheet.links {
+            if ui
+                .button(format!("{} を解除", kind_name(s.kind)))
+                .on_hover_text("配線を残してグループを解除")
+                .clicked()
+            {
+                remove = true;
+            }
+            ui.separator();
+            let mut links: Vec<_> = sheet.links.iter().collect();
+            links.sort_by_key(|l| !s.members.contains(&l.id));
+            for l in links {
                 ui.push_id(l.id, |ui| {
                     let mut on = s.members.contains(&l.id);
+                    let ends = format!(
+                        "{}  ―  {}",
+                        endpoint_label(sheet, &l.start),
+                        endpoint_label(sheet, &l.end)
+                    );
                     let text = if l.name.is_empty() {
-                        format!(
-                            "{} → {}",
-                            endpoint_label(sheet, &l.start),
-                            endpoint_label(sheet, &l.end)
-                        )
+                        ends
                     } else {
-                        l.name.clone()
+                        format!("{}\n{ends}", l.name)
                     };
                     if ui.checkbox(&mut on, text).changed() {
                         if on {
@@ -275,9 +322,6 @@ impl App {
                         }
                     }
                 });
-            }
-            if ui.button("囲みを解除").clicked() {
-                remove = true;
             }
         });
         if remove {

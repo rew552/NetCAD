@@ -83,8 +83,8 @@ fn icon(item: &mut Item, s: &Shape, r: Frame, color: &str) {
     }
 }
 
-pub fn shape(doc: &Document, s: &Shape) -> Item {
-    let r = Frame::from(s.bounds);
+pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item {
+    let r = Frame::from(marks.first().map_or(s.bounds, |m| m.area));
     let mut body = Item::new(
         s.id,
         if s.name.is_empty() {
@@ -254,23 +254,48 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
             }
         }
         Kind::Lag | Kind::Team => {
-            outline.dashed.get_or_insert(true);
-            outline.fill = Some("none".into());
-            body.add(Primitive::new(
-                "リンクグループ",
-                Geometry::Round,
-                r,
-                outline,
-            ));
-            let w = (text_width(&s.name, 13) + 10.).min(r.w - 4.);
-            let tag = frame(r.mid().0 - w / 2., r.mid().1 - 9., w, 18.);
-            body.add(Primitive::new(
-                "ラベル背景",
-                Geometry::Box,
-                tag,
-                fill("#FFFFFF"),
-            ));
-            text(&mut body, tag, &name, &label(13, true).with(&style));
+            let face = label(13, true).with(&style);
+            for m in marks {
+                let r = Frame::from(m.area);
+                if let Some(at) = m.leader {
+                    body.add(Primitive::line(
+                        "引き出し線",
+                        xy(at),
+                        r.mid(),
+                        &stroke(color, 1),
+                    ));
+                }
+                let tag = if marks.len() == 1 {
+                    outline.dashed.get_or_insert(true);
+                    outline.fill = Some("none".into());
+                    body.add(Primitive::new(
+                        "リンクグループ",
+                        Geometry::Round,
+                        r,
+                        outline.clone(),
+                    ));
+                    let w = (text_width(&name, face.size.unwrap_or(13)) + 10.).min(r.w - 4.);
+                    let h = (face.size.unwrap_or(13) as f32 * 1.45).min(r.h - 4.);
+                    let tag = frame(r.mid().0 - w / 2., r.mid().1 - h / 2., w, h);
+                    body.add(Primitive::new(
+                        "ラベル背景",
+                        Geometry::Box,
+                        tag,
+                        fill("#FFFFFF"),
+                    ));
+                    tag
+                } else {
+                    outline.fill = Some("#FFFFFF".into());
+                    body.add(Primitive::new(
+                        "リンクグループ",
+                        Geometry::Box,
+                        r,
+                        outline.clone(),
+                    ));
+                    r
+                };
+                text(&mut body, tag, &name, &face);
+            }
         }
         Kind::Line | Kind::Arrow => {
             let (a, b) = s.line_points();

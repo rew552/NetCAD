@@ -6,6 +6,7 @@ macro_rules! ensure {
         if !$ok { return Err($crate::Error::invalid(format!($($why)*))) }
     }
 }
+mod bundles;
 pub mod command;
 mod error;
 pub mod model;

@@ -148,10 +148,10 @@
 
 対象は `src/ui/{menus,dialogs}.rs`、`src/ui/properties/links.rs`、`src/model.rs`、`src/command/{network,objects}.rs`、`src/render.rs`、`src/render/shapes.rs`、`src/ui/canvas/{input,overlay}.rs`、`src/sample/infrastructure.rs`、`tests/{network,export}.rs`。
 
-- [ ] `bundle_marks_follow_members` に平行、直交、遠距離、短い共通部、他線の割込みを与える。`x=4,40`、`y=3〜15` の縦線では `assert_eq!(labels.len(), 2)`、中央に囲み 0、`assert_eq!(routes_after, routes_before)`。`cargo test --locked --test network bundle_marks` で現在の 5×2 セル中央配置を検出。
-- [ ] `Shape.members` を所属の正本とし、`bundle_marks(sheet: &Sheet, group: &Shape) -> Vec<Frame>` の候補を画面・当たり判定・出力で共有する。全メンバーが近接して並走し、他線や機器がない短い区間だけ小さな囲み。それ以外は各線に同じグループ名を置く。表示を増やしてもグループ ID は 1 個。作例の固定座標も廃止する。
-- [ ] 自動位置と利用者による手動位置を区別する。再配線時に自動位置だけ再計算。いずれのラベルからでも全所属線を強調し、同じ右欄で追加・解除する。所属が 2 本未満になったら解除し、残った線は保つ。LAG 参加でトランク、LACP、合計帯域を自動確定しない。
-- [ ] `cargo test --locked --test network --test export`。手動経由点、削除→Undo、複数所属、保存再読込、同じ図を出力したときの所属とラベルを確認して独立コミット。
+- [x] `bundle_marks_follow_members` に平行、直交、遠距離、短い共通部、他線の割込みを与える。`x=4,40`、`y=3〜15` の縦線では `assert_eq!(labels.len(), 2)`、中央に囲み 0、`assert_eq!(routes_after, routes_before)`。`cargo test --locked --test network bundle_marks` で現在の 5×2 セル中央配置を検出。
+- [x] `Shape.members` を所属の正本とし、`bundle_marks(sheet: &Sheet, group: &Shape) -> Vec<Frame>` の候補を画面・当たり判定・出力で共有する。全メンバーが近接して並走し、他線や機器がない短い区間だけ小さな囲み。それ以外は各線に同じグループ名を置く。表示を増やしてもグループ ID は 1 個。作例の固定座標も廃止する。
+- [x] 自動位置と利用者による手動位置を区別する。再配線時に自動位置だけ再計算。いずれのラベルからでも全所属線を強調し、同じ右欄で追加・解除する。所属が 2 本未満になったら解除し、残った線は保つ。LAG 参加でトランク、LACP、合計帯域を自動確定しない。
+- [x] `cargo test --locked --test network --test export`。手動経由点、削除→Undo、複数所属、保存再読込、同じ図を出力したときの所属とラベルを確認して独立コミット。
 
 ### 段階 5　製品別部品・見本・アイコンを見直す
 

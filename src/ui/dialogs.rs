@@ -37,7 +37,8 @@ impl Dialog {
             }
             Dialog::Legend(id, ..) => ("凡例を編集", if id.is_some() { "更新" } else { "配置へ" }),
             Dialog::Trunk(..) => ("トランクを設定", "適用"),
-            Dialog::Bundle(..) => ("リンクをまとめる", "作成"),
+            Dialog::Bundle(Kind::Lag, ..) => ("LAG を作成", "作成"),
+            Dialog::Bundle(..) => ("チーミングを作成", "作成"),
             Dialog::Cable(..) => ("ブレークアウト", "配置へ"),
             Dialog::Goto(_) => ("ジャンプ", "移動"),
             Dialog::Paste(_) => ("形式を選択して貼り付け", "貼り付け"),
@@ -134,7 +135,15 @@ impl App {
                             });
                         }
                     }
-                    Dialog::Rename(_, name) | Dialog::Bundle(_, _, name) => {
+                    Dialog::Bundle(_, members, name) => {
+                        ui.label(format!("選択したリンク  {} 本", members.len()));
+                        let r = field(ui, "グループ名", name, first);
+                        enter = r.lost_focus() && ui.input(|i| i.key_pressed(eg::Key::Enter));
+                        valid = !name.trim().is_empty() && members.len() >= 2;
+                        ui.label(subtle("並走する部分を囲みます。離れたリンクには同じ名前を表示します。"));
+                        ui.label(subtle("元の経路や VLAN 設定は変わりません。"));
+                    }
+                    Dialog::Rename(_, name) => {
                         let r = field(ui, "名前", name, first);
                         enter = r.lost_focus() && ui.input(|i| i.key_pressed(eg::Key::Enter));
                         valid = !name.trim().is_empty();
@@ -344,15 +353,7 @@ impl App {
                 Command::UpdateLink { link }
             }
             Dialog::Bundle(kind, members, name) => {
-                let r = self
-                    .sheet()
-                    .selection_rect(&Selection::objects(members.clone()))
-                    .unwrap_or_default();
-                let at = pt(
-                    (r.center().x - 2).clamp(0, COLS - 5),
-                    (r.center().y - 1).clamp(0, ROWS - 2),
-                );
-                let shape = Shape::bundle(kind, name, members, at);
+                let shape = Shape::automatic_bundle(kind, name, members);
                 let id = shape.id;
                 if self.exec(Command::AddShape { shape }) {
                     self.objects(vec![id], None);

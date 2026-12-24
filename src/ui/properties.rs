@@ -96,6 +96,9 @@ impl App {
                 _ if id.is_some_and(|id| sheet.shape(id).is_ok_and(|s| s.kind == Kind::Device)) => {
                     "機器を編集"
                 }
+                _ if id.is_some_and(|id| sheet.shape(id).is_ok_and(|s| s.kind.is_bundle())) => {
+                    "リンクグループを編集"
+                }
                 _ if id.is_some() => "図形を編集",
                 _ => "選択範囲を編集",
             };
@@ -329,18 +332,23 @@ impl App {
         if s.kind == Kind::Device {
             self.structure_fields(ui, s, &doc.sheets[self.index()]);
         }
-        group(ui, "位置とサイズ", s.kind != Kind::Device, |ui| {
-            let mut r = s.bounds;
-            ui.label(subtle("セル単位"));
-            numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
-            numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
-            if r != s.bounds {
-                self.exec(Command::Resize {
-                    id: s.id,
-                    bounds: r,
-                });
-            }
-        });
+        group(
+            ui,
+            "位置とサイズ",
+            s.kind != Kind::Device && !s.kind.is_bundle(),
+            |ui| {
+                let mut r = s.bounds;
+                ui.label(subtle("セル単位"));
+                numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
+                numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
+                if r != s.bounds {
+                    self.exec(Command::Resize {
+                        id: s.id,
+                        bounds: r,
+                    });
+                }
+            },
+        );
         let mut edit = s.clone();
         match s.kind {
             Kind::Device => {

@@ -201,7 +201,9 @@ impl Layout {
         );
         for s in &sheet.shapes {
             let r = Frame::from(s.bounds);
-            if s.container {
+            if s.kind.is_bundle() {
+                layout.taken.extend(items[&s.id].bundle_frames());
+            } else if s.container {
                 let mut title = Frame::from(s.center_box());
                 title.h = s.heading_rows() as f32 * U;
                 layout.taken.push(title);

@@ -583,6 +583,7 @@ impl Sheet {
                 }
             }
         }
+        self.refresh_bundle_anchors();
         Ok(())
     }
     pub(crate) fn clamp_anchors(&mut self) {

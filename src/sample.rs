@@ -127,13 +127,11 @@ pub fn example() -> Result<Document> {
             ops.push(AddLink { link });
         }
         if i == 0 || i == 3 {
-            let mut g = Shape::bundle(
+            let mut g = Shape::automatic_bundle(
                 if i == 0 { Kind::Lag } else { Kind::Team },
                 if i == 0 { "LAG 1" } else { "Team A" },
                 ids,
-                pt(x, 13),
             );
-            g.bounds.w = 4;
             g.style.stroke = Some("#658098".into());
             ops.push(AddShape { shape: g });
         }

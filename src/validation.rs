@@ -253,7 +253,10 @@ impl Document {
                         "リンクグループの所属が不正です"
                     );
                 } else {
-                    ensure!(s.members.is_empty(), "所属リンクが不正です");
+                    ensure!(
+                        s.members.is_empty() && !s.manual_bundle,
+                        "所属リンクが不正です"
+                    );
                 }
                 ensure!(
                     s.entries.len() <= 512 && (s.kind == Kind::Legend || s.entries.is_empty()),

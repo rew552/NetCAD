@@ -191,6 +191,23 @@ impl App {
                 TARGET
             };
             if let Ok(shape) = s.shape(item.id) {
+                if shape.kind.is_bundle() {
+                    for area in item.bundle_frames() {
+                        let r = m.rect(area);
+                        if chosen {
+                            outline(p, r.expand(2.), color);
+                            if selected.is_some()
+                                && !shape.locked
+                                && area == Frame::from(shape.bounds)
+                            {
+                                handle(p, r.max, color);
+                            }
+                        } else {
+                            p.rect_stroke(r.expand(1.), 1., (1., color), StrokeKind::Middle);
+                        }
+                    }
+                    continue;
+                }
                 let r = m.rect(shape.bounds.into());
                 if chosen {
                     outline(p, r.expand(2.), color);

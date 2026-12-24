@@ -786,3 +786,44 @@ fn black_and_white_links_keep_their_meaning_as_editable_text() {
         0
     );
 }
+
+#[test]
+fn distant_bundle_exports_as_one_editable_group_with_two_marks() {
+    let mut e = Editor::new();
+    let mut members = vec![];
+    for x in [5, 36] {
+        let link = Link::new(Endpoint::free(x, 3), Endpoint::free(x, 18));
+        members.push(link.id);
+        e.apply(&[AddLink { link }]).unwrap();
+    }
+    let name = "LAG-23";
+    let shape = Shape::automatic_bundle(Kind::Lag, name, members);
+    e.apply(&[AddShape { shape }]).unwrap();
+    let scene = render(e.sheet(), e.doc());
+    let raw = svg(&scene, e.doc()).unwrap();
+    let xml = roxmltree::Document::parse(&raw).unwrap();
+    assert_eq!(
+        xml.descendants()
+            .filter(|n| n.has_tag_name("text") && n.text() == Some(name))
+            .count(),
+        2
+    );
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let raw = part(&mut z, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&raw).unwrap();
+    let labels: Vec<_> = xml
+        .descendants()
+        .filter(|n| n.has_tag_name("t") && n.text() == Some(name))
+        .collect();
+    assert_eq!(labels.len(), 2);
+    let groups: HashSet<_> = labels
+        .iter()
+        .map(|n| {
+            n.ancestors()
+                .find(|a| a.has_tag_name("grpSp"))
+                .unwrap()
+                .id()
+        })
+        .collect();
+    assert_eq!(groups.len(), 1);
+}

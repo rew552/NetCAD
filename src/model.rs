@@ -327,6 +327,9 @@ pub struct Shape {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_direction: Option<LineDirection>,
     pub members: Vec<Id>,
+    /// A moved or resized group uses its own enclosure instead of following its links.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub manual_bundle: bool,
     pub entries: Vec<Entry>,
 }
 impl Shape {

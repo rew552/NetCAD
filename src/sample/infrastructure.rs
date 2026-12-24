@@ -228,7 +228,7 @@ impl Example {
                 link.trunk = vec![preset(&self.e, "業務系"), preset(&self.e, "管理系")];
                 self.e.apply(&[UpdateLink { link }])?;
             }
-            let lag = Shape::bundle(Kind::Lag, format!("LAG {}", i + 1), members, pt(x + 5, 14));
+            let lag = Shape::automatic_bundle(Kind::Lag, format!("LAG {}", i + 1), members);
             self.e.apply(&[AddShape { shape: lag }])?;
         }
         let lb = self.put("lb", 23, 34, "LB-01")?;

@@ -139,6 +139,14 @@ pub struct Item {
     pub unresolved: bool,
 }
 impl Item {
+    /// Individual group marks. The bounding box may contain unrelated equipment.
+    pub fn bundle_frames(&self) -> impl Iterator<Item = Frame> + '_ {
+        self.parts
+            .iter()
+            .filter(|p| p.name == "リンクグループ")
+            .map(|p| p.frame)
+    }
+
     fn new(id: Id, name: impl Into<String>, bounds: Frame) -> Self {
         Self {
             id,
@@ -344,8 +352,12 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
     cells.extend(borders);
     cells.extend(texts);
     let mut items = HashMap::new();
+    let bundles = sheet.bundle_layout();
     for s in &sheet.shapes {
-        items.insert(s.id, shapes::shape(doc, s));
+        items.insert(
+            s.id,
+            shapes::shape(doc, s, bundles.get(&s.id).map_or(&[], Vec::as_slice)),
+        );
     }
     for l in &sheet.links {
         items.insert(l.id, shapes::link(doc, l));

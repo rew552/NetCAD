@@ -123,7 +123,14 @@ impl Sheet {
 
 impl Shape {
     pub fn bundle(kind: Kind, name: impl Into<String>, members: Vec<Id>, at: Point) -> Self {
-        let mut s = Shape::new(kind, name, rect(at.x, at.y, 5, 2));
+        let mut s = Shape::automatic_bundle(kind, name, members);
+        s.manual_bundle = true;
+        s.bounds = rect(at.x, at.y, 5, 2);
+        s
+    }
+
+    pub fn automatic_bundle(kind: Kind, name: impl Into<String>, members: Vec<Id>) -> Self {
+        let mut s = Shape::new(kind, name, rect(0, 0, 1, 1));
         s.members = members;
         s
     }
