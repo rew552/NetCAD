@@ -1,7 +1,7 @@
 use super::*;
 use actions::bounds;
 use eg::{Align2, FontId, Painter, Stroke, StrokeKind};
-const GRID: Color = Color::from_rgb(230, 236, 241);
+const GRID: Color = Color::from_rgb(230, 237, 243);
 const TARGET: Color = Color::from_rgb(6, 132, 136);
 fn handle(p: &Painter, pos: Pos2, color: Color) {
     p.rect(

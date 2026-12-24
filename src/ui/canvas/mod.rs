@@ -272,6 +272,8 @@ const LEFT: f32 = 43.;
 const TOP: f32 = 24.;
 impl App {
     pub fn set_zoom(&mut self, z: f32, anchor: Option<Pos2>) {
+        self.view.fitted = None;
+        self.view.fit = false;
         let next = z.clamp(0.25, 3.);
         if let Some(map) = self.view.map {
             let target = anchor.unwrap_or_else(|| map.zone.center());
@@ -293,6 +295,17 @@ impl App {
             .or_else(|| self.sheet().selection_rect(&self.selection).ok());
     }
     fn viewport(&mut self, zone: eg::Rect, scene: &Scene) -> Map {
+        // Cocoa can clamp the requested size after the first frame. Continue
+        // fitting only until the user pans, changes zoom, navigates or edits.
+        if let Some(fitted) = self.view.fitted {
+            if fitted != (self.edit().serial(), self.view.offset, self.prefs.zoom)
+                || self.view.jump.is_some()
+            {
+                self.view.fitted = None;
+            } else if self.view.map.is_some_and(|map| map.zone != zone) {
+                self.view.fit = true;
+            }
+        }
         if self.view.fit {
             self.view.fit = false;
             if !self.sheet().empty() {
@@ -301,6 +314,7 @@ impl App {
                     .min(zone.height() / frame.h.max(1.))
                     .clamp(0.25, 1.25);
                 self.view.offset = vec2(frame.x, frame.y).max(Vec2::ZERO);
+                self.view.fitted = Some((self.edit().serial(), self.view.offset, self.prefs.zoom));
             } else {
                 self.view.offset = Vec2::ZERO;
                 self.prefs.zoom = 1.;

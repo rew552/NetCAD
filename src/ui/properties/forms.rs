@@ -119,6 +119,15 @@ impl App {
 /// Keep incomplete input (including IME pre-edit) outside the document. Commit one
 /// edit after blur. Typing a label must not create one undo step per character.
 pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) -> Option<String> {
+    choice_field(ui, label, base, multi, &[])
+}
+fn choice_field(
+    ui: &mut Ui,
+    label: &str,
+    base: &str,
+    multi: bool,
+    choices: &[&str],
+) -> Option<String> {
     let id = ui.make_persistent_id(("draft", label));
     let Draft {
         mut value,
@@ -166,6 +175,7 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
         }
         close_requested(i) || !i.raw.dropped_files.is_empty()
     });
+    let mut chosen = None;
     let response = ui
         .horizontal(|ui| {
             if !label.is_empty() {
@@ -179,14 +189,36 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
             } else {
                 eg::TextEdit::singleline(&mut value)
             };
-            ui.add(
+            let room = if choices.is_empty() {
+                0.
+            } else {
+                12. + 30. + ui.spacing().item_spacing.x
+            };
+            let response = ui.add(
                 widget
                     .id(id)
-                    .desired_width(ui.available_width())
+                    .desired_width((ui.available_width() - room).max(36.))
                     .margin(eg::Margin::symmetric(6, 5)),
-            )
+            );
+            if !choices.is_empty() {
+                let r = button(ui, Mark::Down, "", &format!("{label}の候補"), false);
+                eg::Popup::menu(&r).show(|ui| {
+                    for val in choices {
+                        if ui.selectable_label(base == *val, *val).clicked() {
+                            chosen = Some((*val).to_owned());
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            response
         })
         .inner;
+    if let Some(val) = chosen
+        && !composing
+    {
+        return (val != base).then_some(val);
+    }
     if composing {
         hold_ime_focus(&response);
     }
@@ -239,7 +271,14 @@ pub(in crate::ui) fn attributes(
     for &(key, title) in keys {
         let hint = preset.and_then(|p| p.attrs.get(key));
         let value = attrs.get(key).or(hint).map_or("", String::as_str);
-        if let Some(text) = field(ui, title, value, key == "notes") {
+        let choices: &[&str] = match key {
+            "speed" => &[
+                "1GbE", "10GbE", "25GbE", "40GbE", "100GbE", "200GbE", "400GbE", "800GbE",
+            ],
+            "medium" => &["銅線", "DAC", "AOC", "MMF", "SMF", "SAS"],
+            _ => &[],
+        };
+        if let Some(text) = choice_field(ui, title, value, key == "notes", choices) {
             if text.is_empty() && hint.is_none() || hint == Some(&text) {
                 attrs.remove(key);
             } else {

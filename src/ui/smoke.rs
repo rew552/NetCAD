@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 29;
+const CAMPUS: usize = 45;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const WARMUP: u32 = 30;
@@ -32,6 +32,46 @@ impl Capture {
             gaps: vec![],
             work: vec![],
         }
+    }
+    fn mixed_labels(&mut self, z: f32) {
+        self.app = App::default();
+        self.app.prefs.mode = Mode::Physical;
+        for (i, name) in [
+            "ポート 12",
+            "VLAN 100 業務",
+            "10 GbE",
+            "vmnic0",
+            "IOM B",
+            "漢字Ａ1",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = 2 + (i % 3) as i32 * 12;
+            let y = 1 + (i / 3) as i32 * 12;
+            let mut s = Shape::new(Kind::Device, name, rect(x, y + 1, 10, 7));
+            s.style.bold = Some(i % 2 == 0);
+            s.ports.push(Port {
+                id: Id::new_v4(),
+                name: name.into(),
+                side: Side::Top,
+                row: 1,
+                ..Default::default()
+            });
+            self.app
+                .ws
+                .editor
+                .apply(&[
+                    Command::AddShape { shape: s },
+                    Command::SetCell {
+                        at: pt(x, y),
+                        text: name.into(),
+                    },
+                ])
+                .unwrap();
+        }
+        self.app.prefs.zoom = z;
+        self.app.objects(vec![self.app.sheet().shapes[0].id], None);
     }
     fn campus(&mut self) {
         let mut app = App::default();
@@ -429,6 +469,54 @@ impl eframe::App for Capture {
                     let link = self.app.sheet().links.last().unwrap().id;
                     self.app.objects(vec![link], None);
                     self.app.view.fit = true;
+                }
+                29 => self.mixed_labels(1.),
+                30 => self.mixed_labels(1.5),
+                31 => self.app.begin_text(None),
+                32 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.ws = Workspace::from_example("sas").unwrap();
+                    self.app.view.fit = true;
+                    self.app.objects(vec![self.app.sheet().links[0].id], None);
+                    let id = self
+                        .app
+                        .edit()
+                        .doc()
+                        .presets
+                        .iter()
+                        .find(|p| p.name == "10GbE")
+                        .unwrap()
+                        .id;
+                    self.app.start_connection(id);
+                }
+                33..=44 => {
+                    let index = (self.step - 33) % 4;
+                    let narrow = self.step >= 37;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if narrow {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    self.app = App::default();
+                    self.app.prefs.mode =
+                        [Mode::Rough, Mode::Physical, Mode::Logical, Mode::Table][index];
+                    if self.step < 41 {
+                        if index == 3 {
+                            self.app.proceed(Next::Sample);
+                            self.app.sheet_step(1);
+                            self.app.sheet_step(1);
+                            self.app.cell(pt(2, 5), false);
+                        } else {
+                            self.app.ws =
+                                Workspace::from_example(["cloud", "sas", "vsphere"][index])
+                                    .unwrap();
+                            if index == 1 {
+                                self.app.objects(vec![self.app.sheet().links[0].id], None);
+                            }
+                        }
+                        self.app.view.fit = true;
+                    }
                 }
                 COMPOSITE => {
                     self.app = App::default();

@@ -82,7 +82,10 @@ impl App {
             i.key_pressed(eg::Key::Escape)
                 && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
         });
-        let modal = eg::Modal::new(eg::Id::new(("settings", label))).show(ctx, |ui| {
+        let modal = eg::Modal::new(eg::Id::new(("settings", label)))
+            .backdrop_color(Color::from_rgba_unmultiplied(18,38,57,78))
+            .frame(eg::Frame::window(&ctx.style()).inner_margin(eg::Margin::symmetric(18,14)))
+            .show(ctx, |ui| {
             ui.set_width(
                 if matches!(dialog, Dialog::Examples(_)) { 780. } else if matches!(
                     dialog,
@@ -410,13 +413,27 @@ fn help(ui: &mut Ui) {
         true,
         &[
             ("配置", "左の部品を方眼へドラッグ。星印でお気に入りに登録"),
-            ("構成", "「構成」で一式を配置。機器・ポート・線は個別に編集"),
+            (
+                "構成",
+                "「構成テンプレート」で一式を配置。あとから個別に編集",
+            ),
             ("製品別", "「製品別」から選択。製品名や略称でも直接検索可能"),
             (
                 "内部部品",
                 "機器を選び右の「＋ 追加」。見出しで機器全体を選択",
             ),
-            ("配線", "ポートや図形の辺からドラッグ。空白は自由端"),
+            (
+                "配線",
+                "左で速度や VLAN を選び、始点と終点を指定。Esc で中止",
+            ),
+            (
+                "配線の定義",
+                "「定義を登録・編集」で保存。選択した線だけの変更は右側",
+            ),
+            (
+                "共通 LAN",
+                "同じ帯に複数の機器を接続。論理線の候補を右クリック",
+            ),
             (
                 "経路の修正",
                 "端点・折れ点をドラッグ。右で接続先・ポートを変更",
@@ -425,7 +442,7 @@ fn help(ui: &mut Ui) {
             ("共有先", "「＋ 接続」で論理接続やストレージ利用を選択"),
             (
                 "再利用",
-                "機器を右クリックして登録。部品集から書き出し・取込",
+                "右クリックで「マイ部品に保存」。取り込みは「マイ部品」",
             ),
             (
                 "移動・ズーム",

@@ -156,8 +156,10 @@ fn switch_port_directly_in_inspector_and_undo_without_touching_second_path() {
     let expected = format!("{}面  {}", actions::side_name(new.side), new.name);
     app.objects(vec![l.id], None);
     let old = app.edit().snapshot();
+    let start = label_position(&mut app, &ctx, "接続元", |p| p.x > 1050.);
+    let end = label_position(&mut app, &ctx, "接続先", |p| p.x > 1050.);
     let button = label_position(&mut app, &ctx, "ポート変更", |p| {
-        p.x > 1100. && p.y < 367.
+        p.x > start.x && p.y > start.y && p.y < end.y
     });
     // Move from the sheet tab to the properties panel before pressing the button.
     draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(button)]);
@@ -1057,4 +1059,54 @@ fn a_network_definition_can_also_place_a_shared_lan_without_starting_a_wire() {
         "管理系"
     );
     assert!(app.lib.style.is_none() && app.view.wire.is_none());
+}
+
+#[test]
+fn wire_tracking_and_speed_options_remain_local_to_their_target() {
+    let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    let mut logical = Link::new(a, b);
+    logical.relation = Relation::Network;
+    logical.attrs.insert("vlan".into(), "20".into());
+    let id = logical.id;
+    app.exec(Command::AddLink { link: logical });
+    app.objects(vec![id], None);
+    let old = app.edit().snapshot();
+    let before = netcad::export::svg(&app.scene(), &old).unwrap();
+    let (p, q) = wire_points(&app, &c, &d);
+    click_label(&mut app, &ctx, "10GbE", |p| p.x < 280.);
+    click(&mut app, &ctx, p);
+    let out = draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
+    let badge = out
+        .shapes
+        .iter()
+        .find_map(|s| {
+            if let eg::Shape::Text(t) = &s.shape
+                && t.galley.text().starts_with("物理配線  10GbE")
+            {
+                return Some(eg::Rect::from_min_size(t.pos, t.galley.size()).expand(8.));
+            }
+            None
+        })
+        .unwrap();
+    assert!(!badge.contains(q));
+    assert_eq!(Some(id), app.single());
+    assert_eq!(app.edit().snapshot(), old);
+    assert_eq!(netcad::export::svg(&app.scene(), &old).unwrap(), before);
+    click(&mut app, &ctx, q);
+    let speed = label_position(&mut app, &ctx, "速度", |p| p.x > 1100.);
+    let arrow = pos2(app.view.map.unwrap().zone.right() + 242., speed.y);
+    click(&mut app, &ctx, arrow);
+    click_label(&mut app, &ctx, "25GbE", |p| p.x > 1100.);
+    assert_eq!(app.sheet().links[1].attrs["speed"], "25GbE");
+    assert_eq!(app.sheet().links[0].attrs["vlan"], "20");
+    assert_eq!(
+        app.edit()
+            .doc()
+            .preset(app.sheet().links[1].preset.unwrap())
+            .unwrap()
+            .attrs["speed"],
+        "10GbE"
+    );
+    click_label(&mut app, &ctx, "定義の値に戻す", |p| p.x > 1100.);
+    assert!(!app.sheet().links[1].attrs.contains_key("speed"));
 }

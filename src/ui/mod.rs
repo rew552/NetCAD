@@ -177,13 +177,14 @@ impl App {
             .exact_height(40.)
             .frame(white)
             .show(ctx, |ui| self.footer(ui));
-        let compact = ctx.content_rect().width() < 1170.;
+        let width = ctx.content_rect().width();
+        let compact = width < 1170.;
         if self.prefs.left {
             eg::SidePanel::left("left")
                 .resizable(true)
                 .default_width(if compact { 196. } else { 240. })
-                .width_range(180.0..=350.0)
-                .frame(white.inner_margin(eg::Margin::symmetric(12, 10)))
+                .width_range(180.0..=(width * 0.218).clamp(196., 350.))
+                .frame(white.inner_margin(eg::Margin::symmetric(if compact { 9 } else { 12 }, 10)))
                 .show(ctx, |ui| self.library(ui));
         }
         let before_properties = self.edit().serial();
@@ -191,8 +192,8 @@ impl App {
             eg::SidePanel::right("right")
                 .resizable(true)
                 .default_width(if compact { 226. } else { 274. })
-                .width_range(208.0..=420.0)
-                .frame(white.inner_margin(eg::Margin::symmetric(14, 12)))
+                .width_range(208.0..=(width * 0.25).clamp(225., 420.))
+                .frame(white.inner_margin(eg::Margin::symmetric(if compact { 10 } else { 14 }, 12)))
                 .show(ctx, |ui| {
                     if ui.rect_contains_pointer(ui.max_rect())
                         && ctx.input(|i| i.pointer.any_pressed())
@@ -263,12 +264,21 @@ impl App {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.set_max_width(590.);
-                            ui.label(eg::RichText::new(&msg.message).color(Color::WHITE));
+                            if msg.error {
+                                ui.label(
+                                    eg::RichText::new("!").font(bold(16.)).color(Color::WHITE),
+                                );
+                            }
+                            ui.add(
+                                eg::Label::new(eg::RichText::new(&msg.message).color(Color::WHITE))
+                                    .wrap(),
+                            );
                             close = ui
                                 .add(
                                     eg::Button::new(eg::RichText::new("×").color(Color::WHITE))
                                         .frame(false),
                                 )
+                                .on_hover_text("通知を閉じる")
                                 .clicked();
                         });
                     });

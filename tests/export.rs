@@ -642,3 +642,92 @@ fn strikeout_survives_native_cell_and_shape_text_in_excel_and_svg() {
     assert_eq!(svg.matches("underline line-through").count(), 2);
     assert!(generate(e.doc(), 0, "png").unwrap().bytes.len() > 100);
 }
+
+#[test]
+fn mixed_script_labels_fit_normal_bold_and_rotated_text_frames() {
+    let mut e = Editor::new();
+    let mut ops = Vec::new();
+    for (i, label) in [
+        "ポート 12",
+        "VLAN 100 業務",
+        "10 GbE",
+        "vmnic0",
+        "IOM B",
+        "漢字Ａ1",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut d = Shape::new(Kind::Device, label, rect(1, 1 + 14 * i as i32, 14, 7));
+        d.style.bold = Some(i % 2 == 0);
+        d.ports.push(Port {
+            id: Id::new_v4(),
+            name: label.into(),
+            side: Side::Top,
+            row: 1,
+            ..Default::default()
+        });
+        ops.push(AddShape { shape: d });
+    }
+    e.apply(&ops).unwrap();
+    let scene = render(e.sheet(), e.doc());
+    let mut rotated = 0;
+    for item in &scene.items {
+        for p in &item.parts {
+            let Geometry::Text { text, angle } = &p.geom else {
+                continue;
+            };
+            let area = p.frame.text_area(*angle);
+            if *angle != 0 {
+                rotated += 1;
+            }
+            let lines = text_lines(text, &p.style, area);
+            assert_eq!(lines.len(), 1);
+            assert_eq!(lines[0].1, area.mid().1);
+            assert!(geometry::text_width(text, p.style.size.unwrap_or(14)) <= area.w);
+        }
+    }
+    assert_eq!(rotated, 6);
+    let s = svg(&scene, e.doc()).unwrap();
+    let mut open = s.clone();
+    for clip in roxmltree::Document::parse(&s)
+        .unwrap()
+        .descendants()
+        .filter(|n| n.has_tag_name("clipPath"))
+        .rev()
+    {
+        open.replace_range(
+            clip.first_element_child().unwrap().range(),
+            r#"<rect x="0" y="0" width="4096" height="4096"/>"#,
+        );
+    }
+    assert!(
+        raster(&s, None).unwrap().pixels() == raster(&open, None).unwrap().pixels(),
+        "clipped glyphs"
+    );
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let drawing = part(&mut z, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&drawing).unwrap();
+    for style in xml.descendants().filter(|n| n.tag_name().name() == "rPr") {
+        let fonts: Vec<_> = style
+            .children()
+            .filter_map(|n| n.attribute("typeface"))
+            .collect();
+        assert_eq!(fonts, vec![FONT, FONT]);
+    }
+    // On a single row, keep the full line box when there is only room for a partial margin.
+    let row = Frame::from(rect(1, 1, 12, 1));
+    for vertical in [Vertical::Top, Vertical::Bottom] {
+        let st = Style {
+            vertical: Some(vertical),
+            size: Some(19),
+            ..Default::default()
+        };
+        let (_, centre, _) = text_lines("漢字Ａ1", &st, row).pop().unwrap();
+        let half = 19. * 1.22 / 2.;
+        assert!(
+            centre - half >= row.y - 0.001 && centre + half <= row.bottom() + 0.001,
+            "{vertical:?} {centre}"
+        );
+    }
+}

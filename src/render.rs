@@ -228,10 +228,12 @@ pub fn text_lines(text: &str, style: &Style, r: Frame) -> Vec<(f32, f32, String)
     let lines = lines(text, style, (r.w - 6.).max(1.));
     let h = size * 1.22;
     let len = lines.len() as f32 * h;
+    // Prefer the entire line box when the frame only fits part of its padding.
+    let margin = ((r.h - len) * 0.5).clamp(0., 2.);
     let y = match style.vertical.unwrap_or_default() {
         Vertical::Middle => r.mid().1 - len / 2.,
-        Vertical::Top => r.y + 2.,
-        Vertical::Bottom => r.bottom() - len - 2.,
+        Vertical::Top => r.y + margin,
+        Vertical::Bottom => r.bottom() - len - margin,
     };
     let x = match style.align.unwrap_or_default() {
         Align::Left => r.x + 3.,

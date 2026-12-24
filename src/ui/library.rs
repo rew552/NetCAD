@@ -29,12 +29,13 @@ impl Settings {
 
 fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
     let c = r.center();
-    let edge = Stroke::new(1.35_f32, color);
+    let edge = Stroke::new(1.4_f32, color);
+    let scale = (r.width() / 26.).clamp(0.5, 1.);
     let fill = Color::from_rgb(230, 242, 246);
     match tool {
         Tool::Draw(Kind::Device) => glyph(p, Mark::Device, c, 28., color),
         Tool::Draw(Kind::Legend) => glyph(p, Mark::Legend, c, 24., color),
-        Tool::Draw(Kind::Text) => glyph(p, Mark::Text, c, 23., color),
+        Tool::Draw(Kind::Text) => glyph(p, Mark::Text, c, 23. * scale, color),
         Tool::Draw(Kind::Line) => {
             p.line_segment(
                 [
@@ -44,14 +45,18 @@ fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
                 edge,
             );
         }
-        Tool::Draw(Kind::Arrow) => p.arrow(c - vec2(11., -8.), vec2(22., -16.), edge),
-        Tool::Draw(Kind::Region) => {
-            dashed_box(p, eg::Rect::from_center_size(c, vec2(26., 19.)), edge)
+        Tool::Draw(Kind::Arrow) => {
+            p.arrow(c - vec2(11., -8.) * scale, vec2(22., -16.) * scale, edge)
         }
+        Tool::Draw(Kind::Region) => dashed_box(
+            p,
+            eg::Rect::from_center_size(c, vec2(26., 19.) * scale),
+            edge,
+        ),
         Tool::Draw(Kind::Ellipse) => {
             p.add(eg::epaint::EllipseShape {
                 center: c,
-                radius: vec2(13., 9.),
+                radius: vec2(13., 9.) * scale,
                 fill,
                 stroke: edge,
             });
@@ -70,7 +75,7 @@ fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
         }
         Tool::Draw(k) => {
             p.rect(
-                eg::Rect::from_center_size(c, vec2(26., 18.)),
+                eg::Rect::from_center_size(c, vec2(26., 18.) * scale),
                 if k == Kind::RoundRect { 5. } else { 0. },
                 fill,
                 edge,
@@ -106,8 +111,8 @@ fn section(ui: &mut Ui, label: &str, open: bool, content: impl FnOnce(&mut Ui)) 
 }
 fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Response {
     let w = ui.available_width();
-    eg::Frame::new()
-        .fill(PAPER)
+    let frame = eg::Frame::new()
+        .fill(Color::WHITE)
         .stroke((1., LINE))
         .corner_radius(6.)
         .inner_margin(eg::Margin::symmetric(7, 4))
@@ -116,12 +121,21 @@ fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Respons
                 ui.set_width(w - 16.);
                 let (area, _) = ui.allocate_exact_size(Vec2::splat(16.), eg::Sense::hover());
                 glyph(ui.painter(), Mark::Search, area.center(), 15., MUTED);
-                let text = ui.add(
-                    eg::TextEdit::singleline(query)
-                        .desired_width((w - 63.).max(50.))
-                        .frame(false)
-                        .hint_text(placeholder),
-                );
+                let available = ui.available_width() - if query.is_empty() { 0. } else { 26. };
+                let hint = match placeholder {
+                    "機器・配線を検索" if available < 110. => "機器・配線",
+                    "定義名・値で検索" if available < 110. => "定義を検索",
+                    _ => placeholder,
+                };
+                let text = ui
+                    .add(
+                        eg::TextEdit::singleline(query)
+                            .desired_width(available.max(50.))
+                            .margin(eg::Margin::symmetric(1, 2))
+                            .frame(false)
+                            .hint_text(hint),
+                    )
+                    .on_hover_text(placeholder);
                 if !query.is_empty() && ui.add(eg::Button::new("×").frame(false).small()).clicked()
                 {
                     query.clear();
@@ -129,8 +143,12 @@ fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Respons
                 text
             })
             .inner
-        })
-        .inner
+        });
+    if frame.inner.has_focus() {
+        ui.painter()
+            .rect_stroke(frame.response.rect, 6., (1.5, ACCENT), StrokeKind::Inside);
+    }
+    frame.inner
 }
 fn is_standard_name(name: &str) -> bool {
     static NAMES: std::sync::LazyLock<std::collections::HashSet<String>> =
@@ -308,9 +326,9 @@ impl App {
     fn basic_shapes(&mut self, ui: &mut Ui) {
         ui.add_space(4.);
         ui.label(emphasis("基本図形"));
-        let w = (ui.available_width() - 6.) / 7.;
+        let w = (ui.available_width() - 12.) / 7.;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 1.;
+            ui.spacing_mut().item_spacing.x = 2.;
             for kind in COMMON {
                 let tool = Tool::Draw(kind);
                 let (r, res) = ui.allocate_exact_size(vec2(w, 30.), eg::Sense::click_and_drag());
@@ -319,10 +337,17 @@ impl App {
                 if active || res.hovered() {
                     p.rect_filled(r, 4., if active { ACTIVE } else { PAPER });
                 }
+                p.rect_stroke(
+                    r,
+                    4.,
+                    (1., if active { ACCENT } else { LINE }),
+                    StrokeKind::Inside,
+                );
+                focus_ring(p, &res);
                 swatch(
                     p,
                     tool,
-                    eg::Rect::from_center_size(r.center(), Vec2::splat((w - 3.).min(23.))),
+                    eg::Rect::from_center_size(r.center(), Vec2::splat((w - 8.).min(20.))),
                     if active { ACCENT } else { INK },
                 );
                 if res.clicked() || res.drag_started_by(eg::PointerButton::Primary) {
@@ -331,7 +356,8 @@ impl App {
                         self.view.drop = Some(tool);
                     }
                 }
-                res.on_hover_text(kind_name(kind));
+                res.on_hover_cursor(eg::CursorIcon::PointingHand)
+                    .on_hover_text(kind_name(kind));
             }
         });
         ui.separator();
@@ -650,7 +676,9 @@ impl App {
             {
                 self.manage_presets();
             }
+            ui.add_space(3.);
             ui.separator();
+            ui.add_space(4.);
         }
         ui.label(emphasis(match mode {
             Mode::Rough => "アイコンを置く",
@@ -824,11 +852,11 @@ impl App {
         if items.len() > 4
             && !all
             && ui
-                .small_button(if self.lib.show_all {
+                .link(subtle(if self.lib.show_all {
                     "折りたたむ"
                 } else {
                     "ほかの定義を表示"
-                })
+                }))
                 .clicked()
         {
             self.lib.show_all ^= true;
@@ -842,6 +870,7 @@ impl App {
         if active || res.hovered() || res.has_focus() {
             p.rect_filled(r, 4., if active { ACTIVE } else { PAPER });
         }
+        focus_ring(&p, &res);
         let a = r.left_center() + vec2(6., 0.);
         let color = rgb(preset.tag_color());
         line(
@@ -1174,6 +1203,7 @@ impl App {
         if active || hover {
             p.rect_filled(rect, 5., if active { ACTIVE } else { PAPER });
         }
+        focus_ring(p, &response);
         let shape = &part.drawing.shapes[0];
         let color = if active {
             ACCENT
@@ -1199,7 +1229,7 @@ impl App {
         let name = part.name();
         let mut job = eg::text::LayoutJob::simple_singleline(
             name.into(),
-            FontId::proportional(12.5),
+            FontId::proportional(13.),
             if active { ACCENT } else { INK },
         );
         job.wrap.max_width = (main.right() - x).max(24.);

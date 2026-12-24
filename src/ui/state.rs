@@ -154,6 +154,7 @@ pub(super) struct View {
     pub offset: Vec2,
     pub map: Option<canvas::Map>,
     pub fit: bool,
+    pub fitted: Option<(u64, Vec2, f32)>,
     pub hide_drawings: bool,
     pub jump: Option<Rect>,
     pub drag: Option<canvas::Gesture>,

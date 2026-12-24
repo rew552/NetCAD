@@ -3,6 +3,7 @@ use eg::{Align2, FontId, Painter, Response, Stroke, StrokeKind};
 
 #[derive(Copy, Clone)]
 pub(super) enum Mark {
+    Help,
     Left,
     Right,
     Pointer,
@@ -141,6 +142,19 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
                 (f(18.), 16.),
             ]);
         }
+        Mark::Help => {
+            p.circle_stroke(center, size * 0.4, (1.4, color));
+            path(&[
+                (7., 7.),
+                (8., 5.7),
+                (11., 5.7),
+                (12.6, 7.),
+                (12.6, 8.8),
+                (10., 10.6),
+                (10., 11.7),
+            ]);
+            dot(10., 14.5);
+        }
         Mark::Arrow => {
             wire(3., 17., 17., 3.);
             path(&[(8., 3.), (17., 3.), (17., 12.)]);
@@ -258,10 +272,45 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
         }
     }
 }
+pub(super) fn focus_ring(p: &Painter, r: &Response) {
+    if r.has_focus() {
+        p.rect_stroke(r.rect.shrink(1.), 5., (1.5, BLUE), StrokeKind::Inside);
+    }
+}
+pub(super) fn mode_tab(ui: &mut Ui, label: &str, active: bool, width: f32) -> bool {
+    let (r, res) = ui.allocate_exact_size(vec2(width, ui.available_height()), eg::Sense::click());
+    let p = ui.painter();
+    if res.hovered() {
+        p.rect_filled(r.shrink2(vec2(1., 7.)), 5., PAPER);
+    }
+    if active {
+        p.hline(r.shrink(5.).x_range(), r.bottom() - 1.5, (3., ACCENT));
+    }
+    p.text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        label,
+        if active {
+            bold(13.5)
+        } else {
+            FontId::proportional(13.)
+        },
+        if active { ACCENT } else { MUTED },
+    );
+    focus_ring(p, &res);
+    res.on_hover_cursor(eg::CursorIcon::PointingHand).clicked()
+}
 pub(super) fn button(ui: &mut Ui, mark: Mark, label: &str, hint: &str, active: bool) -> Response {
-    let text = ui
-        .painter()
-        .layout_no_wrap(label.into(), FontId::proportional(13.), INK);
+    let color = if active { ACCENT } else { INK };
+    let text = ui.painter().layout_no_wrap(
+        label.into(),
+        if active {
+            bold(13.)
+        } else {
+            FontId::proportional(13.)
+        },
+        color,
+    );
     let w = if label.is_empty() {
         30.
     } else {
@@ -280,7 +329,7 @@ pub(super) fn button(ui: &mut Ui, mark: Mark, label: &str, hint: &str, active: b
             },
         );
     }
-    let color = if active { ACCENT } else { INK };
+    focus_ring(p, &r);
     glyph(p, mark, area.left_center() + vec2(15., 0.), 17., color);
     if !label.is_empty() {
         p.galley(
@@ -289,7 +338,8 @@ pub(super) fn button(ui: &mut Ui, mark: Mark, label: &str, hint: &str, active: b
             color,
         );
     }
-    r.on_hover_text(hint)
+    r.on_hover_cursor(eg::CursorIcon::PointingHand)
+        .on_hover_text(hint)
 }
 pub(super) fn toggle(ui: &mut Ui, label: &str, active: bool, width: f32) -> bool {
     let (area, r) = ui.allocate_exact_size(vec2(width, 30.), eg::Sense::click());
@@ -308,7 +358,8 @@ pub(super) fn toggle(ui: &mut Ui, label: &str, active: bool, width: f32) -> bool
         },
         if active { ACCENT } else { MUTED },
     );
-    r.clicked()
+    focus_ring(p, &r);
+    r.on_hover_cursor(eg::CursorIcon::PointingHand).clicked()
 }
 pub(super) fn divider(ui: &mut Ui) {
     let (r, _) = ui.allocate_exact_size(vec2(12., 22.), eg::Sense::hover());

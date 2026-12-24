@@ -227,8 +227,16 @@ fn replacing_dirty_document_can_be_cancelled_and_failed_open_keeps_state() {
 }
 
 fn draw_ui(app: &mut App, ctx: &Context, events: Vec<eg::Event>) -> eg::FullOutput {
+    draw_ui_size(app, ctx, vec2(1450., 900.), events)
+}
+fn draw_ui_size(
+    app: &mut App,
+    ctx: &Context,
+    size: Vec2,
+    events: Vec<eg::Event>,
+) -> eg::FullOutput {
     let input = eg::RawInput {
-        screen_rect: Some(eg::Rect::from_min_size(Pos2::ZERO, vec2(1450., 900.))),
+        screen_rect: Some(eg::Rect::from_min_size(Pos2::ZERO, size)),
         events,
         ..Default::default()
     };
@@ -1373,3 +1381,5 @@ fn hiding_a_current_preset_does_not_apply_it_to_new_objects() {
 }
 mod catalog_ui;
 mod shortcuts;
+
+mod visual;

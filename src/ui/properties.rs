@@ -87,17 +87,20 @@ impl App {
             Some(Target::Port(..)) => "ポート".into(),
             None => format!("{} 個を選択", selection.ids().len()),
         };
+        let link = id.and_then(|id| sheet.link(id).ok());
         ui.horizontal(|ui| {
-            let link = id.and_then(|id| sheet.link(id).ok());
-            ui.label(
-                eg::RichText::new(if link.is_some() {
-                    "配線を編集"
-                } else {
-                    "プロパティ"
-                })
-                .font(bold(14.)),
-            );
-            if link.is_some() && ui.available_width() > 120. {
+            let title = match self.target() {
+                Some(Target::Port(..)) => "ポートを編集",
+                Some(Target::Cell(_)) => "セルを編集",
+                _ if link.is_some() => "配線を編集",
+                _ if id.is_some_and(|id| sheet.shape(id).is_ok_and(|s| s.kind == Kind::Device)) => {
+                    "機器を編集"
+                }
+                _ if id.is_some() => "図形を編集",
+                _ => "選択範囲を編集",
+            };
+            ui.label(eg::RichText::new(title).font(bold(15.)));
+            if link.is_some() && ui.available_width() > 103. {
                 ui.label(subtle("この 1 本のみ"));
             }
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
@@ -108,13 +111,38 @@ impl App {
         });
         ui.separator();
         ui.horizontal(|ui| {
-            eg::Frame::new()
-                .fill(ACTIVE)
-                .corner_radius(4.)
-                .inner_margin(eg::Margin::symmetric(7, 4))
-                .show(ui, |ui| {
-                    ui.label(eg::RichText::new(name).color(ACCENT).font(bold(13.)));
+            if let Some(wire) = link {
+                ui.add_enabled_ui(!has_lock, |ui| {
+                    eg::ComboBox::from_id_salt(("relation", wire.id))
+                        .selected_text(
+                            eg::RichText::new(wire.relation.title())
+                                .font(bold(13.))
+                                .color(ACCENT),
+                        )
+                        .width((ui.available_width() - 88.).max(109.))
+                        .show_ui(ui, |ui| {
+                            for &relation in Relation::ALL {
+                                if ui
+                                    .selectable_label(wire.relation == relation, relation.title())
+                                    .clicked()
+                                    && wire.relation != relation
+                                {
+                                    let mut edit = wire.clone();
+                                    edit.relation = relation;
+                                    self.exec(Command::UpdateLink { link: edit });
+                                }
+                            }
+                        });
                 });
+            } else {
+                eg::Frame::new()
+                    .fill(ACTIVE)
+                    .corner_radius(4.)
+                    .inner_margin(eg::Margin::symmetric(7, 4))
+                    .show(ui, |ui| {
+                        ui.label(eg::RichText::new(name).color(ACCENT).font(bold(13.)));
+                    });
+            }
             if !selection.ids().is_empty() {
                 ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                     if ui
@@ -166,7 +194,8 @@ impl App {
                         if let Some(object) = id.and_then(|key| sheet.shape(key).ok()) {
                             self.ancestry(ui, sheet, object);
                         }
-                        if let Some(t) = self.target()
+                        if link.is_none()
+                            && let Some(t) = self.target()
                             && let Some(text) = self.label(t)
                         {
                             let definition = id
@@ -214,12 +243,21 @@ impl App {
                                     self.format(patch);
                                 }
                             });
-                        group(ui, "塗りと線", true, |ui| {
-                            let patch = forms::line_fields(ui, &style, true);
-                            if patch != Style::default() {
-                                self.format(patch);
-                            }
-                        });
+                        group(
+                            ui,
+                            if link.is_some() {
+                                "線種・太さ"
+                            } else {
+                                "塗りと線"
+                            },
+                            link.is_none(),
+                            |ui| {
+                                let patch = forms::line_fields(ui, &style, link.is_none());
+                                if patch != Style::default() {
+                                    self.format(patch);
+                                }
+                            },
+                        );
                         if let Some(range) = selection.range() {
                             self.cell_fields(ui, range);
                         } else {

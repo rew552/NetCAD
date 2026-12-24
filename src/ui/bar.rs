@@ -2,17 +2,44 @@ use super::*;
 use actions::kind_name;
 use widgets::*;
 fn more(ui: &mut Ui, accent: bool, content: impl FnOnce(&mut Ui)) -> (eg::Response, bool) {
-    let text = eg::RichText::new("▼")
-        .size(9.)
-        .color(if accent { Color::WHITE } else { MUTED });
-    let mut button = eg::Button::new(text)
-        .min_size(vec2(22., 30.))
-        .frame_when_inactive(false);
+    let (r, res) = ui.allocate_exact_size(vec2(24., 30.), eg::Sense::click());
+    let menu = eg::Popup::menu(&res).show(content);
+    let p = ui.painter();
     if accent {
-        button = button.fill(ACCENT).stroke(eg::Stroke::NONE);
+        p.rect_filled(
+            r,
+            eg::CornerRadius {
+                nw: 0,
+                sw: 0,
+                ne: 5,
+                se: 5,
+            },
+            if res.hovered() || menu.is_some() {
+                Color::from_rgb(4, 91, 95)
+            } else {
+                ACCENT
+            },
+        );
+        p.vline(
+            r.left(),
+            r.shrink(6.).y_range(),
+            (1., Color::from_white_alpha(130)),
+        );
+    } else if res.hovered() || menu.is_some() {
+        p.rect_filled(r, 5., ACTIVE);
     }
-    let (res, menu) = eg::containers::menu::MenuButton::from_button(button).ui(ui, content);
-    (res, menu.is_some())
+    p.text(
+        r.center(),
+        eg::Align2::CENTER_CENTER,
+        "▼",
+        eg::FontId::proportional(9.),
+        if accent { Color::WHITE } else { MUTED },
+    );
+    focus_ring(p, &res);
+    (
+        res.on_hover_cursor(eg::CursorIcon::PointingHand),
+        menu.is_some(),
+    )
 }
 impl App {
     pub fn header_bar(&mut self, ui: &mut Ui) {
@@ -33,13 +60,19 @@ impl App {
             } else {
                 (width - 810.).clamp(54., 174.)
             };
-            ui.add_sized(
-                [space, 26.],
-                eg::Label::new(eg::RichText::new(&title).color(INK))
-                    .truncate()
-                    .halign(eg::Align::Min),
-            )
-            .on_hover_text(title);
+            let mut job = eg::text::LayoutJob::simple_singleline(
+                title.clone(),
+                eg::FontId::proportional(13.),
+                INK,
+            );
+            job.wrap.max_width = (space - if self.ws.read_only() { 50. } else { 0. }).max(42.);
+            job.wrap.max_rows = 1;
+            let text = ui.painter().layout_job(job);
+            let (r, res) =
+                ui.allocate_exact_size(vec2(text.size().x.max(45.), 30.), eg::Sense::hover());
+            ui.painter()
+                .galley(r.left_center() - vec2(0., text.size().y * 0.5), text, INK);
+            res.on_hover_text(title);
             if self.ws.read_only() {
                 ui.label(eg::RichText::new("読取専用").size(11.).color(AMBER));
             }
@@ -69,12 +102,12 @@ impl App {
                 (Mode::Logical, "論理構成図", 86.),
                 (Mode::Table, "表", 39.),
             ] {
-                if toggle(ui, label, self.prefs.mode == mode, w) {
+                if mode_tab(ui, label, self.prefs.mode == mode, w) {
                     self.switch_mode(ui.ctx(), mode);
                 }
             }
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 1.;
+                ui.spacing_mut().item_spacing.x = 0.;
                 ui.add_space(10.);
                 more(ui, true, |ui| {
                     ui.set_min_width(160.);
@@ -119,6 +152,7 @@ impl App {
                     bold(13.),
                     Color::WHITE,
                 );
+                focus_ring(ui.painter(), &res);
                 if res
                     .on_hover_text("全シートを編集可能な XLSX に出力")
                     .clicked()
@@ -335,11 +369,7 @@ impl App {
                         self.search_panel(false);
                     }
                 }
-                if ui
-                    .small_button(" ? ")
-                    .on_hover_text("操作ガイド   F1")
-                    .clicked()
-                {
+                if button(ui, Mark::Help, "", "操作ガイド   F1", false).clicked() {
                     self.modal(Dialog::Help);
                 }
             });
@@ -398,11 +428,13 @@ impl App {
                                 let r = ui
                                     .add(
                                         eg::Button::new(
-                                            eg::RichText::new(label).color(if active {
-                                                ACCENT
-                                            } else {
-                                                MUTED
-                                            }),
+                                            eg::RichText::new(label)
+                                                .font(if active {
+                                                    bold(13.)
+                                                } else {
+                                                    eg::FontId::proportional(13.)
+                                                })
+                                                .color(if active { ACCENT } else { MUTED }),
                                         )
                                         .min_size(vec2(72., 27.))
                                         .frame_when_inactive(false),
@@ -545,7 +577,14 @@ impl App {
                     _ => "クリックで配置、ドラッグで大きさを指定   Esc で中止",
                 }
             };
-            ui.label(subtle(hint));
+            let space=(ui.available_width()-225.).max(70.);
+            let mut job=eg::text::LayoutJob::simple_singleline(hint.into(),eg::FontId::proportional(12.),MUTED);
+            job.wrap.max_width=space;
+            job.wrap.max_rows=1;
+            let text=ui.painter().layout_job(job);
+            let (area,res)=ui.allocate_exact_size(text.size(),eg::Sense::hover());
+            ui.painter().galley(area.min,text,MUTED);
+            res.on_hover_text(hint);
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                 ui.add_space(10.);
                 let label = if self.view.hide_drawings {

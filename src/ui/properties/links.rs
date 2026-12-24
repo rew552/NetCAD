@@ -40,32 +40,12 @@ fn endpoint_parts(sheet: &Sheet, e: &Endpoint) -> (Option<String>, String) {
 impl App {
     pub(super) fn link_fields(&mut self, ui: &mut Ui, l: &Link, doc: &Document) {
         let mut edit = l.clone();
-        eg::ComboBox::from_id_salt("relation")
-            .selected_text(edit.relation.title())
-            .width(ui.available_width() - 4.)
-            .show_ui(ui, |ui| {
-                for &relation in Relation::ALL {
-                    ui.selectable_value(&mut edit.relation, relation, relation.title());
-                }
-            });
         if l.route.unresolved {
             ui.colored_label(AMBER, "暫定経路です。経由点と障害物を確認してください。");
         }
-        ui.horizontal(|ui| {
-            for (mode, label) in [(PathMode::Orthogonal, "直交"), (PathMode::Straight, "直線")]
-            {
-                if toggle(ui, label, mode == l.mode, 67.) && mode != l.mode {
-                    self.exec(Command::SetPath {
-                        id: l.id,
-                        mode,
-                        via: vec![],
-                    });
-                }
-            }
-        });
         for (label, endpoint, other) in [
-            ("始点", &mut edit.start, &l.end),
-            ("終点", &mut edit.end, &l.start),
+            ("接続元", &mut edit.start, &l.end),
+            ("接続先", &mut edit.end, &l.start),
         ] {
             ui.horizontal_top(|ui| {
                 ui.label(subtle(label));
@@ -86,7 +66,11 @@ impl App {
                 });
             });
             ui.horizontal_wrapped(|ui| {
-                ui.add_space(30.);
+                ui.spacing_mut().button_padding = vec2(6., 2.);
+                ui.spacing_mut().interact_size.y = 24.;
+                if ui.available_width() > 223. {
+                    ui.add_space(36.);
+                }
                 if let Some(owner) = endpoint.owner().and_then(|id| self.sheet().shape(id).ok())
                     && !owner.ports.is_empty()
                 {
@@ -186,6 +170,37 @@ impl App {
                 });
             forms::attributes(ui, &mut edit.attrs, preset, keys);
         });
+        ui.horizontal(|ui| {
+            ui.label(subtle("経路"));
+            for (mode, label) in [(PathMode::Orthogonal, "直交"), (PathMode::Straight, "直線")]
+            {
+                if toggle(ui, label, mode == l.mode, 67.) && mode != l.mode {
+                    self.exec(Command::SetPath {
+                        id: l.id,
+                        mode,
+                        via: vec![],
+                    });
+                }
+            }
+        });
+        ui.checkbox(&mut edit.show_details, "属性を図中にも表示");
+        if let Some(p) = preset
+            && keys
+                .iter()
+                .any(|(k, _)| edit.attrs.contains_key(*k) && p.attrs.contains_key(*k))
+            && ui.link("定義の値に戻す").clicked()
+        {
+            for &(key, _) in keys {
+                if p.attrs.contains_key(key) {
+                    edit.attrs.remove(key);
+                }
+            }
+        }
+        ui.add_space(2.);
+        ui.label(subtle("配線名"));
+        if let Some(name) = forms::field(ui, "", &edit.name, edit.name.contains('\n')) {
+            edit.name = name;
+        }
         if edit.relation != Relation::Network {
             group(ui, "ネットワーク", false, |ui| {
                 forms::attributes(ui, &mut edit.attrs, preset, NET_KEYS);
@@ -216,7 +231,6 @@ impl App {
             }
         });
         forms::attributes(ui, &mut edit.attrs, None, &[("notes", "備考")]);
-        ui.checkbox(&mut edit.show_details, "属性を図中にも表示");
         if edit != *l {
             self.exec(Command::UpdateLink { link: edit });
         }
