@@ -1,56 +1,52 @@
 # NetCAD
 
-**Excelより速く、迷わず、綺麗にネットワーク構成図を描く。**
+NetCAD は、方眼上にインフラ構成図と表を一緒に描ける日本語のデスクトップアプリです。機器の中にカードや仮想スイッチを追加し、共有先と物理配線を別々にたどれます。作図、保存、Excel・PNG・SVG 出力はすべてローカルで動作します。Office、アカウント、ネット接続は不要です。
 
-NetCADは日本語のネットワーク構成図エディターです。方眼の上で表と図形を一緒に編集し、機器・ポート名・線・凡例を受け取った人が修正できるXLSXを作成します。作図・保存・出力はローカルで完結し、Office、アカウント、ネット接続は不要です。
+![ESXi ホストを選択。右側にホスト専用の内部部品と、2台で共用するネットワーク・データストアを表示](Docs/media/virtualization.png)
 
-**[NetCAD v0.1.0](https://github.com/rew552/NetCAD/releases/tag/v0.1.0)**　[Windows x64 用 ZIP](https://github.com/rew552/NetCAD/releases/download/v0.1.0/NetCAD-0.1.0-windows-x64.zip) · [Appleシリコン搭載Mac用 DMG](https://github.com/rew552/NetCAD/releases/download/v0.1.0/NetCAD-0.1.0-macos-arm64.dmg) · [Mac用 ZIP](https://github.com/rew552/NetCAD/releases/download/v0.1.0/NetCAD-0.1.0-macos-arm64.zip)
-
-![NetCADで物理構成図のコアスイッチを選択した画面。右側で各面のポートを設定できます。](Docs/media/editor.png)
-
-**初回リリースの検証範囲**　Appleシリコン搭載Macで作図・保存・復旧・出力を確認しました。Windows版はクロスビルド済みです。Windows 11での起動・日本語IME・高DPI表示、Windows版Excelで開いたときの修復警告の有無と再編集は[実機での確認](Docs/windows-check.md)が残っています。Windows版は未署名、Mac版はアドホック署名のみで未公証です。OSや組織の設定によっては起動できない場合があります。
+**0.2.0 開発版**　保存形式は `.ncad` の `schemaVersion: 2` です。0.1.0 の図面の読み込み・変換・旧形式での保存には対応しません。[以前のリリース](https://github.com/rew552/NetCAD/releases/tag/v0.1.0)とこのブランチの機能は異なります。Mac 版はアドホック署名で未公証、Windows 版は未署名です。[検証結果と実機での確認項目](Docs/verification-0.2.0.md)を参照してください。
 
 ## 最初の図を描く
 
-1. WindowsではZIPを展開して `NetCAD\netcad.exe` を起動します。Appleシリコン搭載MacではDMGを開き、中の `NetCAD.app` を起動します。Mac用ZIPを使う場合は展開して `NetCAD/NetCAD.app` を開きます。
-2. 「ファイル」→「サンプルを開く」で物理構成、論理構成、作業メモの3シートを試せます。白紙から始めるときは上部の「物理構成図」を選びます。
-3. 「機器」を選んで方眼をクリックし、F2で名前を変更します。右の「ポート」で「＋ 追加」を押し、面・接頭辞・開始番号・個数を指定します。もう1台を配置し、片方のポートからもう片方へドラッグして配線します。
-4. セルに文字を入力したり、Excelから表を貼り付けたりできます。文字の確定はEnter、セル内改行はAlt+Enter、取り消しはCtrl+Z。F1で操作ガイドを開けます。
-5. Ctrl+S（MacではCommand+S）で編集用の **.ncad** を保存します。DMGは読み取り専用のため、保存先はディスクイメージの外を選びます。「Excel 出力」で全シートのXLSX、「ファイル」から表示中シートのPNG・SVGを出力できます。
+1. ZIP を展開し、Windows では `NetCAD/netcad.exe`、Apple シリコン搭載 Mac では `NetCAD/NetCAD.app` を起動します。Mac の読み取り専用 DMG からも実行できます。
+2. 左の「作例を開く」または「ファイル」→「インフラ構成の作例」で、9 枚の編集できる図面を開けます。白紙から始めるなら「モジュール式スイッチ」を方眼にドラッグします。
+3. 機器を選び、右の「内部部品」→「＋ 追加」で「8ポート増設カード」を選びます。カードだけを編集するときはカード名、全体を移動するときは本体の見出しをつかみます。
+4. 別のスイッチを置き、ポートから相手のポートへドラッグします。線を選ぶと、右側で接続先、速度、媒体を変更できます。共有ネットワークやデータストアは機器の「＋ 接続」で指定します。
+5. F2 で名前やセルを編集します。Ctrl+S で編集用の `.ncad` を保存し、「Excel 出力」で全シートの XLSX を作成します。F1 で操作ガイドを開けます。
 
-[同梱する操作ガイド](Docs/portable.txt)には保存・復旧とサンプルの説明があります。
+**一式を置いてから調整する**　左の検索欄に「構成」と入力します。「外部スイッチ構成」なら Hyper-V ホストに VM、管理 OS の仮想 NIC、仮想スイッチ、SET、2 本の物理 NIC と内部接続をまとめて置けます。「ONTAP 2ノード構成」には SVM、LIF、VLAN ポート、ifgrp、物理ポートが含まれます。
 
-## できること
+**よく使う構成を共有する**　機器を選択して右クリックし、「部品として登録」で名前・分類・別名・追加候補を設定します。左の「部品集」から書き出した `.ncadlib` を別の端末に取り込めます。標準 86 点と自作部品は同じ形式です。[部品の作成と共有](Docs/parts.md)に最小の定義例があります。
 
-- **図と表**　ラフ、論理構成図、物理構成図、表の切り替え。セル結合・罫線・書式、範囲のコピー・移動・展開、行列の挿入・削除、整列、検索・置換。
-- **配線**　四面のポート、直交・直線配線、障害物の回避と手動調整、LAG、チーミング、ブレークアウト。機器の移動に接続先が追従します。
-- **論理構成**　セグメント、VLANのトランクタグ、文書内のスタイル定義、図から作る凡例。機器・配線の属性を一覧から検索できます。
-- **外部操作**　[CLI・MCP](Docs/cli.md)から保存済み図面の確認・編集・出力ができます。[サンプルJSON](examples/commands.json)で2台の機器を接続できます。
+## どんな図を描けるか
 
-## Excelとのやり取り
+| 作図の対象 | 作例で試せる操作 |
+|---|---|
+| ネットワーク・セキュリティ | 冗長 FW、VLAN、LAG、負荷分散、増設カード、48 ポート、分岐ケーブルを編集 |
+| サーバー・設備・クラウド | ラック、NIC、HBA、パッチパネル、PDU の配線やサブネットへの所属を変更 |
+| vSphere・Hyper-V | vSwitch、ポートグループ、vmk、vmnic、共有 vDS や外部・内部・プライベートスイッチを配置 |
+| ストレージ | ONTAP の LIF の所属と使用ポート、NFS・SMB・iSCSI・FC の利用先を追跡 |
+| ディスクシェルフ | IOM ごとに SAS の A 系・B 系を結び、片方の接続先を変更 |
 
-出力例をダウンロードできます。 [物理構成・論理構成・作業メモ](https://github.com/rew552/NetCAD/releases/download/v0.1.0/NetCAD.xlsx) · [四面配置・48ポート・分岐配線](https://github.com/rew552/NetCAD/releases/download/v0.1.0/Port-Test.xlsx)
+![SAS の A 系の配線を選択し、右側に両端の機器とポート、速度、媒体を表示](Docs/media/sas.png)
 
-グリッドはExcelのセル、機器とポートはグループ内の図形と文字、配線はコネクタ・線分として出力します。複雑な配線は線分に分かれるため、Excelで機器を移動した後に経路の調整が必要な場合があります。利用者が追加したSVGはXLSXではPNGに変換します。
+## Excel とのやり取り
 
-Excelからの貼り付けはタブ区切りの文字列に対応します。数式に見える値も文字列です。任意の既存ブックの読み込み、数式の計算、Excelで行った変更の逆取り込みは対象外です。編集を続けるときは .ncad を使ってください。
+- [ショートカット一覧](Docs/shortcuts.md)　セルの Ctrl+D / R は選択範囲を下 / 右へ埋めます。機器ごと増やすには右下のハンドルか「繰り返し展開」を使います。Ctrl+6 で図形の背面にあるセルを編集できます。
+- [XLSX 出力の範囲](Docs/13-export.md)　方眼はセル、機器と内部部品は入れ子のグループ、ポート名や凡例は編集可能な文字と図形になります。複雑な配線は線分に分かれるため、Excel で移動後に経路の調整が必要な場合があります。利用者が追加した SVG は PNG に変換します。
+- Excel からはタブ区切りの文字列を貼り付けられます。数式の計算、任意のブックの読み込み、Excel での変更の逆取り込みは対象外です。
 
 ## ソースから実行
-
-Rustと各OSのネイティブ開発環境を用意します。動作確認に使ったRustは1.100.1です。
 
 ```sh
 cargo run --locked --bin netcad
 cargo test --locked --all-targets --all-features
-cargo run --locked --bin netcad-cli -- --help
+cargo run --locked --bin netcad-cli -- sample Infrastructure.ncad --infrastructure
+cargo run --locked --bin netcad-cli -- export Infrastructure.ncad Infrastructure.xlsx
 ```
 
-- [ビルド・テスト・ZIPとDMGの作成](Docs/development.md)
-- [仕様書索引](Docs/README.md)と[製品概要](Docs/01-product.md)
-- [実装上の判断記録](Docs/decisions.md)と[技術構成](Docs/15-architecture.md)
-- [検証結果・未検証の項目](Docs/18-testing.md#開発時の検証記録)
-- [開発エージェント向けルール](AGENTS.md)
+[同梱ガイド](Docs/portable.txt) · [CLI・MCP](Docs/cli.md) · [ビルドと検証](Docs/development.md) · [仕様書索引](Docs/README.md) · [判断記録](Docs/decisions.md) · [開発ルール](AGENTS.md)
 
 ## ライセンス
 
-Apache License 2.0 (Apache-2.0)。詳細は [LICENSE](LICENSE) および [第17章](Docs/17-nonfunctional.md) を参照してください。第三者の依存・素材については個別のライセンスに従います。
+Apache License 2.0 (Apache-2.0)。詳細は [LICENSE](LICENSE) と [第17章](Docs/17-nonfunctional.md) を参照してください。第三者の依存・素材はそれぞれのライセンスに従います。

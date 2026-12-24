@@ -54,3 +54,9 @@
 | D48 | 配布用バイナリは通常のビルド先の下に専用の portable ディレクトリを設けて作る | 通常テストと同時にビルドした際、コンソール用の実行ファイルがパス置換前のものに入れ替わり、ZIP検査で出力を停止した。出力先を分け、検査のアサーションが無効なときも失敗させる。初回のビルド時間とキャッシュ容量は増える。 |
 | D49 | Appleシリコン搭載Macには検査済みZIPを展開した読み取り専用DMGも用意する | 同期対象の書類フォルダーで展開後のアプリに拡張属性が付き、厳密な署名検査に失敗した。DMGから直接起動して検査した。保存先は別の書き込み可能な場所を選ぶ。署名・公証の範囲はD21と同じ。 |
 | D50 | [v0.1.0](https://github.com/rew552/NetCAD/releases/tag/v0.1.0) を初回のGitHubリリースとする | D21・D49の配布物を検証時と同じ内容で公開する。各パッケージのSHA-256とXLSX出力例を添付する。OSの署名・公証の状況と、Windows版アプリ・Excelの実機試験が未実施であることを明記する。 |
+| D51 | 0.2.0 で図面を `schemaVersion: 2` に統一する | 所属と接続の種類を文書で区別する。旧形式には所属と共有先を区別する情報がない。旧版の読込・変換・保存は対象外とし、新しい形式の検査と保存に絞る。 |
+| D52 | 本体と内部部品は明示的な所属、共有先は端点の ID で表す | [Visio のコンテナー](https://support.microsoft.com/ja-jp/visio/clarify-the-structure-of-diagrams-by-using-containers-and-lists)を参考に、本体を動かすと内部部品も動くようにした。普通のコピーで選択外の共有先との接続を作らず、毎回の引き継ぎ確認を省く。 |
+| D53 | 標準・自作の部品集を同じ `.ncadlib` にする | [draw.io の図形登録](https://www.drawio.com/docs/manual/editor/panels/scratchpad/)と [Visio のステンシル共有](https://support.microsoft.com/ja-jp/visio/create-save-and-share-custom-stencils)を参考に、実際に描いた構成を再利用する。追加候補は任意とし、機種ごとの判定を組み込まずに部品を増やせる。 |
+| D54 | 右側で選択した機器、内部部品、ポート、接続、セルを編集する | [draw.io の書式パネル](https://www.drawio.com/docs/manual/editor/panels/format-panel/)を参考に、選択した対象によって必要な項目を切り替える。接続先は親機器からの名前で表示し、同名の部品を区別できるようにした。 |
+| D55 | キーが競合するときは [Excel の操作](https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel)を優先する | Ctrl+D / R はセル範囲内のコピー、図形を含む範囲一式の複製は展開ハンドル・メニューに残す。変換中や入力欄ではキャンバスの操作を抑える。[割当と実測](shortcuts.md)を分けて記録する。 |
+| D56 | 図形とポートの編集性を維持して XLSX 内のグループを入れ子にする | グループ内の文字や線を個別に変更できる構造を作る。Open XML SDK での検査・編集と Windows 版デスクトップ Excel での動作は個別に判定する。[実機手順](windows-check.md)を参照。 |
