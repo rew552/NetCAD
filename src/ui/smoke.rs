@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 57;
+const CAMPUS: usize = 63;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const WARMUP: u32 = 30;
@@ -445,7 +445,14 @@ impl eframe::App for Capture {
                         .unwrap()
                         .id();
                     self.app.place_part(id, pt(3, 3), None);
-                    let hba = self.app.sheet().shapes[1].id;
+                    let hba = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.name == "HBA-A")
+                        .unwrap()
+                        .id;
                     self.app.objects(vec![hba], None);
                     self.app.view.fit = true;
                 }
@@ -456,6 +463,7 @@ impl eframe::App for Capture {
                 28 => {
                     ctx.set_zoom_factor(1.);
                     self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
                     self.app.lib.parts = Parts::Templates;
                     let id = self
                         .app
@@ -646,6 +654,45 @@ impl eframe::App for Capture {
                     self.app.cell(pt(0, 0), false);
                     self.app.prefs.grid = false;
                     self.app.view.fit = true;
+                }
+                57..=60 => {
+                    let key = ["architecture", "wiring", "routing", "trunk"][self.step - 57];
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example(key).unwrap();
+                    self.app.prefs.mode = sample::example_info(key).unwrap().usage.into();
+                    self.app.lib.parts = Parts::Templates;
+                    let sheet = self.app.sheet();
+                    let id = match self.step {
+                        57 => sheet.links[0].id,
+                        58 => sheet.links[1].id,
+                        59 => {
+                            sheet
+                                .shapes
+                                .iter()
+                                .find(|s| s.name == "PG-業務")
+                                .unwrap()
+                                .id
+                        }
+                        _ => {
+                            sheet
+                                .shapes
+                                .iter()
+                                .find(|s| s.kind == Kind::Lag)
+                                .unwrap()
+                                .id
+                        }
+                    };
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                61 | 62 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = if self.step == 61 {
+                        Mode::Rough
+                    } else {
+                        Mode::Logical
+                    };
+                    self.app.show_examples();
                 }
                 COMPOSITE => {
                     self.app = App::default();

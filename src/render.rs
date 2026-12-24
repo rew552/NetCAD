@@ -371,7 +371,11 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
         .iter()
         .filter_map(|id| items.remove(id))
         .collect();
-    if sheet.shapes.iter().any(|s| s.container) {
+    if sheet
+        .shapes
+        .iter()
+        .any(|s| s.container || s.kind == Kind::Region)
+    {
         // Draw enclosures behind their contents, including any internal cables.
         let by_id: HashMap<_, _> = sheet.shapes.iter().map(|s| (s.id, s)).collect();
         items.sort_by_cached_key(|item| match by_id.get(&item.id) {

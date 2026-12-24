@@ -2,7 +2,7 @@ use super::*;
 pub(super) fn default_link(mode: Mode, port_drag: bool) -> Option<Relation> {
     match (mode, port_drag) {
         (_, true) | (Mode::Physical, false) => Some(Relation::Physical),
-        (Mode::Logical, false) => Some(Relation::Network),
+        (Mode::Logical | Mode::Rough, false) => Some(Relation::Network),
         _ => None,
     }
 }
@@ -203,6 +203,10 @@ impl App {
         link.relation = relation;
         link.mode = mode;
         link.preset = preset;
+        if self.prefs.mode == Mode::Rough && relation == Relation::Network && preset.is_none() {
+            link.arrow = true;
+            link.style.dashed = Some(false);
+        }
         let id = link.id;
         if self.exec(Command::AddLink { link }) {
             self.prefs.used(Tool::Link(mode));

@@ -482,14 +482,21 @@ fn generic_topologies_keep_real_endpoints_and_distinct_connection_types() {
     let library = Library::standard().unwrap();
     for (name, physical, network, storage) in [
         ("冗長ネットワーク", 5, 0, 0),
-        ("拠点間 VPN", 2, 1, 0),
+        ("冗長ファイアウォール", 2, 0, 0),
+        ("LAG と 802.1Q トランク", 2, 0, 0),
+        ("2サブネット構成", 0, 5, 0),
+        ("拠点間 VPN", 0, 3, 0),
+        ("拠点の回線と LAN", 4, 0, 0),
+        ("スイッチスタック", 2, 0, 0),
+        ("サーバーと ToR", 4, 0, 0),
         ("無線 LAN と PoE", 3, 0, 0),
-        ("負荷分散と DB", 0, 4, 0),
+        ("負荷分散と DB", 0, 5, 0),
         ("サーバークラスター", 0, 1, 2),
         ("仮想化ホストと VM", 0, 3, 0),
-        ("SAN 二重化", 4, 0, 1),
+        ("SAN 二重化", 6, 0, 0),
+        ("SAN の LUN 利用", 0, 4, 1),
         ("ファイル共有", 0, 0, 2),
-        ("バックアップと遠隔複製", 0, 1, 2),
+        ("バックアップと遠隔複製", 0, 3, 0),
         ("電源 A・B 二系統", 4, 0, 0),
     ] {
         let p = named(&library, name);
@@ -521,7 +528,7 @@ fn generic_topologies_keep_real_endpoints_and_distinct_connection_types() {
                     assert!(used.insert(end.port_id().unwrap()), "{name}");
                 }
             }
-            if name == "SAN 二重化" && l.relation == Relation::Storage {
+            if name == "SAN の LUN 利用" && l.relation == Relation::Storage {
                 assert_eq!(sheet.shape(l.end.owner().unwrap()).unwrap().name, "LUN 01");
             }
         }
@@ -575,9 +582,9 @@ fn registered_topology_keeps_each_devices_own_addition_candidates() {
             .map(|id| imported.get(*id).unwrap().name())
             .collect::<Vec<_>>()
     };
-    assert!(choices(host).contains(&"NIC"));
+    assert!(choices(host).contains(&"ホスト NIC"));
     assert!(choices(storage).contains(&"LUN"));
-    assert!(!choices(storage).contains(&"NIC"));
+    assert!(!choices(storage).contains(&"ホスト NIC"));
     assert_eq!(dst.sheet().links.len(), 3);
     assert_eq!(dst.sheet().children(storage.id).count(), 1);
 }
@@ -939,4 +946,129 @@ fn bundled_sas_extent_includes_the_outer_cable_and_places_at_the_origin() {
     let mut e = Editor::new();
     place(&mut e, stack, pt(0, 0), None);
     assert!(e.sheet().links.iter().all(|l| !l.route.unresolved));
+}
+
+#[test]
+fn examples_convey_declared_purpose() {
+    use netcad::parts::DiagramUse::*;
+    let lib = parts::Bundled::load().unwrap().all;
+    for p in &lib.parts {
+        assert!(!p.uses.is_empty(), "{}", p.name());
+        if !p.is_template() {
+            continue;
+        }
+        assert_eq!(p.uses.len(), 1, "{}", p.name());
+        let s = &p.drawing;
+        assert!(!s.links.is_empty(), "{}", p.name());
+        for l in &s.links {
+            assert!(
+                l.start.owner().is_some() && l.end.owner().is_some(),
+                "{}",
+                p.name()
+            );
+            assert!(!l.route.unresolved, "{}", p.name());
+            match p.uses[0] {
+                Physical => {
+                    assert_eq!(l.relation, Relation::Physical, "{}", p.name());
+                    assert!(
+                        l.start.port_id().is_some() && l.end.port_id().is_some(),
+                        "{}",
+                        p.name()
+                    );
+                    let attrs = p.document().attributes(l.preset, &l.attrs);
+                    assert!(
+                        attrs.contains_key("medium") || attrs.contains_key("standard"),
+                        "{}: {}",
+                        p.name(),
+                        l.name
+                    );
+                }
+                Logical => {
+                    assert_ne!(l.relation, Relation::Physical, "{}", p.name());
+                    assert!(
+                        l.start.port_id().is_none() && l.end.port_id().is_none(),
+                        "{}",
+                        p.name()
+                    );
+                }
+                Rough => {
+                    assert!(l.arrow && !l.name.is_empty(), "{}", p.name());
+                    assert!(
+                        s.shapes
+                            .iter()
+                            .all(|s| matches!(s.kind, Kind::Icon | Kind::Region | Kind::Text))
+                    );
+                }
+            }
+        }
+    }
+    let stack = &named(&lib, "スイッチスタック").drawing;
+    for line in &stack.links {
+        let port = |e: &Endpoint| {
+            stack
+                .shape(e.owner().unwrap())
+                .unwrap()
+                .ports
+                .iter()
+                .find(|p| Some(p.id) == e.port_id())
+                .unwrap()
+                .name
+                .as_str()
+        };
+        assert_ne!(port(&line.start), port(&line.end));
+    }
+    let san = &named(&lib, "SAN 二重化").drawing;
+    assert!(san.shapes.iter().all(|s| !s.name.contains("LUN")));
+    for fabric in ["Fabric A", "Fabric B"] {
+        let id = san.shapes.iter().find(|s| s.name == fabric).unwrap().id;
+        let mut paths = san
+            .links
+            .iter()
+            .filter(|l| l.start.owner() == Some(id))
+            .map(|l| san.shape(l.end.owner().unwrap()).unwrap().name.as_str())
+            .collect::<Vec<_>>();
+        paths.sort();
+        assert_eq!(paths, ["CTL-A", "CTL-B"]);
+    }
+    let fs = &named(&lib, "ファイル共有").drawing;
+    let nfs = fs
+        .shapes
+        .iter()
+        .find(|s| s.attrs.get("protocol").is_some_and(|v| v == "NFS"))
+        .unwrap();
+    assert_eq!(nfs.attrs["path"], "/project");
+}
+
+#[test]
+fn template_connections_are_individually_traceable() {
+    let lib = parts::Bundled::load().unwrap().all;
+    for p in lib.parts.iter().filter(|p| p.is_template()) {
+        let mut e = Editor::new();
+        place(&mut e, p, pt(2, 2), None);
+        for sheet in [&p.drawing, e.sheet()] {
+            let mut spans = std::collections::HashMap::new();
+            for (i, l) in sheet.links.iter().enumerate() {
+                for v in l.route.points.windows(2) {
+                    let (a, b) = (v[0], v[1]);
+                    for (fixed, start, end, horizontal) in
+                        [(a.y, a.x, b.x, true), (a.x, a.y, b.y, false)]
+                    {
+                        if (horizontal && a.y != b.y) || (!horizontal && a.x != b.x) {
+                            continue;
+                        }
+                        for at in start.min(end)..start.max(end) {
+                            if let Some(j) = spans.insert((fixed, at, horizontal), i) {
+                                assert_eq!(
+                                    i,
+                                    j,
+                                    "{} connections {i} and {j} overlap, {a:?}–{b:?}",
+                                    p.name()
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

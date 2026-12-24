@@ -40,6 +40,27 @@ fn endpoint_parts(sheet: &Sheet, e: &Endpoint) -> (Option<String>, String) {
 impl App {
     pub(super) fn link_fields(&mut self, ui: &mut Ui, l: &Link, doc: &Document) {
         let mut edit = l.clone();
+        let flow = self.prefs.mode == Mode::Rough
+            && l.relation == Relation::Network
+            && l.trunk.is_empty()
+            && l.preset.is_none()
+            && l.attrs.keys().all(|k| k == "role");
+        if flow || l.arrow {
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut edit.arrow, "終点に矢印");
+                if ui.button("向きを反転").clicked() {
+                    std::mem::swap(&mut edit.start, &mut edit.end);
+                    edit.route.via.reverse();
+                    edit.route.points.reverse();
+                }
+            });
+        }
+        if flow {
+            ui.label(subtle("線のラベル"));
+            if let Some(name) = forms::field(ui, "", &edit.name, edit.name.contains('\n')) {
+                edit.name = name;
+            }
+        }
         for group in doc.sheets[self.index()]
             .shapes
             .iter()
@@ -153,6 +174,16 @@ impl App {
                 .on_hover_text("機器や共有先を変更。特定のポートは「ポート変更」で選択");
             });
         }
+        if flow {
+            if ui.button("経路を自動調整").clicked() {
+                edit.route.via.clear();
+                edit.mode = PathMode::Orthogonal;
+            }
+            if edit != *l {
+                self.exec(Command::UpdateLink { link: edit });
+            }
+            return;
+        }
         let preset = l.preset.and_then(|id| doc.preset(id).ok());
         let (label, keys) = match edit.relation {
             Relation::Physical => ("速度・媒体", PHYS_KEYS),
@@ -247,6 +278,9 @@ impl App {
             });
         }
         group(ui, "経路と定義", false, |ui| {
+            if !flow && !l.arrow {
+                ui.checkbox(&mut edit.arrow, "終点に矢印");
+            }
             forms::attributes(ui, &mut edit.attrs, None, &[("role", "凡例の説明")]);
             if ui.button("自動配線に戻す").clicked() {
                 self.exec(Command::SetPath {

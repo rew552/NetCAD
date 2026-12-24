@@ -405,6 +405,14 @@ pub fn link(doc: &Document, l: &Link) -> Item {
     item.group = false;
     item.unresolved = l.route.unresolved;
     item.polyline(p, &l.display_style(doc));
+    if l.arrow
+        && let Some(Primitive {
+            geom: Geometry::Line { arrow, .. },
+            ..
+        }) = item.parts.last_mut()
+    {
+        *arrow = true;
+    }
     item
 }
 pub fn breakout(doc: &Document, b: &Breakout) -> Item {

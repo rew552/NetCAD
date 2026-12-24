@@ -109,6 +109,16 @@ fn write_templates(dir: &std::path::Path, library: &parts::Library) -> Result<()
     storage::Lease::acquire(&file)?.save(e.doc(), None)?;
     let (doc, _) = storage::read(&file)?;
     ensure!(e.doc() == &doc, "テンプレートの再読込に失敗しました");
+    for (index, sheet) in doc.sheets.iter().enumerate() {
+        println!("template-{:02}  {}", index + 1, sheet.name);
+        for kind in ["svg", "png"] {
+            export::write(
+                &dir.join(format!("template-{:02}.{kind}", index + 1)),
+                &doc,
+                index,
+            )?;
+        }
+    }
     export::write(&dir.join("Templates.xlsx"), &doc, 0)?;
     Ok(())
 }

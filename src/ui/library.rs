@@ -318,7 +318,9 @@ impl App {
                 if panel == Panel::Definitions {
                     self.presets(ui);
                 } else {
-                    self.parts(ui);
+                    // Collapsing headers are persisted independently of the scroll offset.
+                    // Returning to a view restores only that diagram's expanded sections.
+                    ui.push_id(("parts", self.prefs.mode as u8), |ui| self.parts(ui));
                 }
             });
     }
@@ -639,11 +641,13 @@ impl App {
         let generic = &all.parts[..self.catalog.generic_count];
         let matches = |p: &&parts::Part| p.uses.iter().any(|&u| Mode::from(u) == mode);
         if self.lib.parts == Parts::Templates {
-            for (usage, title) in [
+            let mut views = [
                 (Mode::Rough, "ラフ"),
                 (Mode::Physical, "物理構成図"),
                 (Mode::Logical, "論理構成図"),
-            ] {
+            ];
+            views.sort_by_key(|(usage, _)| *usage != mode);
+            for (usage, title) in views {
                 section(ui, title, usage == mode || mode == Mode::Table, |ui| {
                     for p in generic.iter().filter(|p| {
                         p.is_template() && p.uses.iter().any(|&u| Mode::from(u) == usage)
@@ -694,14 +698,23 @@ impl App {
         }));
         let featured: &[&str] = match mode {
             Mode::Rough => &[
+                "icon-users",
                 "icon-pc",
                 "icon-cloud",
+                "icon-lb",
                 "icon-server",
+                "icon-database",
                 "icon-switch",
                 "icon-firewall",
                 "icon-storage",
             ],
-            Mode::Logical => &["switch", "bridge", "guest", "hypervisor"],
+            Mode::Logical => &[
+                "logical_switch",
+                "logical_l3",
+                "bridge",
+                "guest",
+                "hypervisor",
+            ],
             _ => &["switch", "server", "storage", "shelf"],
         };
         let key =

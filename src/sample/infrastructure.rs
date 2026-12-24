@@ -63,13 +63,15 @@ impl Example {
         self.bar(rect(5, 1, width - 4, 2), title, "#183651", "#FFFFFF", 21)?;
         self.bar(rect(1, 3, width, 1), description, "#E9F2F6", "#34556B", 13)
     }
-    fn place(&mut self, key: &str, parent: Option<Id>, at: Point, name: &str) -> Result<Id> {
-        let p = self
-            .lib
+    fn part(&self, key: &str) -> Result<&parts::Part> {
+        self.lib
             .parts
             .iter()
             .find(|p| p.aliases.first().is_some_and(|s| s == key))
-            .ok_or_else(|| Error::invalid(format!("標準部品がありません。{key}")))?;
+            .ok_or_else(|| Error::invalid(format!("標準部品がありません。{key}")))
+    }
+    fn place(&mut self, key: &str, parent: Option<Id>, at: Point, name: &str) -> Result<Id> {
+        let p = self.part(key)?;
         let first = self.sheet().shapes.len();
         self.e.apply(&[PlacePart {
             part: Box::new(p.clone()),
@@ -149,7 +151,20 @@ impl Example {
     }
     fn legend(&mut self, x: i32, y: i32, w: i32) -> Result<()> {
         let mut shape = Shape::new(Kind::Legend, "凡例", rect(x, y, w, 1));
-        shape.entries = self.e.doc().legend_candidates(self.sheet(), &[]);
+        // The segments already print their VLAN and subnet in the band.
+        let ids: Vec<_> = self
+            .sheet()
+            .order
+            .iter()
+            .copied()
+            .filter(|id| {
+                !self
+                    .sheet()
+                    .shape(*id)
+                    .is_ok_and(|s| s.kind == Kind::Segment && s.show_details)
+            })
+            .collect();
+        shape.entries = self.e.doc().legend_candidates(self.sheet(), &ids);
         shape.vertical = true;
         shape.style.stroke = Some("#ADC5D2".into());
         self.e.apply(&[AddShape { shape }])
@@ -167,59 +182,28 @@ impl Example {
     fn network(&mut self) -> Result<()> {
         self.start(
             "冗長ネットワーク",
-            "ネットワーク    冗長ファイアウォールと負荷分散",
-            "上段のスイッチから FW までの二重化、HA 用接続、業務サービスの経路を分けて表示。",
-            58,
+            "物理配線    2 台の上流スイッチと FW ペア",
+            "各 FW を両方のスイッチに接続。FW 間は HA 同期のみ。下流とコア側の相互接続、経路制御は省略。",
+            54,
         )?;
-        let a = self.put("firewall", 6, 20, "FW-A")?;
-        let b = self.put("firewall", 40, 20, "FW-B")?;
-        let mut ports = self.sheet().shape(b)?.ports.clone();
-        ports[4].side = Left;
-        self.e.apply(&[SetPorts {
-            shape: b,
-            ports,
-            confirm: false,
-        }])?;
-        self.cable((a, 4), (b, 4), "HA", "")?;
-        for (i, fw) in [a, b].into_iter().enumerate() {
-            let x = 6 + i as i32 * 34;
-            let sw = self.put("switch", x, 6, &format!("Core-0{}", i + 1))?;
-            let mut members = vec![];
-            for n in 0..2 {
-                let id = self.cable((sw, n), (fw, n), "", "10G SR")?;
-                members.push(id);
-                let mut link = self.sheet().link(id)?.clone();
-                link.trunk = vec![preset(&self.e, "業務系"), preset(&self.e, "管理系")];
-                self.e.apply(&[UpdateLink { link }])?;
-            }
-            let lag = Shape::automatic_bundle(Kind::Lag, format!("LAG {}", i + 1), members);
-            self.e.apply(&[AddShape { shape: lag }])?;
-        }
-        let lb = self.put("lb", 23, 34, "LB-01")?;
-        for (i, fw) in [a, b].into_iter().enumerate() {
-            self.wire(
-                self.port(fw, 2)?,
-                face(lb, if i == 0 { Left } else { Right }, 4),
-                Network,
-                "業務系",
-                "",
-            )?;
-            let server = self.put("server", 7 + 29 * i as i32, 47, &format!("WEB-0{}", i + 1))?;
-            self.wire(
-                self.port(lb, i + 1)?,
-                face(server, Top, 7),
-                Network,
-                "HTTPS",
-                "",
-            )?;
-        }
-        self.legend(1, 54, 58)
+        self.put("redundant_lan", 3, 6, "")?;
+        self.legend(1, 35, 54)
+    }
+    fn trunk(&mut self) -> Result<()> {
+        self.start(
+            "LAG とトランク",
+            "物理配線    スイッチ間のリンク集約",
+            "同じ 2 台のスイッチの 6・7 番を 1 組に集約。VLAN 10 と 20 をタグ付きで通す例。",
+            48,
+        )?;
+        self.put("lag_trunk", 13, 6, "")?;
+        self.legend(1, 35, 48)
     }
     fn expansion(&mut self) -> Result<()> {
         self.start(
             "増設・分岐",
             "物理配線    増設カードとブレークアウト",
-            "シャーシ内の増設カードは個別に選択可能。下段は 48 ポート機器。",
+            "Slot 1 は 10 GbE。Slot 2 は 100G を 4 本の 25G に分岐。下段は 48 ポートの機器。",
             54,
         )?;
         let chassis = self.put("chassis", 3, 6, "Modular SW-01")?;
@@ -239,25 +223,151 @@ impl Example {
     fn rack(&mut self) -> Result<()> {
         self.start(
             "ラックと設備",
-            "サーバー設備    NIC・HBA・電源の接続",
-            "装着先はラックと筐体の内側、接続先はポート間の配線で表示。",
-            62,
+            "物理配線    LAN・FC・電源の接続先",
+            "NIC と HBA は各 1 枚の抜粋。FC は 2 系統へ分離。電源ユニットは別系統の PDU へ。パネルの先と UPS は省略。",
+            68,
         )?;
-        let rack = self.put("rack", 3, 6, "Rack A")?;
-        self.size(rack, 58, 18)?;
-        let sv = self.inside(rack, "server_io", 5, 10, "AP-01")?;
+        let rack = self.put("rack", 5, 6, "Rack A")?;
+        self.size(rack, 58, 17)?;
+        let sv = self.inside(rack, "server_io", 7, 10, "AP-01")?;
         let nic = self.child(sv, "NIC 1")?;
         let hba = self.child(sv, "FC HBA")?;
-        let psu = self.child(sv, "PSU")?;
-        let panel = self.put("patch", 6, 32, "Patch 01")?;
-        let fc = self.put("fc", 24, 32, "FC-SW-01")?;
-        let pdu = self.put("pdu", 42, 32, "PDU A")?;
-        for i in 0..2 {
-            self.cable((nic, i), (panel, i + 1), "", "10G SR")?;
-            self.cable((hba, i), (fc, i + 1), "", "FC")?;
-            self.cable((psu, i), (pdu, i + 1), "", "")?;
+        let panel = self.put("patch", 3, 34, "Patch 01")?;
+        for (i, suffix) in ["A", "B"].into_iter().enumerate() {
+            let fc = self.put("fc", 21 + 12 * i as i32, 34, &format!("FC-SW-{suffix}"))?;
+            self.size(fc, 10, 8)?;
+            let psu = self.child(sv, &format!("PSU-{suffix}"))?;
+            let pdu = self.put("pdu", 45 + 12 * i as i32, 34, &format!("PDU-{suffix}"))?;
+            let mut ports = self.sheet().shape(pdu)?.ports.clone();
+            ports.truncate(5);
+            self.e.apply(&[SetPorts {
+                shape: pdu,
+                ports,
+                confirm: false,
+            }])?;
+            self.size(pdu, 10, 5)?;
+            self.cable((nic, i), (panel, i + 3), "", "10G SR")?;
+            let id = self.cable((hba, i), (fc, 1), "", "")?;
+            let mut link = self.sheet().link(id)?.clone();
+            for (k, v) in [
+                ("speed", "32GFC"),
+                ("medium", "MMF"),
+                ("standard", "32GFC-SW"),
+            ] {
+                link.attrs.insert(k.into(), v.into());
+            }
+            link.style.stroke = Some("#695193".into());
+            self.e.apply(&[UpdateLink { link }])?;
+            let id = self.cable((psu, 0), (pdu, 0), &format!("系統 {suffix}"), "")?;
+            let mut link = self.sheet().link(id)?.clone();
+            link.attrs.insert("medium".into(), "AC".into());
+            link.style.stroke = Some("#995214".into());
+            self.e.apply(&[UpdateLink { link }])?;
         }
-        self.legend(1, 43, 62)
+        self.legend(1, 44, 68)
+    }
+    fn architecture(&mut self) -> Result<()> {
+        self.start("業務システム 概要","業務システム    利用者から DB まで",
+            "利用者からの要求を入口で 2 台の Web サーバーに振り分け、共通の DB を利用。矢印は要求の向き。応答と待機系は省略。", 66)?;
+        self.put("web_tier", 3, 6, "")?;
+        self.legend(1, 31, 66)
+    }
+    fn wiring(&mut self) -> Result<()> {
+        self.start(
+            "業務システム 配線",
+            "業務システム    ESXi ホストの物理配線",
+            "独立した 2 台の ToR に 1 本ずつ接続。LAG は未使用。上流の配線は省略。",
+            50,
+        )?;
+        self.put("dual_tor", 4, 6, "")?;
+        for i in 1..=2 {
+            let id = self.named(&format!("Host-0{i}"))?;
+            self.rename(id, &format!("ESXi-0{i}"))?;
+            let mut ports = self.sheet().shape(id)?.ports.clone();
+            for (j, port) in ports.iter_mut().enumerate() {
+                port.name = format!("vmnic{j}");
+            }
+            self.e.apply(&[SetPorts {
+                shape: id,
+                ports,
+                confirm: false,
+            }])?;
+        }
+        self.legend(1, 36, 50)
+    }
+    fn named(&self, name: &str) -> Result<Id> {
+        self.sheet()
+            .shapes
+            .iter()
+            .find(|s| s.name == name)
+            .map(|s| s.id)
+            .ok_or_else(|| Error::invalid(format!("作例の部品がありません。{name}")))
+    }
+    fn routing(&mut self) -> Result<()> {
+        self.start("業務システム 経路", "業務システム    ESXi-01 の業務系と管理系",
+            "Web-01 と DB-01 は同じホスト・VLAN で通信。各セグメントのデフォルトゲートウェイと、ホスト側のアップリンク候補を表示。", 66)?;
+        let host = self.put("esxi_std", 18, 6, "ESXi-01")?;
+        let pg = self.named("PG-業務")?;
+        let guest = self.part("guest_vnic")?;
+        let index = self.sheet().shapes.len();
+        self.e.apply(&[PlacePartConnected {
+            part: Box::new(guest.clone()),
+            parent: host,
+            source: guest
+                .connection
+                .as_ref()
+                .ok_or_else(|| Error::invalid("VM の接続元がありません"))?
+                .source,
+            target: pg,
+        }])?;
+        self.rename(self.sheet().shapes[index].id, "DB-01")?;
+        self.rename(self.named("VM-01")?, "Web-01")?;
+        let l3 = self.put("logical_l3", 2, 36, "L3 境界")?;
+        self.size(l3, 64, 9)?;
+        let mut shape = self.sheet().shape(l3)?.clone();
+        shape.style.align = Some(Align::Left);
+        self.e.apply(&[UpdateShape { shape }])?;
+        for (name, vlan, x, side, ink) in [
+            ("業務", "20", 2, Left, "#265C9B"),
+            ("管理", "10", 53, Right, "#157049"),
+        ] {
+            let mut segment = Shape::new(Kind::Segment, format!("{name} LAN"), rect(x, 25, 13, 4));
+            segment
+                .attrs
+                .insert("subnet".into(), format!("10.{vlan}.0.0/24"));
+            segment.attrs.insert("vlan".into(), vlan.into());
+            segment.show_details = true;
+            segment.style.stroke = Some(ink.into());
+            let id = segment.id;
+            self.e.apply(&[AddShape { shape: segment }])?;
+            let svi = self.inside(
+                l3,
+                "svi",
+                if x == 2 { 4 } else { 51 },
+                39,
+                &format!("Vlan{vlan}"),
+            )?;
+            let mut shape = self.sheet().shape(svi)?.clone();
+            shape.attrs.insert("ip".into(), format!("10.{vlan}.0.1/24"));
+            shape.style.stroke = Some(ink.into());
+            shape.show_details = true;
+            self.e.apply(&[UpdateShape { shape }])?;
+            let pg = self.named(&format!("PG-{name}"))?;
+            for (a, b) in [
+                (face(pg, side, 1), face(id, Top, 6)),
+                (
+                    face(id, Bottom, if x == 2 { 10 } else { 6 }),
+                    face(svi, Top, 8),
+                ),
+            ] {
+                let mut link = Link::new(a, b);
+                link.relation = Network;
+                link.attrs.insert("vlan".into(), vlan.into());
+                link.style.stroke = Some(ink.into());
+                self.e.apply(&[AddLink { link }])?;
+            }
+        }
+        self.legend(1, 47, 66)
     }
     fn cloud(&mut self) -> Result<()> {
         self.start(
@@ -420,6 +530,34 @@ pub const EXAMPLES: &[ExampleInfo] = &[
         "iSCSI・FC の接続先と igroup ごとの LUN マッピング。",
         Use::Logical,
         Example::san,
+    ),
+    ExampleInfo::new(
+        "trunk",
+        "LAG とトランク",
+        "同一のスイッチ間をつなぐ 2 本と、両方で通す VLAN。",
+        Use::Physical,
+        Example::trunk,
+    ),
+    ExampleInfo::new(
+        "architecture",
+        "業務システムの概要",
+        "利用者、入口、Web と DB の役割と処理の流れ。",
+        Use::Rough,
+        Example::architecture,
+    ),
+    ExampleInfo::new(
+        "wiring",
+        "業務システムの配線",
+        "2 台の ESXi ホストから独立した ToR へのポート別の配線。",
+        Use::Physical,
+        Example::wiring,
+    ),
+    ExampleInfo::new(
+        "routing",
+        "業務システムの経路",
+        "業務 VM と管理用 VMkernel から、VLAN 別の L3 境界まで。",
+        Use::Logical,
+        Example::routing,
     ),
 ];
 

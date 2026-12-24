@@ -234,7 +234,7 @@ impl App {
                 (Tool::Pan, Mark::Pan, "移動"),
                 (Tool::Draw(Kind::Device), Mark::Device, "機器"),
                 if self.prefs.mode == Mode::Rough {
-                    (Tool::Draw(Kind::Arrow), Mark::Arrow, "矢印")
+                    (Tool::Link(PathMode::Orthogonal), Mark::Arrow, "矢印")
                 } else {
                     (Tool::Link(PathMode::Orthogonal), Mark::Connect, "接続")
                 },
@@ -573,6 +573,7 @@ impl App {
                     }
                     Tool::Part(_) => "クリックで配置   内部部品は配置後に右側の「＋ 追加」から追加できます   Esc で中止",
                     Tool::Pan => "ドラッグで表示位置を移動   Esc で選択に戻る",
+                    Tool::Link(_) if self.prefs.mode==Mode::Rough => "始点から終点へドラッグ、または順にクリック   矢印はアイコンの移動に追従します",
                     Tool::Link(_) => "接続元から接続先へドラッグ、または順にクリック   Esc で中止",
                     _ => "クリックで配置、ドラッグで大きさを指定   Esc で中止",
                 }

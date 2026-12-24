@@ -13,3 +13,12 @@
 - [NFS のジャンクションパス](https://docs.netapp.com/us-en/ontap/nfs-config/ontap-nfs-exports-concept.html)と [SMB 共有のパス](https://docs.netapp.com/us-en/ontap/smb-config/requirements-create-share-concept.html)は SVM の名前空間での位置を示します。クライアントのマウント先・ドライブ名、ボリューム名とは個別に指定します。
 - [igroup と LUN の関係](https://docs.netapp.com/us-en/ontap/san-admin/igroups-concept.html)では iSCSI の IQN または FC の WWPN によりアクセス先が決まります。作例の LUN ID 0 は別々の igroup への割当です。利用関係の説明に絞り、ゾーニングや複数経路は省略しています。
 - [FAS8700 の設置資料 3 ページ](https://docs.netapp.com/p/ontap-systems/fas/Installation-And-Setup-Instructions-fas8700.pdf#page=3)と [IOM12 の SAS 配線規則](https://docs.netapp.com/us-en/ontap-systems/sas3/install-cabling-rules.html)に沿った、DS224C 3 段、1 スタックのマルチパス HA 例です。A の 0a は先頭棚の IOM A 1 番、B の 0a は IOM B 1 番へ。A の 0d は末尾棚の IOM B 3 番、B の 0d は IOM A 3 番へ。棚間は同じ系統の 3 番から次段の 1 番へつなぎます。速度は 1 レーン当たりで、管理、HA、クラスター、電源の配線は省略しています。
+
+## 図種別の見本
+
+[ネットワーク図の描き分け](https://www.n-study.com/internetworking-overview/network-diagram/)と [Microsoft の Web アーキテクチャ例](https://learn.microsoft.com/en-us/azure/architecture/web-apps/app-service/architectures/basic-web-app)を参照し、[業務システムの作例](parts.md#同じ業務システムを-3-種類の図で見る)では処理の順、ケーブル、経路を別々に示しました。概要は片方向の要求、物理はホストから ToR まで、論理は 1 台のホストと外部セグメントを抜粋しています。管理 VLAN と業務 VLAN の間の通信許可は表していません。
+
+- 「スイッチスタック」は [Cisco StackWise のリング例](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-9300-series-switches/white-paper-c11-741468.html)を参考に、各メンバーの専用ポート S1 と他方の S2 を結びました。前面のデータポートは一部のみです。
+- 「SAN 二重化」は [2 つの FC ファブリックの構成例](https://docs.netapp.com/us-en/ontap/san-config/fc-fcoe-recommended-zoning-configuration.html)を参考に、A と B を独立させています。筐体とコントローラーの配線を示し、LUN 利用は「SAN の LUN 利用」で確認できます。実機のポート互換性、ゾーニング、マルチパスの設定は扱いません。
+- 「電源 A・B 二系統」では [Dell の PDU 配置例](https://i.dell.com/sites/content/shared-content/data-sheets/en/Documents/del-pdu-buyers-guide.pdf#page=6)を参考に、別々の PSU を異なる PDU と UPS に接続しました。電源容量や上流の電気設備は省略しています。
+- 「冗長ネットワーク」は上流の二重化と同期接続、「冗長ファイアウォール」は専用線で制御と状態同期を分ける場合の抜粋です。どちらも製品ごとの HA 要件や通信可能性の判定は行いません。

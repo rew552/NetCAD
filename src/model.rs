@@ -443,6 +443,9 @@ pub struct Link {
     pub style: Style,
     pub attrs: Attributes,
     pub trunk: Vec<Id>,
+    /// The direction belongs to the connection, including after a reroute.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub arrow: bool,
     /// Suppress the generated route summary while retaining the user's name.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hide_summary: bool,

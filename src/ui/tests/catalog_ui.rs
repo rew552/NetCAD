@@ -1012,7 +1012,7 @@ fn rough_arrows_and_ime_protect_a_draft() {
     app.view.inline = None;
     click_label(&mut app, &ctx, "ラフ", |p| p.y < 54.);
     click_label(&mut app, &ctx, "矢印", |p| p.y < 105.);
-    assert_eq!(app.tool, Tool::Draw(Kind::Arrow));
+    assert_eq!(app.tool, Tool::Link(PathMode::Orthogonal));
     assert_eq!(app.edit().snapshot(), before);
 }
 
@@ -1412,4 +1412,95 @@ fn vds_actions_pick_the_shared_group_and_only_edit_the_selected_proxy() {
     }
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn rough_toolbar_arrow_connects_icons_follows_moves_and_can_reverse() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.prefs.zoom = 1.;
+    app.view.fit = false;
+    app.switch_mode(&ctx, Mode::Rough);
+    for (key, x) in [("icon-users", 3), ("icon-server", 20)] {
+        let part = app
+            .catalog
+            .generic()
+            .iter()
+            .find(|p| p.aliases[0] == key)
+            .unwrap()
+            .id();
+        app.place_part(part, pt(x, 4), None);
+    }
+    let (a, b) = (app.sheet().shapes[0].clone(), app.sheet().shapes[1].clone());
+    app.cell(pt(0, 0), false);
+    click_label(&mut app, &ctx, "矢印", |p| p.y < 105.);
+    let m = app.view.map.unwrap();
+    for point in [
+        pt(a.bounds.right(), a.bounds.y + 2),
+        pt(b.bounds.x, b.bounds.y + 2),
+    ] {
+        click(&mut app, &ctx, m.point(point));
+    }
+    assert_eq!(app.sheet().links.len(), 1);
+    let l = app.sheet().links[0].clone();
+    assert_eq!((l.start.owner(), l.end.owner()), (Some(a.id), Some(b.id)));
+    assert_eq!(l.relation, Relation::Network);
+    let before = app.edit().snapshot();
+    let arrow_count = |app: &mut App| {
+        app.scene()
+            .items
+            .iter()
+            .find(|i| i.id == l.id)
+            .unwrap()
+            .parts
+            .iter()
+            .filter(|p| matches!(p.geom, render::Geometry::Line { arrow: true, .. }))
+            .count()
+    };
+    assert_eq!(arrow_count(&mut app), 1);
+    click_label(&mut app, &ctx, "向きを反転", |p| p.x > 1080.);
+    let rev = &app.sheet().links[0];
+    assert_eq!((&rev.start, &rev.end), (&l.end, &l.start));
+    assert_eq!(arrow_count(&mut app), 1);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+    app.objects(vec![l.id], None);
+    click_label(&mut app, &ctx, "終点に矢印", |p| p.x > 1080.);
+    assert_eq!(arrow_count(&mut app), 0);
+    app.history(false);
+    assert!(app.exec(Command::Move {
+        ids: vec![b.id],
+        delta: pt(1, 4)
+    }));
+    assert_eq!(arrow_count(&mut app), 1);
+    let updated = &app.sheet().links[0];
+    assert_ne!(updated.route.points, l.route.points);
+    assert_eq!(
+        updated.route.points.last().copied(),
+        Some(app.sheet().resolve(&updated.end).unwrap().0)
+    );
+    assert_eq!(
+        storage::decode(&storage::encode(app.edit().doc()).unwrap()).unwrap(),
+        *app.edit().doc()
+    );
+}
+
+#[test]
+fn template_menu_opens_the_current_diagram_after_switching_modes() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    for (name, part) in [
+        ("物理構成図", "冗長ネットワーク"),
+        ("ラフ", "負荷分散と DB"),
+        ("論理構成図", "拠点間 VPN"),
+    ] {
+        click_label(&mut app, &ctx, name, |p| p.y < 54.);
+        click_label(&mut app, &ctx, "…", |p| p.x < 270. && p.y > 75.);
+        click_label(&mut app, &ctx, "構成テンプレート", |p| {
+            p.x < 410. && p.y < 450.
+        });
+        assert!(matches!(app.lib.parts, Parts::Templates));
+        label_position(&mut app, &ctx, part, |p| p.x < 270. && p.y < 350.);
+    }
+    assert!(app.sheet().empty());
 }

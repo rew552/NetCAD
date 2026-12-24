@@ -169,10 +169,10 @@
 
 対象は `resources/standard.ncadlib`、`resources/libraries/*.ncadlib`、`src/render/icons.rs`、`src/ui/library.rs`、`src/sample/infrastructure.rs`、`examples/infrastructure.rs`、`tests/{parts,infrastructure,export}.rs`、`Docs/{06-shapes,parts}.md`。
 
-- [ ] `examples_convey_declared_purpose` で用途・機器・親子関係・端点・値・例外を照合。`symbol` から輪郭を取り出し、同じ大きさと色で `assert_ne!(physical_outline, virtual_outline)` を確認。`cargo test --locked --test parts --test infrastructure` で未分類、名前だけの速度・VLAN、混在例を検出。
-- [ ] 現行の 21 構成・9 作例を一つずつ確認。VPN と SAN は物理／論理に分割。サーバーや棚は組立機器、負荷分散とバックアップは概要へ。スタックの配線、ラックの電源系統、HA と上流の冗長性、NFS の公開名とパスを検証。機種条件や省略範囲を説明できない箇所は完成見本に含めない。
-- [ ] 物理スイッチのポート列、仮想スイッチの分岐、ホスト内の VM、ストレージ筐体と棚のベイ、論理ボリューム・LUN・データストアの記号を見分けられるようにする。一覧と作図と出力で共用し、白黒・縮小時は名称も併用。外部ベンダーの素材を流用しない。
-- [ ] 上記試験と `cargo test --locked --test export` を通す。各例について第三者が説明・配線・経路の該当する問いに答えられることを確認。分割後の件数だけをテストの合否にしない。見本とアイコンは個別にレビューしてコミット。
+- [x] `examples_convey_declared_purpose` で用途・機器・親子関係・端点・値・例外を照合。`symbol` から輪郭を取り出し、同じ大きさと色で `assert_ne!(physical_outline, virtual_outline)` を確認。`cargo test --locked --test parts --test infrastructure` で未分類、名前だけの速度・VLAN、混在例を検出。
+- [x] 現行の 21 構成・9 作例を一つずつ確認。VPN と SAN は物理／論理に分割。サーバーや棚は組立機器、負荷分散とバックアップは概要へ。スタックの配線、ラックの電源系統、HA と上流の冗長性、NFS の公開名とパスを検証。機種条件や省略範囲を説明できない箇所は完成見本に含めない。
+- [x] 物理スイッチのポート列、仮想スイッチの分岐、ホスト内の VM、ストレージ筐体と棚のベイ、論理ボリューム・LUN・データストアの記号を見分けられるようにする。一覧と作図と出力で共用し、白黒・縮小時は名称も併用。外部ベンダーの素材を流用しない。
+- [x] 上記試験と `cargo test --locked --test export` を通す。各例について第三者が説明・配線・経路の該当する問いに答えられることを確認。分割後の件数だけをテストの合否にしない。見本とアイコンは個別にレビューしてコミット。
 
 ### 段階 6　出力と実際の作業で判定する
 

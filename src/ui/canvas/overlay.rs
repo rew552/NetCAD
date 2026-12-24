@@ -389,8 +389,13 @@ impl App {
             };
             let first = m.point(a);
             let end = target();
-            if mode == PathMode::Straight {
-                line(p, first, end, stroke, true);
+            let last = if self.prefs.mode == Mode::Rough && start.port_id().is_none() {
+                Kind::Arrow
+            } else {
+                Kind::Line
+            };
+            if mode == PathMode::Straight || first.x == end.x || first.y == end.y {
+                preview_line(last, first, end);
             } else {
                 let middle = if side.is_some_and(Side::horizontal) {
                     pos2(first.x, end.y)
@@ -398,7 +403,7 @@ impl App {
                     pos2(end.x, first.y)
                 };
                 line(p, first, middle, stroke, true);
-                line(p, middle, end, stroke, true);
+                preview_line(last, middle, end);
             }
             handle(p, first, BLUE);
             handle(p, end, TARGET);

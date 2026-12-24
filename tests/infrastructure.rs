@@ -97,26 +97,35 @@ fn local_uplinks_and_shared_resources_are_independent() {
 }
 
 #[test]
-fn changing_only_one_side_of_the_firewall_preserves_the_other_vlan_trunk_and_waypoints() {
+fn redundant_firewalls_have_independent_upstreams_and_only_the_declared_ha_link() {
     let mut e = on(0);
-    let b = named(e.sheet(), "FW-B");
-    let l = e
-        .sheet()
+    let sheet = e.sheet();
+    for name in ["FW-A", "FW-B"] {
+        let id = named(sheet, name);
+        let mut upstream = sheet
+            .links
+            .iter()
+            .filter(|l| l.end.owner() == Some(id) && l.name != "HA")
+            .map(|l| sheet.shape(l.start.owner().unwrap()).unwrap().name.as_str())
+            .collect::<Vec<_>>();
+        upstream.sort_unstable();
+        assert_eq!(upstream, ["Core-A", "Core-B"]);
+    }
+    assert_eq!(sheet.links.iter().filter(|l| l.name == "HA").count(), 1);
+    assert!(sheet.links.iter().all(|l| l.relation == Physical
+        && l.trunk.is_empty()
+        && l.start.port_id().is_some()
+        && l.end.port_id().is_some()));
+    assert!(sheet.shapes.iter().all(|s| !s.kind.is_bundle()));
+    let b = named(sheet, "FW-B");
+    let keep = sheet
         .links
         .iter()
-        .find(|l| l.end.owner() == Some(b) && l.trunk.len() == 2)
-        .unwrap();
-    let id = l.id;
-    let p = l.route.points[0];
-    e.apply(&[SetPath {
-        id,
-        mode: PathMode::Orthogonal,
-        via: vec![pt(p.x, p.y + 2)],
-    }])
-    .unwrap();
-    let keep = e.sheet().link(id).unwrap().clone();
-    let a = named(e.sheet(), "FW-A");
-    let mut ports = e.sheet().shape(a).unwrap().ports.clone();
+        .find(|l| l.end.owner() == Some(b))
+        .unwrap()
+        .clone();
+    let a = named(sheet, "FW-A");
+    let mut ports = sheet.shape(a).unwrap().ports.clone();
     ports[0].name = "A1".into();
     e.apply(&[SetPorts {
         shape: a,
@@ -124,15 +133,54 @@ fn changing_only_one_side_of_the_firewall_preserves_the_other_vlan_trunk_and_way
         confirm: false,
     }])
     .unwrap();
-    assert_eq!(e.sheet().link(id).unwrap(), &keep);
-    assert_eq!(
-        e.sheet()
-            .shapes
-            .iter()
-            .filter(|s| s.kind == Kind::Lag && s.members.len() == 2)
-            .count(),
-        2
-    );
+    assert_eq!(e.sheet().link(keep.id).unwrap(), &keep);
+    check_file(&e);
+}
+
+#[test]
+fn member_links_retain_trunks_and_waypoints_when_peer_port_changes() {
+    let mut e = Editor::from_document(sample::example_sheet("trunk").unwrap()).unwrap();
+    let lag = e
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.kind == Kind::Lag)
+        .unwrap();
+    assert_eq!(lag.members.len(), 2);
+    let ids = lag.members.clone();
+    let mut peers = std::collections::HashSet::new();
+    for &id in &ids {
+        let l = e.sheet().link(id).unwrap();
+        peers.insert((l.start.owner(), l.end.owner()));
+        assert_eq!(
+            l.trunk
+                .iter()
+                .map(|k| e.doc().preset(*k).unwrap().attrs["vlan"].as_str())
+                .collect::<Vec<_>>(),
+            ["10", "20"]
+        );
+    }
+    assert_eq!(peers.len(), 1);
+    let first = e.sheet().link(ids[0]).unwrap().clone();
+    let p = first.route.points[0];
+    e.apply(&[SetPath {
+        id: first.id,
+        mode: PathMode::Orthogonal,
+        via: vec![pt(p.x, p.y + 2)],
+    }])
+    .unwrap();
+    let keep = e.sheet().link(first.id).unwrap().clone();
+    let owner = first.start.owner().unwrap();
+    let mut ports = e.sheet().shape(owner).unwrap().ports.clone();
+    let other = e.sheet().link(ids[1]).unwrap().start.port_id().unwrap();
+    ports.iter_mut().find(|p| p.id == other).unwrap().name = "P2".into();
+    e.apply(&[SetPorts {
+        shape: owner,
+        ports,
+        confirm: false,
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().link(first.id).unwrap(), &keep);
     check_file(&e);
 }
 
@@ -198,7 +246,25 @@ fn server_ownership_and_cabling_can_be_changed_independently() {
     let a = named(e.sheet(), "NIC 1");
     let old = e.sheet().links.clone();
     let server = named(e.sheet(), "AP-01");
-    assert_eq!(e.sheet().children(server).count(), 3);
+    let supplies = e
+        .sheet()
+        .children(server)
+        .filter(|s| s.name.starts_with("PSU-"))
+        .collect::<Vec<_>>();
+    assert_eq!(supplies.len(), 2);
+    for psu in supplies {
+        let other = old
+            .iter()
+            .find(|l| l.start.owner() == Some(psu.id))
+            .unwrap()
+            .end
+            .owner()
+            .unwrap();
+        assert_eq!(
+            e.sheet().shape(other).unwrap().name,
+            psu.name.replace("PSU", "PDU")
+        );
+    }
     e.apply(&[SetParent {
         id: a,
         parent: None,
@@ -567,6 +633,85 @@ fn fas8700_ds224c_multipath_ha_uses_both_ends_and_separate_iom_domains() {
                 "DS224C-0{n}/IOM {a}/3 - DS224C-0{}/IOM {a}/1",
                 n + 1
             )));
+        }
+    }
+}
+
+#[test]
+fn business_examples_answer_different_questions_and_keep_independent_documents() {
+    let mut seen = std::collections::HashSet::new();
+    for key in ["architecture", "wiring", "routing"] {
+        let d = sample::example_sheet(key).unwrap();
+        let s = &d.sheets[0];
+        assert!(s.order.iter().all(|id| seen.insert(*id)));
+        let matches = |a: &str, b: &str| {
+            s.links
+                .iter()
+                .find(|l| {
+                    s.shape(l.start.owner().unwrap()).unwrap().name == a
+                        && s.shape(l.end.owner().unwrap()).unwrap().name == b
+                })
+                .unwrap()
+        };
+        match key {
+            "architecture" => {
+                assert!(s.shapes.iter().any(|s| s.kind == Kind::Region));
+                assert!(s.shapes.iter().all(|s| s.ports.is_empty()));
+                for (src, dst) in [("利用者", "入口"), ("入口", "Web-01"), ("Web-01", "DB-01")]
+                {
+                    assert!(matches(src, dst).arrow);
+                }
+            }
+            "wiring" => {
+                assert!(s.shapes.iter().all(|s| !s.kind.is_bundle()));
+                for (i, sw) in ["ToR-A", "ToR-B"].into_iter().enumerate() {
+                    let l = matches("ESXi-01", sw);
+                    assert_eq!(l.relation, Physical);
+                    let attrs = d.attributes(l.preset, &l.attrs);
+                    assert_eq!(attrs["medium"], "DAC");
+                    assert!(attrs["speed"].replace(' ', "").starts_with("10G"));
+                    let port = |ep: &Endpoint| {
+                        s.shape(ep.owner().unwrap())
+                            .unwrap()
+                            .ports
+                            .iter()
+                            .find(|p| Some(p.id) == ep.port_id())
+                            .unwrap()
+                            .name
+                            .clone()
+                    };
+                    assert_eq!(port(&l.start), format!("vmnic{i}"));
+                    assert_eq!(port(&l.end), "Ethernet1/1");
+                }
+            }
+            _ => {
+                let mgmt = matches("vmk0", "PG-管理");
+                assert_eq!(
+                    s.shape(mgmt.end.owner().unwrap()).unwrap().attrs["vlan"],
+                    "10"
+                );
+                for vm in ["Web-01", "DB-01"] {
+                    let vnic = s
+                        .children(named(s, vm))
+                        .find(|s| s.name == "vNIC0")
+                        .unwrap();
+                    let l = s
+                        .links
+                        .iter()
+                        .find(|l| l.start.owner() == Some(vnic.id))
+                        .unwrap();
+                    assert_eq!(l.end.owner(), Some(named(s, "PG-業務")));
+                }
+                assert_eq!(s.shape(named(s, "PG-業務")).unwrap().attrs["vlan"], "20");
+                for ip in ["10.10.0.1/24", "10.20.0.1/24"] {
+                    assert!(
+                        s.shapes
+                            .iter()
+                            .any(|s| s.attrs.get("ip").is_some_and(|v| v == ip))
+                    );
+                }
+                assert!(s.links.iter().all(|l| l.relation == Network));
+            }
         }
     }
 }
