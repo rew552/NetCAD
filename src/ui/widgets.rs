@@ -272,6 +272,16 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
         }
     }
 }
+pub(super) fn control_fill(res: &Response, active: bool) -> Option<Color> {
+    if res.is_pointer_button_down_on() {
+        Some(PRESSED)
+    } else if active {
+        Some(ACTIVE)
+    } else {
+        res.hovered().then_some(HOVER)
+    }
+}
+
 pub(super) fn focus_ring(p: &Painter, r: &Response) {
     if r.has_focus() {
         p.rect_stroke(r.rect.shrink(1.), 5., (1.5, BLUE), StrokeKind::Inside);
@@ -280,8 +290,8 @@ pub(super) fn focus_ring(p: &Painter, r: &Response) {
 pub(super) fn mode_tab(ui: &mut Ui, label: &str, active: bool, width: f32) -> bool {
     let (r, res) = ui.allocate_exact_size(vec2(width, ui.available_height()), eg::Sense::click());
     let p = ui.painter();
-    if res.hovered() {
-        p.rect_filled(r.shrink2(vec2(1., 7.)), 5., PAPER);
+    if let Some(fill) = control_fill(&res, false) {
+        p.rect_filled(r.shrink2(vec2(1., 7.)), 5., fill);
     }
     if active {
         p.hline(r.shrink(5.).x_range(), r.bottom() - 1.5, (3., ACCENT));
@@ -318,16 +328,8 @@ pub(super) fn button(ui: &mut Ui, mark: Mark, label: &str, hint: &str, active: b
     };
     let (area, r) = ui.allocate_exact_size(vec2(w, 30.), eg::Sense::click());
     let p = ui.painter();
-    if active || r.hovered() {
-        p.rect_filled(
-            area,
-            5.,
-            if active {
-                ACTIVE
-            } else {
-                Color::from_rgb(232, 238, 243)
-            },
-        );
+    if let Some(fill) = control_fill(&r, active) {
+        p.rect_filled(area, 5., fill);
     }
     focus_ring(p, &r);
     glyph(p, mark, area.left_center() + vec2(15., 0.), 17., color);
@@ -344,8 +346,8 @@ pub(super) fn button(ui: &mut Ui, mark: Mark, label: &str, hint: &str, active: b
 pub(super) fn toggle(ui: &mut Ui, label: &str, active: bool, width: f32) -> bool {
     let (area, r) = ui.allocate_exact_size(vec2(width, 30.), eg::Sense::click());
     let p = ui.painter();
-    if active || r.hovered() {
-        p.rect_filled(area, 5., if active { ACTIVE } else { PAPER });
+    if let Some(fill) = control_fill(&r, active) {
+        p.rect_filled(area, 5., fill);
     }
     p.text(
         area.center(),

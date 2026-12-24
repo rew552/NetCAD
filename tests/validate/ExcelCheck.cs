@@ -23,8 +23,8 @@ static class ExcelCheck
     static string Name(OpenXmlElement item) =>
         item.Descendants<X.NonVisualDrawingProperties>().First().Name.Value;
 
-    record Items(string Device, string Label, string Port, string Border,
-                 string Legend, string Title, string Wire, string Card, string CardLabel);
+    record Items(string Sheet, int SheetCount, string Device, string Label, string Port, string Border,
+                 string Legend, string Title, string Wire, string WireLabel, string Card, string CardLabel);
 
     // Locate the actual element names before opening Excel. IDs can change as
     // drawing elements are added to the fixture.
@@ -35,8 +35,7 @@ static class ExcelCheck
         if (problem != null) throw new InvalidDataException(problem.Description);
         var part = book.WorkbookPart;
         var sheets = part.Workbook.Descendants<Sheet>().ToArray();
-        Check(sheets.Length == (infrastructure ? 9 : 3), "Sheet count");
-        var sheet = sheets[infrastructure ? 2 : 0];
+        var sheet = sheets.Single(s => s.Name.Value == (infrastructure ? "増設・分岐" : "物理構成"));
         var drawing = ((WorksheetPart)part.GetPartById(sheet.Id.Value)).DrawingsPart.WorksheetDrawing;
         var groups = drawing.Descendants<X.GroupShape>();
         string deviceName = infrastructure ? "Modular SW-01" : "WEB-01";
@@ -51,12 +50,14 @@ static class ExcelCheck
         var legend = groups.Single(g => Name(g).StartsWith("凡例 "));
         var wire = drawing.Elements<X.TwoCellAnchor>().SelectMany(a => a.Elements<X.ConnectionShape>())
             .First(s => Name(s).StartsWith("配線 "));
+        var wireLabel = drawing.Elements<X.TwoCellAnchor>().SelectMany(a => a.Elements<X.Shape>())
+            .First(s => Name(s).StartsWith("配線ラベル "));
         string Child(X.GroupShape parent, string name) => parent.ChildElements
             .Where(s => s is X.Shape or X.ConnectionShape).Select(Name)
             .FirstOrDefault(n => n.StartsWith(name + " "))
             ?? throw new InvalidDataException($"Missing {name} in {Name(parent)}");
-        return new Items(Name(device), Child(device, deviceName), Child(ports, "ポート名"),
-            Child(ports, "ポート境界"), Name(legend), Child(legend, "凡例"), Name(wire),
+        return new Items(sheet.Name.Value, sheets.Length, Name(device), Child(device, deviceName), Child(ports, "ポート名"),
+            Child(ports, "ポート境界"), Name(legend), Child(legend, "凡例"), Name(wire), Name(wireLabel),
             infrastructure ? Name(ports) : null, infrastructure ? Child(ports, "Slot 1") : null);
     }
 
@@ -105,11 +106,12 @@ static class ExcelCheck
             for (int i = 0; i < 2; i++) {
                 // UpdateLinks=0, normal loading. Retain native Excel warnings.
                 book = app.Workbooks.Open(i == 0 ? source : output, 0, false);
-                Check(book.Worksheets.Count == (nested ? 9 : 3), "Sheet count");
-                dynamic sheet = book.Worksheets.Item(nested ? 3 : 1);
+                Check(book.Worksheets.Count == items.SheetCount, "Sheet count");
+                dynamic sheet = book.Worksheets.Item(items.Sheet);
                 dynamic group = sheet.Shapes.Item(items.Device);
                 dynamic legend = sheet.Shapes.Item(items.Legend);
                 dynamic wire = sheet.Shapes.Item(items.Wire);
+                dynamic wireLabel = sheet.Shapes.Item(items.WireLabel).TextFrame2.TextRange;
                 Check(group.Type == 6 && legend.Type == 6, "Equipment and legend must be groups");
                 Check(wire.Connector == -1, "Expected an editable connector");
                 dynamic label = group.GroupItems.Item(items.Label).TextFrame2.TextRange;
@@ -133,6 +135,7 @@ static class ExcelCheck
                     border.Line.ForeColor.RGB = red;
                     title.Text = "凡例変更";
                     wire.Line.ForeColor.RGB = red;
+                    wireLabel.Text = "配線確認";
                     cell.Value2 = "確認済";
                     book.SaveCopyAs(output);
                 } else {
@@ -142,6 +145,7 @@ static class ExcelCheck
                     Check(border.Line.ForeColor.RGB == red, "Port border");
                     Check(title.Text == "凡例変更", "Legend text");
                     Check(wire.Line.ForeColor.RGB == red, "Wire color");
+                    Check(wireLabel.Text == "配線確認", "Wire label");
                     Check(cell.Value2 == "確認済", "Cell text");
                 }
                 book.Close(false);

@@ -44,3 +44,16 @@ pub fn campus() -> (Vec<Command>, Id) {
     }
     (ops, nodes[45].id)
 }
+
+/// Same geometry, with an attribute on each line so label placement runs on every edit.
+pub fn labeled_campus() -> (Vec<Command>, Id) {
+    let (mut ops, id) = campus();
+    for op in &mut ops {
+        if let AddLink { link } = op {
+            link.relation = Relation::Physical;
+            link.attrs.insert("speed".into(), "10GbE".into());
+            link.attrs.insert("medium".into(), "DAC".into());
+        }
+    }
+    (ops, id)
+}

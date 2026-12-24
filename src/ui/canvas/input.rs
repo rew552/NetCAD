@@ -19,7 +19,6 @@ impl App {
         }
     }
     pub(super) fn pointer(&mut self, ui: &Ui, r: &eg::Response, m: Map, scene: &Scene, pos: Pos2) {
-        let mods = ui.input(|i| i.modifiers);
         if r.clicked() || r.drag_started() || r.secondary_clicked() {
             self.focus = Focus::Canvas;
             self.end_mode = false;
@@ -87,6 +86,22 @@ impl App {
             match self.tool {
                 Tool::Pan => {}
                 Tool::Select => {
+                    // Keys may already be up when this frame processes the click.
+                    let mods = ui.input(|i| {
+                        i.events
+                            .iter()
+                            .rev()
+                            .find_map(|event| match event {
+                                eg::Event::PointerButton {
+                                    button: PointerButton::Primary,
+                                    pressed: false,
+                                    modifiers,
+                                    ..
+                                } => Some(*modifiers),
+                                _ => None,
+                            })
+                            .unwrap_or(i.modifiers)
+                    });
                     let before = self.target();
                     if let Some(id) = hit.id() {
                         let port = if let Hit::Port(_, p) = hit {
@@ -123,7 +138,7 @@ impl App {
             } else if let Some((axis, n)) = self.header_at(m, start) {
                 Gesture::Header(axis, n)
             } else {
-                self.start_drag(m, scene, start, mods)
+                self.start_drag(m, scene, start, ui.input(|i| i.modifiers))
             };
             self.view.drag = Some(drag);
         }

@@ -56,15 +56,17 @@ impl App {
             ui.allocate_ui(vec2(210., h), |ui| {
                 ui.vertical(|ui| {
                     eg::ScrollArea::vertical()
-                        .id_salt("example-list")
+                        .id_salt(("example-list", self.prefs.mode as u8))
                         .max_height(h)
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            for (kind, label) in [
+                            let mut views = [
                                 (Rough, "ラフ"),
                                 (Physical, "物理構成図"),
                                 (Logical, "論理構成図"),
-                            ] {
+                            ];
+                            views.sort_by_key(|(kind, _)| Mode::from(*kind) != self.prefs.mode);
+                            for (kind, label) in views {
                                 let mut items = sample::EXAMPLES
                                     .iter()
                                     .filter(|i| i.usage == kind)

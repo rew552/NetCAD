@@ -15,7 +15,7 @@ static class SampleEdit
     {
         var part = book.WorkbookPart;
         var sheets = part.Workbook.Descendants<Sheet>().ToArray();
-        var id = sheets[sheets.Length == 9 ? 2 : 0].Id.Value;
+        var id = (sheets.SingleOrDefault(s => s.Name.Value == "増設・分岐") ?? sheets.First()).Id.Value;
         return ((WorksheetPart)part.GetPartById(id)).DrawingsPart.WorksheetDrawing;
     }
 
@@ -25,6 +25,7 @@ static class SampleEdit
         string groupName;
         string movedColumn;
         bool nested;
+        string wireLabel = null;
         using (var book = SpreadsheetDocument.Open(target, true)) {
             var drawing = Drawing(book);
             var groups = drawing.Descendants<X.GroupShape>();
@@ -34,6 +35,10 @@ static class SampleEdit
             groupName = Name(device);
             var ports = device;
             if (nested) {
+                var text = drawing.Elements<X.TwoCellAnchor>().SelectMany(a => a.Elements<X.Shape>())
+                    .First(s => Name(s).StartsWith("配線ラベル "));
+                wireLabel = Name(text);
+                text.Descendants<A.Text>().First().Text = "配線確認";
                 ports = device.Elements<X.GroupShape>().Single(s => Name(s).StartsWith("Slot 1 "));
                 ports.Elements<X.Shape>().Single(s => Name(s).StartsWith("Slot 1 ")).Descendants<A.Text>().Single().Text = "増設01";
             }
@@ -63,12 +68,15 @@ static class SampleEdit
             !root.Descendants<A.Text>().Any(t => t.Text == "凡例変更"))
             throw new InvalidDataException("The edited group or legend was not preserved");
         if (nested) {
+            var wire = root.Elements<X.TwoCellAnchor>().SelectMany(a => a.Elements<X.Shape>()).Single(s => Name(s) == wireLabel);
+            if (wire.Descendants<A.Text>().First().Text != "配線確認")
+                throw new InvalidDataException("Editable wire label lost");
             var cards = changed.Elements<X.GroupShape>().ToArray();
             if (cards.Length != 2 || !cards[0].Descendants<A.Text>().Any(t => t.Text == "増設01") ||
                 !cards[0].Descendants<A.Text>().Any(t => t.Text == "試験01") ||
                 !cards[1].Descendants<A.Text>().Any(t => t.Text == "Slot 2"))
                 throw new InvalidDataException("Nested card and sibling edits");
-            Console.WriteLine("Nested card and port edits preserved. Sibling unchanged.");
+            Console.WriteLine("Nested card, port and wire label edits preserved. Sibling unchanged.");
         }
         Console.WriteLine($"Open XML SDK moved {groupName} and edited device, port and legend text.");
     }

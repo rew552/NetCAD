@@ -4,9 +4,10 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 63;
+const CAMPUS: usize = 77;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
+const LABELED: usize = CAMPUS_EDIT + 1;
 const WARMUP: u32 = 30;
 const FRAMES: u32 = 120;
 pub(super) struct Capture {
@@ -73,9 +74,13 @@ impl Capture {
         self.app.prefs.zoom = z;
         self.app.objects(vec![self.app.sheet().shapes[0].id], None);
     }
-    fn campus(&mut self) {
+    fn campus(&mut self, labeled: bool) {
         let mut app = App::default();
-        let (commands, _) = fixture::campus();
+        let (commands, _) = if labeled {
+            fixture::labeled_campus()
+        } else {
+            fixture::campus()
+        };
         app.ws.editor.apply(&commands).unwrap();
         let id = app.sheet().id;
         app.ws
@@ -105,6 +110,7 @@ impl Capture {
             match self.step {
                 CAMPUS => "campus pan",
                 CAMPUS_EDIT => "campus edit",
+                LABELED => "campus labeled edit",
                 _ => "composite edit",
             },
             ctx.content_rect().size(),
@@ -118,7 +124,7 @@ impl Capture {
 }
 impl eframe::App for Capture {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        if self.step > CAMPUS_EDIT {
+        if self.step > LABELED {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
             return;
         }
@@ -131,7 +137,7 @@ impl eframe::App for Capture {
         }
         if self.step >= COMPOSITE && self.frame < WARMUP + FRAMES {
             // Repaint and edit through the same application actions as the keyboard.
-            let zoom = if self.step == CAMPUS_EDIT { 0.35 } else { 0.6 };
+            let zoom = if self.step == COMPOSITE { 0.6 } else { 0.35 };
             let id = self.app.selection.ids()[0];
             match self.frame % 6 {
                 0 => {
@@ -517,7 +523,7 @@ impl eframe::App for Capture {
                             self.app.cell(pt(2, 5), false);
                         } else {
                             self.app.ws =
-                                Workspace::from_example(["cloud", "sas", "vsphere"][index])
+                                Workspace::from_example(["architecture", "sas", "vsphere"][index])
                                     .unwrap();
                             if index == 1 {
                                 self.app.objects(vec![self.app.sheet().links[0].id], None);
@@ -694,9 +700,124 @@ impl eframe::App for Capture {
                     };
                     self.app.show_examples();
                 }
+                63..=66 => {
+                    self.app = App::default();
+                    self.app.prefs.mode =
+                        [Mode::Rough, Mode::Physical, Mode::Logical, Mode::Table][self.step - 63];
+                }
+                67 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let (id, start, _) = rack::rack(&mut self.app.ws.editor);
+                    self.app.objects(vec![id], None);
+                    let definition = self
+                        .app
+                        .edit()
+                        .doc()
+                        .presets
+                        .iter()
+                        .find(|p| p.name == "10GbE")
+                        .unwrap()
+                        .id;
+                    self.app.start_connection(definition);
+                    self.app.view.wire = Some(start);
+                }
+                68 => {
+                    self.app.cancel();
+                    self.app.search_panel(false);
+                    self.app.lib.find = "ESXi-02".into();
+                }
+                69 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.panel = Panel::Definitions;
+                    let p = Preset {
+                        id: Id::new_v4(),
+                        name: "業務 LAN".into(),
+                        category: Category::Network,
+                        attrs: [
+                            ("vlan".into(), "20".into()),
+                            ("subnet".into(), "192.0.2.0/24".into()),
+                        ]
+                        .into(),
+                        style: Style {
+                            dashed: Some(true),
+                            stroke: Some("#2161A3".into()),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    };
+                    self.app.modal(Dialog::Preset(Box::new(p), true));
+                }
+                70 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.show_examples();
+                }
+                71 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.ws = Workspace::from_example("routing").unwrap();
+                    self.app.ws.path = Some(
+                        self.dir
+                            .join("東京事業所　仮想化ホストと管理系ネットワーク.ncad"),
+                    );
+                    assert!(self.app.ws.read_only());
+                    self.app.view.fit = true;
+                    self.app
+                        .warn("保存できません。別の名前で保存してください。");
+                }
+                72 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.lib.query = "存在しない部品".into();
+                    self.app.new_preset(false);
+                }
+                73 => {
+                    self.app.dialog = None;
+                    self.app.focus = Focus::Left;
+                    self.app.focus_next = true;
+                }
+                74 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.ws = Workspace::from_example("trunk").unwrap();
+                    let ids = self.app.sheet().links.iter().map(|l| l.id).collect();
+                    self.app.objects(ids, None);
+                    self.app.view.fit = true;
+                }
+                75 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.ws = Workspace::from_example("hyperv").unwrap();
+                    self.app.lib.query = "Hyper-V 構成".into();
+                    self.app.objects(vec![self.app.sheet().shapes[0].id], None);
+                    self.app.view.fit = true;
+                }
+                76 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.ws = Workspace::from_example("ontap").unwrap();
+                    self.app.lib.query = "LIF".into();
+                    let lif = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.name == "lif01")
+                        .unwrap()
+                        .id;
+                    self.app.objects(vec![lif], None);
+                    self.app.view.fit = true;
+                }
                 COMPOSITE => {
                     self.app = App::default();
-                    self.app.ws = Workspace::from_example("vsphere").unwrap();
+                    self.app.ws.editor =
+                        Editor::from_document(sample::infrastructure().unwrap()).unwrap();
+                    assert_eq!(self.app.edit().doc().sheets.len(), sample::EXAMPLES.len());
+                    self.app.sheet_step(1);
                     self.app.prefs.mode = Mode::Logical;
                     self.app.lib.query = "vSphere".into();
                     let id = self.app.sheet().shapes[0].id;
@@ -704,14 +825,14 @@ impl eframe::App for Capture {
                     self.app.view.fit = false;
                     self.app.prefs.zoom = 0.6;
                 }
-                CAMPUS_EDIT => {
-                    self.campus();
+                CAMPUS_EDIT | LABELED => {
+                    self.campus(self.step == LABELED);
                     let id = self.app.sheet().shapes[45].id;
                     self.app.objects(vec![id], None);
                 }
                 CAMPUS => {
                     ctx.set_zoom_factor(1.);
-                    self.campus();
+                    self.campus(false);
                 }
                 _ => {}
             }

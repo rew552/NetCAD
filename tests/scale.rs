@@ -109,3 +109,28 @@ fn measure_editing_on_infrastructure() {
     editor.apply(&[SelectSheet { id }]).unwrap();
     timings(editor, subject, "infrastructure");
 }
+
+#[test]
+fn measure_scene_with_200_labeled_links() {
+    let (ops, _) = fixture::labeled_campus();
+    let mut editor = Editor::new();
+    editor.apply(&ops).unwrap();
+    let mut times = Vec::new();
+    let count = if cfg!(debug_assertions) { 2 } else { 60 };
+    let mut visible = 0;
+    for _ in 0..count {
+        let start = Instant::now();
+        let scene = render::render(editor.sheet(), editor.doc());
+        times.push(start.elapsed().as_secs_f64() * 1000.);
+        visible=scene.items.iter().filter(|i| i.parts.iter().any(|p|
+            matches!(&p.geom,render::Geometry::Text{text,..} if text.contains("10 GbE")&&text.contains("DAC"))
+        )).count();
+    }
+    times.sort_by(f64::total_cmp);
+    let mean = times.iter().sum::<f64>() / count as f64;
+    let p95 = times[(count * 95usize).div_ceil(100) - 1];
+    println!(
+        "campus scene, {visible} visible links, {count} iterations: mean {mean:.3} ms, p95 {p95:.3} ms"
+    );
+    assert_eq!(visible, 200);
+}

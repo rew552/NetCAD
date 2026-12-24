@@ -43,25 +43,70 @@ impl App {
         let grid = p.with_clip_rect(zone);
         let range = self.selection.range();
         let step = m.step();
+        // A constant stride across the viewport avoids a collision at Z/AA
+        // and ZZ/AAA. Keep the active cell visible in the sparse headings.
+        let letters = column_name(b.x).len();
+        let width = |size| {
+            top.layout_no_wrap("W".repeat(letters), FontId::proportional(size), MUTED)
+                .size()
+                .x
+        };
+        let size = if step >= U && letters <= 2 && width(11.) + 2. > step {
+            10.
+        } else {
+            11.
+        };
+        let font = FontId::proportional(size);
+        let columns = ((width(size) + 2.) / step).ceil().max(1.) as i32;
+        let rows = (18. / step).ceil().max(1.) as i32;
+        let visible = |n: i32, stride: i32, current: i32, selected: bool| {
+            (selected && n == current)
+                || (n % stride == 0 && (!selected || (current - n).abs() >= stride))
+        };
+        let column_active = range.is_some()
+            && self.header != Some(Axis::Row)
+            && (a.x..=b.x).contains(&self.active.x);
+        let row_active = range.is_some()
+            && self.header != Some(Axis::Column)
+            && (a.y..=b.y).contains(&self.active.y);
+        // Paint the entire selection first. At low zoom, its label may span
+        // more than one cell and must not be covered by the next fill.
+        if let Some(r) = range {
+            let selected = m.rect(r.into());
+            if self.header != Some(Axis::Row) {
+                top.rect_filled(
+                    eg::Rect::from_x_y_ranges(selected.x_range(), whole.top()..=zone.top()),
+                    0.,
+                    ACTIVE,
+                );
+            }
+            if self.header != Some(Axis::Column) {
+                left.rect_filled(
+                    eg::Rect::from_x_y_ranges(whole.left()..=zone.left(), selected.y_range()),
+                    0.,
+                    ACTIVE,
+                );
+            }
+        }
         for x in a.x..=b.x {
             let pos = m.point(pt(x, 0)).x;
             let hot = range.is_some_and(|r| (r.x..r.right()).contains(&x))
                 && self.header != Some(Axis::Row);
             let r = eg::Rect::from_min_size(pos2(pos, whole.top()), vec2(step, TOP));
-            if hot {
-                top.rect_filled(r, 0., ACTIVE);
-            }
-            top.vline(pos, r.y_range(), (1., LINE));
-            let label = column_name(x);
-            let stride = ((label.len() as f32 * 7. + 3.) / step).ceil() as i32;
-            if x % stride.max(1) == 0 {
-                top.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    label,
-                    FontId::proportional(11.),
-                    if hot { ACCENT } else { MUTED },
-                );
+            let tick = if columns == 1 {
+                r.top()
+            } else {
+                r.bottom() - 4.
+            };
+            top.vline(pos, tick..=r.bottom(), (1., LINE));
+            if visible(x, columns, self.active.x, column_active) {
+                let color = if hot { ACCENT } else { MUTED };
+                let label = top.layout_no_wrap(column_name(x), font.clone(), color);
+                let mut at = r.center() - label.size() * 0.5;
+                if hot && self.active.x == x && zone.width() >= label.size().x {
+                    at.x = at.x.clamp(zone.left(), zone.right() - label.size().x);
+                }
+                top.galley(at, label, color);
             }
             if self.prefs.grid {
                 grid.vline(pos, zone.y_range(), (1., GRID));
@@ -72,16 +117,24 @@ impl App {
             let hot = range.is_some_and(|r| (r.y..r.bottom()).contains(&y))
                 && self.header != Some(Axis::Column);
             let r = eg::Rect::from_min_size(pos2(whole.left(), pos), vec2(LEFT, step));
-            if hot {
-                left.rect_filled(r, 0., ACTIVE);
-            }
-            left.hline(r.x_range(), pos, (1., LINE));
-            if y % (15. / step).ceil() as i32 == 0 {
+            let tick = if rows == 1 { r.left() } else { r.right() - 4. };
+            left.hline(tick..=r.right(), pos, (1., LINE));
+            if visible(y, rows, self.active.y, row_active) {
+                let mut center = r.center();
+                if hot && self.active.y == y && zone.height() >= 16. {
+                    center.y = center.y.clamp(zone.top() + 8., zone.bottom() - 8.);
+                }
                 left.text(
-                    r.center(),
+                    center,
                     Align2::CENTER_CENTER,
                     (y + 1).to_string(),
-                    FontId::proportional(11.),
+                    FontId::proportional(if y >= 999_999 {
+                        8.
+                    } else if y >= 99_999 {
+                        9.5
+                    } else {
+                        11.
+                    }),
                     if hot { ACCENT } else { MUTED },
                 );
             }

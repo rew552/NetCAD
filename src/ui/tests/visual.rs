@@ -398,3 +398,216 @@ fn narrow_search_can_read_the_full_assembly_name() {
     let blank = control(&out, "ESXi ホスト", |p| p.x < 235.);
     assert!(blank.y > f.pos.y + f.galley.size().y + 6.);
 }
+
+#[test]
+fn small_zoom_keeps_the_current_address_and_separates_header_text() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    for (zoom, x, y) in [
+        (0.25, 27, 7),
+        (0.35, 703, 103),
+        (0.6, 90, 92),
+        (1., 1001, 1048574),
+    ] {
+        app.prefs.zoom = zoom;
+        app.view.fit = false;
+        app.cell(pt(x, y), false);
+        app.view.offset = vec2((x - 11) as f32 * 24., (y - 5) as f32 * 24.);
+        for _ in 0..5 {
+            draw_ui_size(&mut app, &ctx, vec2(900., 600.), vec![]);
+        }
+        let out = draw_ui_size(&mut app, &ctx, vec2(900., 600.), vec![]);
+        let zone = app.view.map.unwrap().zone;
+        let mut columns = vec![];
+        let mut rows = vec![];
+        for item in &out.shapes {
+            if let eg::Shape::Text(t) = &item.shape {
+                let r = eg::Rect::from_min_size(t.pos, t.galley.size());
+                if !item.clip_rect.contains(r.center()) {
+                    continue;
+                }
+                if zone.x_range().contains(r.center().x)
+                    && (zone.top() - 24. ..zone.top()).contains(&r.center().y)
+                {
+                    columns.push((r, t.galley.text().to_owned()));
+                }
+                if zone.y_range().contains(r.center().y)
+                    && (zone.left() - 43. ..zone.left()).contains(&r.center().x)
+                {
+                    rows.push((r, t.galley.text().to_owned()));
+                }
+            }
+        }
+        for pair in columns.windows(2) {
+            assert!(
+                pair[0].0.right() + 2. <= pair[1].0.left(),
+                "{zoom} columns touch: {pair:?}"
+            );
+        }
+        assert!(
+            columns.iter().any(|(_, s)| *s == column_name(x)),
+            "missing column {x} at {zoom}"
+        );
+        assert!(
+            rows.iter().any(|(_, s)| *s == (y + 1).to_string()),
+            "missing row {y} at {zoom}"
+        );
+    }
+}
+
+#[test]
+fn examples_start_with_the_current_view_in_a_small_window() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    for (mode, first) in [
+        (Mode::Logical, "vSphere 仮想基盤"),
+        (Mode::Physical, "冗長ネットワーク"),
+        (Mode::Rough, "業務システムの概要"),
+    ] {
+        app.switch_mode(&ctx, mode);
+        app.show_examples();
+        for _ in 0..6 {
+            draw_ui_size(&mut app, &ctx, vec2(1440., 900.), vec![]);
+        }
+        for _ in 0..6 {
+            draw_ui_size(&mut app, &ctx, vec2(900., 600.), vec![]);
+        }
+        let out = draw_ui_size(&mut app, &ctx, vec2(900., 600.), vec![]);
+        let title = control(&out, "作例を見る", |p| p.x < 250.);
+        assert!(
+            title.y > 38.,
+            "example dialog clipped after shrinking: {title:?}"
+        );
+        control(&out, first, |p| p.x < 282. && p.y < 250.);
+        control(&out, "別ウィンドウで開く", |p| p.y < 590.);
+        app.dialog = None;
+    }
+}
+
+#[test]
+fn pressing_toolbar_tabs_and_wiring_rows_is_visible_before_release() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.prefs.mode = Mode::Physical;
+    for (label, bar) in [("機器", true), ("ラフ", true), ("10GbE", false)] {
+        let p = label_position(&mut app, &ctx, label, |p| {
+            if bar { p.y < 95. } else { p.x < 265. }
+        });
+        let color = |out: eg::FullOutput| {
+            out.shapes.iter().rev().find_map(|s| {
+                if let eg::Shape::Rect(r) = &s.shape
+                    && r.rect.contains(p)
+                    && r.fill != Color::TRANSPARENT
+                    && r.rect.width() < 300.
+                {
+                    Some(r.fill)
+                } else {
+                    None
+                }
+            })
+        };
+        draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(p)]);
+        let hover = color(draw_ui(&mut app, &ctx, vec![]));
+        let pressed = color(draw_ui(&mut app, &ctx, vec![pointer(p, true)]));
+        assert_ne!(hover, pressed, "{label}");
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                eg::Event::PointerMoved(Pos2::ZERO),
+                pointer(Pos2::ZERO, false),
+            ],
+        );
+        assert_eq!(app.prefs.mode, Mode::Physical);
+        assert_eq!(app.tool, Tool::Select);
+    }
+}
+
+#[test]
+fn saved_and_exported_diagrams_exclude_transient_wiring_and_selection() {
+    let mut app = App::default();
+    app.prefs.mode = Mode::Physical;
+    let ctx = Context::default();
+    install(&ctx);
+    let (id, a, b) = rack::rack(&mut app.ws.editor);
+    let original = app.edit().snapshot();
+    let clean = export::generate(&original, 0, "svg").unwrap().bytes;
+    app.objects(vec![id], None);
+    click_label(&mut app, &ctx, "10GbE", |p| p.x < 265.);
+    let point = |app: &App, e: &Endpoint| {
+        app.view
+            .map
+            .unwrap()
+            .point(app.sheet().resolve(e).unwrap().0)
+    };
+    let start = point(&app, &a);
+    click(&mut app, &ctx, start);
+    let end = point(&app, &b);
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(end)]);
+    assert_eq!(app.view.wire, Some(a));
+    let tmp = tempdir().unwrap();
+    let target = tmp.path().join("作図中.ncad");
+    app.ws.save_as(&target, None).unwrap();
+    let read = storage::read(&target).unwrap().0;
+    for d in [app.edit().doc(), &read] {
+        assert_eq!(d, original.as_ref());
+        assert_eq!(export::generate(d, 0, "svg").unwrap().bytes, clean);
+    }
+}
+
+#[test]
+fn normal_zoom_keeps_all_complete_column_headers() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    for _ in 0..3 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    let map = app.view.map.unwrap();
+    assert_eq!(map.step(), 24.);
+    for x in 0..(map.zone.width() / map.step()) as i32 {
+        let label = column_name(x);
+        let center = control(&out, &label, |p| {
+            p.y < map.zone.top() && p.y >= map.zone.top() - 24.
+        });
+        assert!((map.point(pt(x, 0)).x + 12. - center.x).abs() < 1.);
+    }
+}
+
+#[test]
+fn compact_window_does_not_replace_the_normal_pane_widths() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.prefs.mode = Mode::Logical;
+    app.lib.parts = Parts::Templates;
+    let mut original = None;
+    for size in [vec2(1440., 900.), vec2(900., 600.), vec2(1440., 900.)] {
+        for _ in 0..4 {
+            draw_ui_size(&mut app, &ctx, size, vec![]);
+        }
+        let out = draw_ui_size(&mut app, &ctx, size, vec![]);
+        let zone = app.view.map.unwrap().zone;
+        if size.x == 1440. {
+            assert_eq!(*original.get_or_insert(zone), zone);
+            let label = out
+                .shapes
+                .iter()
+                .find_map(|s| {
+                    if let eg::Shape::Text(t) = &s.shape
+                        && t.galley.text() == "サーバークラスター"
+                        && t.pos.x < 240.
+                    {
+                        return Some(&t.galley);
+                    }
+                    None
+                })
+                .unwrap();
+            assert_eq!(label.rows.len(), 1);
+        }
+    }
+}

@@ -14,7 +14,9 @@ fn more(ui: &mut Ui, accent: bool, content: impl FnOnce(&mut Ui)) -> (eg::Respon
                 ne: 5,
                 se: 5,
             },
-            if res.hovered() || menu.is_some() {
+            if res.is_pointer_button_down_on() {
+                Color::from_rgb(4, 73, 80)
+            } else if res.hovered() || menu.is_some() {
                 Color::from_rgb(4, 91, 95)
             } else {
                 ACCENT
@@ -25,8 +27,8 @@ fn more(ui: &mut Ui, accent: bool, content: impl FnOnce(&mut Ui)) -> (eg::Respon
             r.shrink(6.).y_range(),
             (1., Color::from_white_alpha(130)),
         );
-    } else if res.hovered() || menu.is_some() {
-        p.rect_filled(r, 5., ACTIVE);
+    } else if let Some(fill) = control_fill(&res, menu.is_some()) {
+        p.rect_filled(r, 5., fill);
     }
     p.text(
         r.center(),
@@ -128,7 +130,9 @@ impl App {
                         ne: 0,
                         se: 0,
                     },
-                    if res.hovered() {
+                    if res.is_pointer_button_down_on() {
+                        Color::from_rgb(4, 73, 80)
+                    } else if res.hovered() {
                         Color::from_rgb(4, 91, 95)
                     } else {
                         ACCENT

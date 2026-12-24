@@ -1504,3 +1504,83 @@ fn template_menu_opens_the_current_diagram_after_switching_modes() {
     }
     assert!(app.sheet().empty());
 }
+
+#[test]
+fn physical_palette_reveals_templates_and_prefers_tor_over_storage() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
+    click_label(&mut app, &ctx, "構成テンプレート", |p| p.x < 270.);
+    for _ in 0..26 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    for name in [
+        "冗長ネットワーク",
+        "サーバーと ToR",
+        "LAG と 802.1Q トランク",
+    ] {
+        label_position(&mut app, &ctx, name, |p| p.x < 270.);
+    }
+    click_label(&mut app, &ctx, "機器・配線を検索", |p| p.x < 270.);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("ToR".into())]);
+    let tor = label_position(&mut app, &ctx, "サーバーと ToR", |p| p.x < 270.);
+    // Substring matches such as "storage" remain available, below actual names.
+    let other = label_position(&mut app, &ctx, "共有データストア", |p| p.x < 270.);
+    assert!(tor.y < other.y && tor.y < 240., "{tor:?} {other:?}");
+    click(&mut app, &ctx, tor);
+    let pos = app.view.map.unwrap().point(pt(2, 2));
+    click(&mut app, &ctx, pos);
+    assert_eq!(app.sheet().links.len(), 4);
+}
+
+#[test]
+fn shift_release_in_the_same_frame_keeps_both_links_for_lag() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.prefs.mode = Mode::Physical;
+    app.view.fit = false;
+    for x in [4, 26, 16] {
+        app.connect(
+            Endpoint::free(x, 3),
+            Endpoint::free(x, 16),
+            PathMode::Orthogonal,
+        );
+    }
+    app.cell(pt(0, 0), false);
+    draw_ui(&mut app, &ctx, vec![]);
+    let map = app.view.map.unwrap();
+    click(&mut app, &ctx, map.point(pt(4, 8)));
+    assert_eq!(app.single(), Some(app.sheet().links[0].id));
+    let pos = map.point(pt(26, 8));
+    for pressed in [true, false] {
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                eg::Event::PointerMoved(pos),
+                eg::Event::PointerButton {
+                    pos,
+                    button: eg::PointerButton::Primary,
+                    pressed,
+                    modifiers: eg::Modifiers::SHIFT,
+                },
+            ],
+        );
+    }
+    assert_eq!(
+        app.selection.ids(),
+        &[app.sheet().links[0].id, app.sheet().links[1].id]
+    );
+    click_label(&mut app, &ctx, "LAG を作成…", |p| p.x > 1070.);
+    click_label(&mut app, &ctx, "作成", |_| true);
+    assert_eq!(
+        app.scene()
+            .items
+            .iter()
+            .find(|i| i.id == app.single().unwrap())
+            .unwrap()
+            .bundle_frames()
+            .count(),
+        2
+    );
+}

@@ -1,10 +1,12 @@
 """Check the exact ZIP bytes and notices before handing a build to a tester."""
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path, PurePosixPath
 import re
 import struct
 import sys
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 def verify(path):
@@ -33,15 +35,21 @@ def verify(path):
                      "samples/Modules.ncadlib", "samples/Standard.ncadlib"]:
             assert get(name)
         for stem in ["NetCAD", "Port-Test", "Infrastructure", "Templates"]:
-            assert get(f"samples/{stem}.xlsx").startswith(b"PK")
             doc = json.loads(get(f"samples/{stem}.ncad"))
             assert doc["schemaVersion"] == 2
+            names = [s["name"] for s in doc["sheets"]]
+            with ZipFile(BytesIO(get(f"samples/{stem}.xlsx"))) as book:
+                assert book.testzip() is None
+                root = ElementTree.fromstring(book.read("xl/workbook.xml"))
+                assert [s.attrib["name"] for s in root.findall(".//{*}sheet")] == names
             if stem == "Infrastructure":
-                assert len(doc["sheets"]) == 9
-                assert doc["sheets"][0]["name"] == "冗長ネットワーク"
+                assert names[0] == "冗長ネットワーク"
+                assert {"増設・分岐", "LAG とトランク", "SAS とシェルフ", "NAS 利用", "SAN 利用",
+                        "業務システム 概要", "業務システム 配線", "業務システム 経路"} <= set(names)
+                assert all(not link["route"]["unresolved"] for s in doc["sheets"] for link in s["links"])
             if stem == "Templates":
                 parts = json.loads(get("samples/Standard.ncadlib"))["parts"]
-                expected = [p["drawing"] for p in parts if len(p["drawing"]["shapes"]) > 1]
+                expected = [p["drawing"] for p in parts if p.get("template")]
                 assert [s["name"] for s in doc["sheets"]] == [t["name"] for t in expected]
                 for s, t in zip(doc["sheets"], expected):
                     for field in ("shapes", "links", "breakouts"):

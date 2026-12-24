@@ -182,17 +182,23 @@ impl App {
             .show(ctx, |ui| self.footer(ui));
         let width = ctx.content_rect().width();
         let compact = width < 1170.;
+        // Keep user-resized widths per layout. The content keeps a single
+        // identity so changing width doesn't interrupt text entry or search.
         if self.prefs.left {
-            eg::SidePanel::left("left")
+            eg::SidePanel::left(eg::Id::new(("left", compact)))
                 .resizable(true)
                 .default_width(if compact { 196. } else { 240. })
                 .width_range(180.0..=(width * 0.218).clamp(196., 350.))
                 .frame(white.inner_margin(eg::Margin::symmetric(if compact { 9 } else { 12 }, 10)))
-                .show(ctx, |ui| self.library(ui));
+                .show(ctx, |ui| {
+                    ui.scope_builder(eg::UiBuilder::new().id("library-content"), |ui| {
+                        self.library(ui)
+                    });
+                });
         }
         let before_properties = self.edit().serial();
         if self.prefs.right {
-            eg::SidePanel::right("right")
+            eg::SidePanel::right(eg::Id::new(("right", compact)))
                 .resizable(true)
                 .default_width(if compact { 226. } else { 274. })
                 .width_range(208.0..=(width * 0.25).clamp(225., 420.))
@@ -203,7 +209,9 @@ impl App {
                     {
                         self.focus = Focus::Right;
                     }
-                    self.properties(ui)
+                    ui.scope_builder(eg::UiBuilder::new().id("property-content"), |ui| {
+                        self.properties(ui)
+                    });
                 });
         }
         eg::CentralPanel::default()

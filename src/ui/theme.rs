@@ -5,6 +5,8 @@ pub const MUTED: Color = Color::from_rgb(82, 104, 125);
 pub const LINE: Color = Color::from_rgb(213, 224, 233);
 pub const PAPER: Color = Color::from_rgb(246, 249, 252);
 pub const ACCENT: Color = Color::from_rgb(0, 111, 114);
+pub const PRESSED: Color = Color::from_rgb(203, 234, 231);
+pub const HOVER: Color = Color::from_rgb(232, 238, 243);
 pub const ACTIVE: Color = Color::from_rgb(224, 244, 241);
 pub const BLUE: Color = Color::from_rgb(9, 109, 204);
 pub const AMBER: Color = Color::from_rgb(158, 76, 8);
@@ -222,7 +224,7 @@ pub fn install(ctx: &Context) {
     v.widgets.hovered.bg_fill = ACTIVE;
     v.widgets.hovered.bg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
     v.widgets.hovered.fg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
-    v.widgets.active.weak_bg_fill = Color::from_rgb(203, 234, 231);
+    v.widgets.active.weak_bg_fill = PRESSED;
     v.widgets.active.fg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
     v.widgets.active.bg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
     for item in [

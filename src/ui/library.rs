@@ -104,10 +104,23 @@ fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
     }
 }
 fn section(ui: &mut Ui, label: &str, open: bool, content: impl FnOnce(&mut Ui)) {
-    eg::CollapsingHeader::new(emphasis(label))
+    let section = eg::CollapsingHeader::new(emphasis(label))
         .default_open(open)
         .id_salt(label)
         .show_unindented(ui, content);
+    // Reveal the newly opened choices below the fold. Stop following the
+    // header once expansion ends so a user can scroll long lists freely.
+    if !open
+        && (section.header_response.clicked() || !section.fully_open())
+        && let Some(body) = section.body_response
+        && eg::collapsing_header::CollapsingState::load(ui.ctx(), section.header_response.id)
+            .is_some_and(|s| s.is_open())
+    {
+        ui.scroll_to_rect(
+            section.header_response.rect.union(body.rect),
+            Some(eg::Align::TOP),
+        );
+    }
 }
 fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Response {
     let w = ui.available_width();
@@ -336,8 +349,8 @@ impl App {
                 let (r, res) = ui.allocate_exact_size(vec2(w, 30.), eg::Sense::click_and_drag());
                 let p = ui.painter();
                 let active = self.tool == tool;
-                if active || res.hovered() {
-                    p.rect_filled(r, 4., if active { ACTIVE } else { PAPER });
+                if let Some(fill) = control_fill(&res, active) {
+                    p.rect_filled(r, 4., fill);
                 }
                 p.rect_stroke(
                     r,
@@ -523,10 +536,20 @@ impl App {
             }
             let needle = query.to_lowercase();
             hits.sort_by_key(|(p, _)| {
-                let starts = p.name().to_lowercase().starts_with(&needle);
+                let name = p.name().to_lowercase();
+                // “ToR” in a template title should outrank “storage” in a tag.
+                let tier = if name.starts_with(&needle) {
+                    0
+                } else if name.contains(&needle)
+                    || p.aliases.iter().any(|a| a.eq_ignore_ascii_case(&needle))
+                {
+                    1
+                } else {
+                    2
+                };
                 (
-                    !starts,
-                    !starts && !p.uses.iter().any(|&u| Mode::from(u) == mode),
+                    tier,
+                    tier != 0 && !p.uses.iter().any(|&u| Mode::from(u) == mode),
                 )
             });
             let mut last = None;
@@ -887,8 +910,8 @@ impl App {
         let active = !manage && self.lib.style == Some(preset.id);
         let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 28.), eg::Sense::click());
         let p = ui.painter_at(r);
-        if active || res.hovered() || res.has_focus() {
-            p.rect_filled(r, 4., if active { ACTIVE } else { PAPER });
+        if let Some(fill) = control_fill(&res, active) {
+            p.rect_filled(r, 4., fill);
         }
         focus_ring(&p, &res);
         let a = r.left_center() + vec2(6., 0.);
@@ -1169,9 +1192,10 @@ impl App {
                     let (r, response) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 43.), eg::Sense::click());
                     let p = ui.painter_at(r);
-                    if active || response.hovered() {
-                        p.rect_filled(r, 4., if active { ACTIVE } else { PAPER });
+                    if let Some(fill) = control_fill(&response, active) {
+                        p.rect_filled(r, 4., fill);
                     }
+                    focus_ring(&p, &response);
                     p.text(
                         r.left_top() + vec2(5., 11.),
                         Align2::LEFT_CENTER,
@@ -1237,8 +1261,8 @@ impl App {
         let mark = ui.interact(star, ui.id().with(("star", id)), eg::Sense::click());
         let p = ui.painter();
         let hover = response.hovered() || mark.hovered();
-        if active || hover {
-            p.rect_filled(rect, 5., if active { ACTIVE } else { PAPER });
+        if let Some(fill) = control_fill(&response, active).or_else(|| control_fill(&mark, false)) {
+            p.rect_filled(rect, 5., fill);
         }
         focus_ring(p, &response);
         let shape = &part.drawing.shapes[0];

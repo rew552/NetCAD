@@ -208,7 +208,8 @@ impl App {
                 });
             ui.add_space(6.);
             ui.separator();
-            ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+            // The footer must shrink with the modal after a window resize.
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), 32.), eg::Layout::right_to_left(eg::Align::Center), |ui| {
                 if ui
                     .add_enabled_ui(valid, |ui| primary(ui, ok))
                     .inner

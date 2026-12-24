@@ -935,3 +935,141 @@ fn palette_device_and_export_use_the_same_editable_symbols() {
     assert_eq!(count(&xml, "pic"), 0);
     assert!(count(&xml, "sp") > 50);
 }
+
+#[test]
+fn export_preserves_visible_identifiers() {
+    // Equal line styles must still yield distinguishable, editable labels.
+    let mut editor = Editor::new();
+    for (y, relation, key, value) in [
+        (2, Relation::Physical, "speed", "10GbE"),
+        (5, Relation::Physical, "speed", "25GbE"),
+        (8, Relation::Network, "vlan", "20"),
+        (11, Relation::Network, "vlan", "10"),
+    ] {
+        let mut link = Link::new(Endpoint::free(2, y), Endpoint::free(32, y));
+        link.relation = relation;
+        link.style.stroke = Some("#000000".into());
+        link.style.dashed = Some(false);
+        link.attrs.insert(key.into(), value.into());
+        editor.apply(&[AddLink { link }]).unwrap();
+    }
+    let doc = editor.doc();
+    let scene = render(editor.sheet(), doc);
+    let frames: Vec<_> = scene
+        .items
+        .iter()
+        .flat_map(|i| &i.parts)
+        .filter_map(|p| match &p.geom {
+            Geometry::Text { text, .. } => Some((text.as_str(), p.frame)),
+            _ => None,
+        })
+        .collect();
+    let labels: HashSet<_> = frames.iter().map(|(t, _)| *t).collect();
+    assert_eq!(
+        labels,
+        HashSet::from(["10 GbE", "25 GbE", "VLAN 10", "VLAN 20"])
+    );
+    compare_drawing(
+        &scene,
+        doc,
+        &mut ZipArchive::new(Cursor::new(xlsx(doc).unwrap().bytes)).unwrap(),
+        1,
+    );
+    // Verify that each label actually contributes ink to its own PNG rectangle.
+    let decode = |s: &Scene| resvg::tiny_skia::Pixmap::decode_png(&png(s, doc).unwrap()).unwrap();
+    let image = decode(&scene);
+    let mut hidden = scene.clone();
+    for i in &mut hidden.items {
+        i.parts.retain(|p| !matches!(p.geom, Geometry::Text { .. }));
+    }
+    let background = decode(&hidden);
+    let origin = scene.bounds.grow(24.);
+    for (name, r) in frames {
+        let mut changed = 0;
+        for y in (r.y - origin.y) as u32..(r.bottom() - origin.y) as u32 {
+            for x in (r.x - origin.x) as u32..(r.right() - origin.x) as u32 {
+                changed += usize::from(image.pixel(x, y) != background.pixel(x, y));
+            }
+        }
+        assert!(changed >= 20, "invisible PNG label {name}");
+    }
+}
+
+fn compare_drawing(scene: &Scene, doc: &Document, zip: &mut ZipArchive<Cursor<Vec<u8>>>, n: usize) {
+    let vector = svg(scene, doc).unwrap();
+    let image = roxmltree::Document::parse(&vector).unwrap();
+    let drawing = part(zip, &format!("xl/drawings/drawing{n}.xml"));
+    let sheet = roxmltree::Document::parse(&drawing).unwrap();
+    let mut lines = 0;
+    let mut arrows = 0;
+    let mut labels = Vec::new();
+    for item in &scene.items {
+        let id = format!("obj-{}", item.id);
+        let group = image
+            .descendants()
+            .find(|node| node.attribute("id") == Some(&id))
+            .unwrap();
+        let mut texts = Vec::new();
+        let mut paths = 0;
+        for p in &item.parts {
+            match &p.geom {
+                Geometry::Line { arrow, .. } => {
+                    lines += 1;
+                    arrows += usize::from(*arrow);
+                    paths += 1 + usize::from(*arrow);
+                }
+                Geometry::Text { text, angle } => {
+                    labels.extend(text.lines().filter(|v| !v.is_empty()));
+                    texts.extend(
+                        text_lines(text, &p.style, p.frame.text_area(*angle))
+                            .into_iter()
+                            .map(|(_, _, s)| s)
+                            .filter(|s| !s.is_empty()),
+                    );
+                }
+                _ => {}
+            }
+        }
+        let elements = group.descendants().filter(|q| q.is_element());
+        let shown: Vec<_> = elements
+            .clone()
+            .filter(|q| q.has_tag_name("text"))
+            .filter_map(|q| q.text())
+            .collect();
+        assert_eq!(shown, texts, "SVG sheet {n}, {}", item.name);
+        assert_eq!(
+            elements.filter(|q| q.has_tag_name("path")).count(),
+            paths,
+            "SVG sheet {n}, {}",
+            item.name
+        );
+    }
+    let mut printed: Vec<_> = sheet
+        .descendants()
+        .filter(|q| q.tag_name().name() == "t")
+        .filter_map(|q| q.text())
+        .collect();
+    printed.sort_unstable();
+    labels.sort_unstable();
+    assert_eq!(printed, labels, "XLSX sheet {n}");
+    assert_eq!(
+        count(&sheet, "grpSp"),
+        scene
+            .items
+            .iter()
+            .filter(|i| i.group && i.parts.len() > 1)
+            .count()
+    );
+    assert_eq!(count(&sheet, "cxnSp"), lines);
+    assert_eq!(count(&sheet, "tailEnd"), arrows);
+    assert_eq!(count(&sheet, "pic"), 0);
+}
+
+#[test]
+fn all_infrastructure_sheets_export_editable_objects_and_labels() {
+    let doc = sample::infrastructure().unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    for (i, s) in doc.sheets.iter().enumerate() {
+        compare_drawing(&render(s, &doc), &doc, &mut zip, i + 1);
+    }
+}
