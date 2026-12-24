@@ -8,7 +8,7 @@
 
 **技術基盤**　Rust 2024、eframe / egui、JSON、UUID、描画用の `Scene` と DrawingML。基準は [ee51959](https://github.com/rew552/NetCAD/commit/ee5195993a67421253ad104513bace5851d2f7fa)。確認した対象は macOS arm64 の開発版。
 
-**仕様**　[製品原則](../../01-product.md)・[画面](../../02-ui.md)・[キャンバス](../../03-canvas.md)・[論理](../../08-logical.md)・[物理](../../10-physical.md)・[パレット](../../11-palette.md)・[出力](../../13-export.md)・[言語と表示](../../17-nonfunctional.md)。画面の土台は A 案を採用。操作名と配置はレビュー中。実装時は担当章と [判断記録](../../decisions.md) に確定した内容を反映する。
+**仕様**　[製品原則](../../01-product.md)・[画面](../../02-ui.md)・[キャンバス](../../03-canvas.md)・[論理](../../08-logical.md)・[物理](../../10-physical.md)・[パレット](../../11-palette.md)・[出力](../../13-export.md)・[言語と表示](../../17-nonfunctional.md)。画面の土台は修正版 A を採用。操作名と配置は担当章と [判断記録](../../decisions.md) に反映した。
 
 ## 共通条件
 
@@ -197,4 +197,4 @@ NETCAD_TEST_OUTPUT=target/diagram-review-01 cargo run --locked --offline --relea
 - [ ] 初見の利用者の作業時間と誤読率は別途計測する。初見の別担当者には図だけで両端、VLAN、LAG、業務と管理の違いを答えてもらい、誤読箇所を修正する。
 - [x] [実機確認](../../windows-check.md)に沿って Windows の DPI・日本語 IME、Excel の警告、文字位置、回転、線・ラベルの個別編集、保存再読込を判定。XML 検査と実機合否を分ける。端末がなければ未検証と明記する。テスト済みの Mac 試作と記録をまとめて最終レビューに回す。
 
-[実施結果](../../verification-editor.md)　Windows とデスクトップ Excel は未検証。Mac 実機と出力の構造検査は個別に記録した。
+[実施結果](../../verification-editor.md)　全 6 段階の実装と Mac 実機の確認を実施。最終確認で見つかった問題を修正し、通常版・最適化版で各 255 件の試験が成功した。出力の構造検査と第三者による図だけの読解（AI）を別々に記録。Windows 実機、デスクトップ Excel、初見の人による評価は未検証。
