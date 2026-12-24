@@ -11,6 +11,7 @@ pub(super) enum Mark {
     Redo,
     Connect,
     Direct,
+    Arrow,
     Text,
     Device,
     Fit,
@@ -20,6 +21,7 @@ pub(super) enum Mark {
     Merge,
     Grid,
     Search,
+    New,
     Open,
     Edit,
     Down,
@@ -68,6 +70,20 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
         p.circle_filled(q(x, y), 1.85 * unit, color);
     };
     match mark {
+        Mark::New => {
+            path(&[
+                (12., 1.),
+                (3., 1.),
+                (3., 19.),
+                (17., 19.),
+                (17., 6.),
+                (12., 1.),
+                (12., 6.),
+                (17., 6.),
+            ]);
+            wire(7., 12., 13., 12.);
+            wire(10., 9., 10., 15.);
+        }
         Mark::Left | Mark::Right => {
             frame(2., 2.5, 16., 15.);
             let x = if matches!(mark, Mark::Left) {
@@ -124,6 +140,10 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
                 (f(17.), 11.),
                 (f(18.), 16.),
             ]);
+        }
+        Mark::Arrow => {
+            wire(3., 17., 17., 3.);
+            path(&[(8., 3.), (17., 3.), (17., 12.)]);
         }
         Mark::Connect | Mark::Direct => {
             dot(3., 4.);

@@ -3,6 +3,7 @@
   "parts": [
     {
       "category": "Hyper-V", "aliases": ["hv_ext","Hyper-V","HyperV","vSwitch","External","SET","管理OS","仮想スイッチ","物理NIC","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": ["47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","08568ec8-2957-5d49-a911-9db27d27b83d","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
       "drawing": {
         "id": "32f6452d-2d49-5174-a3a1-8107f9806b0e", "name": "外部スイッチ構成",
@@ -28,6 +29,7 @@
     },
     {
       "category": "Hyper-V", "aliases": ["hv_int","HyperV","Hyper-V","vSwitch","Internal","仮想スイッチ","管理OS","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": ["47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","08568ec8-2957-5d49-a911-9db27d27b83d","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
       "drawing": {
         "id": "0092aa1c-69f9-5b2c-9564-039419c4938a", "name": "内部スイッチ構成",
@@ -47,6 +49,7 @@
     },
     {
       "category": "Hyper-V", "aliases": ["hv_priv","HyperV","Hyper-V","vSwitch","Private","仮想スイッチ","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": ["47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","08568ec8-2957-5d49-a911-9db27d27b83d","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
       "drawing": {
         "id": "5a760ba4-c728-5e76-a617-5c63903910bd", "name": "プライベート構成",
@@ -66,6 +69,7 @@
     },
     {
       "category": "Hyper-V", "aliases": ["hyperv","HyperV","Microsoft","Windows","Server","仮想化"],
+      "uses": ["physical","logical"],
       "additions": ["47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","08568ec8-2957-5d49-a911-9db27d27b83d","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
       "drawing": {
         "id": "c56220c5-bddc-5046-bbfd-6f33521ef315", "name": "Hyper-V ホスト",
@@ -79,6 +83,7 @@
     },
     {
       "category": "Hyper-V", "aliases": ["external","外部","vSwitch","Hyper-V","HyperV"],
+      "uses": ["logical"],
       "additions": ["08568ec8-2957-5d49-a911-9db27d27b83d"],
       "drawing": {
         "id": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7", "name": "外部仮想スイッチ",
@@ -92,6 +97,7 @@
     },
     {
       "category": "Hyper-V", "aliases": ["internal","内部","vSwitch","Hyper-V","HyperV"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "bafdb675-f523-5051-8515-3718381464a3", "name": "内部仮想スイッチ",
@@ -105,6 +111,7 @@
     },
     {
       "category": "Hyper-V", "aliases": ["private","プライベート","vSwitch","Hyper-V","HyperV"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "706d241d-6b3a-5da0-9a7c-92c6788772ff", "name": "プライベートスイッチ",
@@ -118,6 +125,7 @@
     },
     {
       "category": "Hyper-V", "aliases": ["pnic","物理NIC","Hyper-V","アップリンク"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "1268f763-b8c9-5d62-80d0-cebe35900480", "name": "物理 NIC",
@@ -131,6 +139,7 @@
     },
     {
       "category": "Hyper-V", "aliases": ["set","チーミング","Hyper-V","Switch","Embedded","Teaming"],
+      "uses": ["logical"],
       "additions": ["1268f763-b8c9-5d62-80d0-cebe35900480"],
       "drawing": {
         "id": "08568ec8-2957-5d49-a911-9db27d27b83d", "name": "SET チーム",
@@ -144,6 +153,7 @@
     },
     {
       "category": "Hyper-V", "aliases": ["mgmt","管理OS","vNIC","仮想NIC","Hyper-V"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "2766ba31-e258-594e-9c71-b40cb4f4fdd0", "name": "管理 OS 仮想 NIC",
@@ -157,6 +167,7 @@
     },
     {
       "category": "仮想化", "aliases": ["guest","ゲスト","VM","Windows","Linux"],
+      "uses": ["logical"],
       "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0"],
       "drawing": {
         "id": "6ffcaff6-50bd-526a-a604-275b9ef8cd86", "name": "仮想マシン",
@@ -170,6 +181,7 @@
     },
     {
       "category": "仮想化", "aliases": ["vnic","仮想NIC","仮想アダプタ"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "32286d0e-d861-58f5-a617-f6e9aaf331d0", "name": "仮想 NIC",

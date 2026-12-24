@@ -345,15 +345,20 @@ fn palette_and_legend_track_identity_style_and_user_notes() {
     assert_eq!(e.doc().references(p.id).len(), 2);
     p.style.stroke = Some("#BE3221".into());
     p.attrs.insert("vlan".into(), "30".into());
-    assert_eq!(
-        e.apply(&[UpdatePreset {
+    let before = e.snapshot();
+    let err = e
+        .apply(&[UpdatePreset {
             preset: p.clone(),
-            confirm: false
+            confirm: false,
         }])
-        .unwrap_err()
-        .code,
-        "confirmation_required"
+        .unwrap_err();
+    assert_eq!(err.code, "confirmation_required");
+    assert!(
+        err.message.contains("社内 VLAN") && err.message.contains("30"),
+        "{}",
+        err.message
     );
+    assert_eq!(e.snapshot(), before);
     e.apply(&[
         UpdatePreset {
             preset: p.clone(),
@@ -376,7 +381,13 @@ fn palette_and_legend_track_identity_style_and_user_notes() {
             b.style.stroke
         );
     }
+    assert_eq!(e.doc().preset(q.id).unwrap(), &q);
+    assert_eq!(
+        storage::decode(&storage::encode(e.doc()).unwrap()).unwrap(),
+        *e.doc()
+    );
     e.undo();
+    assert_eq!(e.snapshot(), before);
     assert!(!e.doc().preset(p.id).unwrap().hidden);
 }
 
@@ -982,4 +993,31 @@ fn explicit_straight_section_beats_overlap_cost_and_flags_blockers() {
     assert!(!edit.sheet().link(line.id).unwrap().route.unresolved);
     edit.undo();
     assert!(edit.sheet().link(line.id).unwrap().route.unresolved);
+}
+
+#[test]
+fn an_explicit_link_definition_takes_priority_and_an_unchanged_save_needs_no_confirmation() {
+    let mut e = Editor::new();
+    let mut segment = Shape::new(Kind::Segment, "業務", rect(5, 6, 15, 2));
+    segment.preset = Some(e.doc().presets[1].id);
+    let preset = e
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "10GbE")
+        .unwrap()
+        .clone();
+    let mut wire = Link::new(segment.anchor_at(pt(5, 7)), Endpoint::free(2, 7));
+    wire.preset = Some(preset.id);
+    e.apply(&[add(&segment), link(&wire)]).unwrap();
+    assert_eq!(e.sheet().link(wire.id).unwrap().preset, Some(preset.id));
+    let before = e.snapshot();
+    e.apply(&[UpdatePreset {
+        preset,
+        confirm: false,
+    }])
+    .unwrap();
+    assert_eq!(e.snapshot(), before);
+    assert!(e.undo());
+    assert!(e.sheet().empty());
 }

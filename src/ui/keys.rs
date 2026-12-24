@@ -18,6 +18,16 @@ impl App {
         }
         let events = ctx.input(|i| i.events.clone());
         let ime = events.iter().any(|e| matches!(e, Event::Ime(_)));
+        if self.lib.panel != Panel::Parts
+            && self.prefs.left
+            && !ime
+            && !properties::forms::composing(ctx)
+            && ctx.input(|i| i.key_pressed(Key::Escape))
+            && (self.focus == Focus::Left || !ctx.wants_keyboard_input())
+        {
+            self.close_left_view(ctx);
+            return;
+        }
         if ctx.wants_keyboard_input() {
             if !ime
                 && !properties::forms::composing(ctx)
@@ -281,7 +291,17 @@ impl App {
             self.repeat(action);
         }
     }
+    pub fn close_left_view(&mut self, ctx: &Context) {
+        self.lib.panel = Panel::Parts;
+        self.lib.replacing = false;
+        self.lib.focus_search = false;
+        self.focus = Focus::Canvas;
+        ctx.memory_mut(|m| m.stop_text_input());
+    }
     pub fn search_panel(&mut self, replacing: bool) {
+        if self.lib.panel != Panel::Objects {
+            self.lib.find.clear();
+        }
         self.prefs.left = true;
         self.lib.panel = Panel::Objects;
         self.lib.replacing = replacing;

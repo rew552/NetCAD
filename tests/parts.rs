@@ -554,3 +554,48 @@ fn registered_topology_keeps_each_devices_own_addition_candidates() {
     assert_eq!(dst.sheet().links.len(), 3);
     assert_eq!(dst.sheet().children(storage.id).count(), 1);
 }
+
+#[test]
+fn assembled_devices_are_not_topology_templates() {
+    let lib = Library::standard().unwrap();
+    for name in ["ディスクシェルフ", "NIC・HBA 搭載サーバー"] {
+        let part = named(&lib, name);
+        assert!(
+            part.drawing.shapes.len() > 1 && !part.is_template(),
+            "{name}"
+        );
+    }
+    assert!(named(&lib, "冗長ネットワーク").is_template());
+}
+
+#[test]
+fn optional_diagram_hints_survive_portable_library_import() {
+    let lib = Library::standard().unwrap();
+    let base = named(&lib, "ディスクシェルフ");
+    let mut plain = serde_json::to_value(base).unwrap();
+    plain.as_object_mut().unwrap().remove("uses");
+    plain.as_object_mut().unwrap().remove("template");
+    let p: netcad::parts::Part = serde_json::from_value(plain.clone()).unwrap();
+    assert!(p.uses.is_empty() && !p.is_template());
+    let mut improved = p.clone();
+    improved.uses = vec![parts::DiagramUse::Physical];
+    let old = Library {
+        parts: vec![p.clone()],
+        ..Default::default()
+    };
+    let mut both = old.clone();
+    for p in &mut both.parts {
+        p.additions.clear();
+        for s in &mut p.drawing.shapes {
+            s.part = None;
+        }
+    }
+    let mut new = both.clone();
+    new.parts[0].uses = improved.uses;
+    let merged = both.merged(&new).unwrap();
+    assert_ne!(merged.parts[0].id(), merged.parts[1].id());
+    assert!(merged.parts[0].uses.is_empty());
+    plain["uses"] = serde_json::json!(["logical", "logical"]);
+    let invalid: netcad::parts::Part = serde_json::from_value(plain).unwrap();
+    assert!(invalid.validate().is_err());
+}

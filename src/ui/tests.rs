@@ -337,7 +337,7 @@ fn all_property_panels_render_without_side_effects() {
     app.proceed(Next::Sample);
     for mode in [Mode::Rough, Mode::Logical, Mode::Physical, Mode::Table] {
         app.prefs.mode = mode;
-        for panel in [Panel::Parts, Panel::Styles, Panel::Objects] {
+        for panel in [Panel::Parts, Panel::Definitions, Panel::Objects] {
             app.lib.panel = panel;
             draw_ui(&mut app, &ctx, vec![]);
         }
@@ -541,14 +541,19 @@ fn library_favorites_and_recent_tools_survive_restart_without_document_data() {
     };
     let ctx = Context::default();
     install(&ctx);
-    // A saved part also has its own star. Click the filter in the header.
-    click_label(&mut app, &ctx, "★", |p| p.x < 300. && p.y < 220.);
+    click_label(&mut app, &ctx, "…", |p| {
+        p.x < 300. && p.y > 95. && p.y < 220.
+    });
+    click_label(&mut app, &ctx, "お気に入り", |p| p.x < 400.);
     assert_eq!(app.lib.parts, Parts::Favorites);
     click_label(&mut app, &ctx, "スイッチ", |p| p.x < 300.);
     assert!(
         matches!(app.tool,Tool::Part(id) if app.catalog.all.get(id).unwrap().name()=="スイッチ")
     );
-    click_label(&mut app, &ctx, "最近", |p| p.x < 300.);
+    click_label(&mut app, &ctx, "…", |p| {
+        p.x < 300. && p.y > 95. && p.y < 220.
+    });
+    click_label(&mut app, &ctx, "最近", |p| p.x < 400.);
     click_label(&mut app, &ctx, "機器", |p| p.x < 300.);
     assert_eq!(app.tool, Tool::Draw(Kind::Device));
     assert!(!app.ws.dirty());
@@ -560,7 +565,7 @@ fn from_blank_through_port_dialog_drag_and_file_round_trip() {
     let ctx = Context::default();
     install(&ctx);
     for x in [4, 21] {
-        click_label(&mut app, &ctx, "機器", |p| p.x < 250. && p.y > 100.);
+        click_label(&mut app, &ctx, "機器", |p| p.y < 100.);
         assert_eq!(app.tool, Tool::Draw(Kind::Device));
         let pos = app.view.map.unwrap().point(pt(x, 4));
         click(&mut app, &ctx, pos);

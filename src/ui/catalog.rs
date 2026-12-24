@@ -3,13 +3,12 @@
 use super::*;
 use netcad::parts::{Library as Collection, Part};
 use std::sync::Arc;
-use widgets::*;
 
 pub(super) struct Catalog {
     pub all: Arc<Collection>,
     pub generic_count: usize,
     pub products: Vec<parts::ProductLibrary>,
-    standard: usize,
+    pub standard: usize,
     revision: Option<String>,
 }
 impl Default for Catalog {
@@ -157,9 +156,9 @@ impl LibraryAction {
     pub fn title(&self) -> (&'static str, &'static str) {
         match self {
             Self::Register { update: true, .. } => ("マイ部品を編集", "更新"),
-            Self::Register { .. } => ("部品として登録", "登録"),
-            Self::Import(_) => ("部品集をインポート", "取り込む"),
-            Self::Export { .. } => ("部品集をエクスポート", "書き出す…"),
+            Self::Register { .. } => ("マイ部品に保存", "保存"),
+            Self::Import(_) => ("部品を取り込む", "取り込む"),
+            Self::Export { .. } => ("マイ部品を管理", "選択した部品をファイルに保存…"),
             Self::Remove(_) => ("マイ部品から削除", "削除"),
             Self::Insert { .. } => ("内部に部品を追加", "追加"),
         }
@@ -188,7 +187,14 @@ pub(super) fn preview(ui: &mut Ui, part: &Part, max_height: f32) {
     }
 }
 
-fn choices(ui: &mut Ui, catalog: &Catalog, query: &mut String, selected: &mut Vec<Id>, one: bool) {
+fn choices(
+    ui: &mut Ui,
+    catalog: &Catalog,
+    query: &mut String,
+    selected: &mut Vec<Id>,
+    one: bool,
+    custom_only: bool,
+) {
     ui.add(
         eg::TextEdit::singleline(query)
             .hint_text("名前・分類・略称で検索")
@@ -203,6 +209,7 @@ fn choices(ui: &mut Ui, catalog: &Catalog, query: &mut String, selected: &mut Ve
                 .search(&catalog.all, query)
                 .into_iter()
                 .map(|(p, _)| p)
+                .filter(|p| !custom_only || catalog.custom(p.id()))
                 .collect();
             if !one && !selected.is_empty() {
                 visible.sort_by_key(|p| !selected.contains(&p.id()));
@@ -357,6 +364,8 @@ impl App {
                 {
                     part.additions = p.additions.clone();
                     part.category = p.category.clone();
+                    part.uses = p.uses.clone();
+                    part.template = p.template;
                 }
                 for child in &mut part.drawing.shapes {
                     child.part = child.part.filter(|id| self.catalog.all.get(*id).is_some());
@@ -390,34 +399,11 @@ impl App {
             }
         }
     }
-    pub fn export_parts(&mut self, selected: Option<Id>) {
-        let ids = selected.map_or_else(
-            || {
-                self.catalog.all.parts[self.catalog.standard..]
-                    .iter()
-                    .map(Part::id)
-                    .collect()
-            },
-            |id| vec![id],
-        );
-        self.export_selection(ids);
-    }
-    pub fn export_selection(&mut self, ids: Vec<Id>) {
+    pub fn manage_parts(&mut self) {
         self.modal(Dialog::Library(LibraryAction::Export {
-            ids,
+            ids: vec![],
             query: String::new(),
         }));
-    }
-    pub fn parts_menu(&mut self, ui: &mut Ui) {
-        if !self.selection.ids().is_empty() && menu(ui, "部品として登録…", "") {
-            self.register_selection();
-        }
-        if menu(ui, "部品集をインポート…", "") {
-            self.import_parts();
-        }
-        if menu(ui, "部品集をエクスポート…", "") {
-            self.export_parts(None);
-        }
     }
     pub fn library_dialog(&self, ui: &mut Ui, action: &mut LibraryAction, first: bool) -> bool {
         match action {
@@ -430,6 +416,22 @@ impl App {
                 preview(ui, part, 115.);
                 super::dialogs::field(ui, "部品名", &mut part.drawing.name, first);
                 super::dialogs::field(ui, "分類", &mut part.category, false);
+                ui.horizontal_wrapped(|ui| {
+                    use parts::DiagramUse::*;
+                    ui.label(subtle("用途（任意）"));
+                    for (usage, label) in [(Rough, "ラフ"), (Physical, "物理"), (Logical, "論理")]
+                    {
+                        let mut enabled = part.uses.contains(&usage);
+                        if ui.checkbox(&mut enabled, label).changed() {
+                            if enabled {
+                                part.uses.push(usage);
+                            } else {
+                                part.uses.retain(|u| *u != usage);
+                            }
+                        }
+                    }
+                    ui.checkbox(&mut part.template, "構成テンプレート");
+                });
                 super::dialogs::field(ui, "検索用の別名", aliases, false)
                     .on_hover_text("空白で区切って入力");
                 ui.add_space(5.);
@@ -437,7 +439,7 @@ impl App {
                     "＋ 追加に表示する部品（任意）  {}",
                     part.additions.len()
                 )));
-                choices(ui, &self.catalog, query, &mut part.additions, false);
+                choices(ui, &self.catalog, query, &mut part.additions, false, false);
                 ui.add_space(7.);
                 ui.label(subtle(
                     "選択した構成を保存します。元の図面と配置済みの部品は変わりません。",
@@ -449,8 +451,10 @@ impl App {
                 !lib.parts.is_empty()
             }
             LibraryAction::Export { ids, query } => {
-                ui.label(emphasis("書き出す部品を選択"));
-                choices(ui, &self.catalog, query, ids, false);
+                ui.label(emphasis(
+                    "渡したい部品を選択してください。追加候補も一緒に保存します。",
+                ));
+                choices(ui, &self.catalog, query, ids, false, true);
                 ui.separator();
                 match self.catalog.all.subset(ids) {
                     Ok(lib) => {
@@ -478,7 +482,7 @@ impl App {
                     ui.label(emphasis(&format!("追加先　{}", owner.name)));
                 }
                 let mut selected: Vec<_> = chosen.iter().copied().collect();
-                choices(ui, &self.catalog, query, &mut selected, true);
+                choices(ui, &self.catalog, query, &mut selected, true, false);
                 *chosen = selected.first().copied();
                 if let Some(p) = chosen.and_then(|id| self.catalog.all.get(id)) {
                     preview(ui, p, 170.);

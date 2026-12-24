@@ -289,11 +289,15 @@ impl State {
                 doc.presets.push(p);
             }
             UpdatePreset { preset, confirm } => {
+                if doc.preset(preset.id)? == preset {
+                    return Ok(());
+                }
                 let refs = doc.references(preset.id);
                 if !confirm && !refs.is_empty() {
                     return Err(Error::confirm(format!(
-                        "定義の変更は {} シートに反映されます（{}）",
-                        refs.len(),
+                        "「{}」を更新します。\n変更後　{}\n参照シート　{}\nこの定義を使う要素と凡例に反映します。個別に設定した値は維持します。",
+                        doc.preset(preset.id)?.name,
+                        preset.summary(),
                         refs.join("、")
                     )));
                 }

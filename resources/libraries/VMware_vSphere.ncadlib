@@ -3,6 +3,7 @@
   "parts": [
     {
       "category": "vSphere", "aliases": ["esxi_std","VMware","ホスト","ESXi","標準","vSwitch","vmkernel","VMnic","ポートグループ","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": ["1177c599-52b2-5219-a853-35f5b89459d5","7ab7218b-9d7b-5ab4-af51-71ed2fd44b79","a2faf6ad-a139-5a8c-97b0-582e07b3e709","6ffcaff6-50bd-526a-a604-275b9ef8cd86","f900133a-dee9-564e-986b-06765b55a016"],
       "drawing": {
         "id": "2a9d990c-c90a-5880-9fc0-d64b2d601dad", "name": "標準スイッチ構成",
@@ -23,6 +24,7 @@
     },
     {
       "category": "vSphere", "aliases": ["vds_pair","vDS","vSphere","DVS","VMware","dvUplink","DVPortgroup","dPG","分散","ポートグループ","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": ["794d7d01-709e-5b0f-898b-86b99e7d5d89","56da79fd-0f7c-58bb-9e76-c54e813dcea4"],
       "drawing": {
         "id": "6477bfcf-4f59-5c38-8cf5-4d931a96e78f", "name": "分散スイッチ構成",
@@ -40,6 +42,7 @@
     },
     {
       "category": "vSphere", "aliases": ["esxi","VMware","vSphere","サーバー","バーチャル","仮想化"],
+      "uses": ["physical","logical"],
       "additions": ["1177c599-52b2-5219-a853-35f5b89459d5","7ab7218b-9d7b-5ab4-af51-71ed2fd44b79","a2faf6ad-a139-5a8c-97b0-582e07b3e709","6ffcaff6-50bd-526a-a604-275b9ef8cd86","f900133a-dee9-564e-986b-06765b55a016"],
       "drawing": {
         "id": "c7b05d6c-e5ba-5733-ac48-0cdf861cee41", "name": "ESXi ホスト",
@@ -53,6 +56,7 @@
     },
     {
       "category": "vSphere", "aliases": ["vswitch","VMware","vSS","標準スイッチ","仮想スイッチ"],
+      "uses": ["logical"],
       "additions": ["cede69e2-bd58-5077-ad7e-f75e8df1ab16"],
       "drawing": {
         "id": "1177c599-52b2-5219-a853-35f5b89459d5", "name": "標準 vSwitch",
@@ -66,6 +70,7 @@
     },
     {
       "category": "vSphere", "aliases": ["pg","PortGroup","Port","Group","PG","標準","VMware"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "cede69e2-bd58-5077-ad7e-f75e8df1ab16", "name": "ポートグループ",
@@ -79,6 +84,7 @@
     },
     {
       "category": "vSphere", "aliases": ["vmk","VMkernelNIC","vmk0","管理","vMotion","VMware"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "7ab7218b-9d7b-5ab4-af51-71ed2fd44b79", "name": "VMkernel NIC",
@@ -92,6 +98,7 @@
     },
     {
       "category": "vSphere", "aliases": ["vmnic","vmnic0","NIC","アップリンク","VMware","uplink"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "a2faf6ad-a139-5a8c-97b0-582e07b3e709", "name": "物理 NIC（vmnic）",
@@ -105,6 +112,7 @@
     },
     {
       "category": "vSphere", "aliases": ["vds","vSphere","Distributed","Switch","DVS","VMware"],
+      "uses": ["logical"],
       "additions": ["794d7d01-709e-5b0f-898b-86b99e7d5d89","56da79fd-0f7c-58bb-9e76-c54e813dcea4"],
       "drawing": {
         "id": "3e13c153-795a-5343-9f11-4ee3ecdffea9", "name": "分散スイッチ vDS",
@@ -118,6 +126,7 @@
     },
     {
       "category": "vSphere", "aliases": ["dpg","DVPortgroup","dPG","分散","PG","ポートグループ","VMware"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "794d7d01-709e-5b0f-898b-86b99e7d5d89", "name": "分散ポートグループ",
@@ -131,6 +140,7 @@
     },
     {
       "category": "vSphere", "aliases": ["dvup","dvUplink","vDS"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "56da79fd-0f7c-58bb-9e76-c54e813dcea4", "name": "分散アップリンク",
@@ -144,6 +154,7 @@
     },
     {
       "category": "vSphere", "aliases": ["vmfs","vSphere","共有","データストア","LUN"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "6a0f805b-486b-5828-a3cf-ba0f2f44dbb2", "name": "VMFS データストア",
@@ -157,6 +168,7 @@
     },
     {
       "category": "仮想化", "aliases": ["guest","ゲスト","VM","Windows","Linux"],
+      "uses": ["logical"],
       "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0"],
       "drawing": {
         "id": "6ffcaff6-50bd-526a-a604-275b9ef8cd86", "name": "仮想マシン",
@@ -170,6 +182,7 @@
     },
     {
       "category": "仮想化", "aliases": ["vnic","仮想NIC","仮想アダプタ"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "32286d0e-d861-58f5-a617-f6e9aaf331d0", "name": "仮想 NIC",
@@ -183,6 +196,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["datastore","共有","NFS","仮想化","データストア"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "cc9c9438-15d2-577b-83e7-76a2c0f2fd9b", "name": "共有データストア",
@@ -196,6 +210,7 @@
     },
     {
       "category": "サーバー", "aliases": ["hba","Fibre","Channel","FC","SAN","ホストバスアダプタ"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "f900133a-dee9-564e-986b-06765b55a016", "name": "HBA",

@@ -67,6 +67,10 @@ impl Bundled {
 #[serde(deny_unknown_fields)]
 pub struct Part {
     pub category: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uses: Vec<DiagramUse>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub template: bool,
     #[serde(default)]
     pub aliases: Vec<String>,
     #[serde(default)]
@@ -118,7 +122,7 @@ impl Part {
     }
 
     pub fn is_template(&self) -> bool {
-        self.drawing.shapes.len() > 1
+        self.template
     }
 
     pub fn capture(
@@ -143,6 +147,8 @@ impl Part {
         let (presets, assets) = resources(&drawing);
         let part = Self {
             category: category.trim().to_owned(),
+            uses: vec![],
+            template: false,
             aliases: vec![],
             additions: vec![],
             drawing,
@@ -184,6 +190,15 @@ impl Part {
 
     pub fn validate(&self) -> Result<()> {
         validation::text(&self.category, 80)?;
+        ensure!(
+            self.uses.len() <= 3
+                && self
+                    .uses
+                    .iter()
+                    .enumerate()
+                    .all(|(i, u)| !self.uses[..i].contains(u)),
+            "部品の用途が重複しています"
+        );
         ensure!(
             !self.category.trim().is_empty() && !self.category.contains(['\r', '\n']),
             "部品の分類を入力してください"

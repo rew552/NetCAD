@@ -3,6 +3,7 @@
   "parts": [
     {
       "category": "ONTAP", "aliases": ["cluster_pair","NetApp","HA","VLAN","SVM","LIF","ifgrp","ノード","クラスター","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": ["206c60eb-7890-5aed-bd5f-0c172f90bffd","18a96f73-1924-596a-82fb-2712dea8b3b8"],
       "drawing": {
         "id": "6e311608-31d5-5fdf-97cf-57d04ae39927", "name": "ONTAP 2ノード構成",
@@ -38,6 +39,7 @@
     },
     {
       "category": "ONTAP", "aliases": ["cluster","NetApp","HA","AFF","FAS"],
+      "uses": ["logical"],
       "additions": ["206c60eb-7890-5aed-bd5f-0c172f90bffd","18a96f73-1924-596a-82fb-2712dea8b3b8"],
       "drawing": {
         "id": "7ea04537-6f80-5b13-8b44-905610090711", "name": "ONTAP クラスター",
@@ -51,6 +53,7 @@
     },
     {
       "category": "ONTAP", "aliases": ["node","NetApp","controller","コントローラー"],
+      "uses": ["physical","logical"],
       "additions": ["563aa204-d270-56ba-a41d-77b61c8d834d","557c8e1e-16af-5f20-8d42-bc20f395d397","c7d52fdf-f5e3-5c36-9904-deebcdb3b707","32de5731-0c31-57e6-b8ab-456dff0cf47a"],
       "drawing": {
         "id": "206c60eb-7890-5aed-bd5f-0c172f90bffd", "name": "ONTAP ノード",
@@ -64,6 +67,7 @@
     },
     {
       "category": "ONTAP", "aliases": ["eth","NetApp","ONTAP","port","イーサネット"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "563aa204-d270-56ba-a41d-77b61c8d834d", "name": "物理ポート",
@@ -77,6 +81,7 @@
     },
     {
       "category": "ONTAP", "aliases": ["fcp","NetApp","ONTAP","FCP","SAN"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "32de5731-0c31-57e6-b8ab-456dff0cf47a", "name": "FC ポート",
@@ -90,6 +95,7 @@
     },
     {
       "category": "ONTAP", "aliases": ["ifgrp","NetApp","ONTAP","LAG","インターフェイスグループ","LACP"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "557c8e1e-16af-5f20-8d42-bc20f395d397", "name": "ifgrp",
@@ -103,6 +109,7 @@
     },
     {
       "category": "ONTAP", "aliases": ["vlan","NetApp","ONTAP","論理ポート"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "c7d52fdf-f5e3-5c36-9904-deebcdb3b707", "name": "VLAN ポート",
@@ -116,6 +123,7 @@
     },
     {
       "category": "ONTAP", "aliases": ["svm","NetApp","ONTAP","Vserver","Storage","VM"],
+      "uses": ["logical"],
       "additions": ["163c6225-0f57-50be-a1c0-faedd37fc451","a3c0bab2-5143-5a2d-b247-ba0c13658ae1","b685ee29-99a2-58b4-9b82-d696f8c06b28","0955f41b-2f73-5665-84a5-64593caca585","867bf041-e7e3-57e0-873d-0803552c285d"],
       "drawing": {
         "id": "18a96f73-1924-596a-82fb-2712dea8b3b8", "name": "SVM",
@@ -129,6 +137,7 @@
     },
     {
       "category": "ONTAP", "aliases": ["lif","NetApp","ONTAP","IP","論理インターフェイス","データLIF"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "163c6225-0f57-50be-a1c0-faedd37fc451", "name": "LIF",
@@ -142,6 +151,7 @@
     },
     {
       "category": "ディスクシェルフ・SAS", "aliases": ["controller","NetApp","SAS","ポート","HBA","ストレージ"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "67155af5-ece7-5777-8d4b-b8f2b30bf222", "name": "SAS コントローラー",
@@ -155,6 +165,7 @@
     },
     {
       "category": "ディスクシェルフ・SAS", "aliases": ["shelf","SAS","NetApp","DS224C","DS212C","DS460C","IOM","シェルフ","ディスク","エンクロージャ","構成","テンプレート"],
+      "uses": ["physical"],
       "additions": ["9affd6a8-68d3-56ce-a243-df19e11c99e9","ef65ae8f-af90-583a-9b70-e1f7f59b4afd"],
       "drawing": {
         "id": "49a79752-6796-5573-81aa-a536de765258", "name": "ディスクシェルフ",
@@ -170,6 +181,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["volume","論理ボリューム","NAS","FlexVol"],
+      "uses": ["logical"],
       "additions": ["b685ee29-99a2-58b4-9b82-d696f8c06b28","0955f41b-2f73-5665-84a5-64593caca585","867bf041-e7e3-57e0-873d-0803552c285d"],
       "drawing": {
         "id": "a3c0bab2-5143-5a2d-b247-ba0c13658ae1", "name": "ボリューム",
@@ -183,6 +195,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["nfs","マウント","共有","ファイル","NAS"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "b685ee29-99a2-58b4-9b82-d696f8c06b28", "name": "NFS エクスポート",
@@ -196,6 +209,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["smb","CIFS","共有フォルダー","NAS","ファイル"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "0955f41b-2f73-5665-84a5-64593caca585", "name": "SMB 共有",
@@ -209,6 +223,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["lun","FC","iSCSI","SAN","ブロック","SCSI"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "867bf041-e7e3-57e0-873d-0803552c285d", "name": "LUN",
@@ -222,6 +237,7 @@
     },
     {
       "category": "ディスクシェルフ・SAS", "aliases": ["iomA","SAS","NetApp","IOM12","IOM12B","入出力モジュール","シェルフ"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "9affd6a8-68d3-56ce-a243-df19e11c99e9", "name": "IOM A",
@@ -235,6 +251,7 @@
     },
     {
       "category": "ディスクシェルフ・SAS", "aliases": ["iomB","SAS","NetApp","IOM12","IOM12B","入出力モジュール","シェルフ"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd", "name": "IOM B",

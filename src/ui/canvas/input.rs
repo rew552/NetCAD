@@ -222,7 +222,8 @@ impl App {
             }
             Gesture::Draw(tool, at) => self.place(tool, at, Some(to)),
             Gesture::Wire(start, mode) => {
-                self.connect(start, m.target(self.sheet(), scene, pos), mode)
+                let port_drag = self.tool == Tool::Select && start.port_id().is_some();
+                self.connect_gesture(start, m.target(self.sheet(), scene, pos), mode, port_drag)
             }
             Gesture::Move(at) => self.move_selection(to.delta(at)),
             Gesture::Marquee(start) => {

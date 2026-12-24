@@ -164,7 +164,7 @@ impl eframe::App for Capture {
                     self.app.sheet_step(1);
                     self.app.view.fit = true;
                     self.app.prefs.mode = Mode::Logical;
-                    self.app.lib.panel = Panel::Styles;
+                    self.app.lib.panel = Panel::Definitions;
                     let id = self.app.sheet().links.last().unwrap().id;
                     self.app.objects(vec![id], None);
                 }
@@ -342,8 +342,8 @@ impl eframe::App for Capture {
                 }
                 20 => {
                     ctx.set_zoom_factor(1.);
-                    self.app.sheet_step(-1);
-                    self.app.sheet_step(-1);
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example("ontap").unwrap();
                     self.app.prefs.mode = Mode::Logical;
                     self.app.lib.query = "ONTAP".into();
                     let id = self.app.sheet().links[0].id;
@@ -356,8 +356,7 @@ impl eframe::App for Capture {
                     self.app.register_selection();
                 }
                 22 => {
-                    let id = self.app.sheet().shapes[0].part.unwrap();
-                    self.app.export_parts(Some(id));
+                    self.app.show_examples();
                 }
                 23 => {
                     self.app = App::default();

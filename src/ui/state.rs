@@ -17,7 +17,7 @@ pub(super) enum Tool {
 pub(super) enum Panel {
     #[default]
     Parts,
-    Styles,
+    Definitions,
     Objects,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -134,6 +134,9 @@ pub(super) struct Library {
     pub replace: String,
     pub replacing: bool,
     pub focus_search: bool,
+    pub show_all: bool,
+    pub registered: Option<Id>,
+    pub definitions: String,
     pub style: Option<Id>,
     pub cable: CableConfig,
     pub legend: Vec<Entry>,
@@ -343,6 +346,10 @@ impl App {
         if self.sheet().id != before {
             self.cell(pt(0, 0), false);
             self.view.offset = Vec2::ZERO;
+            self.lib.find.clear();
+            self.lib.query.clear();
+            self.lib.replacing = false;
+            self.lib.panel = Panel::Parts;
             self.request_paste = false;
             self.paste_formats = false;
             self.show_format = false;
@@ -394,6 +401,7 @@ impl App {
         self.view.drag = None;
         self.view.inline = None;
         self.view.wire = None;
+        self.lib.style = None;
         self.extending = false;
         self.end_mode = false;
         self.view.drop = None;
@@ -410,6 +418,17 @@ impl App {
         }
         self.view.hide_drawings = !self.view.hide_drawings;
         self.view.scene = None;
+    }
+    pub fn switch_mode(&mut self, ctx: &Context, mode: Mode) {
+        if self.prefs.mode == mode || properties::forms::composing(ctx) || !self.commit_text() {
+            return;
+        }
+        self.cancel();
+        self.prefs.mode = mode;
+        self.lib = Library::default();
+        self.focus = Focus::Canvas;
+        self.focus_next = false;
+        ctx.memory_mut(|m| m.stop_text_input());
     }
     pub fn use_tool(&mut self, t: Tool) {
         if !self.commit_text() {

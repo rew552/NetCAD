@@ -1,96 +1,101 @@
 use super::*;
 use actions::kind_name;
 use widgets::*;
-impl App {
-    fn file_menu(&mut self, ui: &mut Ui) {
-        ui.set_min_width(216.);
-        if menu(ui, "新規作成", "Ctrl+N") {
-            self.request(Next::Blank);
-        }
-        if menu(ui, "開く…", "Ctrl+O") {
-            self.open_dialog();
-        }
-        if menu(ui, "作例を見る", "") {
-            self.show_examples();
-        }
-        if !self.local.available.is_empty() && menu(ui, "自動復旧データ…", "") {
-            self.modal(Dialog::Recovery);
-        }
-        ui.separator();
-        if menu(ui, "保存", "Ctrl+S") {
-            self.save(false);
-        }
-        if menu(ui, "名前を付けて保存…", "F12 / Ctrl+Shift+S") {
-            self.save(true);
-        }
-        ui.separator();
-        for (label, ext) in [
-            ("Excel ブックを出力…", "xlsx"),
-            ("PNG を出力…", "png"),
-            ("SVG を出力…", "svg"),
-        ] {
-            if menu(ui, label, ext) {
-                self.export(ui.ctx(), ext);
-            }
-        }
-        ui.menu_button("部品集", |ui| self.parts_menu(ui));
-        if menu(ui, "SVG アイコンを追加…", "") {
-            self.import_asset();
-        }
-        ui.separator();
-        if menu(ui, "操作ガイド", "F1") {
-            self.modal(Dialog::Help);
-        }
-        if menu(ui, "終了", "Ctrl+W / Ctrl+Q") {
-            self.request(Next::Quit);
-        }
+fn more(ui: &mut Ui, accent: bool, content: impl FnOnce(&mut Ui)) -> (eg::Response, bool) {
+    let text = eg::RichText::new("▼")
+        .size(9.)
+        .color(if accent { Color::WHITE } else { MUTED });
+    let mut button = eg::Button::new(text)
+        .min_size(vec2(22., 30.))
+        .frame_when_inactive(false);
+    if accent {
+        button = button.fill(ACCENT).stroke(eg::Stroke::NONE);
     }
+    let (res, menu) = eg::containers::menu::MenuButton::from_button(button).ui(ui, content);
+    (res, menu.is_some())
+}
+impl App {
     pub fn header_bar(&mut self, ui: &mut Ui) {
-        let wide = ui.available_width() > 1080.;
+        let width = ui.available_width();
+        let wide = width > 1050.;
         ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = if wide { 6. } else { 3. };
             ui.add_space(10.);
-            let (r, _) = ui.allocate_exact_size(Vec2::splat(30.), eg::Sense::hover());
+            let (r, _) = ui.allocate_exact_size(Vec2::splat(27.), eg::Sense::hover());
             brand(ui.painter(), r);
-            ui.label(eg::RichText::new("NetCAD").font(bold(19.)).color(INK));
-            divider(ui);
-            ui.menu_button("ファイル", |ui| self.file_menu(ui));
             if wide {
-                ui.add_space(6.);
-                let title = self.ws.name();
-                let mut display = title.chars().take(17).collect::<String>();
-                if display != title {
-                    display.push('…');
-                }
-                ui.label(eg::RichText::new(display).color(MUTED))
-                    .on_hover_text(title);
-                if self.ws.read_only() {
-                    ui.label(eg::RichText::new("読取専用").size(11.).color(AMBER));
-                }
-                if self.ws.dirty() {
-                    let (r, res) = ui.allocate_exact_size(vec2(10., 16.), eg::Sense::hover());
-                    ui.painter().circle_filled(r.center(), 3.5, AMBER);
-                    res.on_hover_text("未保存の変更があります");
-                }
+                ui.label(eg::RichText::new("NetCAD").font(bold(17.)).color(INK));
             }
-            ui.add_space(12.);
-            for (mode, label, width) in [
+            divider(ui);
+            let title = self.ws.name();
+            let space = if wide {
+                (width - 905.).clamp(90., 246.)
+            } else {
+                (width - 810.).clamp(54., 174.)
+            };
+            ui.add_sized(
+                [space, 26.],
+                eg::Label::new(eg::RichText::new(&title).color(INK))
+                    .truncate()
+                    .halign(eg::Align::Min),
+            )
+            .on_hover_text(title);
+            if self.ws.read_only() {
+                ui.label(eg::RichText::new("読取専用").size(11.).color(AMBER));
+            }
+            if self.ws.dirty() {
+                let (r, res) = ui.allocate_exact_size(vec2(9., 14.), eg::Sense::hover());
+                ui.painter().circle_filled(r.center(), 3.5, AMBER);
+                res.on_hover_text("未保存の変更があります");
+            }
+            ui.menu_button("…", |ui| {
+                if menu(ui, "操作ガイド", "F1") {
+                    self.modal(Dialog::Help);
+                }
+                if menu(ui, "SVG アイコンを追加…", "") {
+                    self.import_asset();
+                }
+                ui.separator();
+                if menu(ui, "終了", "Ctrl+W / ⌘Q") {
+                    self.request(Next::Quit);
+                }
+            })
+            .response
+            .on_hover_text("操作ガイド・SVG 追加・終了");
+            ui.add_space(if wide { 10. } else { 3. });
+            for (mode, label, w) in [
                 (Mode::Rough, "ラフ", 52.),
-                (Mode::Logical, "論理構成図", 86.),
                 (Mode::Physical, "物理構成図", 86.),
-                (Mode::Table, "表", 43.),
+                (Mode::Logical, "論理構成図", 86.),
+                (Mode::Table, "表", 39.),
             ] {
-                if toggle(ui, label, self.prefs.mode == mode, width) {
-                    self.prefs.mode = mode;
-                    self.lib.panel = Panel::Parts;
+                if toggle(ui, label, self.prefs.mode == mode, w) {
+                    self.switch_mode(ui.ctx(), mode);
                 }
             }
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 1.;
                 ui.add_space(10.);
-                let (area, response) = ui.allocate_exact_size(vec2(116., 32.), eg::Sense::click());
+                more(ui, true, |ui| {
+                    ui.set_min_width(160.);
+                    for (label, ext) in [("PNG を出力…", "png"), ("SVG を出力…", "svg")] {
+                        if menu(ui, label, ext) {
+                            self.export(ui.ctx(), ext);
+                        }
+                    }
+                })
+                .0
+                .on_hover_text("画像として出力");
+                let (area, res) = ui.allocate_exact_size(vec2(107., 30.), eg::Sense::click());
                 ui.painter().rect_filled(
                     area,
-                    6.,
-                    if response.hovered() {
+                    eg::CornerRadius {
+                        nw: 5,
+                        sw: 5,
+                        ne: 0,
+                        se: 0,
+                    },
+                    if res.hovered() {
                         Color::from_rgb(4, 91, 95)
                     } else {
                         ACCENT
@@ -99,12 +104,12 @@ impl App {
                 glyph(
                     ui.painter(),
                     Mark::Export,
-                    area.left_center() + vec2(18., 0.),
+                    area.left_center() + vec2(16., 0.),
                     16.,
                     Color::WHITE,
                 );
                 ui.painter().text(
-                    area.left_center() + vec2(34., 0.),
+                    area.left_center() + vec2(30., 0.),
                     eg::Align2::LEFT_CENTER,
                     if self.job.is_some() {
                         "出力中…"
@@ -114,40 +119,53 @@ impl App {
                     bold(13.),
                     Color::WHITE,
                 );
-                if response
+                if res
                     .on_hover_text("全シートを編集可能な XLSX に出力")
                     .clicked()
                 {
                     self.export(ui.ctx(), "xlsx");
                 }
-                if button(
-                    ui,
-                    Mark::Save,
-                    if wide { "保存" } else { "" },
-                    "保存  Ctrl+S",
-                    false,
-                )
-                .clicked()
-                {
+                ui.add_space(8.);
+                more(ui, false, |ui| {
+                    if menu(ui, "名前を付けて保存…", "F12 / Ctrl+Shift+S") {
+                        self.save(true);
+                    }
+                })
+                .0
+                .on_hover_text("名前を付けて保存");
+                if button(ui, Mark::Save, "保存", "保存  ⌘S / Ctrl+S", false).clicked() {
                     self.save(false);
                 }
-                let arrow = ui.menu_button(eg::RichText::new("▼").size(10.), |ui| {
+                ui.add_space(5.);
+                let (arrow, open) = more(ui, false, |ui| {
                     ui.set_min_width(170.);
                     if menu(ui, "作例を見る", "") {
                         self.show_examples();
                     }
-                    if menu(ui, "自動復旧データ…", "") {
+                    if ui
+                        .add_enabled(
+                            !self.local.available.is_empty(),
+                            eg::Button::new("自動復旧データ…"),
+                        )
+                        .on_disabled_hover_text("復旧できる図面はありません")
+                        .clicked()
+                    {
+                        ui.close();
                         self.modal(Dialog::Recovery);
                     }
                 });
-                let hold = arrow.inner.is_some()
-                    || arrow.response.is_pointer_button_down_on()
+                let hold = open
+                    || arrow.is_pointer_button_down_on()
                     || matches!(self.dialog, Some(Dialog::Examples(_)));
                 ui.ctx()
                     .data_mut(|data| data.insert_temp(eg::Id::new("hold-editor"), hold));
-                arrow.response.on_hover_text("作例・復旧データ");
-                if button(ui, Mark::Open, "開く", "開く  Ctrl+O", false).clicked() {
+                arrow.on_hover_text("作例・復旧データ");
+                if button(ui, Mark::Open, "開く", "開く  ⌘O / Ctrl+O", false).clicked() {
                     self.open_dialog();
+                }
+                ui.add_space(4.);
+                if button(ui, Mark::New, "新規", "新規作成  ⌘N / Ctrl+N", false).clicked() {
+                    self.request(Next::Blank);
                 }
             });
         });
@@ -181,7 +199,11 @@ impl App {
                 (Tool::Select, Mark::Pointer, "選択"),
                 (Tool::Pan, Mark::Pan, "移動"),
                 (Tool::Draw(Kind::Device), Mark::Device, "機器"),
-                (Tool::Link(PathMode::Orthogonal), Mark::Connect, "接続"),
+                if self.prefs.mode == Mode::Rough {
+                    (Tool::Draw(Kind::Arrow), Mark::Arrow, "矢印")
+                } else {
+                    (Tool::Link(PathMode::Orthogonal), Mark::Connect, "接続")
+                },
                 (Tool::Link(PathMode::Straight), Mark::Direct, "直線"),
                 (Tool::Draw(Kind::Text), Mark::Text, "文字"),
             ] {
@@ -293,8 +315,25 @@ impl App {
                 {
                     self.prefs.right ^= true;
                 }
-                if button(ui, Mark::Search, "", "シート内を検索  Ctrl+F", false).clicked() {
-                    self.search_panel(false);
+                let searching = self.prefs.left && self.lib.panel == Panel::Objects;
+                if button(
+                    ui,
+                    Mark::Search,
+                    if width > 1150. {
+                        "シート内を検索"
+                    } else {
+                        ""
+                    },
+                    "シート内を検索  ⌘F / Ctrl+F",
+                    searching,
+                )
+                .clicked()
+                {
+                    if searching {
+                        self.close_left_view(ui.ctx());
+                    } else {
+                        self.search_panel(false);
+                    }
                 }
                 if ui
                     .small_button(" ? ")

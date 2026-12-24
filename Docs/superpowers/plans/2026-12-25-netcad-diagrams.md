@@ -95,17 +95,17 @@
 
 現行の `ee51959` で左の「書式」を使い、隔離した画面操作テストで確認した。空白セルを選んで「10GbE」を押すとポート間のドラッグはできるが、始点と終点を順にクリックするには上部「接続」が必要。「VLAN 20」を設定した定義も通常の「接続」では物理配線になる。直後に別の定義を押すと、選択中の線だけが変更され、次の線には前の定義が残る。`preset_section` と `connect` の両方を扱う。
 
-- [ ] `toolsets_follow_mode_without_editing`、`mode_does_not_leak_presets` を追加。`assert_eq!(app.edit().snapshot(), before)`、`assert_eq!(link.relation, Relation::Network)`、`assert!(link.preset.is_none())` を物理プリセット選択後の論理接続で確認。`cargo test --locked --bin netcad mode_` で従来の物理固定を検出。
-- [ ] 部品に任意の `uses: Vec<DiagramUse>`（`Rough / Physical / Logical`）と `template: bool` を提案。未分類の自作部品も検索とマイ部品から使える。機器組み立てと構成例を `shapes.len() > 1` だけで判定しない。同じ ID の依存部品は各ファイルで同じ内容にする。
-- [ ] `drawing_preset_starts_link` を追加し `cargo test --locked --bin netcad drawing_preset` で現状の失敗を確認。空白セル・機器・直前の線を選んだ各状態で、「配線を引く」「論理線を引く」または作図ツールの検索結果から候補を押す。上部や右側を操作せずに 2 点クリックとポート間ドラッグで確定し、両端の ID、`link.preset`、`link.relation`、実効属性を照合。「VLAN 20」は論理接続で VLAN ID 20、「10GbE」は物理配線で速度 10GbE、媒体は未指定。「業務系」だけなら VLAN 番号は空欄。
-- [ ] 左のネットワーク定義・物理リンクを押したら、選択状態によらず次の 1 本の接続を開始。カーソル付近に種類・定義名を表示し、始点以降は仮線を示す。既存の機器や線には自動適用しない。既存線への適用は右で明示し、速度と VLAN を併記できる状態を保つ。共通書式、定義自体の編集、図形への明示適用を配線開始にしない。
-- [ ] 「新しく登録」「別名で登録」は `AddPreset`、既存定義の変更は `UpdatePreset` に分ける。左の候補を選ぶ操作、登録・編集の確定、右の個別変更をそれぞれ試験する。参照する 2 シート、凡例、個別指定、同じ値の別定義を用意し、更新・取消・Undo・保存再読込を確認。`cargo test --locked --offline --no-default-features --test network` を再実行。
-- [ ] 旧タブの表示に依存する `Panel::Styles`、`Panel::Objects` の遷移を点検。検索は空欄から開け、選択後は閉じても対象を保つ。作図用の検索語とシート検索を分け、従来の置換、Alt+F10、F6、IME、Esc、共通書式の登録・適用を保つ。SVG 追加、復旧、ガイド、終了など旧メニューから移す操作の到達経路も確認。
-- [ ] `primary_tools(mode: Mode) -> Vec<Tool>` と `default_link(mode: Mode, port_drag: bool) -> Option<Relation>` を UI 側に置く。明示した種類・定義を優先して `connect_as` に渡す。指定がない場合のみ実ポート起点のドラッグは物理、LAN 帯への通常接続は論理。通常の初期値はラフが `Kind::Arrow`、物理が `Physical`、論理が `Network`、表ではセルを優先。端点からの定義継承で明示した値を変更しない。
-- [ ] `drawing_preset_preserves_selection_targets` で 10GbE に続いて 25GbE を引き、1 本目と両端の機器は不変、Undo 1 回で 2 本目だけが消えることを確認。確定後は選択に戻す。Esc、別ツール・モード・シートへの切替で仮線と次の 1 本用の定義を解除。キャンセルで図面・Undo 履歴が変わらず、次の機器や線にも定義が残らないことを検査する。
-- [ ] 基本図形の固定列、図種に合う道具、対応テンプレートの順にする。「セグメント」は「共通 LAN（セグメント）」とし、3 台が同じ帯へつながる例を添える。検索時は用途を優先しつつ `vmk`、`ESXi`、`Hyper-V` などの全体検索と製品別の直接配置を保つ。
-- [ ] 常設の管理行を外す。右クリックで「マイ部品に保存」、折りたたんだ「マイ部品」から「部品を取り込む」、管理画面のみで「選択した部品をファイルに保存」。製品ごとの一括書き出し導線は外す。自作の受け渡し、依存部品、重複 ID、取消、破損時の原本保護を維持する。
-- [ ] `cargo test --locked --bin netcad catalog_ui` と `cargo test --locked --test parts` を通す。3 タブの共通図形の座標、表の初期表示、IME 中の切替、右パネルの優先項目、見本を閉じた後のフォーカスを比べて独立コミット。
+- [x] `toolsets_follow_mode_without_editing`、`mode_does_not_leak_presets` を追加。`assert_eq!(app.edit().snapshot(), before)`、`assert_eq!(link.relation, Relation::Network)`、`assert!(link.preset.is_none())` を物理プリセット選択後の論理接続で確認。`cargo test --locked --bin netcad mode_` で従来の物理固定を検出。
+- [x] 部品に任意の `uses: Vec<DiagramUse>`（`Rough / Physical / Logical`）と `template: bool` を提案。未分類の自作部品も検索とマイ部品から使える。機器組み立てと構成例を `shapes.len() > 1` だけで判定しない。同じ ID の依存部品は各ファイルで同じ内容にする。
+- [x] `drawing_preset_starts_link` を追加し `cargo test --locked --bin netcad drawing_preset` で現状の失敗を確認。空白セル・機器・直前の線を選んだ各状態で、「配線を引く」「論理線を引く」または作図ツールの検索結果から候補を押す。上部や右側を操作せずに 2 点クリックとポート間ドラッグで確定し、両端の ID、`link.preset`、`link.relation`、実効属性を照合。「VLAN 20」は論理接続で VLAN ID 20、「10GbE」は物理配線で速度 10GbE、媒体は未指定。「業務系」だけなら VLAN 番号は空欄。
+- [x] 左のネットワーク定義・物理リンクを押したら、選択状態によらず次の 1 本の接続を開始。カーソル付近に種類・定義名を表示し、始点以降は仮線を示す。既存の機器や線には自動適用しない。既存線への適用は右で明示し、速度と VLAN を併記できる状態を保つ。共通書式、定義自体の編集、図形への明示適用を配線開始にしない。
+- [x] 「新しく登録」「別名で登録」は `AddPreset`、既存定義の変更は `UpdatePreset` に分ける。左の候補を選ぶ操作、登録・編集の確定、右の個別変更をそれぞれ試験する。参照する 2 シート、凡例、個別指定、同じ値の別定義を用意し、更新・取消・Undo・保存再読込を確認。`cargo test --locked --offline --no-default-features --test network` を再実行。
+- [x] 旧タブの表示に依存する `Panel::Styles`、`Panel::Objects` の遷移を点検。検索は空欄から開け、選択後は閉じても対象を保つ。作図用の検索語とシート検索を分け、従来の置換、Alt+F10、F6、IME、Esc、共通書式の登録・適用を保つ。SVG 追加、復旧、ガイド、終了など旧メニューから移す操作の到達経路も確認。
+- [x] `primary_tools(mode: Mode) -> Vec<Tool>` と `default_link(mode: Mode, port_drag: bool) -> Option<Relation>` を UI 側に置く。明示した種類・定義を優先して `connect_as` に渡す。指定がない場合のみ実ポート起点のドラッグは物理、LAN 帯への通常接続は論理。通常の初期値はラフが `Kind::Arrow`、物理が `Physical`、論理が `Network`、表ではセルを優先。端点からの定義継承で明示した値を変更しない。
+- [x] `drawing_preset_preserves_selection_targets` で 10GbE に続いて 25GbE を引き、1 本目と両端の機器は不変、Undo 1 回で 2 本目だけが消えることを確認。確定後は選択に戻す。Esc、別ツール・モード・シートへの切替で仮線と次の 1 本用の定義を解除。キャンセルで図面・Undo 履歴が変わらず、次の機器や線にも定義が残らないことを検査する。
+- [x] 基本図形の固定列、図種に合う道具、対応テンプレートの順にする。「セグメント」は「共通 LAN（セグメント）」とし、3 台が同じ帯へつながる例を添える。検索時は用途を優先しつつ `vmk`、`ESXi`、`Hyper-V` などの全体検索と製品別の直接配置を保つ。
+- [x] 常設の管理行を外す。右クリックで「マイ部品に保存」、折りたたんだ「マイ部品」から「部品を取り込む」、管理画面のみで「選択した部品をファイルに保存」。製品ごとの一括書き出し導線は外す。自作の受け渡し、依存部品、重複 ID、取消、破損時の原本保護を維持する。
+- [x] `cargo test --locked --bin netcad catalog_ui` と `cargo test --locked --test parts` を通す。3 タブの共通図形の座標、表の初期表示、IME 中の切替、右パネルの優先項目、見本を閉じた後のフォーカスを比べて独立コミット。
 
 #### Task 3 — アプリ全体に共通の見た目を適用し、日本語と数字をそろえる
 

@@ -1,5 +1,5 @@
 use super::*;
-use properties::{NET_KEYS, PHYS_KEYS, forms};
+use properties::forms;
 use widgets::*;
 mod examples;
 mod legend;
@@ -302,15 +302,21 @@ impl App {
                 }
             }
             Dialog::Preset(p, new) => {
-                self.lib.panel = Panel::Styles;
-                self.prefs.left = true;
+                let id = p.id;
+                let name = p.name.clone();
                 if new {
-                    Command::AddPreset { preset: *p }
-                } else {
-                    Command::UpdatePreset {
-                        preset: *p,
-                        confirm: false,
+                    if self.exec(Command::AddPreset { preset: *p }) {
+                        self.lib.registered = Some(id);
+                        self.lib.panel = Panel::Parts;
+                        self.lib.parts = Parts::All;
+                        self.lib.query.clear();
+                        self.notify(format!("「{name}」をこの図面に登録しました"));
                     }
+                    return;
+                }
+                Command::UpdatePreset {
+                    preset: *p,
+                    confirm: false,
                 }
             }
             Dialog::Legend(id, entries, horizontal) => {

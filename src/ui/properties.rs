@@ -16,6 +16,13 @@ pub(super) const PHYS_KEYS: &[(&str, &str)] = &[
     ("medium", "媒体"),
     ("standard", "接続規格"),
 ];
+pub(super) fn definition_keys(category: Category) -> &'static [(&'static str, &'static str)] {
+    match category {
+        Category::Network => NET_KEYS,
+        Category::Physical => PHYS_KEYS,
+        Category::Format => &[],
+    }
+}
 const DEVICE_KEYS: &[(&str, &str)] = &[("role", "役割"), ("model", "型番"), ("notes", "備考")];
 
 fn group(ui: &mut Ui, label: &str, open: bool, content: impl FnOnce(&mut Ui)) {
@@ -81,7 +88,18 @@ impl App {
             None => format!("{} 個を選択", selection.ids().len()),
         };
         ui.horizontal(|ui| {
-            ui.label(eg::RichText::new("プロパティ").font(bold(14.)));
+            let link = id.and_then(|id| sheet.link(id).ok());
+            ui.label(
+                eg::RichText::new(if link.is_some() {
+                    "配線を編集"
+                } else {
+                    "プロパティ"
+                })
+                .font(bold(14.)),
+            );
+            if link.is_some() && ui.available_width() > 120. {
+                ui.label(subtle("この 1 本のみ"));
+            }
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                 if button(ui, Mark::Fit, "", "選択位置へ移動", false).clicked() {
                     self.focus_selection();
@@ -205,9 +223,6 @@ impl App {
                         if let Some(range) = selection.range() {
                             self.cell_fields(ui, range);
                         } else {
-                            if ui.button("部品として登録…").clicked() {
-                                self.register_selection();
-                            }
                             if ui.button("選択内容から定義を作成…").clicked() {
                                 self.new_preset(true);
                             }

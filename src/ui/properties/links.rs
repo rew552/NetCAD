@@ -163,6 +163,27 @@ impl App {
             ),
         };
         group(ui, label, true, |ui| {
+            eg::ComboBox::from_id_salt("wire-preset")
+                .width(ui.available_width() - 4.)
+                .selected_text(preset.map_or("定義を適用…", |p| &p.name))
+                .show_ui(ui, |ui| {
+                    for cat in [Category::Physical, Category::Network, Category::Format] {
+                        ui.label(subtle(super::super::library::category_name(cat)));
+                        for p in doc
+                            .presets
+                            .iter()
+                            .filter(|p| p.category == cat && !p.hidden)
+                        {
+                            if ui
+                                .selectable_label(l.preset == Some(p.id), doc.preset_title(p))
+                                .clicked()
+                                && l.preset != Some(p.id)
+                            {
+                                self.repeat(Repeatable::Preset(p.id));
+                            }
+                        }
+                    }
+                });
             forms::attributes(ui, &mut edit.attrs, preset, keys);
         });
         if edit.relation != Relation::Network {
@@ -189,7 +210,10 @@ impl App {
             {
                 self.modal(Dialog::Trunk(l.id, l.trunk.clone()));
             }
-            self.definition(ui, l.preset, &mut edit.style);
+            if edit.style != Style::default() && ui.link("線の書式を定義に戻す").clicked()
+            {
+                edit.style = Style::default();
+            }
         });
         forms::attributes(ui, &mut edit.attrs, None, &[("notes", "備考")]);
         ui.checkbox(&mut edit.show_details, "属性を図中にも表示");

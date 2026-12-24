@@ -1,4 +1,12 @@
 use super::*;
+pub(super) fn default_link(mode: Mode, port_drag: bool) -> Option<Relation> {
+    match (mode, port_drag) {
+        (_, true) | (Mode::Physical, false) => Some(Relation::Physical),
+        (Mode::Logical, false) => Some(Relation::Network),
+        _ => None,
+    }
+}
+
 pub(super) fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Rectangle => "矩形",
@@ -64,7 +72,6 @@ impl App {
                         if !config.medium.is_empty() {
                             cable.attrs.insert("medium".into(), config.medium.clone());
                         }
-                        cable.preset = self.lib.style;
                         if self.exec(Command::AddBreakout { cable }) {
                             self.prefs.used(tool);
                             self.objects(vec![id], None);
@@ -98,7 +105,6 @@ impl App {
             }
             _ => {}
         }
-        shape.preset = self.lib.style;
         let id = shape.id;
         if self.exec(Command::AddShape { shape }) {
             self.prefs.used(tool);
@@ -141,14 +147,53 @@ impl App {
             false
         }
     }
+    pub fn start_connection(&mut self, id: Id) {
+        self.use_tool(Tool::Link(PathMode::Orthogonal));
+        if self.view.inline.is_none() && matches!(self.tool, Tool::Link(_)) {
+            self.lib.style = Some(id);
+        }
+    }
+    pub fn wire_definition(&self) -> Option<&Preset> {
+        self.lib
+            .style
+            .and_then(|id| self.edit().doc().preset(id).ok())
+            .filter(|p| !p.hidden && p.category != Category::Format)
+    }
     pub fn connect(&mut self, a: Endpoint, b: Endpoint, mode: PathMode) {
-        self.connect_as(a, b, mode, Relation::Physical);
+        self.connect_gesture(a, b, mode, false);
+    }
+    pub fn connect_gesture(&mut self, a: Endpoint, b: Endpoint, mode: PathMode, port_drag: bool) {
+        let preset = self.wire_definition();
+        let segment = [&a, &b].into_iter().any(|end| {
+            end.owner().is_some_and(|id| {
+                self.sheet()
+                    .shape(id)
+                    .is_ok_and(|s| s.kind == Kind::Segment)
+            })
+        });
+        let relation = match preset.map(|p| p.category) {
+            Some(Category::Network) => Relation::Network,
+            Some(Category::Physical) => Relation::Physical,
+            _ if segment => Relation::Network,
+            _ => default_link(self.prefs.mode, port_drag).unwrap_or(Relation::Physical),
+        };
+        self.add_connection(a, b, mode, relation, preset.map(|p| p.id));
     }
     pub fn connect_as(&mut self, a: Endpoint, b: Endpoint, mode: PathMode, relation: Relation) {
+        self.add_connection(a, b, mode, relation, None);
+    }
+    fn add_connection(
+        &mut self,
+        a: Endpoint,
+        b: Endpoint,
+        mode: PathMode,
+        relation: Relation,
+        preset: Option<Id>,
+    ) {
         let mut link = Link::new(a, b);
         link.relation = relation;
         link.mode = mode;
-        link.preset = self.lib.style;
+        link.preset = preset;
         let id = link.id;
         if self.exec(Command::AddLink { link }) {
             self.prefs.used(Tool::Link(mode));

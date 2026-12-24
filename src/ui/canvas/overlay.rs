@@ -259,9 +259,22 @@ fn connection_label(
     sheet: &Sheet,
     start: &Endpoint,
     end: &Endpoint,
+    preset: Option<&Preset>,
 ) {
     let label = |endpoint| properties::links::endpoint_label(sheet, endpoint);
     let caption = format!("{}   →   {}", label(start), label(end));
+    wire_caption(p, m, pos, preset, caption);
+}
+
+fn wire_caption(p: &Painter, m: Map, pos: Pos2, preset: Option<&Preset>, mut caption: String) {
+    if let Some(preset) = preset {
+        let kind = if preset.category == Category::Physical {
+            "物理配線"
+        } else {
+            "論理線"
+        };
+        caption = format!("{kind}  {}　{caption}", preset.name);
+    }
     let mut job =
         eg::text::LayoutJob::simple_singleline(caption, FontId::proportional(12.), Color::WHITE);
     job.wrap.max_width = (m.zone.width() - 24.).clamp(40., 520.);
@@ -372,7 +385,15 @@ impl App {
             }
             handle(p, first, BLUE);
             handle(p, end, TARGET);
-            connection_label(p, m, pos, s, start, &m.target(s, scene, pos));
+            connection_label(
+                p,
+                m,
+                pos,
+                s,
+                start,
+                &m.target(s, scene, pos),
+                self.wire_definition(),
+            );
         };
         match &self.view.drag {
             Some(Gesture::Wire(start, mode)) => wire(start, *mode),
@@ -474,7 +495,7 @@ impl App {
                         } else {
                             (&link.start, &end)
                         };
-                        connection_label(p, m, pos, s, from, to);
+                        connection_label(p, m, pos, s, from, to, None);
                     }
                 }
                 _ => {
@@ -502,7 +523,10 @@ impl App {
                         if let Some(start) = &self.view.wire {
                             wire(start, mode)
                         } else {
-                            handle(p, target(), TARGET)
+                            handle(p, target(), TARGET);
+                            if let Some(preset) = self.wire_definition() {
+                                wire_caption(p, m, pos, Some(preset), "始点を選択".into());
+                            }
                         }
                     }
                     _ => {}

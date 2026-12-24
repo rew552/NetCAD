@@ -63,6 +63,7 @@ pub fn defaults() -> Vec<Preset> {
         ("1G BASE-T", "1GbE", "銅線", "1000BASE-T", "#475569"),
         ("1G SX", "1GbE", "MMF", "1000BASE-SX", "#A94209"),
         ("1G LX", "1GbE", "SMF", "1000BASE-LX", "#A04879"),
+        ("10G DAC", "10GbE", "DAC", "", "#087479"),
         ("10G SR", "10GbE", "MMF", "10GBASE-SR", "#007875"),
         ("10G LR", "10GbE", "SMF", "10GBASE-LR", "#3367BF"),
         ("25G DAC", "25GbE", "DAC", "", "#7052A3"),
@@ -89,6 +90,37 @@ pub fn defaults() -> Vec<Preset> {
 }
 
 impl Preset {
+    pub fn summary(&self) -> String {
+        let mut fields = vec![self.name.clone()];
+        for k in ["vlan", "network", "subnet", "speed", "medium", "standard"] {
+            if let Some(value) = self.attrs.get(k).filter(|v| !v.is_empty()) {
+                let label = if k == "vlan" {
+                    format!("VLAN {value}")
+                } else {
+                    value.clone()
+                };
+                if !fields.contains(&label) {
+                    fields.push(label);
+                }
+            }
+        }
+        fields.push(
+            if self.style.dashed == Some(true) {
+                "破線"
+            } else {
+                "実線"
+            }
+            .into(),
+        );
+        if let Some(width) = self.style.width {
+            fields.push(format!("{width} px"));
+        }
+        if let Some(color) = &self.style.stroke {
+            fields.push(color.clone());
+        }
+        fields.join("　")
+    }
+
     pub fn tag_color(&self) -> &str {
         self.style
             .stroke

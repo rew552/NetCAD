@@ -204,20 +204,20 @@ impl App {
         action: &mut Answer,
     ) -> bool {
         field(ui, "定義名", &mut p.name, first);
+        let previous = p.category;
         ui.horizontal(|ui| {
             for (cat, label) in [
-                (Category::Network, "ネットワーク"),
-                (Category::Physical, "物理リンク"),
+                (Category::Network, "VLAN・セグメント"),
+                (Category::Physical, "速度・媒体"),
                 (Category::Format, "共通書式"),
             ] {
                 ui.add_enabled_ui(new, |ui| ui.selectable_value(&mut p.category, cat, label));
             }
         });
-        let keys = match p.category {
-            Category::Network => NET_KEYS,
-            Category::Physical => PHYS_KEYS,
-            Category::Format => &[],
-        };
+        if p.category != previous {
+            p.attrs.clear();
+        }
+        let keys = properties::definition_keys(p.category);
         for &(k, title) in keys {
             let mut value = p.attrs.get(k).cloned().unwrap_or_default();
             if field(ui, title, &mut value, false).changed() {
@@ -229,6 +229,21 @@ impl App {
             }
         }
         ui.separator();
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(74., 20.), eg::Sense::hover());
+            line(
+                ui.painter(),
+                r.left_center() + vec2(3., 0.),
+                r.right_center() - vec2(3., 0.),
+                eg::Stroke::new(p.style.width.unwrap_or(2) as f32, rgb(p.tag_color())),
+                p.style.dashed.unwrap_or(false),
+            );
+            ui.label(subtle(if p.category == Category::Format {
+                "共通書式の見本"
+            } else {
+                "線の見本"
+            }));
+        });
         let patch = forms::line_fields(ui, &p.style, true);
         p.style.patch(&patch);
         eg::CollapsingHeader::new("文字の詳細").show(ui, |ui| {
@@ -242,7 +257,7 @@ impl App {
                 ui.label(subtle(&format!("参照シート　{}", refs.join("、"))));
             }
             ui.horizontal(|ui| {
-                if ui.button("複製して新規作成").clicked() {
+                if ui.button("別名で登録").clicked() {
                     *action = Answer::Duplicate;
                 }
                 if ui

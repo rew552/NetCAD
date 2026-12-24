@@ -301,7 +301,7 @@ impl App {
                     }
                 }
             });
-            if menu(ui, "部品として登録…", "") {
+            if menu(ui, "マイ部品に保存", "") {
                 self.register_selection();
             }
             ui.menu_button("配置・重なり順", |ui| self.arrange_menu(ui));

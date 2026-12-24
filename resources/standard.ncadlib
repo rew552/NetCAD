@@ -3,6 +3,7 @@
   "parts": [
     {
       "category": "ネットワーク", "aliases": ["switch","L2","L3","SW","スイッチングハブ","8ポート","8port"],
+      "uses": ["physical","logical"],
       "additions": ["08afe6bf-2914-5614-b709-a59078052d49","f20a0a89-acf0-5854-ae48-9d55f8ce649c"],
       "drawing": {
         "id": "db976e73-83bd-5a18-9db3-7cd307bc2f2e", "name": "スイッチ",
@@ -16,6 +17,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["chassis","シャーシ","switch","増設","カード"],
+      "uses": ["physical"],
       "additions": ["08afe6bf-2914-5614-b709-a59078052d49","f20a0a89-acf0-5854-ae48-9d55f8ce649c"],
       "drawing": {
         "id": "eeaf7f31-1f31-5d56-805b-7c7b5d81ea93", "name": "モジュール式スイッチ",
@@ -29,6 +31,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["linecard","モジュール","module","8port","カード","ラインカード"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "08afe6bf-2914-5614-b709-a59078052d49", "name": "8ポート増設カード",
@@ -42,6 +45,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["uplink","SFP","QSFP","光","4ポート"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "f20a0a89-acf0-5854-ae48-9d55f8ce649c", "name": "アップリンクカード",
@@ -55,6 +59,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["switch24","switch","24port","L2","L3"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "5813dbe3-e3a0-5def-acd5-64fab8422e5d", "name": "24ポートスイッチ",
@@ -68,6 +73,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["switch48","switch","48port","L2","L3"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "80f92bcd-59b5-548e-8fbc-899ddc73d0fc", "name": "48ポートスイッチ",
@@ -81,6 +87,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["router","ルータ","RT","ゲートウェイ","VPN"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "3bb4dc55-9f66-5dc4-a842-8fe87d472a6a", "name": "ルーター",
@@ -94,6 +101,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["firewall","FW","セキュリティ","UTM"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "7f84b520-3bd8-5d52-9ae8-af373bdb5da5", "name": "ファイアウォール",
@@ -107,6 +115,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["lb","負荷分散","load","balancer","ADC"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "12aa18c1-cc04-5ef1-be67-f5b30f569107", "name": "ロードバランサー",
@@ -120,6 +129,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["ap","Wi-Fi","無線","LAN","WLAN"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "b8b477a0-d5bf-5596-9cc3-535bdb1f3a2a", "name": "アクセスポイント",
@@ -133,6 +143,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["poe","電源供給","AP","無線","LAN","Wi-Fi","アクセススイッチ"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "25ee183d-1928-5c0a-a12f-a3e875f904f2", "name": "PoE スイッチ",
@@ -146,6 +157,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["wan","回線","インターネット","広域網","公衆網","ネットワーク","Internet"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "8b5a0389-ecfc-58d9-996a-89f23dc1b2b2", "name": "WAN",
@@ -159,6 +171,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["redundant_lan","二重化","コア","スイッチ","FW","HA","冗長化","冗長ネットワーク","たすき掛け","構成","テンプレート"],
+      "uses": ["physical"], "template": true,
       "additions": [],
       "drawing": {
         "id": "a15b57b7-773a-5b4f-b3dd-49ada25ac176", "name": "冗長ネットワーク",
@@ -181,6 +194,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["site_vpn","拠点間VPN","IPsec","VPN","WAN","ルーター","クラウド","拠点接続","トンネル","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": [],
       "drawing": {
         "id": "f8c1a584-802e-55d9-96c7-d044eb4a2337", "name": "拠点間 VPN",
@@ -201,6 +215,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["wireless","無線LAN","無線局","AP","Wi-Fi","フロア","配線","アクセスポイント","PoE","構成","テンプレート"],
+      "uses": ["physical"], "template": true,
       "additions": [],
       "drawing": {
         "id": "5607a85c-916d-55a0-a996-92041b602077", "name": "無線 LAN と PoE",
@@ -221,6 +236,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["stack","スタック","StackWise","VSF","仮想シャーシ","構成","テンプレート"],
+      "uses": ["physical"], "template": true,
       "additions": ["db976e73-83bd-5a18-9db3-7cd307bc2f2e","5813dbe3-e3a0-5def-acd5-64fab8422e5d","80f92bcd-59b5-548e-8fbc-899ddc73d0fc"],
       "drawing": {
         "id": "5eb5023f-d44e-5fca-8cb4-6d5ef2331149", "name": "スイッチスタック",
@@ -236,6 +252,7 @@
     },
     {
       "category": "ネットワーク", "aliases": ["ha","HA","FW","冗長","Active","Standby","構成","テンプレート"],
+      "uses": ["physical"], "template": true,
       "additions": ["7f84b520-3bd8-5d52-9ae8-af373bdb5da5"],
       "drawing": {
         "id": "5e85c1a8-8b3f-5a1a-97ee-323ecb1f5a70", "name": "冗長ファイアウォール",
@@ -253,6 +270,7 @@
     },
     {
       "category": "サーバー", "aliases": ["server","物理","サーバ","ホスト","host"],
+      "uses": ["physical","logical"],
       "additions": ["9733001d-18ce-5de5-b38b-3acef53f0318","f900133a-dee9-564e-986b-06765b55a016","d1b33cdc-0177-5a08-a0af-d4fc99ab8a28"],
       "drawing": {
         "id": "044b209e-8cb3-52b2-9ce8-b7cc87fde1be", "name": "サーバー",
@@ -266,6 +284,7 @@
     },
     {
       "category": "サーバー", "aliases": ["nic","LAN","アダプタ","サーバー","ネットワークカード","Ethernet","物理NIC"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "9733001d-18ce-5de5-b38b-3acef53f0318", "name": "NIC",
@@ -279,6 +298,7 @@
     },
     {
       "category": "サーバー", "aliases": ["hba","Fibre","Channel","FC","SAN","ホストバスアダプタ"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "f900133a-dee9-564e-986b-06765b55a016", "name": "HBA",
@@ -292,6 +312,7 @@
     },
     {
       "category": "サーバー", "aliases": ["pc","ノートパソコン","client","PC"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "92213e98-ab85-59a4-a772-71b5cbfad0fa", "name": "端末",
@@ -305,6 +326,7 @@
     },
     {
       "category": "サーバー", "aliases": ["db","DB","database","SQL","データベースサーバー"],
+      "uses": ["logical"],
       "additions": ["a3c0bab2-5143-5a2d-b247-ba0c13658ae1"],
       "drawing": {
         "id": "afcd0f0a-8fdf-584e-ae22-f78ad7d7369f", "name": "データベース",
@@ -318,6 +340,7 @@
     },
     {
       "category": "サーバー", "aliases": ["web_tier","三層","Web","Webサーバー","ロードバランサー","LB","DB","データベース","負荷分散","構成","テンプレート"],
+      "uses": ["rough"], "template": true,
       "additions": [],
       "drawing": {
         "id": "cf0133ce-921a-53b9-a7dd-51bea1c88eed", "name": "負荷分散と DB",
@@ -339,6 +362,7 @@
     },
     {
       "category": "サーバー", "aliases": ["server_pair","HA","サーバ","クラスタ","フェイルオーバー","共有ストレージ","ハートビート","冗長","サーバー","冗長化","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": [],
       "drawing": {
         "id": "2ff08901-0aa9-5647-9977-1f8823155b23", "name": "サーバークラスター",
@@ -359,6 +383,7 @@
     },
     {
       "category": "サーバー", "aliases": ["server_io","サーバー","構成","ホスト","NIC","HBA","電源","PSU","server","テンプレート"],
+      "uses": ["physical"],
       "additions": ["9733001d-18ce-5de5-b38b-3acef53f0318","f900133a-dee9-564e-986b-06765b55a016","d1b33cdc-0177-5a08-a0af-d4fc99ab8a28"],
       "drawing": {
         "id": "e1b0019c-1f7c-5beb-96dc-64780d8ac522", "name": "NIC・HBA 搭載サーバー",
@@ -375,6 +400,7 @@
     },
     {
       "category": "仮想化", "aliases": ["guest","ゲスト","VM","Windows","Linux"],
+      "uses": ["logical"],
       "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0"],
       "drawing": {
         "id": "6ffcaff6-50bd-526a-a604-275b9ef8cd86", "name": "仮想マシン",
@@ -388,6 +414,7 @@
     },
     {
       "category": "仮想化", "aliases": ["vnic","仮想NIC","仮想アダプタ"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "32286d0e-d861-58f5-a617-f6e9aaf331d0", "name": "仮想 NIC",
@@ -401,6 +428,7 @@
     },
     {
       "category": "仮想化", "aliases": ["hypervisor","仮想サーバー","ハイパーバイザー","host","仮想基盤"],
+      "uses": ["physical","logical"],
       "additions": ["6ffcaff6-50bd-526a-a604-275b9ef8cd86","14bcf4ac-845c-5515-bf79-2772f7023855","9733001d-18ce-5de5-b38b-3acef53f0318","f900133a-dee9-564e-986b-06765b55a016"],
       "drawing": {
         "id": "7f69cfea-ec1b-5006-abce-89284f0ff731", "name": "仮想化ホスト",
@@ -414,6 +442,7 @@
     },
     {
       "category": "仮想化", "aliases": ["bridge","ブリッジ","bridge","vSwitch","仮想ネットワーク"],
+      "uses": ["logical"],
       "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0","9733001d-18ce-5de5-b38b-3acef53f0318"],
       "drawing": {
         "id": "14bcf4ac-845c-5515-bf79-2772f7023855", "name": "仮想スイッチ",
@@ -427,6 +456,7 @@
     },
     {
       "category": "仮想化", "aliases": ["host_vm","仮想マシン","ホスト","NIC","vNIC","仮想スイッチ","仮想基盤","仮想化","仮想ネットワーク","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": ["6ffcaff6-50bd-526a-a604-275b9ef8cd86","14bcf4ac-845c-5515-bf79-2772f7023855","9733001d-18ce-5de5-b38b-3acef53f0318","f900133a-dee9-564e-986b-06765b55a016"],
       "drawing": {
         "id": "fe2e4d39-a1d5-5ea1-9feb-4f3a1ae9c9df", "name": "仮想化ホストと VM",
@@ -450,6 +480,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["storage","SAN","NAS","ディスク","アレイ"],
+      "uses": ["physical","logical"],
       "additions": ["67155af5-ece7-5777-8d4b-b8f2b30bf222","a3c0bab2-5143-5a2d-b247-ba0c13658ae1","867bf041-e7e3-57e0-873d-0803552c285d","9a7624b5-0ba4-5903-ab7f-21b76d62e5da"],
       "drawing": {
         "id": "9e125cc8-3650-58d9-8386-e0c93fb06bd4", "name": "ストレージ",
@@ -463,6 +494,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["volume","論理ボリューム","NAS","FlexVol"],
+      "uses": ["logical"],
       "additions": ["b685ee29-99a2-58b4-9b82-d696f8c06b28","0955f41b-2f73-5665-84a5-64593caca585","867bf041-e7e3-57e0-873d-0803552c285d"],
       "drawing": {
         "id": "a3c0bab2-5143-5a2d-b247-ba0c13658ae1", "name": "ボリューム",
@@ -476,6 +508,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["nfs","マウント","共有","ファイル","NAS"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "b685ee29-99a2-58b4-9b82-d696f8c06b28", "name": "NFS エクスポート",
@@ -489,6 +522,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["smb","CIFS","共有フォルダー","NAS","ファイル"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "0955f41b-2f73-5665-84a5-64593caca585", "name": "SMB 共有",
@@ -502,6 +536,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["lun","FC","iSCSI","SAN","ブロック","SCSI"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "867bf041-e7e3-57e0-873d-0803552c285d", "name": "LUN",
@@ -515,6 +550,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["datastore","共有","NFS","仮想化","データストア"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "cc9c9438-15d2-577b-83e7-76a2c0f2fd9b", "name": "共有データストア",
@@ -528,6 +564,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["fc","SAN","Fibre","Channel","ストレージ"],
+      "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
         "id": "8c8fe0b3-f530-587b-af3c-31194d3d0aaf", "name": "FC スイッチ",
@@ -541,6 +578,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["iscsi","SAN","IP","ストレージ"],
+      "uses": ["logical"],
       "additions": ["867bf041-e7e3-57e0-873d-0803552c285d"],
       "drawing": {
         "id": "9a7624b5-0ba4-5903-ab7f-21b76d62e5da", "name": "iSCSI ターゲット",
@@ -554,6 +592,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["array","SAN","Fibre","Channel","ディスクアレイ","ブロック","MPIO"],
+      "uses": ["physical","logical"],
       "additions": ["a3c0bab2-5143-5a2d-b247-ba0c13658ae1","867bf041-e7e3-57e0-873d-0803552c285d"],
       "drawing": {
         "id": "3ab3f72f-b8e7-587b-8094-7e54b7b515ef", "name": "FC ストレージ",
@@ -567,6 +606,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["san_pair","二重化","FC","ファブリック","HBA","LUN","MPIO","SAN","Fibre","Channel","デュアル","マルチパス","構成","テンプレート"],
+      "uses": ["physical"], "template": true,
       "additions": [],
       "drawing": {
         "id": "5c982789-9b6c-5e48-b7a6-13f3c4b692be", "name": "SAN 二重化",
@@ -592,6 +632,7 @@
     },
     {
       "category": "ストレージ", "aliases": ["file_share","ファイルサーバー","NFS","SMB","NAS","ファイル共有","Linux","Windows","マウント","共有フォルダー","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": [],
       "drawing": {
         "id": "c5890acc-fe84-5642-98c0-c17d1627bda2", "name": "ファイル共有",
@@ -613,6 +654,7 @@
     },
     {
       "category": "バックアップ", "aliases": ["backuphost","データ保護","バックアップ管理","バックアップサーバ"],
+      "uses": ["logical"],
       "additions": ["9733001d-18ce-5de5-b38b-3acef53f0318","f900133a-dee9-564e-986b-06765b55a016"],
       "drawing": {
         "id": "574a11ee-c0c0-5982-ac42-8156a9eeb277", "name": "バックアップサーバー",
@@ -626,6 +668,7 @@
     },
     {
       "category": "バックアップ", "aliases": ["repository","リポジトリ","リポジトリー","バックアップ先","保存先","複製先"],
+      "uses": ["logical"],
       "additions": ["a3c0bab2-5143-5a2d-b247-ba0c13658ae1","b685ee29-99a2-58b4-9b82-d696f8c06b28","0955f41b-2f73-5665-84a5-64593caca585"],
       "drawing": {
         "id": "cdeab9ec-9d1c-5fc4-98fe-7297494727c6", "name": "バックアップ保管先",
@@ -639,6 +682,7 @@
     },
     {
       "category": "バックアップ", "aliases": ["backup_copy","バックアップ","遠隔地","レプリケーション","複製","保管先","DR","オフサイト","二次保管","backup","構成","テンプレート"],
+      "uses": ["rough"], "template": true,
       "additions": [],
       "drawing": {
         "id": "865b65be-c364-51c8-b048-bbf24c65bd81", "name": "バックアップと遠隔複製",
@@ -659,6 +703,7 @@
     },
     {
       "category": "クラウド", "aliases": ["vpc","VNet","VCN","VPC","クラウド","AWS","Azure","GCP"],
+      "uses": ["logical"],
       "additions": ["d6fea830-366d-595d-b77f-cb4f32646092","bc4ef1bf-316d-57d2-8d06-93ab8033f425","66f10c44-1861-5eca-99a3-cb4a0f47836a"],
       "drawing": {
         "id": "b1479723-6984-584f-a7b6-f8adf887fe28", "name": "仮想ネットワーク",
@@ -672,6 +717,7 @@
     },
     {
       "category": "クラウド", "aliases": ["subnet","ネットワーク","セグメント"],
+      "uses": ["logical"],
       "additions": ["1bc2fe9e-4fc1-507d-baf2-09c75c4461ac","66f10c44-1861-5eca-99a3-cb4a0f47836a","12aa18c1-cc04-5ef1-be67-f5b30f569107"],
       "drawing": {
         "id": "d6fea830-366d-595d-b77f-cb4f32646092", "name": "サブネット",
@@ -685,6 +731,7 @@
     },
     {
       "category": "クラウド", "aliases": ["instance","VM","EC2","仮想マシン"],
+      "uses": ["logical"],
       "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0"],
       "drawing": {
         "id": "1bc2fe9e-4fc1-507d-baf2-09c75c4461ac", "name": "インスタンス",
@@ -698,6 +745,7 @@
     },
     {
       "category": "クラウド", "aliases": ["gateway","NAT","VPN","IGW","GW"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "bc4ef1bf-316d-57d2-8d06-93ab8033f425", "name": "ゲートウェイ",
@@ -711,6 +759,7 @@
     },
     {
       "category": "クラウド", "aliases": ["endpoint","エンドポイント","private","link"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "66f10c44-1861-5eca-99a3-cb4a0f47836a", "name": "接続先",
@@ -724,6 +773,7 @@
     },
     {
       "category": "クラウド", "aliases": ["subnets","AWS","Azure","GCP","VPC","VNet","仮想ネットワーク","仮想マシン","ゲートウェイ","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
       "additions": ["d6fea830-366d-595d-b77f-cb4f32646092","bc4ef1bf-316d-57d2-8d06-93ab8033f425","66f10c44-1861-5eca-99a3-cb4a0f47836a"],
       "drawing": {
         "id": "c73063e8-0b34-5770-af0b-d78d1ea0afe4", "name": "2サブネット構成",
@@ -750,6 +800,7 @@
     },
     {
       "category": "ラック・電源", "aliases": ["psu","電源","冗長","Power"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "d1b33cdc-0177-5a08-a0af-d4fc99ab8a28", "name": "電源ユニット",
@@ -763,6 +814,7 @@
     },
     {
       "category": "ラック・電源", "aliases": ["rack","筐体","42U"],
+      "uses": ["physical"],
       "additions": ["044b209e-8cb3-52b2-9ce8-b7cc87fde1be","e1b0019c-1f7c-5beb-96dc-64780d8ac522","db976e73-83bd-5a18-9db3-7cd307bc2f2e","90d3a5f9-5f4b-5456-801f-034d768f37b5","db298179-5c7a-5589-8f8e-76c839ebf33b","e97623fa-2f0e-51a0-b16f-7c2be9dc2561"],
       "drawing": {
         "id": "e49d5c87-0207-5371-af15-4620e2965f32", "name": "ラック",
@@ -776,6 +828,7 @@
     },
     {
       "category": "ラック・電源", "aliases": ["patch","パッチ盤","patch","panel"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "90d3a5f9-5f4b-5456-801f-034d768f37b5", "name": "パッチパネル",
@@ -789,6 +842,7 @@
     },
     {
       "category": "ラック・電源", "aliases": ["pdu","分電盤","電源","power"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "db298179-5c7a-5589-8f8e-76c839ebf33b", "name": "PDU",
@@ -802,6 +856,7 @@
     },
     {
       "category": "ラック・電源", "aliases": ["ups","無停電電源装置","電源","power"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "e97623fa-2f0e-51a0-b16f-7c2be9dc2561", "name": "UPS",
@@ -815,6 +870,7 @@
     },
     {
       "category": "ラック・電源", "aliases": ["dual_power","冗長電源","UPS","PDU","冗長化","二重化","電源ユニット","ラック","給電","構成","テンプレート"],
+      "uses": ["physical"], "template": true,
       "additions": [],
       "drawing": {
         "id": "6c0feb00-934a-5dad-9fee-14a8a3ad99f8", "name": "電源 A・B 二系統",
@@ -839,6 +895,7 @@
     },
     {
       "category": "ディスクシェルフ・SAS", "aliases": ["controller","NetApp","SAS","ポート","HBA","ストレージ"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "67155af5-ece7-5777-8d4b-b8f2b30bf222", "name": "SAS コントローラー",
@@ -852,6 +909,7 @@
     },
     {
       "category": "ディスクシェルフ・SAS", "aliases": ["iomA","SAS","NetApp","IOM12","IOM12B","入出力モジュール","シェルフ"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "9affd6a8-68d3-56ce-a243-df19e11c99e9", "name": "IOM A",
@@ -865,6 +923,7 @@
     },
     {
       "category": "ディスクシェルフ・SAS", "aliases": ["iomB","SAS","NetApp","IOM12","IOM12B","入出力モジュール","シェルフ"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd", "name": "IOM B",
@@ -878,6 +937,7 @@
     },
     {
       "category": "ディスクシェルフ・SAS", "aliases": ["shelf","SAS","NetApp","DS224C","DS212C","DS460C","IOM","シェルフ","ディスク","エンクロージャ","構成","テンプレート"],
+      "uses": ["physical"],
       "additions": ["9affd6a8-68d3-56ce-a243-df19e11c99e9","ef65ae8f-af90-583a-9b70-e1f7f59b4afd"],
       "drawing": {
         "id": "49a79752-6796-5573-81aa-a536de765258", "name": "ディスクシェルフ",
@@ -893,6 +953,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-switch","switch"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "ff3f9638-67cd-5b43-8806-315b174af122", "name": "スイッチ",
@@ -906,6 +967,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-router","router"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "0103e4c3-508c-59f7-958c-0306df2c15d2", "name": "ルーター",
@@ -919,6 +981,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-firewall","firewall"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "bb90515b-cc87-5d7d-901d-64b68bb91c87", "name": "FW",
@@ -932,6 +995,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-lb","lb"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "ba80c360-c307-5aa4-ae8c-94583cd9026d", "name": "負荷分散",
@@ -945,6 +1009,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-ap","ap"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "a0f9dfcf-98d8-55e6-9ba4-8de759ad941a", "name": "AP",
@@ -958,6 +1023,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-server","server"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "6d74c72d-4954-5dd8-8ee3-b500e63b51ec", "name": "サーバー",
@@ -971,6 +1037,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-vm","vm"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "ec89617e-10c0-529b-a451-d6a5e1d09357", "name": "仮想マシン",
@@ -984,6 +1051,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-storage","storage"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "cde13ead-33ea-5005-8d84-e36504a83b17", "name": "ストレージ",
@@ -997,6 +1065,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-cloud","cloud"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "29413c06-b32e-5183-bd09-da82bab54cf3", "name": "クラウド",
@@ -1010,6 +1079,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-pc","pc"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "6ad2c316-c636-5844-93cd-ba0fa423f822", "name": "端末",
@@ -1023,6 +1093,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-rack","rack"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "dc9d1d3f-6dcc-5452-b52d-491bd970441c", "name": "ラック",
@@ -1036,6 +1107,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-ups","ups"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "a42671f0-7f64-5dc7-a5b6-04a315dd86ff", "name": "UPS",
@@ -1049,6 +1121,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-pdu","pdu"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "1e85823e-1d41-5743-937a-28d1050d3edb", "name": "PDU",
@@ -1062,6 +1135,7 @@
     },
     {
       "category": "アイコン", "aliases": ["icon-patch","patch"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "311a42d3-fefd-5e87-85e2-1ff4ec905629", "name": "パッチ盤",
