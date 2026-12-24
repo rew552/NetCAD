@@ -243,7 +243,17 @@ fn cli_reports_moved_device_and_following_links_and_finds_effective_network_attr
     let diff = &moved["diff"]["changed_sheets"][0];
     let updates = diff["updated"].as_array().expect("updated ids");
     assert!(updates.contains(&json!(device.id)) && affected.iter().all(|id| updates.contains(id)));
-    assert_eq!(updates.len(), 3);
+    let team = sheet
+        .shapes
+        .iter()
+        .find(|s| s.kind.is_bundle() && s.members.iter().all(|id| affected.contains(&json!(id))))
+        .unwrap();
+    assert!(updates.contains(&json!(team.id)));
+    let (after, _) = storage::read(&root.join("campus.ncad")).unwrap();
+    let followed = after.sheets[0].shape(team.id).unwrap();
+    assert_ne!(team.bounds, followed.bounds);
+    assert_eq!(team.members, followed.members);
+    assert_eq!(updates.len(), 4);
     assert_eq!(diff["added"], json!([]));
     let matches = run(&["search", "campus.ncad", "192.0.2.0/24"]);
     let hits = matches["matches"].as_array().unwrap();
