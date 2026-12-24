@@ -185,6 +185,19 @@ impl Map {
         if let [id] = ids
             && let Some(hit) = self.handle(sheet, *id, pos)
         {
+            // A visible group label sits above the underlying segment. Keep
+            // bends, endpoints and the transparent part of a loop editable.
+            if matches!(hit, Hit::Segment(..))
+                && let Some(group) = scene.items.iter().rev().find(|item| {
+                    self.rect(item.bounds).contains(pos)
+                        && sheet.shape(item.id).is_ok_and(|s| s.kind.is_bundle())
+                        && item.parts.iter().any(|p| {
+                            matches!(p.geom, Geometry::Box) && self.rect(p.frame).contains(pos)
+                        })
+                })
+            {
+                return Hit::Object(group.id);
+            }
             return hit;
         }
         // A port connection point stays accessible even under an incoming line.

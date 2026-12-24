@@ -332,6 +332,54 @@ fn shared_destinations_survive_rename_move_detach_and_regular_copy() {
 }
 
 #[test]
+fn captured_parts_reserve_exact_preset_ids_before_matching_equivalent_vlans() {
+    let mut source = Document::default();
+    let mut a = source
+        .presets
+        .iter()
+        .find(|p| p.category == Category::Network)
+        .unwrap()
+        .clone();
+    a.name = "拠点 LAN".into();
+    a.attrs.insert("vlan".into(), "20".into());
+    let b = Preset {
+        id: Id::new_v4(),
+        ..a.clone()
+    };
+    let c = Preset {
+        id: Id::new_v4(),
+        ..a.clone()
+    };
+    source.presets = vec![a.clone(), b.clone(), c.clone()];
+    let mut e = Editor::from_document(source).unwrap();
+    let mut lan = Shape::new(Kind::Segment, "LAN", rect(4, 3, 12, 3));
+    lan.preset = Some(b.id);
+    let mut lan2 = Shape::new(Kind::Segment, "LAN 2", rect(4, 9, 12, 3));
+    lan2.preset = Some(c.id);
+    e.apply(&[
+        Command::AddShape { shape: lan.clone() },
+        Command::AddShape {
+            shape: lan2.clone(),
+        },
+    ])
+    .unwrap();
+    let single = Part::capture(e.doc(), e.sheet().id, &[lan.id], "単体", "自作").unwrap();
+    let pasted = place(&mut e, &single, pt(25, 3), None);
+    assert_eq!(e.sheet().shape(pasted).unwrap().preset, Some(b.id));
+    let pair = Part::capture(e.doc(), e.sheet().id, &[lan.id, lan2.id], "2 拠点", "自作").unwrap();
+    let destination = Document {
+        presets: vec![c.clone(), a.clone()],
+        ..Default::default()
+    };
+    let mut e = Editor::from_document(destination).unwrap();
+    place(&mut e, &pair, pt(1, 1), None);
+    let saved = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    assert_eq!(saved.presets, vec![c.clone(), a.clone()]);
+    assert_eq!(saved.sheets[0].shapes[0].preset, Some(a.id));
+    assert_eq!(saved.sheets[0].shapes[1].preset, Some(c.id));
+}
+
+#[test]
 fn custom_svg_and_definitions_remain_embedded_even_after_id_collisions() {
     use Command::*;
     let mut source = Document::default();

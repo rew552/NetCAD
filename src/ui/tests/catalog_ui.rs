@@ -106,6 +106,64 @@ fn register_and_reopen_a_component_in_another_profile_then_add_two_cards() {
 }
 
 #[test]
+fn removing_a_shared_proxy_preserves_local_connection_targets_after_reopening() {
+    let dir = tempdir().unwrap();
+    let (mut app, _) = isolated(dir.path());
+    let mut guest = app
+        .catalog
+        .all
+        .parts
+        .iter()
+        .find(|p| p.name() == "VM と仮想 NIC")
+        .unwrap()
+        .clone();
+    guest.drawing.id = Id::new_v4();
+    let guest_id = guest.id();
+    let hint = guest.connection.as_mut().unwrap();
+    let mut proxy = app.catalog.all.get(hint.shared_via[0]).unwrap().clone();
+    proxy.drawing.id = Id::new_v4();
+    let removed = proxy.id();
+    hint.shared_via = vec![removed];
+    let targets = hint.targets.clone();
+    let mut all = (*app.catalog.all).clone();
+    all.parts.extend([guest, proxy]);
+    app.catalog.save(&app.local, all).unwrap();
+    app.apply_library(&LibraryAction::Remove(removed)).unwrap();
+    drop(app);
+    let (mut app, _) = isolated(dir.path());
+    assert!(app.catalog.all.get(removed).is_none());
+    let host = app
+        .catalog
+        .all
+        .parts
+        .iter()
+        .find(|p| p.name() == "ESXi 内部ネットワーク")
+        .unwrap()
+        .id();
+    app.place_part(host, pt(2, 2), None);
+    let hint = app
+        .catalog
+        .all
+        .get(guest_id)
+        .unwrap()
+        .connection
+        .as_ref()
+        .unwrap();
+    assert!(hint.shared_via.is_empty());
+    assert_eq!(hint.targets, targets);
+    let parent = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.parent.is_none())
+        .unwrap()
+        .id;
+    let candidates = hint.candidates(app.sheet(), parent);
+    assert!(candidates.iter().any(|p| p.name == "PG-業務"));
+    assert!(candidates.iter().any(|p| p.name == "PG-管理"));
+}
+
+#[test]
 fn damaged_or_concurrently_changed_library_cannot_be_replaced() {
     let dir = tempdir().unwrap();
     let (mut app, _) = isolated(dir.path());
@@ -694,6 +752,78 @@ fn preview_examples(app: &mut App, ctx: &Context) {
     assert!(matches!(app.dialog, Some(Dialog::Examples(_))));
 }
 
+fn open_example_menu_during_composition(app: &mut App, ctx: &Context) {
+    let open = label_position(app, ctx, "開く", |p| p.y < 55.);
+    click_label(app, ctx, "▼", |p| {
+        (p.y - open.y).abs() < 8. && p.x > open.x && p.x < open.x + 57.
+    });
+    click_label(app, ctx, "作例を見る", |_| true);
+    assert!(app.dialog.is_none());
+    for _ in 0..3 {
+        draw_ui(app, ctx, vec![]);
+    }
+}
+
+#[test]
+fn property_preedit_survives_example_menu() {
+    use eg::{Event::Ime, ImeEvent::*};
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    enter_property_text(&mut app, &ctx, "支店");
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Ime(Enabled), Ime(Preedit("とうきょう".into()))],
+    );
+    open_example_menu_during_composition(&mut app, &ctx);
+    assert!(app.sheet().cells.is_empty());
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Ime(Commit("東京".into())), Ime(Disabled)],
+    );
+    let pos = app.view.map.unwrap().point(pt(3, 4));
+    click(&mut app, &ctx, pos);
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "支店東京");
+}
+
+#[test]
+fn example_menu_keeps_ime_preedit_replaceable_until_commit() {
+    use eg::{Event::Ime, ImeEvent::*};
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.cell(pt(3, 4), false);
+    app.begin_text(Some("支店".into()));
+    draw_ui(&mut app, &ctx, vec![]);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Ime(Enabled), Ime(Preedit("とうきょう".into()))],
+    );
+    assert_eq!(app.view.inline.as_ref().unwrap().text, "支店とうきょう");
+    open_example_menu_during_composition(&mut app, &ctx);
+    assert!(app.sheet().cells.is_empty());
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Ime(Commit("東京".into())), Ime(Disabled)],
+    );
+    assert_eq!(app.view.inline.as_ref().unwrap().text, "支店東京");
+    preview_examples(&mut app, &ctx);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Escape, Default::default())],
+    );
+    draw_ui(&mut app, &ctx, vec![]);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Enter, Default::default())],
+    );
+    assert_eq!(app.sheet().cell(pt(3, 4)).unwrap().text, "支店東京");
+}
+
 #[test]
 fn single_example_is_untitled() {
     let copy = Workspace::from_example("sas").unwrap();
@@ -791,6 +921,93 @@ fn toolsets_follow_mode_without_editing() {
         }
         assert_eq!(app.edit().snapshot(), before);
     }
+}
+
+#[test]
+fn logical_preset_swatches_agree_with_the_result_including_unspecified_dashes() {
+    for (override_dash, expected) in [(None, false), (Some(None), true), (Some(Some(true)), true)] {
+        let (mut app, ctx, [a, b, ..]) = wire_fixture();
+        app.switch_mode(&ctx, Mode::Logical);
+        app.new_preset(false);
+        let Some(Dialog::Preset(p, true)) = &mut app.dialog else {
+            panic!()
+        };
+        p.name = "開発セグメント".into();
+        p.attrs.insert("vlan".into(), "20".into());
+        p.style.stroke = Some("#4B1C5F".into());
+        if let Some(setting) = override_dash {
+            p.style.dashed = setting;
+        }
+        let id = p.id;
+        let sample = |app: &mut App, label: Pos2| {
+            let output = draw_ui(app, &ctx, vec![]);
+            let count = output
+                .shapes
+                .iter()
+                .filter(|s| {
+                    matches!(&s.shape,
+                        eg::Shape::LineSegment { points, stroke } if stroke.width == 2.
+                            && (points[0].y - label.y).abs() < 4. && points[0].y == points[1].y
+                            && (0.0..135.).contains(&(label.x - points[0].x))
+                    )
+                })
+                .count();
+            assert!(count > 0);
+            count > 1
+        };
+        let title = label_position(&mut app, &ctx, "線の見本", |_| true);
+        let dialog = sample(&mut app, title);
+        click_label(&mut app, &ctx, "登録", |_| true);
+        let pos = label_position(&mut app, &ctx, "開発セグメント", |p| p.x < 280.);
+        let palette = sample(&mut app, pos);
+        click(&mut app, &ctx, pos);
+        app.connect(a, b, PathMode::Orthogonal);
+        let doc = app.edit().doc();
+        let wire = app.sheet().links.last().unwrap();
+        assert_eq!(wire.preset, Some(id));
+        assert_eq!(wire.relation, Relation::Network);
+        let rendered = wire.display_style(doc).dashed == Some(true);
+        let summary = doc.preset(id).unwrap().summary().contains("破線");
+        assert_eq!([dialog, palette, rendered, summary], [expected; 4]);
+    }
+}
+
+#[test]
+fn same_name_and_vlan_show_the_same_key_when_choosing_drawing_and_editing() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    let mut p = app.edit().doc().presets[1].clone();
+    p.name = "拠点 LAN".into();
+    p.attrs.insert("vlan".into(), "20".into());
+    for _ in 0..2 {
+        p.id = Id::new_v4();
+        assert!(app.exec(Command::AddPreset { preset: p.clone() }));
+    }
+    let title = app.edit().doc().preset_title(&p);
+    assert!(title.contains('#'));
+    app.switch_mode(&ctx, Mode::Logical);
+    click_label(&mut app, &ctx, &title, |q| q.x < 280.);
+    assert_eq!(app.lib.style, Some(p.id));
+    let (start, end) = wire_points(&app, &a, &b);
+    let caption = |app: &mut App, pos| {
+        let output = draw_ui(app, &ctx, vec![eg::Event::PointerMoved(pos)]);
+        assert!(
+            output
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape,eg::Shape::Text(t) if
+            t.galley.text().starts_with("論理線") && t.galley.text().contains(&title)))
+        );
+    };
+    caption(&mut app, start);
+    click(&mut app, &ctx, start);
+    caption(&mut app, end);
+    click(&mut app, &ctx, end);
+    assert_eq!(app.sheet().links[0].preset, Some(p.id));
+    label_position(&mut app, &ctx, &title, |q| q.x > 1100.);
+    click_label(&mut app, &ctx, "定義を登録・編集", |q| q.x < 280.);
+    app.lib.definitions = title.clone();
+    click_label(&mut app, &ctx, &title, |q| q.x < 280.);
+    assert!(matches!(app.dialog, Some(Dialog::Preset(ref edited,false)) if edited.id == p.id));
 }
 
 #[test]
@@ -1292,8 +1509,8 @@ fn distant_lag_has_two_real_click_targets_and_one_membership_editor() {
     assert_eq!(map.hit(app.sheet(), &scene, &[], mid), canvas::Hit::Cell);
     let markers: Vec<_> = group.bundle_frames().collect();
     assert_eq!(markers.len(), 2);
-    for frame in &markers {
-        app.cell(pt(1, 1), false);
+    for (wire, frame) in keep.iter().zip(&markers) {
+        app.objects(vec![wire.id], None);
         assert!(
             map.zone.contains_rect(map.rect(*frame)),
             "{map:?} {frame:?}"
@@ -1302,10 +1519,15 @@ fn distant_lag_has_two_real_click_targets_and_one_membership_editor() {
             map.hit(app.sheet(), &scene, &[], map.rect(*frame).center()),
             canvas::Hit::Object(id)
         );
+        assert_eq!(
+            map.hit(app.sheet(), &scene, &[wire.id], map.rect(*frame).center()),
+            canvas::Hit::Object(id)
+        );
         click(&mut app, &ctx, map.rect(*frame).center());
         assert_eq!(app.single(), Some(id));
         label_position(&mut app, &ctx, "各リンクに表示", |p| p.x > 1080.);
     }
+    app.objects(vec![keep[1].id], None);
     let p = map.rect(markers[1]).center();
     let q = p + eg::vec2(24., 48.);
     draw_ui(

@@ -686,6 +686,20 @@ fn business_examples_answer_different_questions_and_keep_independent_documents()
             }
             _ => {
                 let mgmt = matches("vmk0", "PG-管理");
+                assert!(
+                    s.cells
+                        .iter()
+                        .any(|c| c.text.contains("vSwitch0 共通") && c.text.contains("優先順位"))
+                );
+                for nic in ["vmnic0", "vmnic1"] {
+                    let uplink = matches(nic, "vSwitch0");
+                    assert_eq!(uplink.attrs["role"], "共通アップリンク候補");
+                    assert!(!uplink.attrs.contains_key("vlan"));
+                    assert_ne!(
+                        uplink.display_style(&d).stroke,
+                        mgmt.display_style(&d).stroke
+                    );
+                }
                 assert_eq!(
                     s.shape(mgmt.end.owner().unwrap()).unwrap().attrs["vlan"],
                     "10"

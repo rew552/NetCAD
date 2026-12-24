@@ -2,7 +2,7 @@
 use crate::*;
 use std::{
     cmp::Reverse,
-    collections::{BinaryHeap, HashMap},
+    collections::{BinaryHeap, HashMap, HashSet},
     time::{Duration, Instant},
 };
 
@@ -48,19 +48,14 @@ impl Route {
 /// unaffected routes. Changing a label never requires copying the paths.
 #[derive(Default)]
 pub(crate) struct Before {
-    bounds: HashMap<Id, Rect>,
+    bounds: HashSet<Block>,
     pub(crate) insets: HashMap<Id, Point>,
     paths: Option<HashMap<Id, Vec<Point>>>,
 }
 impl Before {
     pub(crate) fn new(sheet: &Sheet, shift_paths: bool) -> Self {
         Self {
-            bounds: sheet
-                .shapes
-                .iter()
-                .filter_map(obstacle)
-                .map(|s| (s.id, s.bounds))
-                .collect(),
+            bounds: sheet.shapes.iter().flat_map(obstacles).collect(),
             insets: sheet
                 .shapes
                 .iter()
@@ -136,13 +131,31 @@ fn axis_aligned(a: Point, b: Point) -> bool {
 fn segments(points: &[Point]) -> impl Iterator<Item = Line> + '_ {
     points.windows(2).map(|w| (w[0], w[1]))
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Block {
     id: Id,
     bounds: Rect,
 }
 
-fn obstacle(s: &Shape) -> Option<Block> {
+fn obstacles(s: &Shape) -> impl Iterator<Item = Block> {
+    // A chassis leaves its interior open, but the occupied part of each
+    // port row blocks routes independently of the title and child cards.
+    let mut faces: [Option<Rect>; 4] = [None; 4];
+    if s.container && !s.ports.is_empty() {
+        for p in s.port_layout() {
+            let band = &mut faces[p.side as usize];
+            *band = Some(band.map_or(p.bounds, |area| area.union(p.bounds)));
+        }
+    }
+    main_obstacle(s).into_iter().chain(
+        faces
+            .into_iter()
+            .flatten()
+            .map(|bounds| Block { id: s.id, bounds }),
+    )
+}
+
+fn main_obstacle(s: &Shape) -> Option<Block> {
     if matches!(
         s.kind,
         Kind::Region | Kind::Segment | Kind::Team | Kind::Lag | Kind::Line | Kind::Arrow
@@ -178,14 +191,9 @@ impl Map {
     fn record(&mut self, id: Id, r: &Route) {
         self.lines.extend(segments(&r.points).map(|seg| (id, seg)));
     }
-    fn new(sheet: &Sheet) -> Self {
+    fn new(sheet: &Sheet, blocks: &[Block]) -> Self {
         let mut map = Self {
-            blocks: sheet
-                .shapes
-                .iter()
-                .filter_map(obstacle)
-                .map(|s| s.bounds)
-                .collect(),
+            blocks: blocks.iter().map(|s| s.bounds).collect(),
             lines: vec![],
         };
         for l in &sheet.links {
@@ -428,15 +436,15 @@ impl Map {
 }
 
 impl Sheet {
-    pub(crate) fn refresh(&mut self, before: Option<&Before>) -> Result<()> {
+    pub(crate) fn refresh(&mut self, before: Option<&Before>, presets: &[Preset]) -> Result<()> {
         if self.links.is_empty() && self.breakouts.is_empty() {
             return Ok(());
         }
-        let blocks: Vec<_> = self.shapes.iter().filter_map(obstacle).collect();
+        let blocks: Vec<_> = self.shapes.iter().flat_map(obstacles).collect();
         let changed: Vec<_> = blocks
             .iter()
             .copied()
-            .filter(|s| before.is_some_and(|old| old.bounds.get(&s.id) != Some(&s.bounds)))
+            .filter(|s| before.is_some_and(|old| !old.bounds.contains(s)))
             .collect();
         let mut vacated = vec![];
         if let Some(old) = before
@@ -446,14 +454,10 @@ impl Sheet {
                     .iter()
                     .any(|b| b.ends().any(|leg| leg.route.unresolved)))
         {
-            let current: HashMap<_, _> = blocks.iter().map(|s| (s.id, s.bounds)).collect();
-            vacated.extend(
-                old.bounds
-                    .iter()
-                    .filter_map(|(id, r)| (current.get(id) != Some(r)).then_some(*r)),
-            );
+            let current = blocks.iter().copied().collect();
+            vacated.extend(old.bounds.difference(&current).map(|s| s.bounds));
         }
-        let mut map = Map::new(self);
+        let mut map = Map::new(self, &blocks);
         let needs = |id: Id,
                      r: &Route,
                      a: Connection,
@@ -583,7 +587,7 @@ impl Sheet {
                 }
             }
         }
-        self.refresh_bundle_anchors();
+        self.refresh_bundle_anchors(presets);
         Ok(())
     }
     pub(crate) fn clamp_anchors(&mut self) {

@@ -31,6 +31,45 @@ fn check_orthogonal(ps: &[Point]) {
 }
 
 #[test]
+fn adding_chassis_ports_reroutes_crossing_wires_but_keeps_open_lanes() {
+    let mut e = Editor::new();
+    let mut sw = Shape::new(Kind::Device, "SW", rect(5, 2, 18, 13));
+    sw.container = true;
+    let mut card = Shape::new(Kind::Device, "Card", rect(6, 6, 7, 3));
+    card.parent = Some(sw.id);
+    let crossing = Link::new(Endpoint::free(1, 13), Endpoint::free(26, 13));
+    let lane = Link::new(Endpoint::free(1, 10), Endpoint::free(26, 10));
+    e.apply(&[add(&sw), add(&card), link(&crossing), link(&lane)])
+        .unwrap();
+    let before = e.snapshot();
+    assert_eq!(e.sheet().link(crossing.id).unwrap().route.points.len(), 2);
+    e.apply(&[row(sw.id, Side::Bottom, 6)]).unwrap();
+    let ports = e.sheet().shape(sw.id).unwrap().port_layout();
+    let path = &e.sheet().link(crossing.id).unwrap().route;
+    assert!(!path.unresolved);
+    assert!(
+        ports.iter().all(|p| !routing::hits(&path.points, p.bounds)),
+        "{path:?}"
+    );
+    assert_eq!(
+        e.sheet().link(lane.id).unwrap(),
+        before.sheets[0].link(lane.id).unwrap()
+    );
+    let new = Link::new(Endpoint::free(1, 14), Endpoint::free(26, 14));
+    let direct = Link::new(
+        port(e.sheet().shape(sw.id).unwrap(), 1),
+        Endpoint::free(8, 21),
+    );
+    e.apply(&[link(&new), link(&direct)]).unwrap();
+    let path = &e.sheet().link(new.id).unwrap().route;
+    assert!(!path.unresolved && ports.iter().all(|p| !routing::hits(&path.points, p.bounds)));
+    assert!(!e.sheet().link(direct.id).unwrap().route.unresolved);
+    assert_eq!(e.sheet().link(direct.id).unwrap().route.points.len(), 2);
+    assert!(e.undo() && e.undo());
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
 fn port_layout_four_faces_and_no_automatic_shrink() {
     let mut e = Editor::new();
     let s = dev("SW", 4, 6);
@@ -392,6 +431,64 @@ fn palette_and_legend_track_identity_style_and_user_notes() {
 }
 
 #[test]
+fn logical_legend_retains_only_explicit_overrides_across_definition_edits() {
+    for relation in [Relation::Network, Relation::Storage] {
+        let mut e = Editor::new();
+        let mut p = e
+            .doc()
+            .presets
+            .iter()
+            .find(|p| p.name == "業務系")
+            .unwrap()
+            .clone();
+        let mut a = Link::new(Endpoint::free(3, 2), Endpoint::free(12, 2));
+        a.relation = relation;
+        a.preset = Some(p.id);
+        let mut b = Link::new(Endpoint::free(3, 5), Endpoint::free(12, 5));
+        b.relation = relation;
+        b.preset = Some(p.id);
+        b.style.stroke = Some("#5D697E".into());
+        b.style.dashed = Some(false);
+        e.apply(&[link(&a), link(&b)]).unwrap();
+        let mut legend = Shape::new(Kind::Legend, "凡例", rect(2, 9, 1, 1));
+        legend.entries = e.doc().legend_candidates(e.sheet(), &[]);
+        assert_eq!(legend.entries.len(), 2);
+        legend.entries[0].description = "メモ".into();
+        e.apply(&[add(&legend)]).unwrap();
+        for style in [
+            Style {
+                stroke: Some("#AB1122".into()),
+                dashed: Some(true),
+                width: Some(4),
+                ..Default::default()
+            },
+            Style::default(),
+        ] {
+            p.style = style;
+            e.apply(&[UpdatePreset {
+                preset: p.clone(),
+                confirm: true,
+            }])
+            .unwrap();
+            let doc = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+            let sheet = &doc.sheets[0];
+            let entries = &sheet.shape(legend.id).unwrap().entries;
+            assert_eq!(entries[0].description, "メモ");
+            for (item, wire) in entries.iter().zip(&sheet.links) {
+                let actual = wire.display_style(&doc);
+                assert_eq!(doc.entry_info(item).1, actual);
+                let sample = render::legend_sample(&doc, item, render::frame(0., 0., 46., 12.));
+                assert_eq!(sample[0].style, actual);
+                assert_eq!(item.style, wire.style);
+            }
+            let mut merged = entries.clone();
+            doc.append_legend(&mut merged, sheet, &[]);
+            assert_eq!(&merged, entries);
+        }
+    }
+}
+
+#[test]
 fn lag_membership_and_independent_bounds() {
     let mut e = Editor::new();
     let a = Link::new(Endpoint::free(3, 2), Endpoint::free(78, 44));
@@ -426,6 +523,72 @@ fn lag_membership_and_independent_bounds() {
     assert_eq!(e.sheet().links.len(), 1);
     e.undo();
     assert_eq!(e.sheet().shapes.len(), 1);
+}
+
+#[test]
+fn deleting_multiple_devices_preserves_unselected_external_cables() {
+    let mut e = Editor::new();
+    let a = Shape::new(Kind::Device, "A", rect(3, 2, 12, 3));
+    let b = Shape::new(Kind::Device, "B", rect(3, 25, 12, 3));
+    let mut host = Shape::new(Kind::Device, "C", rect(35, 2, 18, 22));
+    host.container = true;
+    let mut card = Shape::new(Kind::Device, "card", rect(37, 6, 12, 3));
+    card.parent = Some(host.id);
+    let mut nic = Shape::new(Kind::Device, "nic", rect(37, 17, 12, 3));
+    nic.parent = Some(host.id);
+    let external = Link::new(a.anchor_at(pt(5, 5)), b.anchor_at(pt(5, 25)));
+    let internal = Link::new(card.anchor_at(pt(40, 9)), nic.anchor_at(pt(40, 17)));
+    let mut fan = Breakout::new(pt(12, 15), Side::Bottom, 4, "100G", "25G").unwrap();
+    fan.input.end = a.anchor_at(pt(12, 5));
+    for (i, leg) in fan.outputs.iter_mut().enumerate() {
+        leg.end = b.anchor_at(pt(8 + i as i32, 25));
+    }
+    e.apply(&[
+        add(&a),
+        add(&b),
+        add(&host),
+        add(&card),
+        add(&nic),
+        link(&external),
+        link(&internal),
+        AddBreakout { cable: fan.clone() },
+    ])
+    .unwrap();
+    let before = e.snapshot();
+    for ids in [vec![a.id, b.id], vec![a.id, b.id, host.id]] {
+        let err = e
+            .apply(&[Delete {
+                ids: ids.clone(),
+                confirm: false,
+            }])
+            .unwrap_err();
+        assert_eq!(err.code, "confirmation_required");
+        assert!(err.message.contains('7'));
+        assert_eq!(e.snapshot(), before);
+        e.apply(&[Delete { ids, confirm: true }]).unwrap();
+        let wire = e.sheet().link(external.id).unwrap();
+        assert!(wire.start.owner().is_none() && wire.end.owner().is_none());
+        assert!(
+            e.sheet()
+                .cable(fan.id)
+                .unwrap()
+                .ends()
+                .all(|leg| leg.end.owner().is_none())
+        );
+        assert_eq!(
+            e.sheet().link(internal.id).is_ok(),
+            e.sheet().shape(host.id).is_ok()
+        );
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+    e.apply(&[Delete {
+        ids: vec![host.id, card.id],
+        confirm: false,
+    }])
+    .unwrap();
+    assert!(e.sheet().link(internal.id).is_err());
+    assert!(e.sheet().link(external.id).is_ok());
 }
 
 #[test]
@@ -1299,6 +1462,56 @@ fn marks(e: &Editor, id: Id) -> (Vec<render::Frame>, Vec<render::Frame>) {
     }
     (labels, boxes)
 }
+#[test]
+fn bundle_labels_keep_the_identifying_line_inside_the_visible_frame() {
+    let vertical = |x| (pt(x, 3), pt(x, 28));
+    let horizontal = |y| (pt(3, y), pt(30, y));
+    for paths in [
+        [vertical(7), vertical(38)],
+        [vertical(7), vertical(9)],
+        [horizontal(7), horizontal(9)],
+    ] {
+        let name = "上流\nLAG\n25";
+        let (mut e, id) = bundled_lines(&paths, name);
+        let before = e.snapshot();
+        let preset = Preset {
+            id: Id::new_v4(),
+            name: "提出用".into(),
+            category: Category::Format,
+            style: Style {
+                size: Some(24),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        e.apply(&[
+            AddPreset {
+                preset: preset.clone(),
+            },
+            ApplyPreset {
+                ids: vec![id],
+                preset: preset.id,
+            },
+        ])
+        .unwrap();
+        let (tags, _) = marks(&e, id);
+        assert!(!tags.is_empty());
+        for frame in tags {
+            let lines = render::text_lines(name, &preset.style, frame);
+            assert_eq!(lines.last().unwrap().2, "25");
+            assert!(
+                lines
+                    .iter()
+                    .all(|(_, y, _)| *y - 12. >= frame.y && *y + 12. <= frame.bottom()),
+                "identifier clipped {frame:?} {lines:?}"
+            );
+        }
+        assert_eq!(e.sheet().links, before.sheets[0].links);
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
 #[test]
 fn bundle_marks_follow_members() {
     let vertical = |x| (pt(x, 3), pt(x, 15));

@@ -352,7 +352,7 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
     cells.extend(borders);
     cells.extend(texts);
     let mut items = HashMap::new();
-    let bundles = sheet.bundle_layout();
+    let bundles = sheet.bundle_layout(&doc.presets);
     for s in &sheet.shapes {
         items.insert(
             s.id,

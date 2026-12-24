@@ -173,9 +173,17 @@ fn is_standard_name(name: &str) -> bool {
         });
     NAMES.contains(name)
 }
-fn preset_match(p: &Preset, q: &str) -> bool {
+fn preset_match(doc: &Document, p: &Preset, q: &str) -> bool {
+    if q.is_empty() {
+        return true;
+    }
     let attrs = p.attrs.values().cloned().collect::<Vec<_>>().join(" ");
-    let text = format!("{} {} {attrs}", p.name, category_name(p.category)).to_lowercase();
+    let text = format!(
+        "{} {} {attrs}",
+        doc.preset_title(p),
+        category_name(p.category)
+    )
+    .to_lowercase();
     q.to_lowercase()
         .split_whitespace()
         .all(|term| text.contains(term))
@@ -829,7 +837,7 @@ impl App {
                 for p in doc
                     .presets
                     .iter()
-                    .filter(|p| p.category == cat && !p.hidden && preset_match(p, &query))
+                    .filter(|p| p.category == cat && !p.hidden && preset_match(&doc, p, &query))
                 {
                     self.preset_row(ui, p, true);
                 }
@@ -839,7 +847,7 @@ impl App {
             section(ui, "非表示", false, |ui| {
                 for p in doc.presets.iter().filter(|p| p.hidden) {
                     ui.horizontal(|ui| {
-                        ui.label(&p.name);
+                        ui.label(doc.preset_title(p));
                         if ui.small_button("再表示").clicked() {
                             let mut preset = p.clone();
                             preset.hidden = false;
@@ -858,7 +866,7 @@ impl App {
         let mut items: Vec<_> = doc
             .presets
             .iter()
-            .filter(|p| p.category == cat && !p.hidden && preset_match(p, query))
+            .filter(|p| p.category == cat && !p.hidden && preset_match(&doc, p, query))
             .collect();
         if items.is_empty() {
             return 0;
@@ -915,13 +923,14 @@ impl App {
         }
         focus_ring(&p, &res);
         let a = r.left_center() + vec2(6., 0.);
-        let color = rgb(preset.tag_color());
+        let style = preset.preview_style();
+        let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
         line(
             &p,
             a,
             a + vec2(26., 0.),
-            Stroke::new(preset.style.width.unwrap_or(2) as f32, color),
-            preset.style.dashed.unwrap_or(false),
+            Stroke::new(style.width.unwrap_or(2) as f32, color),
+            style.dashed.unwrap_or(false),
         );
         let attr = |key| preset.attrs.get(key).map_or("", String::as_str);
         let detail = match preset.category {
@@ -936,8 +945,9 @@ impl App {
                 .to_owned(),
             _ => String::new(),
         };
+        let name = self.edit().doc().preset_title(preset);
         let mut job = eg::text::LayoutJob::simple_singleline(
-            preset.name.clone(),
+            name.clone(),
             FontId::proportional(13.),
             if active { ACCENT } else { INK },
         );
@@ -978,12 +988,7 @@ impl App {
             "始点と終点を選んで 1 本引く"
         };
         if res
-            .on_hover_text(format!(
-                "{}　{} {}\n{help}",
-                preset.name,
-                detail,
-                attr("subnet")
-            ))
+            .on_hover_text(format!("{}　{} {}\n{help}", name, detail, attr("subnet")))
             .clicked()
         {
             if manage {
@@ -1002,7 +1007,10 @@ impl App {
                 Category::Network
             },
             name: String::new(),
-            style: render::stroke("#1771AB", 2),
+            style: Style {
+                dashed: Some(false),
+                ..render::stroke("#1771AB", 2)
+            },
             ..Default::default()
         };
         if selection {
@@ -1092,7 +1100,7 @@ impl App {
             if let Some(id) = preset
                 && let Ok(p) = doc.preset(id)
             {
-                values.insert(0, p.name.clone());
+                values.insert(0, doc.preset_title(p));
             }
             values.join("  ")
         };

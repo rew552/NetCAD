@@ -72,7 +72,18 @@ pub(in crate::ui) fn ime_input(ctx: &Context, id: eg::Id, composing: &mut bool) 
 
 /// egui routes Escape and Tab before TextEdit sees the current frame.
 /// Let the IME use them until a Commit or an empty Preedit arrives.
-pub(in crate::ui) fn hold_ime_focus(response: &eg::Response) {
+pub(in crate::ui) fn hold_ime_focus(
+    response: &eg::Response,
+    before: Option<eg::text_edit::TextEditState>,
+) {
+    // On a click outside, egui collapses the preedit selection before the
+    // widget can regain focus. Commit must still replace that exact range.
+    if response.lost_focus()
+        && let Some(state) = before
+    {
+        state.store(&response.ctx, response.id);
+        response.request_focus();
+    }
     response.ctx.memory_mut(|m| {
         m.set_focus_lock_filter(
             response.id,
@@ -175,6 +186,11 @@ fn choice_field(
         }
         close_requested(i) || !i.raw.dropped_files.is_empty()
     });
+    let preedit = if composing {
+        eg::text_edit::TextEditState::load(ui.ctx(), id)
+    } else {
+        None
+    };
     let mut chosen = None;
     let response = ui
         .horizontal(|ui| {
@@ -220,7 +236,7 @@ fn choice_field(
         return (val != base).then_some(val);
     }
     if composing {
-        hold_ime_focus(&response);
+        hold_ime_focus(&response, preedit);
     }
     if hold_editor(ui.ctx()) {
         if response.lost_focus() || response.has_focus() {

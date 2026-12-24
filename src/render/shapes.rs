@@ -9,7 +9,7 @@ fn cable_styles(base: &Style, output: &Style) -> (Style, Style) {
 
 /// The dialog, canvas and all exporters share the same sample geometry.
 pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> {
-    let base = doc.style(entry.preset, &entry.style);
+    let base = doc.entry_style(entry);
     let (x, y) = r.mid();
     let name = "凡例見本";
     match &entry.sample {
@@ -40,10 +40,11 @@ pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> 
             r,
             stroke(EDGE, 1).with(&base),
         )],
-        None if entry
-            .preset
-            .and_then(|id| doc.preset(id).ok())
-            .is_some_and(|p| p.category == Category::Network) =>
+        None | Some(LegendSample::Link { .. })
+            if entry
+                .preset
+                .and_then(|id| doc.preset(id).ok())
+                .is_some_and(|p| p.category == Category::Network) =>
         {
             let c = base
                 .stroke
@@ -55,7 +56,7 @@ pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> 
                 Primitive::new(name, Geometry::Box, frame(x - 7., y - 4., 14., 8.), fill(c)),
             ]
         }
-        None => vec![Primitive::line(
+        None | Some(LegendSample::Link { .. }) => vec![Primitive::line(
             name,
             (r.x, y),
             (r.right(), y),
@@ -275,7 +276,7 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                         outline.clone(),
                     ));
                     let w = (text_width(&name, face.size.unwrap_or(13)) + 10.).min(r.w - 4.);
-                    let h = (face.size.unwrap_or(13) as f32 * 1.45).min(r.h - 4.);
+                    let h = bundles::label_height(&name, face.size.unwrap_or(13)).min(r.h - 4.);
                     let tag = frame(r.mid().0 - w / 2., r.mid().1 - h / 2., w, h);
                     body.add(Primitive::new(
                         "ラベル背景",
@@ -380,18 +381,25 @@ impl Edges {
         result
     }
 }
-impl Link {
-    pub fn display_style(&self, doc: &Document) -> Style {
-        let stroke_color = match self.relation {
+impl Relation {
+    pub(crate) fn line_style(self, mut style: Style) -> Style {
+        let stroke_color = match self {
             Relation::Physical => LINK_COLOR,
             Relation::Network => "#176CAB",
             Relation::Storage => "#7D4598",
         };
-        let mut style = stroke(stroke_color, 2).with(&doc.style(self.preset, &self.style));
-        if self.relation != Relation::Physical && style.dashed.is_none() {
-            style.dashed = Some(true);
+        style.stroke.get_or_insert_with(|| stroke_color.into());
+        style.width.get_or_insert(2);
+        if self != Relation::Physical {
+            style.dashed.get_or_insert(true);
         }
         style
+    }
+}
+impl Link {
+    pub fn display_style(&self, doc: &Document) -> Style {
+        self.relation
+            .line_style(doc.style(self.preset, &self.style))
     }
 }
 pub fn link(doc: &Document, l: &Link) -> Item {

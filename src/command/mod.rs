@@ -304,7 +304,7 @@ impl State {
                 if !confirm && !refs.is_empty() {
                     return Err(Error::confirm(format!(
                         "「{}」を更新します。\n変更後　{}\n参照シート　{}\nこの定義を使う要素と凡例に反映します。個別に設定した値は維持します。",
-                        doc.preset(preset.id)?.name,
+                        doc.preset_title(doc.preset(preset.id)?),
                         preset.summary(),
                         refs.join("、")
                     )));
@@ -608,7 +608,7 @@ impl State {
                 | AddBreakout { .. }
                 | UpdateBreakout { .. }
         ) {
-            doc.sheets[i].refresh(None)?;
+            doc.sheets[i].refresh(None, &doc.presets)?;
         }
         Ok(())
     }
@@ -633,7 +633,7 @@ impl Document {
         }
         sheet.fit_containers(previous)?;
         sheet.clamp_anchors();
-        sheet.refresh(Some(previous))?;
+        sheet.refresh(Some(previous), &self.presets)?;
         Ok(())
     }
     pub fn available_name(&self, stem: &str) -> String {

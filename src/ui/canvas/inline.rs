@@ -210,6 +210,11 @@ impl App {
             TextEdit::multiline(&mut edit.text)
                 .return_key(eg::KeyboardShortcut::new(Modifiers::ALT, Key::Enter))
         };
+        let preedit = if edit.composing {
+            eg::text_edit::TextEditState::load(&ctx, id)
+        } else {
+            None
+        };
         let response = ui.put(
             area,
             widget
@@ -224,7 +229,7 @@ impl App {
                 .frame(false),
         );
         if edit.composing {
-            properties::forms::hold_ime_focus(&response);
+            properties::forms::hold_ime_focus(&response, preedit);
         }
         if escape {
             ctx.memory_mut(|m| m.surrender_focus(id));

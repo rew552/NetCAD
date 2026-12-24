@@ -14,8 +14,13 @@ impl From<Rect> for Mark {
     }
 }
 
+pub(crate) fn label_height(name: &str, size: u8) -> f32 {
+    let lines = name.split('\n').count() as f32;
+    f32::from(size) * (1.45 + 1.22 * (lines - 1.))
+}
+
 impl Sheet {
-    pub(crate) fn bundle_layout(&self) -> HashMap<Id, Vec<Mark>> {
+    pub(crate) fn bundle_layout(&self, presets: &[Preset]) -> HashMap<Id, Vec<Mark>> {
         let mut result = HashMap::new();
         if !self.shapes.iter().any(|s| s.kind.is_bundle()) {
             return result;
@@ -40,17 +45,22 @@ impl Sheet {
                 .iter()
                 .filter_map(|id| links.get(id).copied())
                 .collect();
-            let w = geometry::columns(&s.name, s.font_size(None, 13)).clamp(2, COLS);
+            let preset = s.preset.and_then(|id| presets.iter().find(|p| p.id == id));
+            let size = s.font_size(preset, 13);
+            let name = s.central_label(preset);
+            let w = geometry::columns(&name, size).clamp(2, COLS);
+            let h =
+                (((label_height(&name, size) + 4.) / geometry::PITCH).ceil() as i32).clamp(1, ROWS);
             let marks = if s.manual_bundle || members.len() < 2 {
                 vec![s.bounds.into()]
-            } else if let Some(r) = self.enclosure(&members, w, &taken) {
+            } else if let Some(r) = self.enclosure(&members, w, h, &taken) {
                 taken.push(r);
                 vec![r.into()]
             } else {
                 members
                     .iter()
                     .map(|l| {
-                        let mark = self.badge(l, w, &taken);
+                        let mark = self.badge(l, w, h, &taken);
                         taken.push(mark.area);
                         mark
                     })
@@ -63,8 +73,8 @@ impl Sheet {
 
     // Use a real mark for operations that need one origin (movement, coordinates,
     // find, paste). The space between distant marks does not belong to the group.
-    pub(crate) fn refresh_bundle_anchors(&mut self) {
-        let layout = self.bundle_layout();
+    pub(crate) fn refresh_bundle_anchors(&mut self, presets: &[Preset]) {
+        let layout = self.bundle_layout(presets);
         for s in &mut self.shapes {
             if let Some(first) = layout.get(&s.id).and_then(|v| v.first()) {
                 s.bounds = first.area;
@@ -86,9 +96,15 @@ impl Sheet {
                 .any(|b| routing::hits(&b.route.points, r))
     }
 
-    fn enclosure(&self, members: &[&Link], width: i32, taken: &[Rect]) -> Option<Rect> {
+    fn enclosure(
+        &self,
+        members: &[&Link],
+        width: i32,
+        height: i32,
+        taken: &[Rect],
+    ) -> Option<Rect> {
         // At most seven different lanes fit inside an eight-cell enclosure.
-        if members.len() > 7 || width > 8 {
+        if members.len() > 7 || width > 8 || height > 8 {
             return None;
         }
         for (a, b) in runs(members[0]) {
@@ -99,7 +115,7 @@ impl Sheet {
             let axes = |p: Point| if vertical { (p.x, p.y) } else { (p.y, p.x) };
             let (origin, from) = axes(a);
             let (_, to) = axes(b);
-            let len = if vertical { 2 } else { width };
+            let len = if vertical { height.max(2) } else { width };
             let lo = from.min(to) + 1;
             let hi = from.max(to) - len - 1;
             if lo > hi {
@@ -155,7 +171,12 @@ impl Sheet {
                         len,
                     )
                 } else {
-                    rect(start, lanes[0] - 1, len, span)
+                    rect(
+                        start,
+                        lanes[0] - 1 - (height - span).max(0) / 2,
+                        len,
+                        span.max(height),
+                    )
                 };
                 if !self.obstructed(area, taken, members) {
                     return Some(area);
@@ -165,7 +186,7 @@ impl Sheet {
         None
     }
 
-    fn badge(&self, member: &Link, w: i32, taken: &[Rect]) -> Mark {
+    fn badge(&self, member: &Link, w: i32, h: i32, taken: &[Rect]) -> Mark {
         // Keep vertical runs centred under the text on a whole-cell grid.
         let w = (w + w % 2).min(COLS);
         let mut fallback = None;
@@ -176,9 +197,9 @@ impl Sheet {
                 for p in points {
                     let r = rect(
                         (p.x - w / 2 + dx * (w / 2 + 1)).clamp(0, COLS - w),
-                        (p.y + 2 * dy).clamp(0, ROWS - 1),
+                        (p.y - h / 2 + (h / 2 + 2) * dy).clamp(0, ROWS - h),
                         w,
-                        1,
+                        h,
                     );
                     let mark = Mark {
                         area: r,
@@ -195,7 +216,7 @@ impl Sheet {
         }
         fallback.unwrap_or_else(|| {
             let p = member.route.points.first().copied().unwrap_or_default();
-            rect(p.x.clamp(0, COLS - w), p.y.clamp(0, ROWS - 1), w, 1).into()
+            rect(p.x.clamp(0, COLS - w), p.y.clamp(0, ROWS - h), w, h).into()
         })
     }
 }

@@ -17,7 +17,7 @@ impl App {
             ui.menu_button("定義から追加", |ui| {
                 eg::ScrollArea::vertical().max_height(255.).show(ui, |ui| {
                     for p in doc.presets.iter().filter(|p| !p.hidden) {
-                        if menu(ui, &p.name, "") {
+                        if menu(ui, &doc.preset_title(p), "") {
                             entries.push(Entry {
                                 preset: Some(p.id),
                                 ..Default::default()

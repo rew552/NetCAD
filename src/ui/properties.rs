@@ -470,16 +470,23 @@ impl App {
         let reference = preset.and_then(|id| doc.preset(id).ok());
         ui.add_space(3.);
         ui.label(subtle("適用中の定義"));
+        let title = reference.map_or_else(|| "指定なし".to_owned(), |p| doc.preset_title(p));
         eg::ComboBox::from_id_salt("applied")
             .width(ui.available_width() - 4.)
-            .selected_text(reference.map_or("指定なし", |p| &p.name))
+            .truncate()
+            .selected_text(&title)
             .show_ui(ui, |ui| {
                 for p in doc.presets.iter().filter(|p| !p.hidden) {
-                    if ui.selectable_label(preset == Some(p.id), &p.name).clicked() {
+                    if ui
+                        .selectable_label(preset == Some(p.id), doc.preset_title(p))
+                        .clicked()
+                    {
                         self.repeat(Repeatable::Preset(p.id));
                     }
                 }
-            });
+            })
+            .response
+            .on_hover_text(title);
         if let Some(p) = reference {
             ui.horizontal_wrapped(|ui| {
                 if ui.link("定義を編集…").clicked() {

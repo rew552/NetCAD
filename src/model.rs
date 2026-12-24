@@ -271,6 +271,7 @@ pub enum LegendSample {
     // An internally tagged unit variant silently accepts additional fields.
     // Keep the same JSON while rejecting attributes this version cannot save.
     Region {},
+    Link { relation: Relation },
     Breakout { output: Box<Style> },
 }
 

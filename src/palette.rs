@@ -90,7 +90,17 @@ pub fn defaults() -> Vec<Preset> {
 }
 
 impl Preset {
+    /// Appearance of a new line drawn from this definition in the palette.
+    pub fn preview_style(&self) -> Style {
+        match self.category {
+            Category::Network => Relation::Network.line_style(self.style.clone()),
+            Category::Physical => Relation::Physical.line_style(self.style.clone()),
+            Category::Format => self.style.clone(),
+        }
+    }
+
     pub fn summary(&self) -> String {
+        let style = self.preview_style();
         let mut fields = vec![self.name.clone()];
         for k in ["vlan", "network", "subnet", "speed", "medium", "standard"] {
             if let Some(value) = self.attrs.get(k).filter(|v| !v.is_empty()) {
@@ -105,17 +115,17 @@ impl Preset {
             }
         }
         fields.push(
-            if self.style.dashed == Some(true) {
+            if style.dashed == Some(true) {
                 "破線"
             } else {
                 "実線"
             }
             .into(),
         );
-        if let Some(width) = self.style.width {
+        if let Some(width) = style.width {
             fields.push(format!("{width} px"));
         }
-        if let Some(color) = &self.style.stroke {
+        if let Some(color) = &style.stroke {
             fields.push(color.clone());
         }
         fields.join("　")
@@ -189,6 +199,14 @@ impl Document {
             .map(|s| s.name.clone())
             .collect()
     }
+    pub(crate) fn entry_style(&self, e: &Entry) -> Style {
+        let base = self.style(e.preset, &e.style);
+        match e.sample {
+            Some(LegendSample::Link { relation }) => relation.line_style(base),
+            _ => base,
+        }
+    }
+
     pub fn entry_info(&self, e: &Entry) -> (String, Style) {
         let preset = e.preset.and_then(|id| self.preset(id).ok());
         let attrs = self.attributes(e.preset, &e.attrs);
@@ -218,7 +236,7 @@ impl Document {
         if !e.description.is_empty() {
             parts.push(e.description.clone());
         }
-        (parts.join("  "), self.style(e.preset, &e.style))
+        (parts.join("  "), self.entry_style(e))
     }
     pub fn legend_candidates(&self, sheet: &Sheet, selection: &[Id]) -> Vec<Entry> {
         let mut entries = vec![];
@@ -229,9 +247,12 @@ impl Document {
         let key = |e: &Entry| {
             (
                 e.preset,
-                self.style(e.preset, &e.style),
+                self.entry_style(e),
                 self.attributes(e.preset, &e.attrs),
-                e.sample.clone(),
+                match &e.sample {
+                    Some(LegendSample::Link { .. }) => None,
+                    sample => sample.clone(),
+                },
                 e.preset.is_none().then(|| e.description.clone()),
             )
         };
@@ -303,12 +324,10 @@ impl Document {
                 } else {
                     String::new()
                 };
-                let style = if l.relation == Relation::Physical {
-                    l.style.clone()
-                } else {
-                    l.display_style(self)
-                };
-                add(l.preset, style, a, label, None);
+                let sample = (l.relation != Relation::Physical).then_some(LegendSample::Link {
+                    relation: l.relation,
+                });
+                add(l.preset, l.style.clone(), a, label, sample);
             }
             for id in &l.trunk {
                 add(

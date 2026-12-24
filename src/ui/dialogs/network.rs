@@ -271,14 +271,18 @@ impl App {
             }
         }
         ui.separator();
+        let sample = p.preview_style();
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(74., 20.), eg::Sense::hover());
             line(
                 ui.painter(),
                 r.left_center() + vec2(3., 0.),
                 r.right_center() - vec2(3., 0.),
-                eg::Stroke::new(p.style.width.unwrap_or(2) as f32, rgb(p.tag_color())),
-                p.style.dashed.unwrap_or(false),
+                eg::Stroke::new(
+                    sample.width.unwrap_or(2) as f32,
+                    rgb(sample.stroke.as_deref().unwrap_or(render::EDGE)),
+                ),
+                sample.dashed.unwrap_or(false),
             );
             ui.label(subtle(if p.category == Category::Format {
                 "共通書式の見本"
@@ -286,7 +290,7 @@ impl App {
                 "線の見本"
             }));
         });
-        let patch = forms::line_fields(ui, &p.style, true);
+        let patch = forms::line_fields(ui, &sample, true);
         p.style.patch(&patch);
         eg::CollapsingHeader::new("文字の詳細").show(ui, |ui| {
             let patch = forms::font_fields(ui, &p.style, false);

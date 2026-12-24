@@ -1,5 +1,5 @@
 use crate::*;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 impl Sheet {
     pub(crate) fn require_ids(&self, ids: &[Id], unlocked: bool) -> Result<()> {
         ensure!(
@@ -94,30 +94,43 @@ impl Sheet {
         self.require_ids(ids, true)?;
         let mut removed = self.with_contents(ids);
         self.protect_cables(|e| e.owner().is_some_and(|id| removed.contains(&id)))?;
-        let cascade = self
+        // Only wiring contained in one removed assembly follows its owner.
+        // Selecting an unrelated chassis must not remove external cables.
+        let parents: HashMap<_, _> = self
             .shapes
             .iter()
-            .any(|s| s.parent.is_some_and(|id| removed.contains(&id)));
+            .filter_map(|s| s.parent.filter(|p| removed.contains(p)).map(|p| (s.id, p)))
+            .collect();
+        let mut assembly = HashMap::new();
+        for &child in parents.keys() {
+            let mut root = child;
+            for _ in 0..parents.len() {
+                let Some(&parent) = parents.get(&root) else {
+                    break;
+                };
+                root = parent;
+            }
+            assembly.insert(child, root);
+            assembly.insert(root, root);
+        }
+        let owner = |e: &Endpoint| e.owner().and_then(|id| assembly.get(&id));
         let mut relations = 0;
         for link in &self.links {
-            let hits = [&link.start, &link.end]
-                .iter()
-                .filter(|e| e.owner().is_some_and(|id| removed.contains(&id)))
-                .count();
-            // Internal links follow the assembly. References have no useful free end.
-            if hits == 2 && cascade {
+            let touches = |e: &Endpoint| e.owner().is_some_and(|id| removed.contains(&id));
+            if owner(&link.start).is_some_and(|root| owner(&link.end) == Some(root)) {
                 removed.insert(link.id);
-            } else if hits > 0 && link.relation != Relation::Physical && removed.insert(link.id) {
+            } else if link.relation != Relation::Physical
+                && (touches(&link.start) || touches(&link.end))
+                && removed.insert(link.id)
+            {
                 relations += 1;
             }
         }
-        if cascade {
-            for b in &self.breakouts {
-                if b.ends()
-                    .all(|leg| leg.end.owner().is_some_and(|id| removed.contains(&id)))
-                {
-                    removed.insert(b.id);
-                }
+        for b in &self.breakouts {
+            if let Some(root) = owner(&b.input.end)
+                && b.outputs.iter().all(|leg| owner(&leg.end) == Some(root))
+            {
+                removed.insert(b.id);
             }
         }
         ensure!(

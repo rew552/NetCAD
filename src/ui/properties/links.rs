@@ -194,9 +194,11 @@ impl App {
             ),
         };
         group(ui, label, true, |ui| {
+            let title = preset.map_or_else(|| "定義を適用…".to_owned(), |p| doc.preset_title(p));
             eg::ComboBox::from_id_salt("wire-preset")
                 .width(ui.available_width() - 4.)
-                .selected_text(preset.map_or("定義を適用…", |p| &p.name))
+                .truncate()
+                .selected_text(&title)
                 .show_ui(ui, |ui| {
                     for cat in [Category::Physical, Category::Network, Category::Format] {
                         ui.label(subtle(super::super::library::category_name(cat)));
@@ -214,7 +216,9 @@ impl App {
                             }
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text(title);
             forms::attributes(ui, &mut edit.attrs, preset, keys);
         });
         ui.horizontal(|ui| {

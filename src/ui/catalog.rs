@@ -574,6 +574,7 @@ impl App {
                     p.additions.retain(|k| k != id);
                     if let Some(hint) = &mut p.connection {
                         hint.targets.retain(|k| k != id);
+                        hint.shared_via.retain(|k| k != id);
                         if hint.targets.is_empty() {
                             p.connection = None;
                         }

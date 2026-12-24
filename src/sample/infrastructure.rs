@@ -305,7 +305,7 @@ impl Example {
     }
     fn routing(&mut self) -> Result<()> {
         self.start("業務システム 経路", "業務システム    ESXi-01 の業務系と管理系",
-            "Web-01 と DB-01 は同じホスト・VLAN で通信。各セグメントのデフォルトゲートウェイと、ホスト側のアップリンク候補を表示。", 66)?;
+            "Web-01 と DB-01 はホスト内で通信。vmnic0 と vmnic1 は vSwitch0 共通のアップリンク候補。VLAN ごとの固定割当や優先順位は示していません。", 66)?;
         let host = self.put("esxi_std", 18, 6, "ESXi-01")?;
         let pg = self.named("PG-業務")?;
         let guest = self.part("guest_vnic")?;

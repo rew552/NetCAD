@@ -329,21 +329,16 @@ fn connection_label(
     sheet: &Sheet,
     start: &Endpoint,
     end: &Endpoint,
-    preset: Option<&Preset>,
+    preset: Option<String>,
 ) {
     let label = |endpoint| properties::links::endpoint_label(sheet, endpoint);
     let caption = format!("{}   →   {}", label(start), label(end));
     wire_caption(p, m, pos, preset, caption);
 }
 
-fn wire_caption(p: &Painter, m: Map, pos: Pos2, preset: Option<&Preset>, mut caption: String) {
-    if let Some(preset) = preset {
-        let kind = if preset.category == Category::Physical {
-            "物理配線"
-        } else {
-            "論理線"
-        };
-        caption = format!("{kind}  {}　{caption}", preset.name);
+fn wire_caption(p: &Painter, m: Map, pos: Pos2, preset: Option<String>, mut caption: String) {
+    if let Some(title) = preset {
+        caption = format!("{title}　{caption}");
     }
     let mut job =
         eg::text::LayoutJob::simple_singleline(caption, FontId::proportional(12.), Color::WHITE);
@@ -436,6 +431,16 @@ impl App {
             s.resolve(&m.target(s, scene, pos))
                 .map_or(pointer, |x| m.point(x.0))
         };
+        let wire_title = || {
+            self.wire_definition().map(|preset| {
+                let kind = if preset.category == Category::Physical {
+                    "物理配線"
+                } else {
+                    "論理線"
+                };
+                format!("{kind}  {}", self.edit().doc().preset_title(preset))
+            })
+        };
         let wire = |start: &Endpoint, mode: PathMode| {
             let Ok((a, side)) = s.resolve(start) else {
                 return;
@@ -460,15 +465,7 @@ impl App {
             }
             handle(p, first, BLUE);
             handle(p, end, TARGET);
-            connection_label(
-                p,
-                m,
-                pos,
-                s,
-                start,
-                &m.target(s, scene, pos),
-                self.wire_definition(),
-            );
+            connection_label(p, m, pos, s, start, &m.target(s, scene, pos), wire_title());
         };
         match &self.view.drag {
             Some(Gesture::Wire(start, mode)) => wire(start, *mode),
@@ -599,7 +596,7 @@ impl App {
                             wire(start, mode)
                         } else {
                             handle(p, target(), TARGET);
-                            if let Some(preset) = self.wire_definition() {
+                            if let Some(preset) = wire_title() {
                                 wire_caption(p, m, pos, Some(preset), "始点を選択".into());
                             }
                         }

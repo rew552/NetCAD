@@ -175,10 +175,18 @@ impl App {
                     self.save(false);
                 }
                 ui.add_space(5.);
+                // Suspending a live IME selection would leave its phonetic
+                // preedit in the draft and discard the eventual Commit.
+                let composing = self.view.inline.as_ref().is_some_and(|e| e.composing)
+                    || properties::forms::composing(ui.ctx());
                 let (arrow, open) = more(ui, false, |ui| {
                     ui.set_min_width(170.);
                     if menu(ui, "作例を見る", "") {
-                        self.show_examples();
+                        if composing {
+                            self.warn("日本語の変換を確定または取り消してください");
+                        } else {
+                            self.show_examples();
+                        }
                     }
                     if ui
                         .add_enabled(
@@ -192,9 +200,10 @@ impl App {
                         self.modal(Dialog::Recovery);
                     }
                 });
-                let hold = open
-                    || arrow.is_pointer_button_down_on()
-                    || matches!(self.dialog, Some(Dialog::Examples(_)));
+                let hold = !composing
+                    && (open
+                        || arrow.is_pointer_button_down_on()
+                        || matches!(self.dialog, Some(Dialog::Examples(_))));
                 ui.ctx()
                     .data_mut(|data| data.insert_temp(eg::Id::new("hold-editor"), hold));
                 arrow.on_hover_text("作例・復旧データ");

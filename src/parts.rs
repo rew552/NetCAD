@@ -362,10 +362,19 @@ impl Part {
     pub(crate) fn prepare(&self, doc: &mut Document) -> Result<Fragment> {
         self.validate()?;
         let mut drawing = self.drawing.clone();
-        let mut presets = HashMap::new();
-        // Even visually identical VLAN definitions may represent two distinct networks.
-        let mut assigned = HashSet::new();
+        // Reserve intact identities first. An equivalent but unrelated LAN from
+        // another drawing must not consume an exact match needed later.
+        let mut presets: HashMap<_, _> = self
+            .presets
+            .iter()
+            .filter(|p| doc.presets.contains(p))
+            .map(|p| (p.id, p.id))
+            .collect();
+        let mut assigned: HashSet<_> = presets.keys().copied().collect();
         for p in &self.presets {
+            if presets.contains_key(&p.id) {
+                continue;
+            }
             let mut copy = p.clone();
             let id = if let Some(existing) = doc.presets.iter().find(|e| {
                 copy.id = e.id;
