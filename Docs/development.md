@@ -17,7 +17,7 @@ cargo build --locked --offline --release --bins
 cargo run --locked --offline --release --bin netcad
 ```
 
-`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac上では次のコマンドで合成図面28場面を描画し、初回UI処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
+`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac上では次のコマンドで合成図面32場面を描画し、初回UI処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
 
 ```sh
 NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
@@ -35,7 +35,7 @@ cargo run --locked --offline --no-default-features --example acceptance -- targe
 cargo run --locked --offline --no-default-features --example infrastructure -- target/infra-check
 ```
 
-通常例と四面・48ポートの検証例が、それぞれ編集用 .ncad、XLSX、シート別PNGで作られる。通常例にはSVGも含む。追加の9シート作例には Infrastructure.ncad、Infrastructure.xlsx、Modules.ncadlib、各シートのPNGとSVGが含まれる。次のオプション検査は.NET 10 SDK、Microsoft Open XML SDK 3.3.0、[ibisOffice 0.8.13](https://github.com/ibisjp/ibis-office/tree/v0.8.13) を使用した。ibisOfficeは実行ファイルの場所を指定する。
+通常例と四面・48ポートの検証例が、それぞれ編集用 .ncad、XLSX、シート別PNGで作られる。通常例にはSVGも含む。追加の9シート作例には Infrastructure.ncad、Infrastructure.xlsx、Modules.ncadlib、各シートのPNGとSVGが含まれる。Templates.ncad と Templates.xlsx には汎用の構成テンプレートが 1 シートずつ入る。次のオプション検査は.NET 10 SDK、Microsoft Open XML SDK 3.3.0、[ibisOffice 0.8.13](https://github.com/ibisjp/ibis-office/tree/v0.8.13) を使用した。ibisOfficeは実行ファイルの場所を指定する。
 
 ```sh
 dotnet restore tests/validate/Validate.csproj --locked-mode
@@ -79,6 +79,8 @@ python3 scripts/package.py --target x86_64-pc-windows-gnullvm
 ```
 
 `dist` にZIPとSHA-256を作成する。テスト用の実行ファイルとの入れ替わりを避けるため、配布用バイナリは専用の出力先（既定で `target/portable`）から取得する。Mac版はアドホック署名、Windows版は署名なし。検証用であり公開用署名・公証は実施しない。WindowsのMSVCビルドは未検証。
+
+同梱の製品別部品集を追加するときは、エクスポートした単独で読み込める `.ncadlib` を [resources/libraries](../resources/libraries) に置く。ファイル名の `_` を空白に置き換えたものが表示名になる。[ビルド処理](../build.rs)で実行ファイルに取り込み、ZIP には同じファイルを `samples/libraries/` に収録する。共通部品の ID が一致するときは内容も一致させる。`cargo test --locked --test parts` で依存する定義・同一 ID の不一致・単独取込・再取込・配置を確認する。利用者による通常の部品追加には再ビルド不要。
 
 [第三者通知](../scripts/notices.py)はターゲットごとの実行時依存、使用素材、Rust標準ライブラリ、該当する場合はMinGWランタイムの帰属・文面を収集する。[ZIP検査](../tests/verify_package.py)はチェックサム、アーキテクチャ、GUI・コンソール種別、アイコン、試料、ライセンス、ローカルパスの混入を確認する。Pythonはアサーションを有効にして使う。
 

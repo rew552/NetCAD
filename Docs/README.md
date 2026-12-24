@@ -4,6 +4,7 @@
 
 ## NetCAD 0.2.0 開発版
 
+- [汎用テンプレート 15 種](parts.md#汎用テンプレートを使う)・[製品別の部品集](parts.md#製品別の部品集を使う)
 - [部品集の作成・共有・定義](parts.md)・[ショートカットと確認結果](shortcuts.md)
 - [各フェーズの検証と作例](verification-0.2.0.md)・[Windows と Excel での受け入れ手順](windows-check.md)
 - [旧版 0.1.0 のリリース記録](https://github.com/rew552/NetCAD/releases/tag/v0.1.0)

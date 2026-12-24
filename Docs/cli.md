@@ -44,6 +44,17 @@ printf '%s\n' "$dir"
 
 1セルに見出し、2台の機器、上面にGE01〜04、TE1同士を結ぶ10Gの線ができる。変更は5コマンドで1回の保存。新規作成の代わりに `sample` を指定すると、GUIと同じ3シートの合成例ができる。
 
+## 部品集を検索する
+
+展開先の `samples/Standard.ncadlib` は汎用部品、`samples/libraries/` の各ファイルは製品別の部品集。CLI と MCP の検索は指定したファイルが対象。製品別ファイルには、内部構成や追加候補が必要とする共通部品も含む。
+
+```sh
+./netcad-cli search samples/Standard.ncadlib "SAN 二重化"
+./netcad-cli search samples/libraries/VMware_vSphere.ncadlib vmk
+./netcad-cli search samples/libraries/Microsoft_Hyper-V.ncadlib "外部スイッチ構成"
+./netcad-cli search samples/libraries/NetApp_ONTAP.ncadlib LIF
+```
+
 ## 内部部品のある機器を置く
 
 展開した `NetCAD` フォルダーで次の例を Python 3 から実行する。書込先は新規の一時フォルダー。部品名は検索に使い、追加先には配置後の機器の ID を渡す。`Standard.ncadlib` を自作部品集に置き換えるときは、部品名と追加候補も変更する。
