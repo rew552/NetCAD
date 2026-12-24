@@ -10,6 +10,50 @@ use std::{
 
 pub const VERSION: u32 = 1;
 
+/// These are ordinary, self-contained .ncadlib files. Only the palette uses
+/// the display name and member list. Drawing commands never check the vendor.
+pub const PRODUCT_LIBRARIES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/libraries.rs"));
+
+pub struct ProductLibrary {
+    pub name: &'static str,
+    pub members: Vec<Id>,
+}
+
+pub struct Bundled {
+    pub all: Library,
+    pub generic_count: usize,
+    pub products: Vec<ProductLibrary>,
+}
+
+impl Bundled {
+    pub fn load() -> Result<Self> {
+        let mut all = Library::standard()?;
+        let generic_count = all.parts.len();
+        let mut products = Vec::new();
+        for &(name, bytes) in PRODUCT_LIBRARIES {
+            let lib = Library::decode(bytes)?;
+            // A dependency (e.g. a VM) can also be in the generic palette.
+            // For shipped files we require exactly one definition per ID.
+            ensure!(
+                lib.parts
+                    .iter()
+                    .all(|p| all.get(p.id()).is_none_or(|q| p == q)),
+                "同梱部品集「{name}」の共通部品が一致しません"
+            );
+            products.push(ProductLibrary {
+                name,
+                members: lib.parts.iter().map(Part::id).collect(),
+            });
+            all = all.merged(&lib)?;
+        }
+        Ok(Self {
+            all,
+            generic_count,
+            products,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Part {
@@ -64,6 +108,10 @@ impl Part {
         &self.drawing.name
     }
 
+    pub fn is_template(&self) -> bool {
+        self.drawing.shapes.len() > 1
+    }
+
     pub fn capture(
         doc: &Document,
         sheet: Id,
@@ -75,11 +123,13 @@ impl Part {
             .copy(&Selection::objects(ids.to_vec()))?
             .content;
         drawing.name = name.trim().to_owned();
-        // Freeze the selected geometry, not the identity of a previous template.
-        for s in &mut drawing.shapes {
-            if s.parent.is_none() {
-                s.part = None;
-            }
+        // A single assembly owns its suggestions. When a topology contains
+        // several machines, preserve the candidate list for each of them.
+        let mut roots = drawing.shapes.iter_mut().filter(|s| s.parent.is_none());
+        if let Some(first) = roots.next()
+            && roots.next().is_none()
+        {
+            first.part = None;
         }
         let (presets, assets) = resources(&drawing);
         let part = Self {
@@ -211,7 +261,9 @@ impl Part {
         }
         let remap = |id: Id| presets[&id];
         for s in &mut drawing.shapes {
-            if s.parent.is_none() {
+            // Explicit suggestions on a new custom definition apply to all
+            // of its roots. Otherwise keep each machine's own part identity.
+            if s.parent.is_none() && (s.part.is_none() || !self.additions.is_empty()) {
                 s.part = Some(self.id());
             }
             s.asset = s.asset.map(|id| assets[&id]);

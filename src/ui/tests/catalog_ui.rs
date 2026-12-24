@@ -423,3 +423,150 @@ fn connect_to_shared_storage_from_inspector_and_release_only_that_end() {
     app.history(false);
     assert_eq!(app.sheet().links[0], l);
 }
+
+#[test]
+fn product_templates_still_place_directly_from_global_search_and_offer_children() {
+    for (query, name, count, links, add) in [
+        ("vSphere", "標準スイッチ構成", 5, 2, "VMkernel NIC"),
+        (
+            "vSphere 構成",
+            "分散スイッチ構成",
+            5,
+            0,
+            "分散ポートグループ",
+        ),
+        ("Hyper-V 構成", "外部スイッチ構成", 7, 5, "SET チーム"),
+        ("Hyper-V 構成", "内部スイッチ構成", 4, 2, "管理 OS 仮想 NIC"),
+        ("Hyper-V 構成", "プライベート構成", 4, 2, "仮想マシン"),
+        ("NetApp 構成", "ONTAP 2ノード構成", 14, 8, "SVM"),
+    ] {
+        let dir = tempdir().unwrap();
+        let (mut app, ctx) = isolated(dir.path());
+        click_label(&mut app, &ctx, "部品名・略称で検索", |p| {
+            p.x < 270.
+        });
+        draw_ui(&mut app, &ctx, vec![eg::Event::Text(query.into())]);
+        click_label(&mut app, &ctx, name, |p| p.x < 270.);
+        let pos = app.view.map.unwrap().point(pt(1, 2));
+        click(&mut app, &ctx, pos);
+        assert_eq!(app.sheet().shapes.len(), count, "{name}");
+        assert_eq!(app.sheet().links.len(), links, "{name}");
+        assert!(app.dialog.is_none());
+        let root = app.single().unwrap();
+        let original = app.edit().snapshot();
+        click_label(&mut app, &ctx, "＋ 追加", |p| p.x > 1100.);
+        click_label(&mut app, &ctx, add, |p| p.x > 300.);
+        assert_eq!(
+            app.sheet().shape(app.single().unwrap()).unwrap().parent,
+            Some(root)
+        );
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), original);
+        assert!(!dir.path().join("parts.ncadlib").exists());
+    }
+}
+
+#[test]
+fn product_shelves_expose_templates_and_a_whole_portable_pack() {
+    for (pack, template) in [
+        ("VMware vSphere", "標準スイッチ構成"),
+        ("Microsoft Hyper-V", "外部スイッチ構成"),
+        ("NetApp ONTAP", "ONTAP 2ノード構成"),
+    ] {
+        let dir = tempdir().unwrap();
+        let (mut app, ctx) = isolated(dir.path());
+        let before = app.edit().snapshot();
+        click_label(&mut app, &ctx, "製品別", |p| p.x < 270.);
+        click_label(&mut app, &ctx, pack, |p| p.x < 270.);
+        for _ in 0..12 {
+            draw_ui(&mut app, &ctx, vec![]);
+        }
+        click_label(&mut app, &ctx, template, |p| p.x < 270.);
+        assert!(matches!(app.tool, Tool::Part(_)));
+        click_label(&mut app, &ctx, "部品集を書き出す…", |p| {
+            p.x < 270.
+        });
+        let Some(Dialog::Library(LibraryAction::Export { ids, .. })) = &app.dialog else {
+            panic!("書き出し")
+        };
+        let snapshot = app.catalog.all.subset(ids).unwrap();
+        let bytes = parts::PRODUCT_LIBRARIES
+            .iter()
+            .find(|(label, _)| *label == pack)
+            .unwrap()
+            .1;
+        let original = Collection::decode(bytes).unwrap();
+        assert_eq!(snapshot.parts.len(), original.parts.len());
+        for p in &original.parts {
+            assert_eq!(snapshot.get(p.id()), Some(p));
+        }
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn generic_topology_is_one_click_undoable_with_editable_endpoints() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    let empty = app.edit().snapshot();
+    click_label(&mut app, &ctx, "構成", |p| p.x < 270.);
+    click_label(&mut app, &ctx, "冗長ネットワーク", |p| p.x < 270.);
+    let pos = app.view.map.unwrap().point(pt(1, 1));
+    click(&mut app, &ctx, pos);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.sheet().links.len(), 5);
+    assert_eq!(app.selection.ids().len(), 4);
+    let sheet = app.sheet();
+    let sw = &sheet.shapes[0];
+    assert_eq!(sw.name, "Core-A");
+    let source = app.catalog.all.get(sw.part.unwrap()).unwrap();
+    assert_eq!(source.name(), "スイッチ");
+    assert_eq!(
+        app.catalog.all.get(source.additions[0]).unwrap().name(),
+        "8ポート増設カード"
+    );
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), empty);
+    app.history(true);
+    assert_eq!(app.sheet().links.len(), 5);
+    let saved = app.edit().snapshot();
+    for label in ["製品別", "構成", "汎用"] {
+        click_label(&mut app, &ctx, label, |p| p.x < 270.);
+        assert_eq!(app.edit().snapshot(), saved);
+    }
+}
+
+#[test]
+fn shared_vm_is_discoverable_by_product_or_short_name_without_duplicate_entries() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    let vm = app
+        .catalog
+        .generic()
+        .iter()
+        .find(|p| p.name() == "仮想マシン")
+        .unwrap()
+        .id();
+    for name in ["vSphere 仮想マシン", "Hyper-V 仮想マシン", "仮想マシン"] {
+        let hits = app.catalog.search(&app.catalog.all, name);
+        assert_eq!(hits.iter().filter(|(p, _)| p.id() == vm).count(), 1);
+    }
+    click_label(&mut app, &ctx, "部品名・略称で検索", |p| {
+        p.x < 270.
+    });
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("vmk".into())]);
+    click_label(&mut app, &ctx, "VMkernel NIC", |p| p.x < 270.);
+    let position = app.view.map.unwrap().point(pt(1, 1));
+    click(&mut app, &ctx, position);
+    assert_eq!(app.sheet().shapes[0].name, "vmk0");
+    let placed = app.edit().snapshot();
+    let count = app.catalog.all.parts.len();
+    for &(name, data) in parts::PRODUCT_LIBRARIES {
+        let incoming = Collection::decode(data).unwrap();
+        app.apply_library(&LibraryAction::Import(incoming)).unwrap();
+        assert_eq!(app.lib.query, name);
+        assert_eq!(app.catalog.all.parts.len(), count);
+    }
+    assert_eq!(app.edit().snapshot(), placed);
+    assert!(!dir.path().join("parts.ncadlib").exists());
+}

@@ -18,8 +18,8 @@ fn place(e: &mut Editor, part: &Part, at: Point, parent: Option<Id>) -> Id {
 }
 
 #[test]
-fn standard_is_an_ordinary_portable_library() {
-    let lib = Library::standard().unwrap();
+fn all_bundled_parts_can_be_placed_and_saved_independently() {
+    let lib = parts::Bundled::load().unwrap().all;
     assert_eq!(lib, Library::decode(&lib.encode().unwrap()).unwrap());
     assert!(named(&lib, "VMkernel NIC").matches("vsphere VMK0"));
     assert_eq!(
@@ -31,7 +31,10 @@ fn standard_is_an_ordinary_portable_library() {
     for p in &lib.parts {
         let mut e = Editor::new();
         let id = place(&mut e, p, pt(2, 3), None);
-        assert_eq!(e.sheet().shape(id).unwrap().part, Some(p.id()));
+        assert_eq!(
+            e.sheet().shape(id).unwrap().part,
+            Some(p.drawing.shapes[0].part.unwrap_or_else(|| p.id()))
+        );
         assert_ne!(id, p.drawing.shapes[0].id);
         assert_eq!(e.sheet().shapes.len(), p.drawing.shapes.len());
         assert_eq!(
@@ -145,7 +148,7 @@ fn imports_are_idempotent_and_keep_the_correct_version_of_each_dependency() {
 
 #[test]
 fn candidate_insertion_in_a_switch_preserves_lower_components_and_connections() {
-    let lib = Library::standard().unwrap();
+    let lib = parts::Bundled::load().unwrap().all;
     let mut e = Editor::new();
     let root = place(&mut e, named(&lib, "標準スイッチ構成"), pt(4, 6), None);
     let vs = e
@@ -173,7 +176,7 @@ fn candidate_insertion_in_a_switch_preserves_lower_components_and_connections() 
 #[test]
 fn shared_destinations_survive_rename_move_detach_and_regular_copy() {
     use Command::*;
-    let lib = Library::standard().unwrap();
+    let lib = parts::Bundled::load().unwrap().all;
     let mut e = Editor::new();
     let host = named(&lib, "標準スイッチ構成");
     let a = place(&mut e, host, pt(2, 2), None);
@@ -364,7 +367,7 @@ fn custom_svg_and_definitions_remain_embedded_even_after_id_collisions() {
 
 #[test]
 fn hyperv_templates_separate_external_internal_and_private_connections() {
-    let lib = Library::standard().unwrap();
+    let lib = parts::Bundled::load().unwrap().all;
     for (name, guests, physical, management, team, links) in [
         ("外部スイッチ構成", 1, 2, 1, 1, 5),
         ("内部スイッチ構成", 1, 0, 1, 0, 2),
@@ -399,4 +402,155 @@ fn hyperv_templates_separate_external_internal_and_private_connections() {
         assert_eq!(&copy, e.doc());
         assert!(export::xlsx(&copy).is_ok());
     }
+}
+
+#[test]
+fn standard_stands_alone_and_each_product_library_is_portable() {
+    let base = Library::standard().unwrap();
+    assert_eq!(base, Library::decode(&base.encode().unwrap()).unwrap());
+    for name in [
+        "仮想マシン",
+        "仮想 NIC",
+        "共有データストア",
+        "FC スイッチ",
+        "ディスクシェルフ",
+    ] {
+        named(&base, name);
+    }
+    for name in [
+        "VMkernel NIC",
+        "標準スイッチ構成",
+        "SET チーム",
+        "VMFS データストア",
+        "SVM",
+        "LIF",
+    ] {
+        assert!(!base.parts.iter().any(|p| p.name() == name), "{name}");
+    }
+    let mut combined = base.clone();
+    for (title, bytes) in parts::PRODUCT_LIBRARIES {
+        let pack = Library::decode(bytes).unwrap();
+        let independent = Library::default().merged(&pack).unwrap();
+        assert_eq!(independent, pack);
+        assert!(!independent.parts.is_empty());
+        for part in &pack.parts {
+            if let Some(shared) = combined.get(part.id()) {
+                assert_eq!(
+                    shared, part,
+                    "{title} duplicates an incompatible definition"
+                );
+            }
+        }
+        combined = combined.merged(&pack).unwrap();
+        assert_eq!(combined.merged(&pack).unwrap(), combined);
+        for part in &pack.parts {
+            assert_eq!(Some(part), combined.get(part.id()));
+        }
+    }
+    assert_eq!(combined, parts::Bundled::load().unwrap().all);
+}
+
+#[test]
+fn generic_topologies_keep_real_endpoints_and_distinct_connection_types() {
+    let library = Library::standard().unwrap();
+    for (name, physical, network, storage) in [
+        ("冗長ネットワーク", 5, 0, 0),
+        ("拠点間 VPN", 2, 1, 0),
+        ("無線 LAN と PoE", 3, 0, 0),
+        ("負荷分散と DB", 0, 4, 0),
+        ("サーバークラスター", 0, 1, 2),
+        ("仮想化ホストと VM", 0, 3, 0),
+        ("SAN 二重化", 4, 0, 1),
+        ("ファイル共有", 0, 0, 2),
+        ("バックアップと遠隔複製", 0, 1, 2),
+        ("電源 A・B 二系統", 4, 0, 0),
+    ] {
+        let p = named(&library, name);
+        assert!(p.is_template() && p.matches("構成 テンプレート"));
+        let mut e = Editor::new();
+        let original = e.snapshot();
+        place(&mut e, p, pt(0, 0), None);
+        let sheet = e.sheet();
+        let count = |rel| sheet.links.iter().filter(|l| l.relation == rel).count();
+        assert_eq!(
+            (
+                count(Relation::Physical),
+                count(Relation::Network),
+                count(Relation::Storage)
+            ),
+            (physical, network, storage),
+            "{name}"
+        );
+        let mut used = std::collections::HashSet::new();
+        for l in &sheet.links {
+            assert!(!l.route.unresolved && l.route.points.len() >= 2, "{name}");
+            for (end, point) in [
+                (&l.start, l.route.points.first()),
+                (&l.end, l.route.points.last()),
+            ] {
+                assert!(end.owner().is_some());
+                assert_eq!(Some(&sheet.resolve(end).unwrap().0), point, "{name}");
+                if l.relation == Relation::Physical {
+                    assert!(used.insert(end.port_id().unwrap()), "{name}");
+                }
+            }
+            if name == "SAN 二重化" && l.relation == Relation::Storage {
+                assert_eq!(sheet.shape(l.end.owner().unwrap()).unwrap().name, "LUN 01");
+            }
+        }
+        let placed = e.snapshot();
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), original);
+        assert!(e.redo());
+        assert_eq!(e.snapshot(), placed);
+        assert!(export::xlsx(e.doc()).unwrap().bytes.starts_with(b"PK"));
+    }
+}
+
+#[test]
+fn registered_topology_keeps_each_devices_own_addition_candidates() {
+    let mut lib = Library::standard().unwrap();
+    let mut source = Editor::new();
+    place(
+        &mut source,
+        named(&lib, "サーバークラスター"),
+        pt(3, 4),
+        None,
+    );
+    let roots = source
+        .sheet()
+        .shapes
+        .iter()
+        .filter(|s| s.parent.is_none())
+        .map(|s| s.id)
+        .collect::<Vec<_>>();
+    let part = Part::capture(
+        source.doc(),
+        source.sheet().id,
+        &roots,
+        "支店システム",
+        "マイ構成",
+    )
+    .unwrap();
+    let id = part.id();
+    lib.parts.push(part);
+    let shared = lib.subset(&[id]).unwrap();
+    let imported = Library::decode(&shared.encode().unwrap()).unwrap();
+    let mut dst = Editor::new();
+    place(&mut dst, imported.get(id).unwrap(), pt(6, 4), None);
+    let (host, storage) = (&dst.sheet().shapes[0], &dst.sheet().shapes[2]);
+    let choices = |s: &Shape| {
+        imported
+            .get(s.part.unwrap())
+            .unwrap()
+            .additions
+            .iter()
+            .map(|id| imported.get(*id).unwrap().name())
+            .collect::<Vec<_>>()
+    };
+    assert!(choices(host).contains(&"NIC"));
+    assert!(choices(storage).contains(&"LUN"));
+    assert!(!choices(storage).contains(&"NIC"));
+    assert_eq!(dst.sheet().links.len(), 3);
+    assert_eq!(dst.sheet().children(storage.id).count(), 1);
 }

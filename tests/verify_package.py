@@ -32,13 +32,27 @@ def verify(path):
                      "samples/Infrastructure.ncad", "samples/Infrastructure.xlsx",
                      "samples/Modules.ncadlib", "samples/Standard.ncadlib"]:
             assert get(name)
-        for stem in ["NetCAD", "Port-Test", "Infrastructure"]:
+        for stem in ["NetCAD", "Port-Test", "Infrastructure", "Templates"]:
+            assert get(f"samples/{stem}.xlsx").startswith(b"PK")
             doc = json.loads(get(f"samples/{stem}.ncad"))
             assert doc["schemaVersion"] == 2
             if stem == "Infrastructure":
                 assert len(doc["sheets"]) == 9
+                assert doc["sheets"][0]["name"] == "冗長ネットワーク"
+            if stem == "Templates":
+                parts = json.loads(get("samples/Standard.ncadlib"))["parts"]
+                expected = [p["drawing"] for p in parts if len(p["drawing"]["shapes"]) > 1]
+                assert [s["name"] for s in doc["sheets"]] == [t["name"] for t in expected]
+                for s, t in zip(doc["sheets"], expected):
+                    for field in ("shapes", "links", "breakouts"):
+                        assert len(s[field]) == len(t[field])
+                    assert all(not link["route"]["unresolved"] for link in s["links"])
         standard = Path(__file__).resolve().parents[1] / "resources/standard.ncadlib"
         assert get("samples/Standard.ncadlib") == standard.read_bytes()
+        libraries = sorted((standard.parent / "libraries").glob("*.ncadlib"))
+        assert libraries
+        for file in libraries:
+            assert get("samples/libraries/" + file.name) == file.read_bytes()
         lib = json.loads(get("samples/Modules.ncadlib"))
         assert lib["version"] == 1 and len(lib["parts"]) >= 2
         examples = Path(__file__).resolve().parents[1] / "examples"

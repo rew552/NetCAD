@@ -42,6 +42,7 @@ fn check_file(e: &Editor) {
 fn workbook_is_self_contained_and_has_no_provisional_paths() {
     let d = original();
     assert_eq!(d.sheets.len(), 9);
+    assert_eq!(d.sheets[0].name, "冗長ネットワーク");
     for (i, s) in d.sheets.iter().enumerate() {
         for route in s
             .links
@@ -64,7 +65,7 @@ fn workbook_is_self_contained_and_has_no_provisional_paths() {
 
 #[test]
 fn local_port_groups_and_shared_resources_are_independent() {
-    let mut e = on(0);
+    let mut e = on(1);
     let a = named(e.sheet(), "PG-業務");
     let shared = named(e.sheet(), "dPG-基幹");
     let links = e.sheet().links.clone();
@@ -96,7 +97,7 @@ fn local_port_groups_and_shared_resources_are_independent() {
 
 #[test]
 fn changing_only_one_side_of_the_firewall_preserves_the_other_vlan_trunk_and_waypoints() {
-    let mut e = on(1);
+    let mut e = on(0);
     let b = named(e.sheet(), "FW-B");
     let l = e
         .sheet()

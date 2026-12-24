@@ -7,9 +7,10 @@ NetCAD    インフラ構成図エディター    0.2.0 検証用
    通常の操作には netcad-cli は必要ありません。
 
 2. 「ファイル」から「インフラ構成の作例」を選ぶと、9枚の図面を編集できます。
-   ESXi、Hyper-V、ONTAP、SAS配線、冗長FW、ラック、クラウドなどの例があります。
-   白紙で始める場合は「新規作成」を選びます。部品の検索欄に「構成」と入れると、
-   Hyper-Vの外部・内部・プライベートやONTAP 2ノードを一度に配置できます。
+   冗長ネットワーク、ラック、クラウド、仮想基盤、ストレージなどの例があります。
+   白紙では「汎用」から単体の機器を、「構成」から配線を含む一式を選べます。
+   「製品別」にはVMware vSphere、Microsoft Hyper-V、NetApp ONTAPの部品集が
+   あります。「vmk」「Hyper-V 構成」などを左の検索欄に直接入力しても使えます。
    ラフ、論理構成図、物理構成図、表は操作しやすい部品を切り替えます。
    図面を変換する操作ではありません。F1で操作ガイドを開けます。
 
@@ -45,7 +46,9 @@ NetCAD    インフラ構成図エディター    0.2.0 検証用
 samples/Infrastructure は9枚の図面とExcel出力、Modules.ncadlib はスイッチと
 SAS構成の部品集です。edge-device.ncadlib を画面にドロップして取り込むと、
 設備監視ユニットと通信モジュールを「マイ部品」から使えます。
-Standard.ncadlib は標準86点の控えです。初回起動時から本体に入っています。
+samples/Templates.ncad と Templates.xlsx で汎用の15構成を見比べられます。
+samples/Standard.ncadlib は汎用74点、samples/libraries/ は製品別の3ファイルです。
+すべて本体に入っています。追加のインポートや有効化は不要です。
 samples/NetCAD は編集例、samples/Port-Test は四面・48ポート・分岐・文字列の
 確認用です。どちらも架空の構成です。.ncad と .xlsx を同梱しています。
 samples/commands.json は新しい空の図面に機器2台と10Gの配線を作るCLI用の

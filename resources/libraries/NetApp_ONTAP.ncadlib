@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "category": "ONTAP", "aliases": ["cluster_pair","NetApp","HA","VLAN","SVM","LIF","ifgrp","ノード","クラスター","構成","テンプレート"],
+      "additions": ["206c60eb-7890-5aed-bd5f-0c172f90bffd","18a96f73-1924-596a-82fb-2712dea8b3b8"],
+      "drawing": {
+        "id": "6e311608-31d5-5fdf-97cf-57d04ae39927", "name": "ONTAP 2ノード構成",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "7b81cce5-b501-5352-99ca-bb7a538c45a0","container": true,"kind": "device","name": "Cluster-01","bounds": {"x": 0,"y": 0,"w": 60,"h": 41},"style": {"stroke": "#635398","fill": "#F4F2FD"},"icon": "storage"},
+        {"id": "12a6176f-ef5c-5c4d-9853-02e78441be1f","parent": "7b81cce5-b501-5352-99ca-bb7a538c45a0","container": true,"part": "18a96f73-1924-596a-82fb-2712dea8b3b8","kind": "device","name": "SVM-01","bounds": {"x": 3,"y": 4,"w": 54,"h": 8},"style": {"stroke": "#635398","fill": "#F4F2FD"},"icon": "storage"},
+        {"id": "1426b3c5-d049-5273-8cc4-544e6a04e8ee","parent": "12a6176f-ef5c-5c4d-9853-02e78441be1f","part": "163c6225-0f57-50be-a1c0-faedd37fc451","kind": "device","name": "lif01","bounds": {"x": 10,"y": 8,"w": 11,"h": 2},"style": {"stroke": "#635398","fill": "#F4F2FD"},"attrs": {"ip": "192.0.2.10"}},
+        {"id": "10b37c85-b129-5e0d-b05f-65eeab8f37d1","parent": "7b81cce5-b501-5352-99ca-bb7a538c45a0","container": true,"part": "206c60eb-7890-5aed-bd5f-0c172f90bffd","kind": "device","name": "Node-01","bounds": {"x": 3,"y": 17,"w": 26,"h": 22},"style": {"stroke": "#635398","fill": "#F4F2FD"},"icon": "server"},
+        {"id": "4fd5c617-9293-5897-9311-12ff4ff502ff","parent": "10b37c85-b129-5e0d-b05f-65eeab8f37d1","part": "c7d52fdf-f5e3-5c36-9904-deebcdb3b707","kind": "device","name": "a0a-100","bounds": {"x": 10,"y": 21,"w": 11,"h": 2},"style": {"stroke": "#635398","fill": "#F4F2FD"},"attrs": {"vlan": "100"}},
+        {"id": "6041b85c-fdae-5114-98b5-527dc6fae92a","parent": "10b37c85-b129-5e0d-b05f-65eeab8f37d1","part": "557c8e1e-16af-5f20-8d42-bc20f395d397","kind": "device","name": "a0a","bounds": {"x": 10,"y": 27,"w": 11,"h": 2},"style": {"stroke": "#635398","fill": "#F4F2FD"}},
+        {"id": "4d483fe6-2e3c-5263-9125-eaad6c3ecfe2","parent": "10b37c85-b129-5e0d-b05f-65eeab8f37d1","part": "563aa204-d270-56ba-a41d-77b61c8d834d","kind": "device","name": "e0a","bounds": {"x": 5,"y": 33,"w": 9,"h": 5},"style": {"stroke": "#635398","fill": "#F4F2FD"},"ports": [{"id": "f6933359-8e78-5efc-851b-d54ab116ab1e","name": "e0a","side": "bottom","row": 2}],"depths": [0,3,0,0]},
+        {"id": "192a50ee-50bc-58ff-a6f8-6ede6a6ed36d","parent": "10b37c85-b129-5e0d-b05f-65eeab8f37d1","part": "563aa204-d270-56ba-a41d-77b61c8d834d","kind": "device","name": "e0b","bounds": {"x": 18,"y": 33,"w": 9,"h": 5},"style": {"stroke": "#635398","fill": "#F4F2FD"},"ports": [{"id": "38157014-b4ce-5306-b8bf-41bab5ead99f","name": "e0b","side": "bottom","row": 2}],"depths": [0,3,0,0]},
+        {"id": "b5c054cc-c6bc-5efa-82e1-3cb37110d87b","parent": "12a6176f-ef5c-5c4d-9853-02e78441be1f","part": "163c6225-0f57-50be-a1c0-faedd37fc451","kind": "device","name": "lif02","bounds": {"x": 38,"y": 8,"w": 11,"h": 2},"style": {"stroke": "#635398","fill": "#F4F2FD"},"attrs": {"ip": "192.0.2.11"}},
+        {"id": "b8b84bcb-7a3e-520a-a13f-8bf303e6f61a","parent": "7b81cce5-b501-5352-99ca-bb7a538c45a0","container": true,"part": "206c60eb-7890-5aed-bd5f-0c172f90bffd","kind": "device","name": "Node-02","bounds": {"x": 31,"y": 17,"w": 26,"h": 22},"style": {"stroke": "#635398","fill": "#F4F2FD"},"icon": "server"},
+        {"id": "373db80d-b485-58a2-bce1-f36e0ff5cf29","parent": "b8b84bcb-7a3e-520a-a13f-8bf303e6f61a","part": "c7d52fdf-f5e3-5c36-9904-deebcdb3b707","kind": "device","name": "a0a-100","bounds": {"x": 38,"y": 21,"w": 11,"h": 2},"style": {"stroke": "#635398","fill": "#F4F2FD"},"attrs": {"vlan": "100"}},
+        {"id": "74fb5d51-3933-570c-849d-7241aad20d7b","parent": "b8b84bcb-7a3e-520a-a13f-8bf303e6f61a","part": "557c8e1e-16af-5f20-8d42-bc20f395d397","kind": "device","name": "a0a","bounds": {"x": 38,"y": 27,"w": 11,"h": 2},"style": {"stroke": "#635398","fill": "#F4F2FD"}},
+        {"id": "5d1f977a-8b38-5dc1-b129-bf04b1899e0f","parent": "b8b84bcb-7a3e-520a-a13f-8bf303e6f61a","part": "563aa204-d270-56ba-a41d-77b61c8d834d","kind": "device","name": "e0a","bounds": {"x": 33,"y": 33,"w": 9,"h": 5},"style": {"stroke": "#635398","fill": "#F4F2FD"},"ports": [{"id": "254e045b-c339-5f0e-837c-02207bec6912","name": "e0a","side": "bottom","row": 2}],"depths": [0,3,0,0]},
+        {"id": "d9faef67-2242-5fd7-8338-df5664523d35","parent": "b8b84bcb-7a3e-520a-a13f-8bf303e6f61a","part": "563aa204-d270-56ba-a41d-77b61c8d834d","kind": "device","name": "e0b","bounds": {"x": 46,"y": 33,"w": 9,"h": 5},"style": {"stroke": "#635398","fill": "#F4F2FD"},"ports": [{"id": "53bb50f9-2a4d-5e57-a999-4af710127bcf","name": "e0b","side": "bottom","row": 2}],"depths": [0,3,0,0]}
+        ],
+        "links": [
+          {"name": "ホーム","relation": "network","start": {"kind": "anchor","shape": "1426b3c5-d049-5273-8cc4-544e6a04e8ee","side": "right","offset": 1},"end": {"kind": "anchor","shape": "4fd5c617-9293-5897-9311-12ff4ff502ff","side": "left","offset": 1},"id": "8bf30bf5-37e3-5e22-9597-fe134a6e69d8","route": {"points": [{"x": 21,"y": 9},{"x": 22,"y": 9},{"x": 22,"y": 16},{"x": 2,"y": 16},{"x": 2,"y": 22},{"x": 10,"y": 22}]}},
+          {"name": "VLAN 100","relation": "network","start": {"kind": "anchor","shape": "4fd5c617-9293-5897-9311-12ff4ff502ff","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "6041b85c-fdae-5114-98b5-527dc6fae92a","side": "top","offset": 5},"id": "fe3819ff-e3d5-5bb7-88a7-7ff8127dc74c","route": {"points": [{"x": 15,"y": 23},{"x": 15,"y": 27}]}},
+          {"name": "","relation": "network","start": {"kind": "anchor","shape": "6041b85c-fdae-5114-98b5-527dc6fae92a","side": "bottom","offset": 3},"end": {"kind": "anchor","shape": "4d483fe6-2e3c-5263-9125-eaad6c3ecfe2","side": "top","offset": 4},"id": "6b60793a-eb94-54b0-878d-f8d5abffaa91","route": {"points": [{"x": 13,"y": 29},{"x": 13,"y": 30},{"x": 9,"y": 30},{"x": 9,"y": 33}]}},
+          {"name": "","relation": "network","start": {"kind": "anchor","shape": "6041b85c-fdae-5114-98b5-527dc6fae92a","side": "bottom","offset": 8},"end": {"kind": "anchor","shape": "192a50ee-50bc-58ff-a6f8-6ede6a6ed36d","side": "top","offset": 4},"id": "b1dd0f0b-4f82-570d-b4c4-bf491aada26a","route": {"points": [{"x": 18,"y": 29},{"x": 18,"y": 30},{"x": 22,"y": 30},{"x": 22,"y": 33}]}},
+          {"name": "ホーム","relation": "network","start": {"kind": "anchor","shape": "b5c054cc-c6bc-5efa-82e1-3cb37110d87b","side": "right","offset": 1},"end": {"kind": "anchor","shape": "373db80d-b485-58a2-bce1-f36e0ff5cf29","side": "left","offset": 1},"id": "026a749c-2e29-5724-98c8-f185552e9d08","route": {"points": [{"x": 49,"y": 9},{"x": 50,"y": 9},{"x": 50,"y": 16},{"x": 30,"y": 16},{"x": 30,"y": 22},{"x": 38,"y": 22}]}},
+          {"name": "VLAN 100","relation": "network","start": {"kind": "anchor","shape": "373db80d-b485-58a2-bce1-f36e0ff5cf29","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "74fb5d51-3933-570c-849d-7241aad20d7b","side": "top","offset": 5},"id": "545db1b9-e58e-5c61-b086-6db607ea377e","route": {"points": [{"x": 43,"y": 23},{"x": 43,"y": 27}]}},
+          {"name": "","relation": "network","start": {"kind": "anchor","shape": "74fb5d51-3933-570c-849d-7241aad20d7b","side": "bottom","offset": 3},"end": {"kind": "anchor","shape": "5d1f977a-8b38-5dc1-b129-bf04b1899e0f","side": "top","offset": 4},"id": "babfb19d-5ecb-5043-9ecb-5c647d109aa8","route": {"points": [{"x": 41,"y": 29},{"x": 41,"y": 30},{"x": 37,"y": 30},{"x": 37,"y": 33}]}},
+          {"name": "","relation": "network","start": {"kind": "anchor","shape": "74fb5d51-3933-570c-849d-7241aad20d7b","side": "bottom","offset": 8},"end": {"kind": "anchor","shape": "d9faef67-2242-5fd7-8338-df5664523d35","side": "top","offset": 4},"id": "b9cfc71f-b95a-5ce1-81ab-f0f66e20eb82","route": {"points": [{"x": 46,"y": 29},{"x": 46,"y": 30},{"x": 50,"y": 30},{"x": 50,"y": 33}]}}
+        ], "breakouts": [], "groups": [],
+        "order": ["8bf30bf5-37e3-5e22-9597-fe134a6e69d8","fe3819ff-e3d5-5bb7-88a7-7ff8127dc74c","6b60793a-eb94-54b0-878d-f8d5abffaa91","b1dd0f0b-4f82-570d-b4c4-bf491aada26a","026a749c-2e29-5724-98c8-f185552e9d08","545db1b9-e58e-5c61-b086-6db607ea377e","babfb19d-5ecb-5043-9ecb-5c647d109aa8","b9cfc71f-b95a-5ce1-81ab-f0f66e20eb82","7b81cce5-b501-5352-99ca-bb7a538c45a0","12a6176f-ef5c-5c4d-9853-02e78441be1f","1426b3c5-d049-5273-8cc4-544e6a04e8ee","10b37c85-b129-5e0d-b05f-65eeab8f37d1","4fd5c617-9293-5897-9311-12ff4ff502ff","6041b85c-fdae-5114-98b5-527dc6fae92a","4d483fe6-2e3c-5263-9125-eaad6c3ecfe2","192a50ee-50bc-58ff-a6f8-6ede6a6ed36d","b5c054cc-c6bc-5efa-82e1-3cb37110d87b","b8b84bcb-7a3e-520a-a13f-8bf303e6f61a","373db80d-b485-58a2-bce1-f36e0ff5cf29","74fb5d51-3933-570c-849d-7241aad20d7b","5d1f977a-8b38-5dc1-b129-bf04b1899e0f","d9faef67-2242-5fd7-8338-df5664523d35"]
+      }
+    },
+    {
+      "category": "ONTAP", "aliases": ["cluster","NetApp","HA","AFF","FAS"],
+      "additions": ["206c60eb-7890-5aed-bd5f-0c172f90bffd","18a96f73-1924-596a-82fb-2712dea8b3b8"],
+      "drawing": {
+        "id": "7ea04537-6f80-5b13-8b44-905610090711", "name": "ONTAP クラスター",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "4581fb00-74fa-5170-89b6-e0e113569636","kind": "device","name": "Cluster-01","bounds": {"x": 0,"y": 0,"w": 22,"h": 5},"style": {"stroke": "#635398","fill": "#F4F2FD"},"icon": "storage","container": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["4581fb00-74fa-5170-89b6-e0e113569636"]
+      }
+    },
+    {
+      "category": "ONTAP", "aliases": ["node","NetApp","controller","コントローラー"],
+      "additions": ["563aa204-d270-56ba-a41d-77b61c8d834d","557c8e1e-16af-5f20-8d42-bc20f395d397","c7d52fdf-f5e3-5c36-9904-deebcdb3b707","32de5731-0c31-57e6-b8ab-456dff0cf47a"],
+      "drawing": {
+        "id": "206c60eb-7890-5aed-bd5f-0c172f90bffd", "name": "ONTAP ノード",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "7bb95638-cc23-53c4-b6b6-3fe6f9844131","kind": "device","name": "Node-01","bounds": {"x": 0,"y": 0,"w": 17,"h": 5},"style": {"stroke": "#635398","fill": "#F4F2FD"},"icon": "server","container": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["7bb95638-cc23-53c4-b6b6-3fe6f9844131"]
+      }
+    },
+    {
+      "category": "ONTAP", "aliases": ["eth","NetApp","ONTAP","port","イーサネット"],
+      "additions": [],
+      "drawing": {
+        "id": "563aa204-d270-56ba-a41d-77b61c8d834d", "name": "物理ポート",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "93d2efaf-ede1-51e5-b90f-6769f2ed3008","kind": "device","name": "e0a","bounds": {"x": 0,"y": 0,"w": 9,"h": 5},"style": {"stroke": "#635398","fill": "#F4F2FD"},"depths": [0,3,0,0],"ports": [{"id": "98d7edbe-49c7-5b61-a2d3-97110c5bada0","name": "e0a","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["93d2efaf-ede1-51e5-b90f-6769f2ed3008"]
+      }
+    },
+    {
+      "category": "ONTAP", "aliases": ["fcp","NetApp","ONTAP","FCP","SAN"],
+      "additions": [],
+      "drawing": {
+        "id": "32de5731-0c31-57e6-b8ab-456dff0cf47a", "name": "FC ポート",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "2cabb33e-371e-5acc-8e4c-ae687e50440d","kind": "device","name": "0a","bounds": {"x": 0,"y": 0,"w": 9,"h": 5},"style": {"stroke": "#635398","fill": "#F4F2FD"},"depths": [0,3,0,0],"ports": [{"id": "d34cc3f2-10ac-5d8e-946d-feabb7f2dc07","name": "0a","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["2cabb33e-371e-5acc-8e4c-ae687e50440d"]
+      }
+    },
+    {
+      "category": "ONTAP", "aliases": ["ifgrp","NetApp","ONTAP","LAG","インターフェイスグループ","LACP"],
+      "additions": [],
+      "drawing": {
+        "id": "557c8e1e-16af-5f20-8d42-bc20f395d397", "name": "ifgrp",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "748b890d-ab9e-50cd-9ca8-2586dfdc2b54","kind": "device","name": "a0a","bounds": {"x": 0,"y": 0,"w": 11,"h": 2},"style": {"stroke": "#635398","fill": "#F4F2FD"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["748b890d-ab9e-50cd-9ca8-2586dfdc2b54"]
+      }
+    },
+    {
+      "category": "ONTAP", "aliases": ["vlan","NetApp","ONTAP","論理ポート"],
+      "additions": [],
+      "drawing": {
+        "id": "c7d52fdf-f5e3-5c36-9904-deebcdb3b707", "name": "VLAN ポート",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "7ea97737-8ae6-5204-9425-edde91a1b4f3","kind": "device","name": "a0a-100","bounds": {"x": 0,"y": 0,"w": 11,"h": 2},"style": {"stroke": "#635398","fill": "#F4F2FD"},"attrs": {"vlan": "100"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["7ea97737-8ae6-5204-9425-edde91a1b4f3"]
+      }
+    },
+    {
+      "category": "ONTAP", "aliases": ["svm","NetApp","ONTAP","Vserver","Storage","VM"],
+      "additions": ["163c6225-0f57-50be-a1c0-faedd37fc451","a3c0bab2-5143-5a2d-b247-ba0c13658ae1","b685ee29-99a2-58b4-9b82-d696f8c06b28","0955f41b-2f73-5665-84a5-64593caca585","867bf041-e7e3-57e0-873d-0803552c285d"],
+      "drawing": {
+        "id": "18a96f73-1924-596a-82fb-2712dea8b3b8", "name": "SVM",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "ab198640-e272-52c4-ae2b-01c37b4c4591","kind": "device","name": "SVM-01","bounds": {"x": 0,"y": 0,"w": 16,"h": 5},"style": {"stroke": "#635398","fill": "#F4F2FD"},"icon": "storage","container": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["ab198640-e272-52c4-ae2b-01c37b4c4591"]
+      }
+    },
+    {
+      "category": "ONTAP", "aliases": ["lif","NetApp","ONTAP","IP","論理インターフェイス","データLIF"],
+      "additions": [],
+      "drawing": {
+        "id": "163c6225-0f57-50be-a1c0-faedd37fc451", "name": "LIF",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "ff197040-4d48-5d84-b1ed-2c3d4d5f36ae","kind": "device","name": "lif01","bounds": {"x": 0,"y": 0,"w": 11,"h": 2},"style": {"stroke": "#635398","fill": "#F4F2FD"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["ff197040-4d48-5d84-b1ed-2c3d4d5f36ae"]
+      }
+    },
+    {
+      "category": "ディスクシェルフ・SAS", "aliases": ["controller","NetApp","SAS","ポート","HBA","ストレージ"],
+      "additions": [],
+      "drawing": {
+        "id": "67155af5-ece7-5777-8d4b-b8f2b30bf222", "name": "SAS コントローラー",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "77b4c531-bd3f-5aee-9b1e-4b3b4cf13927","kind": "device","name": "Controller A","bounds": {"x": 0,"y": 0,"w": 14,"h": 5},"style": {"stroke": "#6A5479","fill": "#F8F4FA"},"icon": "server","depths": [0,3,0,0],"ports": [{"id": "79b4ac7c-bf67-5ee8-8863-7c99a382db27","name": "0a","side": "bottom","row": 2},{"id": "f581b548-3a26-514d-83cc-ae7a6cf4faa3","name": "0b","side": "bottom","row": 2},{"id": "4bb817aa-ebfa-5550-9199-526274543bec","name": "0c","side": "bottom","row": 2},{"id": "86a765bc-0d80-5bc8-b63f-c452c8e0f66b","name": "0d","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["77b4c531-bd3f-5aee-9b1e-4b3b4cf13927"]
+      }
+    },
+    {
+      "category": "ディスクシェルフ・SAS", "aliases": ["shelf","SAS","NetApp","DS224C","DS212C","DS460C","IOM","シェルフ","ディスク","エンクロージャ","構成","テンプレート"],
+      "additions": ["9affd6a8-68d3-56ce-a243-df19e11c99e9","ef65ae8f-af90-583a-9b70-e1f7f59b4afd"],
+      "drawing": {
+        "id": "49a79752-6796-5573-81aa-a536de765258", "name": "ディスクシェルフ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","kind": "device","name": "Shelf 01","bounds": {"x": 0,"y": 0,"w": 24,"h": 12},"style": {"stroke": "#6A5479","fill": "#F8F4FA"},"icon": "storage","container": true},
+        {"id": "fd59bbb5-9565-53dc-a4cd-563728b9fe67","kind": "device","name": "IOM A","bounds": {"x": 1,"y": 3,"w": 10,"h": 8},"style": {"stroke": "#136A77","fill": "#EAF7F7"},"depths": [3,3,0,0],"ports": [{"id": "af615888-8a54-5c6d-bb1c-7f93b96a54c9","name": "1","side": "top","row": 1},{"id": "d915ca93-5fc7-5704-bdfa-29e6f8a3a38b","name": "2","side": "top","row": 1},{"id": "22f7bbc2-3d20-5bfe-93ad-827a7fb68a16","name": "3","side": "bottom","row": 2},{"id": "5e1ca8ae-f150-5b06-8774-3794f0d4bbc6","name": "4","side": "bottom","row": 2}],"parent": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","part": "9affd6a8-68d3-56ce-a243-df19e11c99e9"},
+        {"id": "e6989bf8-9db7-5e96-b72c-3433393d335a","kind": "device","name": "IOM B","bounds": {"x": 13,"y": 3,"w": 10,"h": 8},"style": {"stroke": "#8056A1","fill": "#F6F0FD"},"depths": [3,3,0,0],"ports": [{"id": "087fb296-fb95-55ca-9d50-ece8b849a388","name": "1","side": "top","row": 1},{"id": "74b103a4-3258-53ec-a4a2-268871a91598","name": "2","side": "top","row": 1},{"id": "115994de-4ae4-5d2f-97c7-46fc31b30d5b","name": "3","side": "bottom","row": 2},{"id": "83c70153-c747-5a38-a58a-32900030d5b0","name": "4","side": "bottom","row": 2}],"parent": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","part": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","fd59bbb5-9565-53dc-a4cd-563728b9fe67","e6989bf8-9db7-5e96-b72c-3433393d335a"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["volume","論理ボリューム","NAS","FlexVol"],
+      "additions": ["b685ee29-99a2-58b4-9b82-d696f8c06b28","0955f41b-2f73-5665-84a5-64593caca585","867bf041-e7e3-57e0-873d-0803552c285d"],
+      "drawing": {
+        "id": "a3c0bab2-5143-5a2d-b247-ba0c13658ae1", "name": "ボリューム",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "fe8ec7c5-58de-55fd-a457-e4b7d1f41d98","kind": "device","name": "vol01","bounds": {"x": 0,"y": 0,"w": 12,"h": 2},"style": {"stroke": "#745092","fill": "#F7F1FC"},"icon": "storage"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["fe8ec7c5-58de-55fd-a457-e4b7d1f41d98"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["nfs","マウント","共有","ファイル","NAS"],
+      "additions": [],
+      "drawing": {
+        "id": "b685ee29-99a2-58b4-9b82-d696f8c06b28", "name": "NFS エクスポート",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "fa668600-8366-5d15-a873-1363c1bc573c","kind": "device","name": "/vol01","bounds": {"x": 0,"y": 0,"w": 13,"h": 2},"style": {"stroke": "#745092","fill": "#F7F1FC"},"icon": "storage","attrs": {"path": "/vol01","protocol": "NFS"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["fa668600-8366-5d15-a873-1363c1bc573c"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["smb","CIFS","共有フォルダー","NAS","ファイル"],
+      "additions": [],
+      "drawing": {
+        "id": "0955f41b-2f73-5665-84a5-64593caca585", "name": "SMB 共有",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "3a102c67-ce64-5340-90aa-bac18fc5ad42","kind": "device","name": "Share-01","bounds": {"x": 0,"y": 0,"w": 12,"h": 2},"style": {"stroke": "#745092","fill": "#F7F1FC"},"icon": "storage","attrs": {"protocol": "SMB"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["3a102c67-ce64-5340-90aa-bac18fc5ad42"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["lun","FC","iSCSI","SAN","ブロック","SCSI"],
+      "additions": [],
+      "drawing": {
+        "id": "867bf041-e7e3-57e0-873d-0803552c285d", "name": "LUN",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "473113fe-b0e0-5c70-a361-7367af93fcf3","kind": "device","name": "LUN 01","bounds": {"x": 0,"y": 0,"w": 12,"h": 2},"style": {"stroke": "#745092","fill": "#F7F1FC"},"icon": "storage"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["473113fe-b0e0-5c70-a361-7367af93fcf3"]
+      }
+    },
+    {
+      "category": "ディスクシェルフ・SAS", "aliases": ["iomA","SAS","NetApp","IOM12","IOM12B","入出力モジュール","シェルフ"],
+      "additions": [],
+      "drawing": {
+        "id": "9affd6a8-68d3-56ce-a243-df19e11c99e9", "name": "IOM A",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "f701aeea-3657-54fb-9679-52c554452a0e","kind": "device","name": "IOM A","bounds": {"x": 0,"y": 0,"w": 10,"h": 8},"style": {"stroke": "#136A77","fill": "#EAF7F7"},"depths": [3,3,0,0],"ports": [{"id": "fc99037e-9524-5952-8b3e-66e248a4f8e7","name": "1","side": "top","row": 1},{"id": "9c93865e-4e26-5b2c-b0b4-b2b1a6c996a1","name": "2","side": "top","row": 1},{"id": "be29d814-3f9e-547f-9bf9-c31b79cb9d86","name": "3","side": "bottom","row": 2},{"id": "b22eaeaa-e6c2-5285-acf6-f055e0d13442","name": "4","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["f701aeea-3657-54fb-9679-52c554452a0e"]
+      }
+    },
+    {
+      "category": "ディスクシェルフ・SAS", "aliases": ["iomB","SAS","NetApp","IOM12","IOM12B","入出力モジュール","シェルフ"],
+      "additions": [],
+      "drawing": {
+        "id": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd", "name": "IOM B",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "8d31197c-d180-59eb-9741-4b1bc269846a","kind": "device","name": "IOM B","bounds": {"x": 0,"y": 0,"w": 10,"h": 8},"style": {"stroke": "#8056A1","fill": "#F6F0FD"},"depths": [3,3,0,0],"ports": [{"id": "35925e45-630b-53c8-a59b-f8bdb4f155d7","name": "1","side": "top","row": 1},{"id": "e6fc3ea5-3170-593c-8b78-f0da4a4ea2e6","name": "2","side": "top","row": 1},{"id": "abc1901f-4c1b-53eb-9133-3825435fb6f6","name": "3","side": "bottom","row": 2},{"id": "0ea03a2d-9560-5938-9dd4-18764352dd46","name": "4","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["8d31197c-d180-59eb-9741-4b1bc269846a"]
+      }
+    }
+  ]
+}

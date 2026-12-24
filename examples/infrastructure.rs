@@ -36,6 +36,7 @@ fn main() -> Result<()> {
     }
     // Build two reusable custom assemblies through the same capture path as the UI.
     let mut library = parts::Library::standard()?;
+    write_templates(&dir, &library)?;
     let expansion = &read.sheets[2];
     let chassis = expansion.shapes.iter().find(|s| s.container).unwrap();
     let mut switch = parts::Part::capture(
@@ -72,5 +73,41 @@ fn main() -> Result<()> {
     storage::create_output(&dir.join("Modules.ncadlib"), &package.encode()?)?;
     let received = parts::Library::read(&dir.join("Modules.ncadlib"))?;
     ensure!(package == received, "部品集の再読込に失敗しました");
+    Ok(())
+}
+
+// Build a browsable workbook using exactly the definitions offered by the
+// generic template filter. Each sheet can be edited without any library files.
+fn write_templates(dir: &std::path::Path, library: &parts::Library) -> Result<()> {
+    let mut e = Editor::new();
+    for (index, p) in library.parts.iter().filter(|p| p.is_template()).enumerate() {
+        let name = p.name().to_owned();
+        let sheet = if index == 0 {
+            Command::RenameSheet {
+                id: e.sheet().id,
+                name,
+            }
+        } else {
+            Command::AddSheet { name }
+        };
+        e.apply(&[
+            sheet,
+            Command::PlacePart {
+                part: Box::new(p.clone()),
+                at: Some(pt(2, 2)),
+                parent: None,
+            },
+        ])?;
+        ensure!(
+            e.sheet().links.iter().all(|l| !l.route.unresolved),
+            "{} の配線を確認してください",
+            p.name()
+        );
+    }
+    let file = dir.join("Templates.ncad");
+    storage::Lease::acquire(&file)?.save(e.doc(), None)?;
+    let (doc, _) = storage::read(&file)?;
+    ensure!(e.doc() == &doc, "テンプレートの再読込に失敗しました");
+    export::write(&dir.join("Templates.xlsx"), &doc, 0)?;
     Ok(())
 }

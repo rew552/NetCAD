@@ -96,11 +96,11 @@ fn measure_editing_on_campus() {
 #[test]
 fn measure_editing_on_infrastructure() {
     let doc = sample::infrastructure().unwrap();
-    let subject = doc.sheets[0].shapes[0].id;
-    assert!(doc.sheets[0].children(subject).count() >= 3);
-    timings(
-        Editor::from_document(doc).unwrap(),
-        subject,
-        "infrastructure",
-    );
+    let sheet = doc.sheets.iter().find(|s| s.name == "仮想基盤").unwrap();
+    let subject = sheet.shapes[0].id;
+    assert!(sheet.children(subject).count() >= 3);
+    let id = sheet.id;
+    let mut editor = Editor::from_document(doc).unwrap();
+    editor.apply(&[SelectSheet { id }]).unwrap();
+    timings(editor, subject, "infrastructure");
 }

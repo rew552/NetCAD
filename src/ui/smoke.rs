@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 25;
+const CAMPUS: usize = 29;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const WARMUP: u32 = 30;
@@ -316,6 +316,7 @@ impl eframe::App for Capture {
                 16 => {
                     self.app = App::default();
                     self.app.proceed(Next::Infrastructure);
+                    self.app.sheet_step(1);
                     self.app.prefs.mode = Mode::Logical;
                     self.app.lib.query = "vSphere".into();
                     let id = self.app.sheet().shapes[0].id;
@@ -325,7 +326,7 @@ impl eframe::App for Capture {
                 17 => self.app.modal(Dialog::Help),
                 18 => {
                     self.app.dialog = None;
-                    for _ in 0..8 {
+                    for _ in 0..7 {
                         self.app.sheet_step(1);
                     }
                     self.app.prefs.mode = Mode::Physical;
@@ -384,9 +385,58 @@ impl eframe::App for Capture {
                     .unwrap();
                     self.app.modal(Dialog::Library(LibraryAction::Import(lib)));
                 }
+                25 => {
+                    ctx.set_zoom_factor(1.);
+                    self.app = App::default();
+                    self.app.proceed(Next::Infrastructure);
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.lib.parts = Parts::Templates;
+                    self.app.view.fit = true;
+                    let id = self.app.sheet().shapes[0].id;
+                    self.app.objects(vec![id], None);
+                }
+                26 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.lib.parts = Parts::Templates;
+                    let id = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.name() == "SAN 二重化")
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(3, 3), None);
+                    let hba = self.app.sheet().shapes[1].id;
+                    self.app.objects(vec![hba], None);
+                    self.app.view.fit = true;
+                }
+                27 => {
+                    self.app.lib.parts = Parts::Products;
+                    ctx.set_zoom_factor(1.5);
+                }
+                28 => {
+                    ctx.set_zoom_factor(1.);
+                    self.app = App::default();
+                    self.app.lib.parts = Parts::Templates;
+                    let id = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.name() == "拠点間 VPN")
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(3, 3), None);
+                    let link = self.app.sheet().links.last().unwrap().id;
+                    self.app.objects(vec![link], None);
+                    self.app.view.fit = true;
+                }
                 COMPOSITE => {
                     self.app = App::default();
                     self.app.proceed(Next::Infrastructure);
+                    self.app.sheet_step(1);
                     self.app.prefs.mode = Mode::Logical;
                     self.app.lib.query = "vSphere".into();
                     let id = self.app.sheet().shapes[0].id;

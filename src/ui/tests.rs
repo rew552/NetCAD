@@ -523,7 +523,9 @@ fn library_favorites_and_recent_tools_survive_restart_without_document_data() {
     };
     let ctx = Context::default();
     install(&ctx);
-    click_label(&mut app, &ctx, "お気に入り", |p| p.x < 300.);
+    // A saved part also has its own star. Click the filter in the header.
+    click_label(&mut app, &ctx, "★", |p| p.x < 300. && p.y < 220.);
+    assert_eq!(app.lib.parts, Parts::Favorites);
     click_label(&mut app, &ctx, "スイッチ", |p| p.x < 300.);
     assert!(
         matches!(app.tool,Tool::Part(id) if app.catalog.all.get(id).unwrap().name()=="スイッチ")

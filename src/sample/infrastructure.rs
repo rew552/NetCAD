@@ -439,10 +439,10 @@ impl Example {
 pub fn infrastructure() -> Result<Document> {
     let mut demo = Example {
         e: Editor::new(),
-        lib: Library::standard()?,
+        lib: parts::Bundled::load()?.all,
     };
-    demo.vsphere()?;
     demo.network()?;
+    demo.vsphere()?;
     demo.expansion()?;
     demo.rack()?;
     demo.cloud()?;

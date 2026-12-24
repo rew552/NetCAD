@@ -7,13 +7,21 @@ use widgets::*;
 
 pub(super) struct Catalog {
     pub all: Arc<Collection>,
+    pub generic_count: usize,
+    pub products: Vec<parts::ProductLibrary>,
     standard: usize,
     revision: Option<String>,
 }
 impl Default for Catalog {
     fn default() -> Self {
-        let all = Collection::standard().expect("validated bundled library");
+        let parts::Bundled {
+            all,
+            generic_count,
+            products,
+        } = parts::Bundled::load().expect("validated bundled libraries");
         Self {
+            generic_count,
+            products,
             standard: all.parts.len(),
             all: Arc::new(all),
             revision: None,
@@ -30,6 +38,62 @@ impl Catalog {
     pub fn custom(&self, id: Id) -> bool {
         self.all.parts[self.standard..].iter().any(|p| p.id() == id)
     }
+    pub fn generic(&self) -> &[Part] {
+        &self.all.parts[..self.generic_count]
+    }
+    pub fn product(&self, id: Id) -> Option<&'static str> {
+        if self.generic().iter().any(|p| p.id() == id) {
+            return None;
+        }
+        self.products
+            .iter()
+            .find(|pack| pack.members.contains(&id))
+            .map(|pack| pack.name)
+    }
+    // Searching by product name includes its shared parts, such as a VM.
+    // Show the product's own order first, then other matches (including custom
+    // definitions). A part shared by several libraries only appears once.
+    pub fn search<'a>(
+        &self,
+        all: &'a Collection,
+        query: &str,
+    ) -> Vec<(&'a Part, Option<&'static str>)> {
+        let mut hits = Vec::new();
+        let mut included = std::collections::HashSet::new();
+        for pack in &self.products {
+            let mut named = false;
+            let rest: Vec<_> = query
+                .split_whitespace()
+                .filter(|word| {
+                    let found = pack
+                        .name
+                        .split_whitespace()
+                        .any(|n| n.eq_ignore_ascii_case(word));
+                    named |= found;
+                    !found
+                })
+                .collect();
+            if !named {
+                continue;
+            }
+            let filter = rest.join(" ");
+            for id in &pack.members {
+                if let Some(p) = all.get(*id)
+                    && p.matches(&filter)
+                    && included.insert(*id)
+                {
+                    hits.push((p, Some(pack.name)));
+                }
+            }
+        }
+        hits.extend(
+            all.parts
+                .iter()
+                .filter(|p| !included.contains(&p.id()) && p.matches(query))
+                .map(|p| (p, self.product(p.id()))),
+        );
+        hits
+    }
     pub fn source(&self, p: &Part) -> String {
         if self.custom(p.id()) {
             format!(
@@ -37,7 +101,7 @@ impl Catalog {
                 p.id().simple().to_string().get(..6).unwrap()
             )
         } else {
-            "標準".into()
+            self.product(p.id()).unwrap_or("汎用").into()
         }
     }
     pub fn load(&mut self, local: &Local) -> Result<()> {
@@ -136,10 +200,9 @@ fn choices(ui: &mut Ui, catalog: &Catalog, query: &mut String, selected: &mut Ve
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             let mut visible: Vec<_> = catalog
-                .all
-                .parts
-                .iter()
-                .filter(|p| p.matches(query))
+                .search(&catalog.all, query)
+                .into_iter()
+                .map(|(p, _)| p)
                 .collect();
             if !one && !selected.is_empty() {
                 visible.sort_by_key(|p| !selected.contains(&p.id()));
@@ -281,9 +344,16 @@ impl App {
             "ユーザー定義",
         ) {
             Ok(mut part) => {
-                if let Some(p) = source
-                    .and_then(|s| s.part)
-                    .and_then(|id| self.catalog.all.get(id))
+                if part
+                    .drawing
+                    .shapes
+                    .iter()
+                    .filter(|s| s.parent.is_none())
+                    .count()
+                    == 1
+                    && let Some(p) = source
+                        .and_then(|s| s.part)
+                        .and_then(|id| self.catalog.all.get(id))
                 {
                     part.additions = p.additions.clone();
                     part.category = p.category.clone();
@@ -330,6 +400,9 @@ impl App {
             },
             |id| vec![id],
         );
+        self.export_selection(ids);
+    }
+    pub fn export_selection(&mut self, ids: Vec<Id>) {
         self.modal(Dialog::Library(LibraryAction::Export {
             ids,
             query: String::new(),
@@ -441,6 +514,15 @@ impl App {
                 next = next.merged(lib)?;
                 let n = next.parts.len() - before;
                 if n == 0 {
+                    if let Some(pack) = self.catalog.products.iter().find(|pack| {
+                        pack.members.len() == lib.parts.len()
+                            && pack.members.iter().all(|&id| lib.get(id).is_some())
+                    }) {
+                        self.prefs.left = true;
+                        self.lib.panel = Panel::Parts;
+                        self.lib.parts = Parts::All;
+                        self.lib.query = pack.name.into();
+                    }
                     self.notify("すべて登録済みです");
                     return Ok(());
                 }

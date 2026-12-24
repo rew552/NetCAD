@@ -1,0 +1,211 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "category": "vSphere", "aliases": ["esxi_std","VMware","ホスト","ESXi","標準","vSwitch","vmkernel","VMnic","ポートグループ","構成","テンプレート"],
+      "additions": ["1177c599-52b2-5219-a853-35f5b89459d5","7ab7218b-9d7b-5ab4-af51-71ed2fd44b79","a2faf6ad-a139-5a8c-97b0-582e07b3e709","6ffcaff6-50bd-526a-a604-275b9ef8cd86","f900133a-dee9-564e-986b-06765b55a016"],
+      "drawing": {
+        "id": "2a9d990c-c90a-5880-9fc0-d64b2d601dad", "name": "標準スイッチ構成",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "dc0cd7bf-6bcb-5762-b26c-95c0e61210cb","kind": "device","name": "ESXi-01","bounds": {"x": 0,"y": 0,"w": 26,"h": 19},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "server","container": true},
+        {"id": "6afe4561-cf67-53fb-8875-3e7976f0f636","kind": "device","name": "vSwitch0","bounds": {"x": 1,"y": 3,"w": 24,"h": 7},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "switch","container": true,"parent": "dc0cd7bf-6bcb-5762-b26c-95c0e61210cb","part": "1177c599-52b2-5219-a853-35f5b89459d5"},
+        {"id": "a29a9dd7-ac2b-5a3c-8d95-5367564b7d11","kind": "device","name": "PG-業務","bounds": {"x": 3,"y": 6,"w": 18,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"parent": "6afe4561-cf67-53fb-8875-3e7976f0f636","part": "cede69e2-bd58-5077-ad7e-f75e8df1ab16"},
+        {"id": "5b0bc514-eedb-518d-bbb6-6be96d0039a1","kind": "device","name": "vmk0","bounds": {"x": 1,"y": 13,"w": 10,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"parent": "dc0cd7bf-6bcb-5762-b26c-95c0e61210cb","part": "7ab7218b-9d7b-5ab4-af51-71ed2fd44b79"},
+        {"id": "9a5563de-77d0-5d20-b829-64bbdb6110a4","kind": "device","name": "vmnic0","bounds": {"x": 15,"y": 13,"w": 10,"h": 5},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"depths": [0,3,0,0],"ports": [{"id": "77a4818b-0b92-50f3-a387-a7250dc3f6e6","name": "p0","side": "bottom","row": 2}],"parent": "dc0cd7bf-6bcb-5762-b26c-95c0e61210cb","part": "a2faf6ad-a139-5a8c-97b0-582e07b3e709"}
+        ],
+        "links": [
+          {"id": "108a64cd-3556-5525-a49d-83604bf90529","name": "","relation": "network","start": {"kind": "anchor","shape": "5b0bc514-eedb-518d-bbb6-6be96d0039a1","side": "top","offset": 5},"end": {"kind": "anchor","shape": "a29a9dd7-ac2b-5a3c-8d95-5367564b7d11","side": "bottom","offset": 3},"route": {"points": [{"x": 6,"y": 13},{"x": 6,"y": 8}]}},
+          {"id": "efc9404d-6ff9-5182-a3aa-0a6e047cc3eb","name": "","relation": "network","start": {"kind": "anchor","shape": "9a5563de-77d0-5d20-b829-64bbdb6110a4","side": "top","offset": 5},"end": {"kind": "anchor","shape": "6afe4561-cf67-53fb-8875-3e7976f0f636","side": "bottom","offset": 19},"route": {"points": [{"x": 20,"y": 13},{"x": 20,"y": 10}]}}
+        ], "breakouts": [], "groups": [],
+        "order": ["efc9404d-6ff9-5182-a3aa-0a6e047cc3eb","108a64cd-3556-5525-a49d-83604bf90529","dc0cd7bf-6bcb-5762-b26c-95c0e61210cb","6afe4561-cf67-53fb-8875-3e7976f0f636","a29a9dd7-ac2b-5a3c-8d95-5367564b7d11","5b0bc514-eedb-518d-bbb6-6be96d0039a1","9a5563de-77d0-5d20-b829-64bbdb6110a4"]
+      }
+    },
+    {
+      "category": "vSphere", "aliases": ["vds_pair","vDS","vSphere","DVS","VMware","dvUplink","DVPortgroup","dPG","分散","ポートグループ","構成","テンプレート"],
+      "additions": ["794d7d01-709e-5b0f-898b-86b99e7d5d89","56da79fd-0f7c-58bb-9e76-c54e813dcea4"],
+      "drawing": {
+        "id": "6477bfcf-4f59-5c38-8cf5-4d931a96e78f", "name": "分散スイッチ構成",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "0cf40735-2023-5e5c-998d-fa42e645a533","kind": "device","name": "vDS-01","bounds": {"x": 0,"y": 0,"w": 31,"h": 10},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "switch","container": true},
+        {"id": "96ce2725-ae4d-5b58-bab8-4331132017fd","kind": "device","name": "dPG-業務","bounds": {"x": 1,"y": 3,"w": 13,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"parent": "0cf40735-2023-5e5c-998d-fa42e645a533","part": "794d7d01-709e-5b0f-898b-86b99e7d5d89"},
+        {"id": "a3f3407a-8687-5bc0-852a-0b87b566c178","kind": "device","name": "dPG-管理","bounds": {"x": 17,"y": 3,"w": 13,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"parent": "0cf40735-2023-5e5c-998d-fa42e645a533","part": "794d7d01-709e-5b0f-898b-86b99e7d5d89"},
+        {"id": "2d8dc380-9b6d-504d-b80e-34aeba7afd2c","kind": "device","name": "dvUplink1","bounds": {"x": 1,"y": 7,"w": 12,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"parent": "0cf40735-2023-5e5c-998d-fa42e645a533","part": "56da79fd-0f7c-58bb-9e76-c54e813dcea4"},
+        {"id": "2fb05357-929e-583b-9882-b0cd091ce6d3","kind": "device","name": "dvUplink2","bounds": {"x": 17,"y": 7,"w": 12,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"parent": "0cf40735-2023-5e5c-998d-fa42e645a533","part": "56da79fd-0f7c-58bb-9e76-c54e813dcea4"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["0cf40735-2023-5e5c-998d-fa42e645a533","96ce2725-ae4d-5b58-bab8-4331132017fd","a3f3407a-8687-5bc0-852a-0b87b566c178","2d8dc380-9b6d-504d-b80e-34aeba7afd2c","2fb05357-929e-583b-9882-b0cd091ce6d3"]
+      }
+    },
+    {
+      "category": "vSphere", "aliases": ["esxi","VMware","vSphere","サーバー","バーチャル","仮想化"],
+      "additions": ["1177c599-52b2-5219-a853-35f5b89459d5","7ab7218b-9d7b-5ab4-af51-71ed2fd44b79","a2faf6ad-a139-5a8c-97b0-582e07b3e709","6ffcaff6-50bd-526a-a604-275b9ef8cd86","f900133a-dee9-564e-986b-06765b55a016"],
+      "drawing": {
+        "id": "c7b05d6c-e5ba-5733-ac48-0cdf861cee41", "name": "ESXi ホスト",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "8256d33a-2c16-5cb4-8bb5-b7d5eb360d3b","kind": "device","name": "ESXi-01","bounds": {"x": 0,"y": 0,"w": 18,"h": 5},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "server","container": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["8256d33a-2c16-5cb4-8bb5-b7d5eb360d3b"]
+      }
+    },
+    {
+      "category": "vSphere", "aliases": ["vswitch","VMware","vSS","標準スイッチ","仮想スイッチ"],
+      "additions": ["cede69e2-bd58-5077-ad7e-f75e8df1ab16"],
+      "drawing": {
+        "id": "1177c599-52b2-5219-a853-35f5b89459d5", "name": "標準 vSwitch",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "04ea8370-cfeb-5089-a8c2-f0b1208876ac","kind": "device","name": "vSwitch0","bounds": {"x": 0,"y": 0,"w": 15,"h": 4},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "switch","container": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["04ea8370-cfeb-5089-a8c2-f0b1208876ac"]
+      }
+    },
+    {
+      "category": "vSphere", "aliases": ["pg","PortGroup","Port","Group","PG","標準","VMware"],
+      "additions": [],
+      "drawing": {
+        "id": "cede69e2-bd58-5077-ad7e-f75e8df1ab16", "name": "ポートグループ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "200dd48b-6341-5190-9b14-514c30a36cd7","kind": "device","name": "PG-業務","bounds": {"x": 0,"y": 0,"w": 11,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["200dd48b-6341-5190-9b14-514c30a36cd7"]
+      }
+    },
+    {
+      "category": "vSphere", "aliases": ["vmk","VMkernelNIC","vmk0","管理","vMotion","VMware"],
+      "additions": [],
+      "drawing": {
+        "id": "7ab7218b-9d7b-5ab4-af51-71ed2fd44b79", "name": "VMkernel NIC",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "767c1403-bf5a-5d7b-87d6-5ec4676a370d","kind": "device","name": "vmk0","bounds": {"x": 0,"y": 0,"w": 10,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["767c1403-bf5a-5d7b-87d6-5ec4676a370d"]
+      }
+    },
+    {
+      "category": "vSphere", "aliases": ["vmnic","vmnic0","NIC","アップリンク","VMware","uplink"],
+      "additions": [],
+      "drawing": {
+        "id": "a2faf6ad-a139-5a8c-97b0-582e07b3e709", "name": "物理 NIC（vmnic）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "b2347633-e1bb-5e13-9f82-00d538f17b72","kind": "device","name": "vmnic0","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"depths": [0,3,0,0],"ports": [{"id": "696adf76-6347-54d2-b731-bbfd538b1d37","name": "p0","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["b2347633-e1bb-5e13-9f82-00d538f17b72"]
+      }
+    },
+    {
+      "category": "vSphere", "aliases": ["vds","vSphere","Distributed","Switch","DVS","VMware"],
+      "additions": ["794d7d01-709e-5b0f-898b-86b99e7d5d89","56da79fd-0f7c-58bb-9e76-c54e813dcea4"],
+      "drawing": {
+        "id": "3e13c153-795a-5343-9f11-4ee3ecdffea9", "name": "分散スイッチ vDS",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "7b2fb1c8-4b17-5835-a93d-1da3a8b89109","kind": "device","name": "vDS-01","bounds": {"x": 0,"y": 0,"w": 18,"h": 5},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "switch","container": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["7b2fb1c8-4b17-5835-a93d-1da3a8b89109"]
+      }
+    },
+    {
+      "category": "vSphere", "aliases": ["dpg","DVPortgroup","dPG","分散","PG","ポートグループ","VMware"],
+      "additions": [],
+      "drawing": {
+        "id": "794d7d01-709e-5b0f-898b-86b99e7d5d89", "name": "分散ポートグループ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "b8b71b84-1176-5e3c-a5bb-40de1d4a96ab","kind": "device","name": "dPG-業務","bounds": {"x": 0,"y": 0,"w": 13,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["b8b71b84-1176-5e3c-a5bb-40de1d4a96ab"]
+      }
+    },
+    {
+      "category": "vSphere", "aliases": ["dvup","dvUplink","vDS"],
+      "additions": [],
+      "drawing": {
+        "id": "56da79fd-0f7c-58bb-9e76-c54e813dcea4", "name": "分散アップリンク",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "192d4640-afe6-54c1-b5fc-c76b0190c425","kind": "device","name": "dvUplink1","bounds": {"x": 0,"y": 0,"w": 12,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["192d4640-afe6-54c1-b5fc-c76b0190c425"]
+      }
+    },
+    {
+      "category": "vSphere", "aliases": ["vmfs","vSphere","共有","データストア","LUN"],
+      "additions": [],
+      "drawing": {
+        "id": "6a0f805b-486b-5828-a3cf-ba0f2f44dbb2", "name": "VMFS データストア",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "1789829c-58fc-5dc5-b9bf-3e58a9c0f1dc","kind": "device","name": "VMFS-01","bounds": {"x": 0,"y": 0,"w": 14,"h": 2},"style": {"stroke": "#745092","fill": "#F7F1FC"},"icon": "storage"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["1789829c-58fc-5dc5-b9bf-3e58a9c0f1dc"]
+      }
+    },
+    {
+      "category": "仮想化", "aliases": ["guest","ゲスト","VM","Windows","Linux"],
+      "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0"],
+      "drawing": {
+        "id": "6ffcaff6-50bd-526a-a604-275b9ef8cd86", "name": "仮想マシン",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "556adf99-53e5-5a94-a93a-0f548fda2975","kind": "device","name": "VM-01","bounds": {"x": 0,"y": 0,"w": 12,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "vm"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["556adf99-53e5-5a94-a93a-0f548fda2975"]
+      }
+    },
+    {
+      "category": "仮想化", "aliases": ["vnic","仮想NIC","仮想アダプタ"],
+      "additions": [],
+      "drawing": {
+        "id": "32286d0e-d861-58f5-a617-f6e9aaf331d0", "name": "仮想 NIC",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "6197315d-4638-5374-952b-59527af93052","kind": "device","name": "vNIC0","bounds": {"x": 0,"y": 0,"w": 9,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["6197315d-4638-5374-952b-59527af93052"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["datastore","共有","NFS","仮想化","データストア"],
+      "additions": [],
+      "drawing": {
+        "id": "cc9c9438-15d2-577b-83e7-76a2c0f2fd9b", "name": "共有データストア",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "8e88e400-7b81-559b-8a99-ae1543a27cfc","kind": "device","name": "DS-01","bounds": {"x": 0,"y": 0,"w": 14,"h": 2},"style": {"stroke": "#745092","fill": "#F7F1FC"},"icon": "storage"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["8e88e400-7b81-559b-8a99-ae1543a27cfc"]
+      }
+    },
+    {
+      "category": "サーバー", "aliases": ["hba","Fibre","Channel","FC","SAN","ホストバスアダプタ"],
+      "additions": [],
+      "drawing": {
+        "id": "f900133a-dee9-564e-986b-06765b55a016", "name": "HBA",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "544d3850-6686-5abc-9f21-c00bdfa423b2","kind": "device","name": "HBA 1","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#475A78","fill": "#F3F6FA"},"depths": [0,3,0,0],"ports": [{"id": "f0339940-51f8-58c3-8b9d-0d1a3569cffc","name": "FC1","side": "bottom","row": 2},{"id": "3109f7c2-9fec-5195-a581-ed126c73bd7b","name": "FC2","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["544d3850-6686-5abc-9f21-c00bdfa423b2"]
+      }
+    }
+  ]
+}

@@ -24,6 +24,8 @@ pub(super) enum Panel {
 pub(super) enum Parts {
     #[default]
     All,
+    Templates,
+    Products,
     Recent,
     Favorites,
     Mine,

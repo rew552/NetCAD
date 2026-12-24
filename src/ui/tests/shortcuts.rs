@@ -608,6 +608,8 @@ fn tab_and_enter_visit_each_merged_heading_once_in_both_directions() {
 fn pasted_and_moved_assemblies_keep_the_selected_host_ready_for_f2() {
     let (mut app, ctx) = blank();
     app.proceed(Next::Infrastructure);
+    app.sheet_step(1);
+    assert_eq!(app.sheet().name, "仮想基盤");
     let source = app.sheet().shapes[0].id;
     assert!(app.sheet().children(source).count() > 1);
     let original = app.sheet().shape(source).unwrap().clone();
@@ -646,6 +648,8 @@ fn pasted_and_moved_assemblies_keep_the_selected_host_ready_for_f2() {
 fn moving_a_wired_host_to_another_sheet_keeps_it_selected_after_confirmation() {
     let (mut app, ctx) = blank();
     app.proceed(Next::Infrastructure);
+    app.sheet_step(1);
+    assert_eq!(app.sheet().name, "仮想基盤");
     let host = app.sheet().shapes[0].id;
     let before = app.edit().snapshot();
     app.objects(vec![host], None);
@@ -661,7 +665,7 @@ fn moving_a_wired_host_to_another_sheet_keeps_it_selected_after_confirmation() {
     let moved = app.single().unwrap();
     assert_eq!(app.sheet().shape(moved).unwrap().name, "ESXi-01");
     assert_eq!(app.sheet().children(moved).count(), 3);
-    assert!(app.edit().doc().sheets[0].shape(host).is_err());
+    assert!(app.edit().doc().sheets[1].shape(host).is_err());
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);
 }

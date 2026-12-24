@@ -135,6 +135,10 @@ def build_package(target, dest, mingw):
         for name in ("commands.json", "edge-device.ncadlib"):
             shutil.copyfile(ROOT / "examples" / name, samples / name)
         shutil.copyfile(ROOT / "resources/standard.ncadlib", samples / "Standard.ncadlib")
+        packs = samples / "libraries"
+        packs.mkdir()
+        for library in sorted((ROOT / "resources/libraries").glob("*.ncadlib")):
+            shutil.copyfile(library, packs / library.name)
         for subdir in ("normal", "ports", "infrastructure"):
             for f in sorted((tmp / subdir).iterdir()):
                 if f.suffix in (".ncad", ".xlsx", ".ncadlib"):

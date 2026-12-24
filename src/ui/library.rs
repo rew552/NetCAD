@@ -176,18 +176,52 @@ impl App {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.;
                 ui.spacing_mut().button_padding.x = 4.;
-                let compact = ui.available_width() < 185.;
-                for (kind, name) in [
-                    (Parts::All, "すべて"),
-                    (Parts::Mine, if compact { "自作" } else { "マイ部品" }),
-                    (Parts::Recent, "最近"),
-                    (Parts::Favorites, if compact { "★" } else { "お気に入り" }),
+                let compact = ui.available_width() < 204.;
+                if compact {
+                    ui.spacing_mut().button_padding.x = 2.5;
+                }
+                for (kind, name, help) in [
+                    (
+                        Parts::All,
+                        if self.lib.query.is_empty() {
+                            "汎用"
+                        } else {
+                            "全体"
+                        },
+                        "汎用部品と作図ツール。検索はすべての部品集が対象",
+                    ),
+                    (
+                        Parts::Templates,
+                        "構成",
+                        "機器や配線をまとめて置ける汎用テンプレート",
+                    ),
+                    (
+                        Parts::Products,
+                        "製品別",
+                        "製品別の部品集と構成テンプレート",
+                    ),
+                    (
+                        Parts::Mine,
+                        if compact { "自作" } else { "マイ部品" },
+                        "自作・取り込んだ部品",
+                    ),
+                    (Parts::Recent, "最近", "最近使った部品"),
+                    (
+                        Parts::Favorites,
+                        if ui.available_width() >= 258. {
+                            "お気に入り"
+                        } else {
+                            "★"
+                        },
+                        "お気に入り",
+                    ),
                 ] {
                     if ui
                         .selectable_label(
                             self.lib.parts == kind,
                             eg::RichText::new(name).size(11.5),
                         )
+                        .on_hover_text(help)
                         .clicked()
                     {
                         self.lib.parts = kind;
@@ -210,7 +244,9 @@ impl App {
                 } else if self.sheet().empty() {
                     if ui
                         .link("作例を開く")
-                        .on_hover_text("仮想基盤・ストレージ・物理配線など 9 シート")
+                        .on_hover_text(
+                            "冗長ネットワーク・ラック・仮想基盤・ストレージなど 9 シート",
+                        )
                         .clicked()
                     {
                         self.request(Next::Infrastructure);
@@ -446,6 +482,30 @@ impl App {
             self.tiles(ui, "作図ツール", &items);
             return;
         }
+        if self.lib.parts == Parts::Products && query.is_empty() {
+            ui.label(subtle("製品別の部品集"));
+            for i in 0..self.catalog.products.len() {
+                let pack = &self.catalog.products[i];
+                let name = pack.name;
+                let members = pack.members.clone();
+                eg::CollapsingHeader::new(emphasis(name))
+                    .id_salt(("product", name))
+                    .show_unindented(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(subtle(&format!("{} 点", members.len())));
+                            if ui.link("部品集を書き出す…").clicked() {
+                                self.export_selection(members.clone());
+                            }
+                        });
+                        for &id in &members {
+                            if let Some(p) = all.get(id) {
+                                self.part_row(ui, p);
+                            }
+                        }
+                    });
+            }
+            return;
+        }
         if self.lib.parts == Parts::Mine {
             let mut any = false;
             for p in all.parts.iter().filter(|p| p.matches(&query)) {
@@ -465,19 +525,31 @@ impl App {
             }
             return;
         }
-        self.tiles(ui, "機器と配線", &special);
-        if !network && query.is_empty() {
-            self.tiles(ui, "基本図形", &common);
+        let templates = self.lib.parts == Parts::Templates;
+        if templates {
+            ui.label(subtle("構成テンプレート"));
+        } else {
+            self.tiles(ui, "機器と配線", &special);
+            if !network && query.is_empty() {
+                self.tiles(ui, "基本図形", &common);
+            }
         }
         let mut categories: Vec<(&str, Vec<&parts::Part>)> = vec![];
-        for p in &all.parts {
-            if !query.is_empty() && !p.matches(&query) {
-                continue;
-            }
-            if let Some((_, items)) = categories.iter_mut().find(|(cat, _)| *cat == p.category) {
+        let matches = if query.is_empty() {
+            all.parts[..self.catalog.generic_count]
+                .iter()
+                .filter(|p| !templates || p.is_template())
+                .map(|p| (p, None))
+                .collect()
+        } else {
+            self.catalog.search(&all, &query)
+        };
+        for (p, group) in matches {
+            let name = group.unwrap_or(&p.category);
+            if let Some((_, items)) = categories.iter_mut().find(|(cat, _)| *cat == name) {
                 items.push(p);
             } else {
-                categories.push((&p.category, vec![p]));
+                categories.push((name, vec![p]));
             }
         }
         if !query.is_empty() {
@@ -485,8 +557,9 @@ impl App {
             ui.label(subtle(&format!("部品  {count} 件")));
         }
         for (index, (name, items)) in categories.into_iter().enumerate() {
-            let open = !query.is_empty() || index == 0;
-            let id = ui.make_persistent_id(("catalog", name, !query.is_empty()));
+            let open = templates || !query.is_empty() || index == 0;
+            let id =
+                ui.make_persistent_id(("catalog", name, self.lib.parts as u8, !query.is_empty()));
             eg::CollapsingHeader::new(emphasis(&format!("{name}   {}", items.len())))
                 .id_salt(id)
                 .default_open(open)
@@ -495,6 +568,9 @@ impl App {
                         self.part_row(ui, p);
                     }
                 });
+        }
+        if templates {
+            return;
         }
         if network || !query.is_empty() {
             self.tiles(ui, "基本図形", &common);
@@ -924,11 +1000,15 @@ impl App {
                 ACCENT,
             );
         }
-        if !hover && !saved && !shape.ports.is_empty() {
+        if !hover && !saved && (part.is_template() || !shape.ports.is_empty()) {
             p.text(
                 star.center(),
                 Align2::CENTER_CENTER,
-                format!("{}P", shape.ports.len()),
+                if part.is_template() {
+                    format!("{}点", part.drawing.shapes.len())
+                } else {
+                    format!("{}P", shape.ports.len())
+                },
                 FontId::proportional(10.5),
                 MUTED,
             );
@@ -1002,6 +1082,13 @@ impl App {
                 ports,
                 part.additions.len()
             )));
+            if part.is_template() {
+                ui.label(subtle(&format!(
+                    "部品 {} 点    接続 {} 本    一括配置後に個別編集",
+                    d.shapes.len(),
+                    d.links.len()
+                )));
+            }
             ui.label(subtle("クリックまたはドラッグで配置"));
         });
     }
