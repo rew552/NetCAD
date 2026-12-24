@@ -1,5 +1,7 @@
 # NetCAD 0.2.0 開発版の検証記録
 
+> これは画面刷新前の記録です。最新の動作は[修正版 A の検証](verification-editor.md)を参照してください。
+
 2026-12-24 実施。基準は 0.1.0 の `82fb740`、製品別の部品集と汎用テンプレートを含む実装・試験コードは `b1f1ce8`。合成した架空のデータだけを使用した。図面は `schemaVersion: 2`、部品集は `version: 1`。
 
 **開発環境での検査は合格。Windows 11 と Windows 版デスクトップ Excel の受け入れは未検証。** Mac 上での試験結果、Windows 向けのビルド、Excel のファイル構造の検査を区別して記録する。実機確認には [Windows と Excel の確認表](windows-check.md)を使用する。
@@ -10,7 +12,7 @@
 |---|---|---|
 | 1　内部構成・新形式 | **合格**。本体と 2 枚のカードを選び分け、片方の改名、整列、本体移動、接続中のポート削除と取り消し、保存・再読込を検査。旧形式、参照切れ、循環、ロックに反する変更を拒否 | [構造の試験](../tests/structure.rs)・[保存の試験](../tests/storage.rs) |
 | 2　同じ形式の部品集 | **合格**。同梱する 104 点を個別に配置し、保存・再読込。2 つの独立した利用者フォルダーで自作品を受け渡し、追加候補・素材・名前が衝突する場合・二重取込・破損・競合を検査。部品集を外した後も出力できた。別の物理端末は未検証 | [部品集](../tests/parts.rs)・[画面の試験](../src/ui/tests/catalog_ui.rs) |
-| 3　右側の編集 | **合格**。ポート間ドラッグ、速度・媒体の変更、機器名・使用状況からの絞り込み、接続先変更、取り消しを確認。図の倍率 100％ と 150％ で狙ったポートの ID が一致 | [vSphere](media/virtualization.png)・[Hyper-V](media/hyperv.png)・[ONTAP](media/ontap.png) |
+| 3　右側の編集 | **合格**。ポート間ドラッグ、速度・媒体の変更、機器名・使用状況からの絞り込み、接続先変更、取り消しを確認。図の倍率 100％ と 150％ で狙ったポートの ID が一致 | [vSphere](https://github.com/rew552/NetCAD/blob/ee5195993a67421253ad104513bace5851d2f7fa/Docs/media/virtualization.png)・[Hyper-V](https://github.com/rew552/NetCAD/blob/ee5195993a67421253ad104513bace5851d2f7fa/Docs/media/hyperv.png)・[ONTAP](https://github.com/rew552/NetCAD/blob/ee5195993a67421253ad104513bace5851d2f7fa/Docs/media/ontap.png) |
 | 4　Excel のキー操作 | **合格した範囲**は [キー別の記録](shortcuts.md)を参照。セル範囲と機器選択、欄への入力、IME の合成イベントを分離。JIS・US・テンキーの物理入力と Windows の日本語変換は未検証 | [キーの試験](../src/ui/tests/shortcuts.rs)・[結合セルの移動](../src/ui/navigation.rs) |
 | 5　共有先と物理配線 | **合格**。同名の内部部品は独立し、共有先は同一 ID を参照。移動で接続を維持し、コピーで選択外への接続を作らない。削除確認、別シートへの移動、1 回の取り消しも検査 | [共有・コピー](../tests/parts.rs)・[切り取りと移動](../src/ui/tests/shortcuts.rs) |
 | 6　実務の作例 | **合格**。下記 9 シートで保存・再読込・出力、全経路の確定と各変更の影響範囲を検査。複数の部品をまとめて配置できる構成は重複を除き汎用 15 種・製品固有 6 種 | [作例の実装](../src/sample/infrastructure.rs)・[編集の試験](../tests/infrastructure.rs) |
@@ -18,7 +20,7 @@
 
 ## 汎用テンプレートと製品別の部品集
 
-- [汎用部品集](../resources/standard.ncadlib)は 74 点。既存の構成 5 種に、拠点間 VPN、SAN 二重化、電源 A・B 二系統など 10 種を追加した。[15 種の一覧](parts.md#汎用テンプレートを使う)と同じ順で `samples/Templates.ncad` と `Templates.xlsx` を収録した。[冗長ネットワーク](media/network.png)と[拠点間 VPN](media/vpn.png)で配置と接続を確認できる。
+- [汎用部品集](../resources/standard.ncadlib)は 74 点。既存の構成 5 種に、拠点間 VPN、SAN 二重化、電源 A・B 二系統など 10 種を追加した。[15 種の一覧](parts.md#汎用テンプレートを使う)と同じ順で `samples/Templates.ncad` と `Templates.xlsx` を収録した。[冗長ネットワーク](https://github.com/rew552/NetCAD/blob/ee5195993a67421253ad104513bace5851d2f7fa/Docs/media/network.png)と[拠点間 VPN](https://github.com/rew552/NetCAD/blob/ee5195993a67421253ad104513bace5851d2f7fa/Docs/media/vpn.png)で配置と接続を確認できる。
 - [製品別](../resources/libraries)は VMware vSphere 15 点、Microsoft Hyper-V 12 点、NetApp ONTAP 17 点。VM、HBA など共通の依存部品を含み、各ファイルは単独で読み込める。汎用と製品別を合わせて ID の重複を除くと 104 点。初期状態で `vmk`、`vSphere 構成`、`Hyper-V 構成`、`NetApp 構成` などを検索し、構成の配置、増設、取り消し、部品集の書き出し・再取込を検査した。
 - `8883633` の 86 点を ID で照合し、名称・内部部品・ポート・配線を含む `drawing` がすべて一致した。追加候補を変更したのは汎用「ストレージ」だけで、ONTAP ノードと SVM を外し、iSCSI ターゲットを加えた。両部品は「ONTAP クラスター」から追加できる。
 - 別の作業用コピーで、[独自部品の例](../examples/edge-device.ncadlib)を `resources/libraries/現場設備.ncadlib` として追加してビルドした。本体の変更なしに 4 番目の部品集を検出し、設備監視ユニットを含む 2 点が加わることを確認した。この追加ファイルは検査用コピーだけに使用した。
@@ -39,7 +41,7 @@
 | ストレージ利用 | `LUN 01` を `LUN 03` に改名 | NFS・SMB・iSCSI・FC の論理接続と 4 本の利用関係を維持 |
 | SAS とシェルフ | SAS A の始点を「ポート変更」で Controller A の 0a から 0b に変更 | SAS B の 2 本は端点・経路とも一致。シェルフ間の IOM の接続はそのまま。取り消しで全体が復元 |
 
-[SAS 配線の選択](media/sas.png)と [UI 拡大時の IOM ポート](media/iom-150.png)を参照。作例の IOM 間は 3 番から次の 1 番への配線で、[NetApp の SAS 配線資料](https://docs.netapp.com/ja-jp/ontap-systems/sas3/install-cabling-rules.html)を参考にした。機種ごとの接続可否・施工条件や実機の冗長性を検証するものではない。
+[SAS 配線の選択](https://github.com/rew552/NetCAD/blob/ee5195993a67421253ad104513bace5851d2f7fa/Docs/media/sas.png)と [UI 拡大時の IOM ポート](https://github.com/rew552/NetCAD/blob/ee5195993a67421253ad104513bace5851d2f7fa/Docs/media/iom-150.png)を参照。作例の IOM 間は 3 番から次の 1 番への配線で、[NetApp の SAS 配線資料](https://docs.netapp.com/ja-jp/ontap-systems/sas3/install-cabling-rules.html)を参考にした。機種ごとの接続可否・施工条件や実機の冗長性を検証するものではない。
 
 ## 実行環境と再現方法
 

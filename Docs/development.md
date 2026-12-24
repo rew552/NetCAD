@@ -11,13 +11,13 @@ cargo fetch --locked
 cargo fmt --check
 cargo clippy --locked --offline --all-targets --all-features -- -D warnings
 cargo test --locked --offline --all-targets --all-features
-cargo test --locked --offline --no-default-features
+cargo test --locked --offline --all-targets --no-default-features
 cargo test --locked --offline --release --no-default-features --test scale -- --test-threads=1 --nocapture
 cargo build --locked --offline --release --bins
 cargo run --locked --offline --release --bin netcad
 ```
 
-`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac上では次のコマンドで合成図面32場面を描画し、初回UI処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
+`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac上では次のコマンドで合成図面81場面を描画し、初回UI処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
 
 ```sh
 NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
@@ -35,20 +35,20 @@ cargo run --locked --offline --no-default-features --example acceptance -- targe
 cargo run --locked --offline --no-default-features --example infrastructure -- target/infra-check
 ```
 
-通常例と四面・48ポートの検証例が、それぞれ編集用 .ncad、XLSX、シート別PNGで作られる。通常例にはSVGも含む。追加の9シート作例には Infrastructure.ncad、Infrastructure.xlsx、Modules.ncadlib、各シートのPNGとSVGが含まれる。Templates.ncad と Templates.xlsx には汎用の構成テンプレートが 1 シートずつ入る。次のオプション検査は.NET 10 SDK、Microsoft Open XML SDK 3.3.0、[ibisOffice 0.8.13](https://github.com/ibisjp/ibis-office/tree/v0.8.13) を使用した。ibisOfficeは実行ファイルの場所を指定する。
+通常例と四面・48ポートの検証例が、それぞれ編集用 .ncad、XLSX、シート別PNGで作られる。通常例にはSVGも含む。追加の14シート作例には Infrastructure.ncad、Infrastructure.xlsx、Modules.ncadlib、各シートのPNGとSVGが含まれる。Templates.ncad と Templates.xlsx には汎用の構成テンプレート全 17 種が 1 シートずつ入る。作例とテンプレートの PNG・SVG を開き、[図の狙い](parts.md)と照合する。次のオプション検査は.NET 10 SDK、Microsoft Open XML SDK 3.3.0、[ibisOffice 0.8.13](https://github.com/ibisjp/ibis-office/tree/v0.8.13) を使用した。ibisOfficeは実行ファイルの場所を指定する。
 
 ```sh
 dotnet restore tests/validate/Validate.csproj --locked-mode
 dotnet build tests/validate/Validate.csproj --no-restore -warnaserror
 validator=tests/validate/bin/Debug/net10.0/Validate.dll
 ibis=/Applications/ibisOffice.app/Contents/MacOS/ibisOffice
-dotnet "$validator" target/normal-check/NetCAD.xlsx target/ports-check/Port-Test.xlsx target/infra-check/Infrastructure.xlsx
+dotnet "$validator" target/normal-check/NetCAD.xlsx target/ports-check/Port-Test.xlsx target/infra-check/Infrastructure.xlsx target/infra-check/Templates.xlsx
 dotnet "$validator" --edit-sample target/infra-check/Infrastructure.xlsx target/infra-check/Edited.xlsx
 python3 tests/ibis_roundtrip.py target/normal-check/NetCAD.xlsx --binary "$ibis" --validator "$validator"
 python3 tests/ibis_roundtrip.py target/ports-check/Port-Test.xlsx --binary "$ibis" --validator "$validator"
 ```
 
-`--edit-sample` は Open XML SDK で「増設・分岐」の本体と内部のカード、ポート、凡例を編集し、別ファイルに保存して再読込する。Windows 版 Excel の動作確認は [実機手順](windows-check.md) を使う。
+`--edit-sample` は Open XML SDK で「増設・分岐」の本体と内部のカード、ポート、凡例、配線ラベルを編集し、別ファイルに保存して再読込する。Windows 版 Excel の動作確認は [実機手順](windows-check.md) を使う。
 
 [再保存試験](../tests/ibis_roundtrip.py)は合成例専用。試料のコピーを一時ディレクトリに作り、ibisOfficeのローカルMCPをそのディレクトリに限定する。機器グループの移動、文字・塗り・線・セル編集、再保存と座標照合を行う。[Windows版Excelの受け入れ確認](windows-check.md)は別途必要。
 

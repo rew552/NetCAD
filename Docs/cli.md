@@ -98,7 +98,7 @@ print(work)
 
 | コマンド | 入出力 |
 |---|---|
-| `new FILE`、`sample FILE [--infrastructure]` | 新しい .ncad、最初のシートIDとリビジョン。`sample FILE --infrastructure` は9シートのインフラ作例 |
+| `new FILE`、`sample FILE [--infrastructure]` | 新しい .ncad、最初のシートIDとリビジョン。`sample FILE --infrastructure` は14シートのインフラ作例 |
 | `inspect FILE` | 文書全体とリビジョン、または部品集。`--summary` で各シートまたは部品の概要を取得 |
 | `search FILE TEXT` | 文書の名称、ID、セル、属性、所属先、または部品集の名前・分類・別名などの検索。最大1,000件と `truncated` |
 | `schema` | 編集コマンドの配列に対応したJSON Schema |

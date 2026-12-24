@@ -5,7 +5,7 @@
 
 ## 0.2.0 の確認状況
 
-[検証記録](verification-0.2.0.md)に新形式の作例、編集前後、キー操作、計測条件、配布検査と未実施項目をまとめた。再現手順は[開発環境](development.md)と[Windows 11・Excel 受け入れ確認](windows-check.md)を参照する。この章の旧版や PoC の数値は各試験時点の記録として残す。
+[修正版 A の検証](verification-editor.md)に作例、操作比較、実測値、出力と未実施項目をまとめた。[変更前の検証](verification-0.2.0.md)には初期の作例、キー操作と配布検査を残している。再現手順は[開発環境](development.md)と[Windows 11・Excel 受け入れ確認](windows-check.md)を参照する。この章の旧版や PoC の数値は各試験時点の記録として残す。
 
 ## 最優先PoC
 
