@@ -91,7 +91,16 @@ impl App {
         let mut shape = Shape::new(drawing, label, r);
         match tool {
             Tool::Asset(id) => shape.asset = Some(id),
-            Tool::Draw(Kind::Segment) => shape.vertical = r.h > r.w,
+            Tool::Draw(Kind::Segment) => {
+                shape.vertical = r.h > r.w;
+                if let Some(p) = self
+                    .wire_definition()
+                    .filter(|p| p.category == Category::Network)
+                {
+                    shape.preset = Some(p.id);
+                    shape.name = p.name.clone();
+                }
+            }
             Tool::Draw(Kind::Line | Kind::Arrow) => {
                 if let Some(b) = to.filter(|b| *b != at) {
                     shape.set_line(at, b);

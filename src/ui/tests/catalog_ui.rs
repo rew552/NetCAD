@@ -1025,3 +1025,36 @@ fn registering_from_selection_keeps_only_fields_of_the_chosen_kind() {
     };
     assert_eq!(p.category, Category::Network);
 }
+
+#[test]
+fn a_network_definition_can_also_place_a_shared_lan_without_starting_a_wire() {
+    let (mut app, ctx, _) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let pos = label_position(&mut app, &ctx, "管理系", |p| p.x < 270.);
+    for pressed in [true, false] {
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                eg::Event::PointerMoved(pos),
+                eg::Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: eg::PointerButton::Secondary,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    click_label(&mut app, &ctx, "この定義で共通 LAN を置く", |_| true);
+    assert_eq!(app.tool, Tool::Draw(Kind::Segment));
+    let at = app.view.map.unwrap().point(pt(2, 20));
+    click(&mut app, &ctx, at);
+    let lan = app.sheet().shapes.last().unwrap();
+    assert_eq!(lan.kind, Kind::Segment);
+    assert_eq!(
+        app.edit().doc().preset(lan.preset.unwrap()).unwrap().name,
+        "管理系"
+    );
+    assert!(app.lib.style.is_none() && app.view.wire.is_none());
+}

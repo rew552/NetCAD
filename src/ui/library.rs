@@ -890,6 +890,16 @@ impl App {
                 MUTED,
             );
         }
+        if !manage && preset.category == Category::Network {
+            res.context_menu(|ui| {
+                if menu(ui, "この定義で共通 LAN を置く", "") {
+                    self.use_tool(Tool::Draw(Kind::Segment));
+                    if self.tool == Tool::Draw(Kind::Segment) && self.view.inline.is_none() {
+                        self.lib.style = Some(preset.id);
+                    }
+                }
+            });
+        }
         let help = if manage {
             "定義を編集"
         } else {
