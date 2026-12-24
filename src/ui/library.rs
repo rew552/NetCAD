@@ -1206,7 +1206,7 @@ impl App {
         );
         job.wrap.max_width = (ui.available_width() - 59.).max(24.);
         job.wrap.max_rows = 2;
-        job.wrap.break_anywhere = true;
+        job.wrap.break_anywhere = false;
         let text = ui.painter().layout_job(job);
         let title_height = (text.size().y + 8.).max(32.);
         let source_height = if custom { 16. } else { 0. };

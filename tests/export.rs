@@ -827,3 +827,111 @@ fn distant_bundle_exports_as_one_editable_group_with_two_marks() {
         .collect();
     assert_eq!(groups.len(), 1);
 }
+
+#[test]
+fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
+    for size in [16., 24., 32., 64.] {
+        let mut seen = std::collections::HashSet::new();
+        for key in [
+            "switch",
+            "vswitch",
+            "lb",
+            "server",
+            "hypervisor",
+            "pc",
+            "vm",
+            "storage",
+            "shelf",
+            "database",
+            "volume",
+            "lun",
+            "datastore",
+            "share",
+            "users",
+        ] {
+            let parts = symbol(key, frame(0., 0., size, size), "#111111");
+            assert!(!parts.is_empty());
+            let mut outline = vec![];
+            for p in &parts {
+                assert!(
+                    p.frame.x >= 0.
+                        && p.frame.y >= 0.
+                        && p.frame.right() <= size
+                        && p.frame.bottom() <= size,
+                    "{key} {:?}",
+                    p.frame
+                );
+                assert!(matches!(
+                    p.geom,
+                    Geometry::Box | Geometry::Oval | Geometry::Round | Geometry::Line { .. }
+                ));
+                outline.push(format!("{:?} {:?}", p.geom, p.frame));
+            }
+            assert!(seen.insert(outline), "same monochrome artwork: {key}");
+        }
+    }
+}
+
+#[test]
+fn palette_device_and_export_use_the_same_editable_symbols() {
+    let catalog = parts::Bundled::load().unwrap().all;
+    let mut e = Editor::new();
+    for (idx, (alias, icon)) in [
+        ("switch", "switch"),
+        ("bridge", "vswitch"),
+        ("server", "server"),
+        ("hypervisor", "hypervisor"),
+        ("storage", "storage"),
+        ("shelf", "shelf"),
+        ("db", "database"),
+        ("volume", "volume"),
+        ("lun", "lun"),
+        ("datastore", "datastore"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let item = catalog
+            .parts
+            .iter()
+            .find(|p| p.aliases[0] == alias)
+            .unwrap();
+        assert_eq!(item.drawing.shapes[0].icon, icon, "{alias}");
+        assert!(catalog.parts.iter().any(|p|p.drawing.shapes[0].kind==Kind::Icon && p.drawing.shapes[0].icon==icon));
+        e.apply(&[PlacePart {
+            part: Box::new(item.clone()),
+            at: Some(pt(2, 2 + idx as i32 * 16)),
+            parent: None,
+        }])
+        .unwrap();
+    }
+    for p in &catalog.parts {
+        for shape in &p.drawing.shapes {
+            if let Some(parent) = shape.part.and_then(|id| catalog.get(id)) {
+                match parent.aliases[0].as_str() {
+                    "vds" | "vswitch" | "bridge" | "proxy" | "private" | "internal"
+                    | "external" => {
+                        assert_eq!(shape.icon, "vswitch", "{}: {}", p.name(), shape.name)
+                    }
+                    "esxi" | "hyperv" | "hypervisor" => {
+                        assert_eq!(shape.icon, "hypervisor", "{}: {}", p.name(), shape.name)
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let scene = render(e.sheet(), e.doc());
+    for s in e.sheet().shapes.iter().filter(|s| s.parent.is_none()) {
+        let item = scene.items.iter().find(|i| i.id == s.id).unwrap();
+        assert_eq!(
+            item.parts.iter().filter(|v| v.name == s.icon).count(),
+            symbol(&s.icon, frame(0., 0., 32., 32.), "#000000").len()
+        );
+    }
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let raw = part(&mut z, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&raw).unwrap();
+    assert_eq!(count(&xml, "pic"), 0);
+    assert!(count(&xml, "sp") > 50);
+}

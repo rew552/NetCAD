@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 55;
+const CAMPUS: usize = 57;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const WARMUP: u32 = 30;
@@ -611,6 +611,40 @@ impl eframe::App for Capture {
                         .unwrap()
                         .id;
                     self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                55 | 56 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Rough;
+                    let icons: Vec<_> = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .filter(|p| p.drawing.shapes[0].kind == Kind::Icon)
+                        .map(|p| {
+                            (
+                                p.name().to_owned(),
+                                p.drawing.shapes[0].icon.clone(),
+                                p.drawing.shapes[0].style.clone(),
+                            )
+                        })
+                        .collect();
+                    for (i, (name, key, mut style)) in icons.into_iter().enumerate() {
+                        if self.step == 56 {
+                            style.stroke = Some("#151515".into());
+                        }
+                        let mut s = Shape::new(
+                            Kind::Icon,
+                            name,
+                            rect(1 + (i % 5) as i32 * 9, 1 + (i / 5) as i32 * 7, 8, 5),
+                        );
+                        s.icon = key;
+                        s.style = style;
+                        assert!(self.app.exec(Command::AddShape { shape: s }));
+                    }
+                    self.app.cell(pt(0, 0), false);
+                    self.app.prefs.grid = false;
                     self.app.view.fit = true;
                 }
                 COMPOSITE => {

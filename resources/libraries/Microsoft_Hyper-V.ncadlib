@@ -9,11 +9,11 @@
         "id": "32f6452d-2d49-5174-a3a1-8107f9806b0e", "name": "外部（管理共有＋SET）",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 23},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "server","container": true},
+        {"id": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 23},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
         {"id": "681ceadc-09a8-5e08-bd31-c88a400563f1","kind": "device","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 11,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
         {"id": "610ed443-12e8-513b-b6d9-25f7833a3376","kind": "device","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 9,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "681ceadc-09a8-5e08-bd31-c88a400563f1","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
         {"id": "c5ea2fb7-3c92-556d-b9b5-5ab80bfa8209","kind": "device","name": "管理 OS vNIC","bounds": {"x": 14,"y": 6,"w": 12,"h": 3},"style": {"stroke": "#157049","fill": "#F0FBF4"},"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "2766ba31-e258-594e-9c71-b40cb4f4fdd0"},
-        {"id": "b89b6682-738b-5e6c-8e10-bfd19fdd0621","kind": "device","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 25,"h": 6},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "switch","container": true,"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
+        {"id": "b89b6682-738b-5e6c-8e10-bfd19fdd0621","kind": "device","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 25,"h": 6},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "vswitch","container": true,"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
         {"id": "9f2f3b75-644c-5d5c-b72a-20e9ea24ce0e","kind": "device","name": "SET","bounds": {"x": 2,"y": 14,"w": 23,"h": 2},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"parent": "b89b6682-738b-5e6c-8e10-bfd19fdd0621","part": "08568ec8-2957-5d49-a911-9db27d27b83d"},
         {"id": "f6dece0f-5b6a-5005-9074-8dc423e4342e","kind": "device","name": "pNIC1","bounds": {"x": 2,"y": 19,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "1268f763-b8c9-5d62-80d0-cebe35900480"},
         {"id": "657fedf9-293b-5ab7-99cb-b26d9adcda76","kind": "device","name": "pNIC2","bounds": {"x": 15,"y": 19,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "1268f763-b8c9-5d62-80d0-cebe35900480"}
@@ -35,11 +35,11 @@
         "id": "0092aa1c-69f9-5b2c-9564-039419c4938a", "name": "内部スイッチ構成",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "ec0a38f7-6732-5d49-8461-23357ea06c09","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 15},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "server","container": true},
+        {"id": "ec0a38f7-6732-5d49-8461-23357ea06c09","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 15},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
         {"id": "145aa4e2-cdcf-5f97-aa27-44ea998f8169","kind": "device","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 11,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "ec0a38f7-6732-5d49-8461-23357ea06c09","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
         {"id": "b1e11878-7664-5510-852d-e7f45a2735d8","kind": "device","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 9,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "145aa4e2-cdcf-5f97-aa27-44ea998f8169","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
         {"id": "530c6990-bd92-5d3c-8aa4-d9fcdf83e7b3","kind": "device","name": "管理 OS vNIC","bounds": {"x": 14,"y": 6,"w": 12,"h": 3},"style": {"stroke": "#157049","fill": "#F0FBF4"},"parent": "ec0a38f7-6732-5d49-8461-23357ea06c09","part": "2766ba31-e258-594e-9c71-b40cb4f4fdd0"},
-        {"id": "60bfb3c4-fbc1-5414-b2d5-a03c93c50644","kind": "device","name": "vSwitch 内部","bounds": {"x": 1,"y": 11,"w": 25,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "switch","parent": "ec0a38f7-6732-5d49-8461-23357ea06c09","part": "bafdb675-f523-5051-8515-3718381464a3"}
+        {"id": "60bfb3c4-fbc1-5414-b2d5-a03c93c50644","kind": "device","name": "vSwitch 内部","bounds": {"x": 1,"y": 11,"w": 25,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "vswitch","parent": "ec0a38f7-6732-5d49-8461-23357ea06c09","part": "bafdb675-f523-5051-8515-3718381464a3"}
         ],
         "links": [
           {"id": "93ac5447-896c-5914-bdff-ffd8b6699369","name": "","relation": "network","start": {"kind": "anchor","shape": "b1e11878-7664-5510-852d-e7f45a2735d8","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "60bfb3c4-fbc1-5414-b2d5-a03c93c50644","side": "top","offset": 6},"route": {"points": [{"x": 7,"y": 8},{"x": 7,"y": 11}]},"style": {"stroke": "#245D99","width": 2,"dashed": false},"attrs": {"role": "仮想マシンの接続"}},
@@ -56,12 +56,12 @@
         "id": "5a760ba4-c728-5e76-a617-5c63903910bd", "name": "プライベート構成",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 15},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "server","container": true},
+        {"id": "f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 15},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
         {"id": "2c2c9780-a947-5c24-95ca-472c91075c04","kind": "device","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 11,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
         {"id": "2e7603c7-cdac-5833-80fa-31ed5c195a9f","kind": "device","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 9,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "2c2c9780-a947-5c24-95ca-472c91075c04","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
         {"id": "895e8f56-e3a6-5817-b070-0acca11ec83c","kind": "device","name": "VM-02","bounds": {"x": 14,"y": 3,"w": 11,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
         {"id": "4181c4c8-2545-509b-8eee-f3cc8c3673ca","kind": "device","name": "vNIC0","bounds": {"x": 15,"y": 6,"w": 9,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "895e8f56-e3a6-5817-b070-0acca11ec83c","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
-        {"id": "15f6bafa-1142-5f93-81f2-055e82aa4842","kind": "device","name": "vSwitch Private","bounds": {"x": 1,"y": 11,"w": 25,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "switch","parent": "f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","part": "706d241d-6b3a-5da0-9a7c-92c6788772ff"}
+        {"id": "15f6bafa-1142-5f93-81f2-055e82aa4842","kind": "device","name": "vSwitch Private","bounds": {"x": 1,"y": 11,"w": 25,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "vswitch","parent": "f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","part": "706d241d-6b3a-5da0-9a7c-92c6788772ff"}
         ],
         "links": [
           {"id": "4418ccdf-5bd5-535a-b356-08dd50b9c332","name": "","relation": "network","start": {"kind": "anchor","shape": "2e7603c7-cdac-5833-80fa-31ed5c195a9f","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "15f6bafa-1142-5f93-81f2-055e82aa4842","side": "top","offset": 6},"route": {"points": [{"x": 7,"y": 8},{"x": 7,"y": 11}]},"style": {"stroke": "#245D99","width": 2,"dashed": false},"attrs": {"role": "仮想マシンの接続"}},
@@ -78,11 +78,11 @@
         "id": "15bf287f-4573-5edd-8e2c-36c9c0a474b0", "name": "外部（管理共有）",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "805b72b4-316d-5482-a468-28b278259fa5","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 20},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "server","container": true},
+        {"id": "805b72b4-316d-5482-a468-28b278259fa5","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 20},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
         {"id": "89fb72fb-a890-5d9f-b180-fd3d8102f3dd","kind": "device","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 11,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "805b72b4-316d-5482-a468-28b278259fa5","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
         {"id": "952688de-4f95-5ac2-a852-c5acb978e6a3","kind": "device","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 9,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "89fb72fb-a890-5d9f-b180-fd3d8102f3dd","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
         {"id": "4c4b1b1a-7da2-5bac-92e0-13d9ccecd0ca","kind": "device","name": "管理 OS vNIC","bounds": {"x": 14,"y": 6,"w": 12,"h": 3},"style": {"stroke": "#157049","fill": "#F0FBF4"},"parent": "805b72b4-316d-5482-a468-28b278259fa5","part": "2766ba31-e258-594e-9c71-b40cb4f4fdd0"},
-        {"id": "8eda33d2-7f40-58d3-883b-613a7546dd1e","kind": "device","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 25,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "switch","parent": "805b72b4-316d-5482-a468-28b278259fa5","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
+        {"id": "8eda33d2-7f40-58d3-883b-613a7546dd1e","kind": "device","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 25,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "vswitch","parent": "805b72b4-316d-5482-a468-28b278259fa5","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
         {"id": "29ff0174-ae09-50fd-a58b-b1551f1f8c61","kind": "device","name": "pNIC1","bounds": {"x": 8,"y": 16,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "805b72b4-316d-5482-a468-28b278259fa5","part": "1268f763-b8c9-5d62-80d0-cebe35900480"}
         ],
         "links": [
@@ -101,10 +101,10 @@
         "id": "c80a82cb-480f-57b6-8320-849c50c50554", "name": "外部（VM 専用）",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 20},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "server","container": true},
+        {"id": "c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 20},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
         {"id": "19fd7966-39b5-5d3d-ab2d-574c04f009ca","kind": "device","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 11,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
         {"id": "c69dc0e2-a3e6-5167-98d4-7cd25a3a5379","kind": "device","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 9,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "19fd7966-39b5-5d3d-ab2d-574c04f009ca","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
-        {"id": "2a854ee6-f57e-5d95-a3e0-7afaf388c9a3","kind": "device","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 25,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "switch","parent": "c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
+        {"id": "2a854ee6-f57e-5d95-a3e0-7afaf388c9a3","kind": "device","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 25,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "vswitch","parent": "c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
         {"id": "d242bb27-117a-520b-88eb-6dd71355040b","kind": "device","name": "pNIC1","bounds": {"x": 8,"y": 16,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","part": "1268f763-b8c9-5d62-80d0-cebe35900480"}
         ],
         "links": [
@@ -122,10 +122,10 @@
         "id": "250736b3-7f7c-5d37-9e6a-28b55c27b4f8", "name": "外部（VM 専用＋SET）",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "15cb915e-ce6a-5561-b84c-b632bbd3b454","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 23},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "server","container": true},
+        {"id": "15cb915e-ce6a-5561-b84c-b632bbd3b454","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 27,"h": 23},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
         {"id": "16ff1447-e172-5e48-aa0d-6e22040041cd","kind": "device","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 11,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "15cb915e-ce6a-5561-b84c-b632bbd3b454","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
         {"id": "1f508cb0-fe7e-5f32-b16a-ef5f99a4cccd","kind": "device","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 9,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "16ff1447-e172-5e48-aa0d-6e22040041cd","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
-        {"id": "23ba294c-61ca-5294-9f98-04c901d8cad0","kind": "device","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 25,"h": 6},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "switch","container": true,"parent": "15cb915e-ce6a-5561-b84c-b632bbd3b454","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
+        {"id": "23ba294c-61ca-5294-9f98-04c901d8cad0","kind": "device","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 25,"h": 6},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "vswitch","container": true,"parent": "15cb915e-ce6a-5561-b84c-b632bbd3b454","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
         {"id": "61f3bb06-1113-5c65-8c8e-ac4846ad326d","kind": "device","name": "SET","bounds": {"x": 2,"y": 14,"w": 23,"h": 2},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"parent": "23ba294c-61ca-5294-9f98-04c901d8cad0","part": "08568ec8-2957-5d49-a911-9db27d27b83d"},
         {"id": "95aa7078-970f-558b-8c3b-12c892ce0dbd","kind": "device","name": "pNIC1","bounds": {"x": 2,"y": 19,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "15cb915e-ce6a-5561-b84c-b632bbd3b454","part": "1268f763-b8c9-5d62-80d0-cebe35900480"},
         {"id": "88945589-7652-5c5b-9928-f295bc5ef674","kind": "device","name": "pNIC2","bounds": {"x": 15,"y": 19,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "15cb915e-ce6a-5561-b84c-b632bbd3b454","part": "1268f763-b8c9-5d62-80d0-cebe35900480"}
@@ -146,7 +146,7 @@
         "id": "c56220c5-bddc-5046-bbfd-6f33521ef315", "name": "Hyper-V ホスト",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "4f4c6eb0-4a79-53e2-9488-53772d3dc2c0","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 18,"h": 5},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "server","container": true}
+        {"id": "4f4c6eb0-4a79-53e2-9488-53772d3dc2c0","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 18,"h": 5},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "hypervisor","container": true}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["4f4c6eb0-4a79-53e2-9488-53772d3dc2c0"]
@@ -160,7 +160,7 @@
         "id": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7", "name": "外部仮想スイッチ",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "24c374bc-5ebf-5fc5-ba51-3cf42ce64f99","kind": "device","name": "vSwitch 外部","bounds": {"x": 0,"y": 0,"w": 15,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "switch"}
+        {"id": "24c374bc-5ebf-5fc5-ba51-3cf42ce64f99","kind": "device","name": "vSwitch 外部","bounds": {"x": 0,"y": 0,"w": 15,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "vswitch"}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["24c374bc-5ebf-5fc5-ba51-3cf42ce64f99"]
@@ -174,7 +174,7 @@
         "id": "bafdb675-f523-5051-8515-3718381464a3", "name": "内部仮想スイッチ",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "9ce576ee-7a95-58e8-b425-4760b713d5d1","kind": "device","name": "vSwitch 内部","bounds": {"x": 0,"y": 0,"w": 15,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "switch"}
+        {"id": "9ce576ee-7a95-58e8-b425-4760b713d5d1","kind": "device","name": "vSwitch 内部","bounds": {"x": 0,"y": 0,"w": 15,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "vswitch"}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["9ce576ee-7a95-58e8-b425-4760b713d5d1"]
@@ -188,7 +188,7 @@
         "id": "706d241d-6b3a-5da0-9a7c-92c6788772ff", "name": "プライベートスイッチ",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "86f810c6-f30c-5d00-843f-189b46cbcaa2","kind": "device","name": "vSwitch Private","bounds": {"x": 0,"y": 0,"w": 16,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "switch"}
+        {"id": "86f810c6-f30c-5d00-843f-189b46cbcaa2","kind": "device","name": "vSwitch Private","bounds": {"x": 0,"y": 0,"w": 16,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "vswitch"}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["86f810c6-f30c-5d00-843f-189b46cbcaa2"]
