@@ -97,7 +97,12 @@ fn measure_editing_on_campus() {
 fn measure_editing_on_infrastructure() {
     let doc = sample::infrastructure().unwrap();
     let sheet = doc.sheets.iter().find(|s| s.name == "仮想基盤").unwrap();
-    let subject = sheet.shapes[0].id;
+    let subject = sheet
+        .shapes
+        .iter()
+        .find(|s| s.name == "ESXi-01")
+        .unwrap()
+        .id;
     assert!(sheet.children(subject).count() >= 3);
     let id = sheet.id;
     let mut editor = Editor::from_document(doc).unwrap();
