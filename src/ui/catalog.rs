@@ -301,23 +301,41 @@ fn review(ui: &mut Ui, lib: &Collection) {
 
 impl App {
     pub fn place_part(&mut self, id: Id, at: Point, parent: Option<Id>) {
+        self.place_with_target(id, at, parent, None);
+    }
+    pub fn place_with_target(&mut self, id: Id, at: Point, parent: Option<Id>, target: Option<Id>) {
         let Some(p) = self.catalog.all.get(id).cloned() else {
             self.warn("部品が見つかりません");
             return;
         };
         // A first, oversized assembly can extend far beyond a blank canvas.
         // Once work has started, never reset the user's zoom on insertion.
+        let first_assembly = self.sheet().empty() && p.drawing.shapes.len() > 1;
         let fit = self.sheet().empty()
             && self.view.map.is_some_and(|map| {
                 let size = map.rect(p.bounds().into()).size();
                 size.x > map.zone.width() || size.y > map.zone.height()
             });
         let first = self.sheet().shapes.len();
-        if self.exec(Command::PlacePart {
-            part: Box::new(p),
-            at: parent.is_none().then_some(at),
-            parent,
-        }) {
+        let command = if let Some(target) = target {
+            let (Some(parent), Some(hint)) = (parent, p.connection.as_ref()) else {
+                self.warn("接続元または追加先の部品が見つかりません");
+                return;
+            };
+            Command::PlacePartConnected {
+                source: hint.source,
+                part: Box::new(p),
+                parent,
+                target,
+            }
+        } else {
+            Command::PlacePart {
+                part: Box::new(p),
+                at: parent.is_none().then_some(at),
+                parent,
+            }
+        };
+        if self.exec(command) {
             let ids = self.sheet().shapes[first..]
                 .iter()
                 .filter(|s| s.parent == parent)
@@ -328,7 +346,7 @@ impl App {
             self.use_tool(Tool::Select);
             if fit {
                 self.view.fit = true;
-            } else if parent.is_some() {
+            } else if first_assembly || parent.is_some() {
                 self.focus_selection();
             }
         }
@@ -366,6 +384,23 @@ impl App {
                     part.category = p.category.clone();
                     part.uses = p.uses.clone();
                     part.template = p.template;
+                    // Captured shapes have document IDs. Carry over an action
+                    // only when its source still has a unique counterpart.
+                    part.connection = p.connection.as_ref().and_then(|hint| {
+                        let original = p.drawing.shape(hint.source).ok()?;
+                        let mut matches = part.drawing.shapes.iter().filter(|s| {
+                            if original.parent.is_none() {
+                                s.parent.is_none()
+                            } else {
+                                original.part.is_some() && s.part == original.part
+                            }
+                        });
+                        let source = matches.next()?.id;
+                        matches.next().is_none().then(|| parts::Connection {
+                            source,
+                            ..hint.clone()
+                        })
+                    });
                 }
                 for child in &mut part.drawing.shapes {
                     child.part = child.part.filter(|id| self.catalog.all.get(*id).is_some());
@@ -537,6 +572,12 @@ impl App {
                 next.parts.retain(|p| p.id() != *id);
                 for p in &mut next.parts[self.catalog.standard..] {
                     p.additions.retain(|k| k != id);
+                    if let Some(hint) = &mut p.connection {
+                        hint.targets.retain(|k| k != id);
+                        if hint.targets.is_empty() {
+                            p.connection = None;
+                        }
+                    }
                     for s in &mut p.drawing.shapes {
                         if s.part == Some(*id) {
                             s.part = None;

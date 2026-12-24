@@ -150,7 +150,7 @@ fn imports_are_idempotent_and_keep_the_correct_version_of_each_dependency() {
 fn candidate_insertion_in_a_switch_preserves_lower_components_and_connections() {
     let lib = parts::Bundled::load().unwrap().all;
     let mut e = Editor::new();
-    let root = place(&mut e, named(&lib, "標準スイッチ構成"), pt(4, 6), None);
+    let root = place(&mut e, named(&lib, "ESXi 内部ネットワーク"), pt(4, 6), None);
     let vs = e
         .sheet()
         .children(root)
@@ -165,12 +165,12 @@ fn candidate_insertion_in_a_switch_preserves_lower_components_and_connections() 
         for (i, c) in children.iter().enumerate() {
             assert!(children[..i].iter().all(|p| !p.bounds.intersects(c.bounds)));
         }
-        assert_eq!(e.sheet().links.len(), 2);
+        assert_eq!(e.sheet().links.len(), 4);
         assert!(e.undo());
         assert_eq!(e.snapshot(), prior);
         assert!(e.redo());
     }
-    assert_eq!(e.sheet().children(vs).count(), 5);
+    assert_eq!(e.sheet().children(vs).count(), 6);
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn shared_destinations_survive_rename_move_detach_and_regular_copy() {
     use Command::*;
     let lib = parts::Bundled::load().unwrap().all;
     let mut e = Editor::new();
-    let host = named(&lib, "標準スイッチ構成");
+    let host = named(&lib, "ESXi 内部ネットワーク");
     let a = place(&mut e, host, pt(2, 2), None);
     let b = place(&mut e, host, pt(40, 2), None);
     let vds = place(&mut e, named(&lib, "分散スイッチ vDS"), pt(10, 35), None);
@@ -268,7 +268,7 @@ fn shared_destinations_survive_rename_move_detach_and_regular_copy() {
         to: pt(2, 55),
     }])
     .unwrap();
-    assert_eq!(e.sheet().links.len(), n + 2);
+    assert_eq!(e.sheet().links.len(), n + host.drawing.links.len());
     assert!(
         e.sheet().links[n..]
             .iter()
@@ -282,7 +282,7 @@ fn shared_destinations_survive_rename_move_detach_and_regular_copy() {
         to: pt(3, 65),
     }])
     .unwrap();
-    assert_eq!(e.sheet().links.len(), n + 3);
+    assert_eq!(e.sheet().links.len(), n + host.drawing.links.len() + 1);
     let dup = e.sheet().links[n..]
         .iter()
         .find(|l| l.relation == Relation::Storage)
@@ -419,7 +419,7 @@ fn standard_stands_alone_and_each_product_library_is_portable() {
     }
     for name in [
         "VMkernel NIC",
-        "標準スイッチ構成",
+        "ESXi 内部ネットワーク",
         "SET チーム",
         "VMFS データストア",
         "SVM",
@@ -597,5 +597,215 @@ fn optional_diagram_hints_survive_portable_library_import() {
     assert!(merged.parts[0].uses.is_empty());
     plain["uses"] = serde_json::json!(["logical", "logical"]);
     let invalid: netcad::parts::Part = serde_json::from_value(plain).unwrap();
+    assert!(invalid.validate().is_err());
+}
+
+fn child(sheet: &Sheet, parent: Id, name: &str) -> Id {
+    sheet
+        .children(parent)
+        .find(|s| s.name == name)
+        .unwrap_or_else(|| {
+            panic!(
+                "{name} is absent from {}",
+                sheet.shape(parent).unwrap().name
+            )
+        })
+        .id
+}
+
+fn network_path(sheet: &Sheet, from: Id, to: Id) {
+    assert!(
+        sheet.links.iter().any(|l| l.relation == Relation::Network
+            && !l.route.unresolved
+            && l.start.owner() == Some(from)
+            && l.end.owner() == Some(to)),
+        "missing {} to {}",
+        sheet.shape(from).unwrap().name,
+        sheet.shape(to).unwrap().name
+    );
+}
+
+#[test]
+fn esxi_internal_paths() {
+    let library = parts::Bundled::load().unwrap().all;
+    let host = library
+        .parts
+        .iter()
+        .find(|p| p.aliases.first().is_some_and(|k| k == "esxi_std"))
+        .unwrap();
+    let mut e = Editor::new();
+    let mut groups = vec![];
+    for x in [2, 45] {
+        let id = place(&mut e, host, pt(x, 2), None);
+        let s = e.sheet();
+        let guest = child(s, id, "VM-01");
+        let vnic = child(s, guest, "vNIC0");
+        let vs = child(s, id, "vSwitch0");
+        let pg = child(s, vs, "PG-業務");
+        let mgmt = child(s, vs, "PG-管理");
+        assert_eq!(s.shape(pg).unwrap().attrs["vlan"], "20");
+        assert_eq!(s.shape(mgmt).unwrap().attrs["vlan"], "10");
+        assert!(s.shape(pg).unwrap().show_details && s.shape(mgmt).unwrap().show_details);
+        groups.push(pg);
+        network_path(s, vnic, pg);
+        network_path(s, child(s, id, "vmk0"), mgmt);
+        for name in ["vmnic0", "vmnic1"] {
+            let uplink = child(s, id, name);
+            network_path(s, uplink, vs);
+            assert_eq!(s.shape(uplink).unwrap().ports.len(), 1);
+        }
+        assert!(!s.links.iter().any(|l| l.relation == Relation::Physical));
+    }
+    assert_ne!(groups[0], groups[1]);
+    assert_eq!(host.name(), "ESXi 内部ネットワーク");
+    assert_eq!(named(&library, "ESXi ホスト").drawing.shapes.len(), 1);
+    assert_eq!(
+        storage::decode(&storage::encode(e.doc()).unwrap()).unwrap(),
+        *e.doc()
+    );
+}
+
+fn connected(part: &Part, parent: Id, source: Id, target: Id) -> Command {
+    serde_json::from_value(serde_json::json!({"op":"place_part_connected","part":part,"parent":parent,"source":source,"target":target})).unwrap()
+}
+
+#[test]
+fn add_vm_to_selected_pg_is_atomic() {
+    let bytes = include_bytes!("../resources/libraries/VMware_vSphere.ncadlib");
+    let direct = Library::decode(bytes).unwrap();
+    for lib in [
+        direct.clone(),
+        Library::default().merged(&direct).unwrap(),
+        parts::Bundled::load().unwrap().all,
+    ] {
+        let host = named(&lib, "ESXi 内部ネットワーク");
+        let guest = named(&lib, "VM と仮想 NIC");
+        let source = guest
+            .drawing
+            .shapes
+            .iter()
+            .find(|s| s.name == "vNIC0")
+            .unwrap()
+            .id;
+        let mut e = Editor::new();
+        let parent = place(&mut e, host, pt(1, 2), None);
+        let other = place(&mut e, host, pt(45, 2), None);
+        let vs = child(e.sheet(), parent, "vSwitch0");
+        let pg = child(e.sheet(), vs, "PG-業務");
+        let pg2 = child(e.sheet(), child(e.sheet(), other, "vSwitch0"), "PG-業務");
+        let before = e.snapshot();
+        let cmd = connected(guest, parent, source, pg);
+        e.apply(std::slice::from_ref(&cmd)).unwrap();
+        let s = e.sheet();
+        let vm = child(s, parent, "VM-02");
+        let from = child(s, vm, "vNIC0");
+        assert_ne!(from, source);
+        assert!(
+            !s.children(parent)
+                .any(|t| t.id != vm && s.shape(vm).unwrap().bounds.intersects(t.bounds))
+        );
+        assert_eq!(s.links.len(), before.sheets[0].links.len() + 1);
+        network_path(s, from, pg);
+        // Both guest NICs and the management interface face their groups.
+        // A detour around the switch title used to merge on the host outline.
+        let mut lanes = std::collections::HashSet::new();
+        for wire in s.links.iter().filter(|l| {
+            l.end
+                .owner()
+                .is_some_and(|id| s.shape(id).unwrap().parent == Some(vs))
+        }) {
+            assert_eq!(wire.route.points.len(), 2, "{:?}", wire.route.points);
+            assert_eq!(wire.route.points[0].x, wire.route.points[1].x);
+            assert!(lanes.insert(wire.route.points[0].x));
+        }
+        assert_eq!(lanes.len(), 3);
+        assert!(
+            s.shape(vm).unwrap().bounds.right()
+                < s.shape(child(s, parent, "vmk0")).unwrap().bounds.x
+        );
+        let after = e.snapshot();
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+        for bad in [
+            connected(guest, parent, source, pg2),
+            connected(guest, parent, source, Id::new_v4()),
+            connected(guest, parent, Id::new_v4(), pg),
+        ] {
+            assert!(e.apply(&[bad]).is_err());
+            assert_eq!(e.snapshot(), before);
+            assert!(e.can_redo());
+        }
+        assert!(e.redo());
+        assert_eq!(e.snapshot(), after);
+        assert!(e.undo());
+        for lock in [pg, vs, parent] {
+            e.apply(&[Command::SetLocked {
+                ids: vec![lock],
+                value: true,
+            }])
+            .unwrap();
+            let locked = e.snapshot();
+            assert!(e.apply(std::slice::from_ref(&cmd)).is_err());
+            assert_eq!(e.snapshot(), locked);
+            assert!(e.undo());
+        }
+        e.apply(&[Command::Delete {
+            ids: vec![pg],
+            confirm: true,
+        }])
+        .unwrap();
+        let deleted = e.snapshot();
+        assert!(e.apply(&[cmd]).is_err());
+        assert_eq!(e.snapshot(), deleted);
+        let mut at_limit = Editor::new();
+        let id = place(&mut at_limit, host, pt(1, ROWS - host.bounds().h), None);
+        let pg = child(
+            at_limit.sheet(),
+            child(at_limit.sheet(), id, "vSwitch0"),
+            "PG-業務",
+        );
+        let cmd = connected(guest, id, source, pg);
+        let mut failed = false;
+        for _ in 0..5 {
+            let before = at_limit.snapshot();
+            if at_limit.apply(std::slice::from_ref(&cmd)).is_err() {
+                assert_eq!(at_limit.snapshot(), before);
+                failed = true;
+                break;
+            }
+        }
+        assert!(failed, "cannot grow table past its last row");
+    }
+}
+
+#[test]
+fn connection_hints_remain_portable_when_user_parts_conflict() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let guest = named(&lib, "VM と仮想 NIC");
+    let pack = lib.subset(&[guest.id()]).unwrap();
+    let pg = named(&pack, "ポートグループ");
+    let mut incoming = pack.clone();
+    incoming
+        .parts
+        .iter_mut()
+        .find(|p| p.id() == pg.id())
+        .unwrap()
+        .drawing
+        .name = "別拠点の PG".into();
+    let merged = pack.merged(&incoming).unwrap();
+    let extra = merged
+        .parts
+        .iter()
+        .find(|p| p.connection.is_some() && p.id() != guest.id())
+        .unwrap();
+    let hint = extra.connection.as_ref().unwrap();
+    assert_eq!(hint.targets, [named(&merged, "別拠点の PG").id()]);
+    assert_eq!(extra.drawing.shape(hint.source).unwrap().name, "vNIC0");
+    assert_eq!(merged.merged(&incoming).unwrap(), merged);
+    let mut bad = pack.clone();
+    bad.parts.retain(|p| p.id() != pg.id());
+    assert!(bad.validate().is_err());
+    let mut invalid = guest.clone();
+    invalid.connection.as_mut().unwrap().source = Id::new_v4();
     assert!(invalid.validate().is_err());
 }

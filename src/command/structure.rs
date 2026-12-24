@@ -315,3 +315,135 @@ impl Sheet {
         Ok(())
     }
 }
+
+impl Sheet {
+    fn unlocked_path(&self, id: Id) -> Result<()> {
+        let mut current = Some(id);
+        while let Some(id) = current {
+            let s = self.shape(id)?;
+            ensure!(!s.locked, "「{}」のロックを解除してください", s.name);
+            current = s.parent;
+        }
+        Ok(())
+    }
+
+    // An assembly can reserve space next to the first instance. Prefer this
+    // slot to placing a new adapter below all switches and cabling.
+    fn assembly_slot(&self, owner: Id, part: &parts::Part) -> Result<Point> {
+        let fallback = self.next_slot(owner)?;
+        if part.connection.is_none() {
+            return Ok(fallback);
+        }
+        let area = self.shape(owner)?.content_area();
+        let bounds = part.bounds();
+        let occupied: Vec<_> = self.children(owner).collect();
+        for existing in occupied.iter().filter(|s| s.part == Some(part.id())) {
+            let slot = rect(
+                existing.bounds.right() + 1,
+                existing.bounds.y,
+                bounds.w,
+                bounds.h,
+            );
+            if area.encloses(slot) && occupied.iter().all(|s| !s.bounds.intersects(slot)) {
+                return Ok(slot.origin());
+            }
+        }
+        Ok(fallback)
+    }
+}
+
+impl Document {
+    pub(super) fn insert_part(
+        &mut self,
+        index: usize,
+        part: &parts::Part,
+        at: Option<Point>,
+        parent: Option<Id>,
+        connection: Option<(Id, Id)>,
+    ) -> Result<()> {
+        let fragment = part.prepare(self)?;
+        let sheet = &mut self.sheets[index];
+        let Some(parent) = parent else {
+            sheet.paste(&fragment, at.unwrap_or_default(), 0)?;
+            return Ok(());
+        };
+        sheet.unlocked_path(parent)?;
+        let slot = at.unwrap_or(sheet.assembly_slot(parent, part)?);
+        let first = sheet.shapes.len();
+        let mut names: HashSet<String> = sheet.children(parent).map(|s| s.name.clone()).collect();
+        let ids = sheet.paste(&fragment, slot, 0)?;
+        sheet
+            .shapes
+            .iter_mut()
+            .find(|s| s.id == parent)
+            .unwrap()
+            .container = true;
+        for s in &mut sheet.shapes[first..] {
+            if s.parent.is_none() {
+                s.parent = Some(parent);
+                if part.connection.is_some() && names.contains(&s.name) {
+                    let original = s.name.clone();
+                    for step in 1..=names.len() as u32 {
+                        let name = super::increment(&original, step);
+                        if name == original || names.insert(name.clone()) {
+                            s.name = name;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        sheet.make_room(parent)?;
+        if let Some((source, target)) = connection {
+            let hint = part
+                .connection
+                .as_ref()
+                .ok_or_else(|| Error::invalid("部品に接続先候補がありません"))?;
+            ensure!(
+                source == hint.source
+                    && hint
+                        .candidates(sheet, parent)
+                        .iter()
+                        .any(|p| p.id == target)
+                    && sheet.shapes[..first].iter().any(|s| s.id == target),
+                "追加先の接続元と接続先を確認してください"
+            );
+            let new = *ids
+                .get(&source)
+                .ok_or_else(|| Error::invalid("追加部品の接続元がありません"))?;
+            sheet.unlocked_path(new)?;
+            sheet.unlocked_path(target)?;
+            let a = sheet.shape(new)?;
+            let b = sheet.shape(target)?;
+            let mut link = if (b.bounds.x + 1..b.bounds.right()).contains(&a.bounds.center().x)
+                && (a.bounds.bottom() <= b.bounds.y || b.bounds.bottom() <= a.bounds.y)
+            {
+                let (from, to) = if a.bounds.y < b.bounds.y {
+                    (Side::Bottom, Side::Top)
+                } else {
+                    (Side::Top, Side::Bottom)
+                };
+                Link::new(
+                    Endpoint::Anchor {
+                        shape: new,
+                        side: from,
+                        offset: a.bounds.w / 2,
+                    },
+                    Endpoint::Anchor {
+                        shape: target,
+                        side: to,
+                        offset: a.bounds.center().x - b.bounds.x,
+                    },
+                )
+            } else {
+                Link::new(
+                    a.anchor_towards(b.bounds.center()),
+                    b.anchor_towards(a.bounds.center()),
+                )
+            };
+            link.relation = hint.relation;
+            sheet.upsert_link(link, true)?;
+        }
+        Ok(())
+    }
+}

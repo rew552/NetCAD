@@ -413,3 +413,69 @@ fn portable_library_and_cli_produce_the_same_nested_layout_as_the_editor() {
     assert_eq!(original, fs::read(&path).unwrap());
     call(&["export", "SW.ncad", "SW.xlsx"]);
 }
+
+#[test]
+fn add_vm_to_selected_pg_via_editor_cli_and_mcp() {
+    use netcad::{parts::Library, pt};
+    let lib = Library::decode(include_bytes!(
+        "../resources/libraries/VMware_vSphere.ncadlib"
+    ))
+    .unwrap();
+    let find = |name: &str| lib.parts.iter().find(|p| p.name() == name).unwrap();
+    let host = find("ESXi 内部ネットワーク");
+    let guest = find("VM と仮想 NIC");
+    let mut e = Editor::new();
+    e.apply(&[Command::PlacePart {
+        part: Box::new(host.clone()),
+        at: Some(pt(1, 1)),
+        parent: None,
+    }])
+    .unwrap();
+    let owner = e.sheet().shapes[0].id;
+    let target = e
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.name == "PG-業務")
+        .unwrap()
+        .id;
+    let commands = json!([{"op":"place_part_connected","part":guest,"parent":owner,"source":guest.connection.as_ref().unwrap().source,"target":target}]);
+    let dir = tempdir().unwrap();
+    let p = dir.path();
+    fs::write(p.join("command.json"), commands.to_string()).unwrap();
+    let data = storage::encode(e.doc()).unwrap();
+    for path in ["cli.ncad", "mcp.ncad"] {
+        fs::write(p.join(path), &data).unwrap();
+    }
+    let (_, rev) = storage::read(&p.join("cli.ncad")).unwrap();
+    e.apply(&serde_json::from_value::<Vec<Command>>(commands.clone()).unwrap())
+        .unwrap();
+    cli(
+        p,
+        &["apply", "cli.ncad", "--revision", &rev, "command.json"],
+        true,
+    );
+    let reply = rpc(
+        p,
+        vec![(
+            "netcad_apply",
+            json!({"path":"mcp.ncad","revision":rev,"commands":commands}),
+        )],
+    );
+    assert_ne!(reply[2]["isError"], true, "{:?}", reply[2]);
+    for path in ["cli.ncad", "mcp.ncad"] {
+        let (actual, _) = storage::read(&p.join(path)).unwrap();
+        let s = &actual.sheets[0];
+        let link = s.links.last().unwrap();
+        assert_eq!(link.relation, netcad::Relation::Network);
+        assert_eq!(link.end.owner(), Some(target));
+        let vnic = s.shape(link.start.owner().unwrap()).unwrap();
+        assert_eq!(vnic.name, "vNIC0");
+        assert_ne!(vnic.id, guest.connection.as_ref().unwrap().source);
+        let vm = s.shape(vnic.parent.unwrap()).unwrap();
+        assert_eq!(vm.name, "VM-02");
+        assert_eq!(vm.parent, Some(owner));
+        assert_eq!(link.route, e.sheet().links.last().unwrap().route);
+        assert_eq!(s.shapes.len(), e.sheet().shapes.len());
+    }
+}

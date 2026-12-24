@@ -664,7 +664,10 @@ fn moving_a_wired_host_to_another_sheet_keeps_it_selected_after_confirmation() {
     assert!(app.clip.is_none());
     let moved = app.single().unwrap();
     assert_eq!(app.sheet().shape(moved).unwrap().name, "ESXi-01");
-    assert_eq!(app.sheet().children(moved).count(), 3);
+    assert_eq!(
+        app.sheet().children(moved).count(),
+        before.sheets[1].children(host).count()
+    );
     assert!(app.edit().doc().sheets[1].shape(host).is_err());
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);

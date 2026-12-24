@@ -164,17 +164,17 @@ impl Example {
             "仮想基盤",
             "vSphere    ホストと共有先",
             "標準スイッチはホストごとに管理。分散ポートグループとデータストアは 2 台で共用。",
-            62,
+            72,
         )?;
         let a = self.put("esxi_std", 3, 6, "ESXi-01")?;
-        let b = self.put("esxi_std", 35, 6, "ESXi-02")?;
-        let vds = self.put("vds", 3, 32, "vDS-01")?;
+        let b = self.put("esxi_std", 39, 6, "ESXi-02")?;
+        let vds = self.put("vds", 3, 38, "vDS-01")?;
         self.size(vds, 22, 7)?;
-        let pg = self.inside(vds, "dpg", 6, 36, "dPG-基幹")?;
+        let pg = self.inside(vds, "dpg", 6, 42, "dPG-基幹")?;
         self.size(pg, 16, 2)?;
-        let ds = self.put("datastore", 40, 34, "DS-01   /   NFS")?;
+        let ds = self.put("datastore", 49, 40, "DS-01   /   NFS")?;
         self.size(ds, 20, 3)?;
-        let sw = self.put("switch24", 20, 42, "ToR-01")?;
+        let sw = self.put("switch24", 14, 50, "ToR-01")?;
         for (i, id) in [a, b].into_iter().enumerate() {
             let nic = self.child(id, "vmnic0")?;
             self.wire(
@@ -198,7 +198,7 @@ impl Example {
                 "10G SR",
             )?;
         }
-        self.legend(1, 53, 62)
+        self.legend(1, 61, 72)
     }
     fn network(&mut self) -> Result<()> {
         self.start(

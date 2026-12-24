@@ -519,7 +519,14 @@ impl App {
             for cat in [Category::Network, Category::Physical] {
                 count += self.preset_choices(ui, cat, &query, true);
             }
-            hits.sort_by_key(|(p, _)| !p.uses.iter().any(|&u| Mode::from(u) == mode));
+            let needle = query.to_lowercase();
+            hits.sort_by_key(|(p, _)| {
+                let starts = p.name().to_lowercase().starts_with(&needle);
+                (
+                    !starts,
+                    !starts && !p.uses.iter().any(|&u| Mode::from(u) == mode),
+                )
+            });
             let mut last = None;
             for (part, pack) in hits {
                 let category = pack.unwrap_or(&part.category);
@@ -1187,8 +1194,21 @@ impl App {
         let active = self.tool == tool;
         let saved = self.prefs.favorites.contains(&key);
         let custom = self.catalog.custom(id);
+        let name = part.name();
+        let mut job = eg::text::LayoutJob::simple_singleline(
+            name.into(),
+            FontId::proportional(13.),
+            if active { ACCENT } else { INK },
+        );
+        job.wrap.max_width = (ui.available_width() - 59.).max(24.);
+        job.wrap.max_rows = 2;
+        job.wrap.break_anywhere = true;
+        let text = ui.painter().layout_job(job);
+        let title_height = (text.size().y + 8.).max(32.);
+        let source_height = if custom { 16. } else { 0. };
+
         let (rect, _) = ui.allocate_exact_size(
-            vec2(ui.available_width(), if custom { 44. } else { 32. }),
+            vec2(ui.available_width(), title_height + source_height),
             eg::Sense::hover(),
         );
         let (main, star) = rect.split_left_right_at_x(rect.right() - 24.);
@@ -1226,26 +1246,14 @@ impl App {
             swatch(p, Tool::Draw(shape.kind), icon, color);
         }
         let x = main.left() + 35.;
-        let name = part.name();
-        let mut job = eg::text::LayoutJob::simple_singleline(
-            name.into(),
-            FontId::proportional(13.),
-            if active { ACCENT } else { INK },
-        );
-        job.wrap.max_width = (main.right() - x).max(24.);
-        job.wrap.max_rows = 1;
-        let text = p.layout_job(job);
         p.galley(
-            pos2(
-                x,
-                main.center().y - text.size().y / 2. - if custom { 8. } else { 0. },
-            ),
+            pos2(x, main.top() + (title_height - text.size().y) / 2.),
             text,
             INK,
         );
         if custom {
             p.text(
-                pos2(x, main.center().y + 10.),
+                pos2(x, main.bottom() - 10.),
                 Align2::LEFT_CENTER,
                 self.catalog.source(part),
                 FontId::proportional(10.5),

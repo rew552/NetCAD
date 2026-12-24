@@ -57,7 +57,7 @@
 **参考にした操作**　[draw.io の検索処理](https://github.com/jgraph/drawio/blob/dev/src/main/webapp/js/grapheditor/Sidebar.js#L3228-L3277) と [選択に連動する設定欄](https://github.com/jgraph/drawio/blob/dev/src/main/webapp/js/grapheditor/Format.js#L400-L468) を参考に、配置候補とシート内の検索先を明示する。[yEd のパレット](https://yed.yworks.com/support/manual/palette.html) では線の作成と選択済み要素への適用が別操作。[GNS3 のポート選択](https://github.com/GNS3/gns3-gui/blob/master/gns3/graphics_view.py#L399-L438) から、始点を指定して終点を選ぶ間の仮線表示を取り入れる。[Visio の継承と個別指定](https://learn.microsoft.com/ja-jp/office/client-developer/visio/about-formulas) は NetCAD の既存の参照規則との比較に使う。各製品の固有のジェスチャーや接続制限は持ち込まない。
 
 - [x] **画面の土台を選ぶ**　同じ物理配線図を使って A 案と B 案の操作見本を比較し、A 案を選択。図面の広さを保ちながら、操作名が必要な箇所を見直す。
-- [ ] **現行版との比較**　同じ倍率・表示位置・選択で「10 GbE で vmnic0 から ToR-A へ配線」「選択した 1 本だけ速度を変更」「Esc で配線中止」「登録済みの配線を元に別の設定を保存」「シート内の ESXi-02 を探す」を試す。見える行列数、操作数、スクロール、誤適用を記録。初見の利用者評価は操作見本の動作確認と分ける。
+- [x] **[現行版との比較](../../editor-check.md)**　同じ倍率・表示位置・選択で「10 GbE で vmnic0 から ToR-A へ配線」「選択した 1 本だけ速度を変更」「Esc で配線中止」「登録済みの配線を元に別の設定を保存」「シート内の ESXi-02 を探す」を試す。見える行列数、操作数、スクロール、誤適用を記録。初見の利用者評価は操作見本の動作確認と分ける。
 - [ ] **画面見本**　採用理由と、ラフ・物理・論理・表の各画面を残す。現行 `src/ui/mod.rs` の初期値 1440×900 と最小値 900×600（論理ピクセル）で、空の状態と実際に編集する密度の両方を比べる。狭幅で省く操作名、まとめる低頻度操作、長い名称・数値の確認方法を示す。
 - [ ] **共通の見本**　背景、文字、境界、選択、フォーカス、警告、エラーの色と役割を決める。見出し・本文・数値・補足の書体、太さ、行高、余白、枠、角、アイコンの寸法と線幅、クリックできる範囲を実寸で示す。ボタン、タブ、検索、一覧行、入力欄、メニューについて通常、ホバー、押下、選択、キーボードフォーカス、無効、エラーを該当する範囲で並べる。
 
@@ -126,12 +126,12 @@
 
 対象は `resources/libraries/VMware_vSphere.ncadlib`、`src/parts.rs`、`src/command/{mod,copy,structure}.rs`、`src/ui/catalog.rs`、`src/ui/properties/structure.rs`、`src/integration.rs`、`tests/{parts,structure,integration}.rs`、`src/ui/tests/catalog_ui.rs`。
 
-- [ ] `esxi_internal_paths` で上の標準構成を 2 回配置する。同名 PG の ID は `assert_ne!(pg_a, pg_b)`。VM の vNIC とホストの vmk0 の親、接続先、各 PG の VLAN、vmnic0/1 の割り当てを照合。`cargo test --locked --test parts esxi_internal_paths` で現在の VM 不在を検出。
-- [ ] 空の「ESXi ホスト」は単体として残し、検索最上位の「ESXi 内部ネットワーク」を VM・vNIC・VMkernel NIC・2 PG・vSwitch0・物理 NIC 付きで一括配置できるようにする。vNIC の親は VM、PG の親は vSwitch、vmk0 と vmnic はホスト所属。関係を枠の近さや線名で判定しない。
-- [ ] 「VM を追加」は vNIC を含む組み立て済み部品と接続先候補を表示。既存の `PlacePart` は貼付時に ID を振り直すので、同じ操作内で新 vNIC を参照できるようにする。`Command::PlacePartConnected { part: Box<parts::Part>, parent: Id, source: Id, target: Id }` を追加する案。`source` は定義内の vNIC、`target` は既存 PG。貼付時の新旧 ID 対応を再利用し、実在する端点を接続する。接続先未定の場合は既存の `PlacePart` のみ。部品名で分岐しない。
-- [ ] `add_vm_to_selected_pg_is_atomic` は 1 回の Undo 後に `assert_eq!(editor.doc(), &before)`。選択した PG が既に削除済み、ロック中、容量不足なら元の文書を保つ。GUI、CLI、MCP の結果と単体の部品集を取り込んだ場合を照合する。
-- [ ] `cargo test --locked --test parts --test structure --test integration`、`cargo test --locked --bin netcad catalog_ui` を通す。最初の Mac 試作で、白紙→配置→VM 追加→接続先を変更→Undo→保存再読込を確認して独立コミット。
-- [ ] 現行版・採用した画面案・Mac 試作を同じ図、倍率、選択で並べる。新規配線と既存線の編集で操作数、迷った箇所、誤操作を再比較し、画面案と違う点を記録する。**画面の読みやすさと内部ネットワークの手数を評価してから、製品別の横展開に進む。**
+- [x] `esxi_internal_paths` で上の標準構成を 2 回配置する。同名 PG の ID は `assert_ne!(pg_a, pg_b)`。VM の vNIC とホストの vmk0 の親、接続先、各 PG の VLAN、vmnic0/1 の割り当てを照合。`cargo test --locked --test parts esxi_internal_paths` で現在の VM 不在を検出。
+- [x] 空の「ESXi ホスト」は単体として残し、検索最上位の「ESXi 内部ネットワーク」を VM・vNIC・VMkernel NIC・2 PG・vSwitch0・物理 NIC 付きで一括配置できるようにする。vNIC の親は VM、PG の親は vSwitch、vmk0 と vmnic はホスト所属。関係を枠の近さや線名で判定しない。
+- [x] 「VM を追加」は vNIC を含む組み立て済み部品と接続先候補を表示。既存の `PlacePart` は貼付時に ID を振り直すので、同じ操作内で新 vNIC を参照できるようにする。`Command::PlacePartConnected { part: Box<parts::Part>, parent: Id, source: Id, target: Id }` を追加する案。`source` は定義内の vNIC、`target` は既存 PG。貼付時の新旧 ID 対応を再利用し、実在する端点を接続する。接続先未定の場合は既存の `PlacePart` のみ。部品名で分岐しない。
+- [x] `add_vm_to_selected_pg_is_atomic` は 1 回の Undo 後に `assert_eq!(editor.doc(), &before)`。選択した PG が既に削除済み、ロック中、容量不足なら元の文書を保つ。GUI、CLI、MCP の結果と単体の部品集を取り込んだ場合を照合する。
+- [x] `cargo test --locked --test parts --test structure --test integration`、`cargo test --locked --bin netcad catalog_ui` を通す。最初の Mac 試作で、白紙→配置→VM 追加→接続先を変更→Undo→保存再読込を確認して独立コミット。
+- [x] 現行版・採用した画面案・Mac 試作を同じ図、倍率、選択で並べる。新規配線と既存線の編集で操作数、迷った箇所、誤操作を再比較し、画面案と違う点を記録する。**画面の読みやすさと内部ネットワークの手数を評価してから、製品別の横展開に進む。**
 
 ### 段階 4　線に意味を表示し、離れた線を正しく扱う
 

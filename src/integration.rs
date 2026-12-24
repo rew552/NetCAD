@@ -41,7 +41,7 @@ fn read_parts(path: &Path) -> Result<Option<(parts::Library, String)>> {
 
 fn part_info(p: &parts::Part) -> Value {
     json!({"id":p.id(),"name":p.name(),"category":p.category,"aliases":p.aliases,
-        "additions":p.additions,"bounds":p.bounds(),"shapes":p.drawing.shapes.len(),
+        "uses":p.uses, "template":p.template, "connection":p.connection,"additions":p.additions,"bounds":p.bounds(),"shapes":p.drawing.shapes.len(),
         "ports":p.drawing.shapes.iter().map(|s| s.ports.len()).sum::<usize>()})
 }
 

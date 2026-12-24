@@ -24,6 +24,9 @@ use workspace::Workspace;
 mod dialogs;
 mod library;
 mod properties;
+#[cfg(any(test, feature = "ui-test"))]
+#[path = "../../tests/fixtures/rack.rs"]
+mod rack;
 #[cfg(feature = "ui-test")]
 mod smoke;
 #[cfg(test)]

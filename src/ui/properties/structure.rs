@@ -105,7 +105,164 @@ fn item_name(sheet: &Sheet, shape: &Shape) -> String {
     )
 }
 
+fn target_name(doc: &Document, target: &Shape) -> String {
+    let attrs = doc.attributes(target.preset, &target.attrs);
+    if let Some(vlan) = attrs.get("vlan").filter(|v| !v.is_empty()) {
+        format!("{}  /  VLAN {}", target.name, vlan)
+    } else {
+        target.name.clone()
+    }
+}
+
+fn target_choices(ui: &mut Ui, doc: &Document, sheet: &Sheet, candidates: &[&Shape]) -> Option<Id> {
+    let mut next = None;
+    let filter = menu_filter(ui, candidates.len(), "名前・VLAN・所属で検索");
+    eg::ScrollArea::vertical()
+        .id_salt(&filter)
+        .max_height(225.)
+        .show(ui, |ui| {
+            for &item in candidates {
+                let name = target_name(doc, item);
+                let path = item_name(sheet, item);
+                let haystack = format!("{name} {path}").to_lowercase();
+                if !filter.split_whitespace().all(|s| haystack.contains(s)) {
+                    continue;
+                }
+                ui.push_id(item.id, |ui| {
+                    if let Some(parent) = item.parent.and_then(|id| sheet.shape(id).ok()) {
+                        ui.label(subtle(&format!(
+                            "{}　·　{}",
+                            path_name(sheet, parent),
+                            cell_name(item.bounds.origin())
+                        )));
+                    }
+                    if ui
+                        .add_enabled(!item.locked, eg::Button::new(name))
+                        .on_hover_text(&path)
+                        .on_disabled_hover_text("ロックされています")
+                        .clicked()
+                    {
+                        next = Some(item.id);
+                        ui.close();
+                    }
+                });
+            }
+        });
+    next
+}
+
 impl App {
+    fn connection_actions(
+        &mut self,
+        ui: &mut Ui,
+        sheet: &Sheet,
+        s: &Shape,
+        part: &parts::Part,
+        all: &parts::Library,
+    ) {
+        for addition in part.additions.iter().filter_map(|id| all.get(*id)) {
+            let Some(hint) = &addition.connection else {
+                continue;
+            };
+            ui.push_id(addition.id(), |ui| {
+                choice_menu(
+                    ui,
+                    eg::RichText::new(&hint.action)
+                        .font(bold(13.))
+                        .color(ACCENT),
+                    |ui| {
+                        ui.set_width(285.);
+                        ui.label(emphasis(addition.name()));
+                        catalog::preview(ui, addition, 92.);
+                        let targets = hint.candidates(sheet, s.id);
+                        if !targets.is_empty() {
+                            ui.label(subtle("接続先を選択"));
+                            if let Some(target) =
+                                target_choices(ui, self.edit().doc(), sheet, &targets)
+                            {
+                                self.place_with_target(
+                                    addition.id(),
+                                    Point::default(),
+                                    Some(s.id),
+                                    Some(target),
+                                );
+                            }
+                        }
+                        ui.separator();
+                        if menu(ui, "未接続で追加", "") {
+                            self.place_part(addition.id(), Point::default(), Some(s.id));
+                        }
+                    },
+                );
+            });
+        }
+        let (Some(parent), Some(hint)) = (s.parent, part.connection.as_ref()) else {
+            return;
+        };
+        let Some(source_part) = part.drawing.shape(hint.source).ok().and_then(|s| s.part) else {
+            return;
+        };
+        let targets = hint.candidates(sheet, parent);
+        if targets.is_empty() {
+            return;
+        }
+        for nic in sheet.children(s.id).filter(|n| n.part == Some(source_part)) {
+            let mut wires = sheet.links.iter().filter(|l| {
+                l.relation == hint.relation
+                    && (l.start.owner() == Some(nic.id) || l.end.owner() == Some(nic.id))
+            });
+            let wire = wires.next();
+            if wires.next().is_some() {
+                continue;
+            }
+            let forward = wire.is_none_or(|l| l.start.owner() == Some(nic.id));
+            let existing = wire
+                .and_then(|l| {
+                    if forward {
+                        l.end.owner()
+                    } else {
+                        l.start.owner()
+                    }
+                })
+                .and_then(|id| sheet.shape(id).ok());
+            let name = existing
+                .map(|s| target_name(self.edit().doc(), s))
+                .unwrap_or_else(|| "未接続".into());
+            ui.label(subtle(&format!("{} の接続先", nic.name)));
+            ui.add_enabled_ui(!nic.locked && !wire.is_some_and(|l| l.locked), |ui| {
+                let menu = eg::ComboBox::from_id_salt(("adapter", nic.id))
+                    .width(ui.available_width() - 4.)
+                    .selected_text(name)
+                    .show_ui(ui, |ui| {
+                        ui.set_width(285.);
+                        target_choices(ui, self.edit().doc(), sheet, &targets)
+                    });
+                if let Some(target) = menu.inner.flatten()
+                    && existing.is_none_or(|s| s.id != target)
+                    && let Ok(next) = sheet.shape(target)
+                {
+                    let mut link = wire.cloned().unwrap_or_else(|| {
+                        Link::new(
+                            nic.anchor_towards(next.bounds.center()),
+                            next.anchor_towards(nic.bounds.center()),
+                        )
+                    });
+                    link.relation = hint.relation;
+                    let end = next.anchor_towards(nic.bounds.center());
+                    if forward {
+                        link.end = end;
+                    } else {
+                        link.start = end;
+                    }
+                    self.exec(if wire.is_some() {
+                        Command::UpdateLink { link }
+                    } else {
+                        Command::AddLink { link }
+                    });
+                }
+            });
+        }
+    }
     fn select_and_focus(&mut self, id: Id) {
         self.objects(vec![id], None);
         self.focus_selection();
@@ -139,6 +296,9 @@ impl App {
     pub(super) fn structure_fields(&mut self, ui: &mut Ui, s: &Shape, sheet: &Sheet) {
         let all = self.catalog.all.clone();
         let definition = s.part.and_then(|id| all.get(id));
+        if let Some(part) = definition {
+            self.connection_actions(ui, sheet, s, part, &all);
+        }
         let children: Vec<_> = sheet.children(s.id).collect();
         ui.add_space(3.);
         ui.separator();

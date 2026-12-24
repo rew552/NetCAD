@@ -65,8 +65,21 @@ impl Bundled {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct Connection {
+    /// The action belongs to a part that can be added inside an assembly.
+    pub action: String,
+    /// Shape in the definition, before the insertion re-keys all objects.
+    pub source: Id,
+    pub targets: Vec<Id>,
+    pub relation: Relation,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Part {
     pub category: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<Connection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uses: Vec<DiagramUse>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -113,6 +126,25 @@ fn resources(s: &Sheet) -> (HashSet<Id>, HashSet<Id>) {
     (presets, assets)
 }
 
+impl Connection {
+    /// Only direct or nested components of this assembly. A different host
+    /// may have a port group with the same name and VLAN number.
+    pub fn candidates<'a>(&self, sheet: &'a Sheet, parent: Id) -> Vec<&'a Shape> {
+        let local = sheet.with_contents(&[parent]);
+        let targets: HashSet<_> = self.targets.iter().copied().collect();
+        sheet
+            .shapes
+            .iter()
+            .filter(|s| {
+                s.id != parent
+                    && s.kind == Kind::Device
+                    && local.contains(&s.id)
+                    && s.part.is_some_and(|k| targets.contains(&k))
+            })
+            .collect()
+    }
+}
+
 impl Part {
     pub fn id(&self) -> Id {
         self.drawing.id
@@ -149,6 +181,7 @@ impl Part {
             category: category.trim().to_owned(),
             uses: vec![],
             template: false,
+            connection: None,
             aliases: vec![],
             additions: vec![],
             drawing,
@@ -216,6 +249,21 @@ impl Part {
             "図形を選択してください。セルは部品に含められません"
         );
         self.document().validate()?;
+        if let Some(hint) = &self.connection {
+            validation::text(&hint.action, 48)?;
+            ensure!(
+                !hint.action.trim().is_empty() && !hint.action.contains(['\r', '\n']),
+                "追加操作の名前を入力してください"
+            );
+            ensure!(
+                d.shape(hint.source)?.kind == Kind::Device,
+                "追加部品の接続元を確認してください"
+            );
+            ensure!(
+                !hint.targets.is_empty() && validation::unique(&hint.targets),
+                "接続先候補を確認してください"
+            );
+        }
         let (presets, assets) = resources(d);
         ensure!(
             presets.len() == self.presets.len() && assets.len() == self.assets.len(),
@@ -229,6 +277,11 @@ impl Part {
             .iter()
             .copied()
             .chain(self.drawing.shapes.iter().filter_map(|s| s.part))
+            .chain(
+                self.connection
+                    .iter()
+                    .flat_map(|hint| hint.targets.iter().copied()),
+            )
     }
 
     pub fn matches(&self, query: &str) -> bool {
@@ -419,6 +472,11 @@ impl Library {
             p.drawing.id = map(p.id());
             for id in &mut p.additions {
                 *id = map(*id);
+            }
+            if let Some(hint) = &mut p.connection {
+                for id in &mut hint.targets {
+                    *id = map(*id);
+                }
             }
             for s in &mut p.drawing.shapes {
                 s.part = s.part.map(map);

@@ -299,3 +299,102 @@ fn visual_states_keep_sheet_search_and_focus_when_resizing() {
     assert_eq!(app.lib.find, "ESXi-02");
     assert!(app.view.inline.is_none());
 }
+
+#[test]
+fn drawing_from_a_selected_dac_matches_the_rack_design() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.prefs.mode = Mode::Physical;
+    let (id, a, b) = rack::rack(&mut app.ws.editor);
+    app.objects(vec![id], None);
+    app.view.fit = false;
+    app.prefs.zoom = 1.;
+    let paint = |app: &mut App, events| draw_ui_size(app, &ctx, vec2(1440., 900.), events);
+    let tap = |app: &mut App, p| {
+        paint(app, vec![eg::Event::PointerMoved(p), pointer(p, true)]);
+        paint(app, vec![pointer(p, false)]);
+        paint(app, vec![]);
+    };
+    for _ in 0..4 {
+        paint(&mut app, vec![]);
+    }
+    let original = app.edit().snapshot();
+    let map = app.view.map.unwrap();
+    let out = paint(&mut app, vec![]);
+    let speed = control(&out, "速度", |p| p.x > 1100.);
+    tap(&mut app, pos2(map.zone.right() + 242., speed.y));
+    let out = paint(&mut app, vec![]);
+    tap(&mut app, control(&out, "25GbE", |p| p.x > 1100.));
+    assert_eq!(app.sheet().links[0].attrs["speed"], "25GbE");
+    assert_eq!(app.sheet().links[1..], original.sheets[0].links[1..]);
+    app.history(false);
+    app.objects(vec![id], None);
+    assert_eq!(app.edit().snapshot(), original);
+    let p = map.point(app.sheet().resolve(&a).unwrap().0);
+    let q = map.point(app.sheet().resolve(&b).unwrap().0);
+    assert!(map.zone.contains(p) && map.zone.contains(q));
+    for cancel in [true, false] {
+        let out = paint(&mut app, vec![]);
+        tap(&mut app, control(&out, "10GbE", |p| p.x < 270.));
+        assert_eq!(app.edit().snapshot(), original);
+        tap(&mut app, p);
+        assert_eq!(app.view.wire, Some(a.clone()));
+        if cancel {
+            paint(&mut app, vec![pressed(eg::Key::Escape, Default::default())]);
+            assert!(app.view.wire.is_none());
+            assert_eq!(app.edit().snapshot(), original);
+        } else {
+            tap(&mut app, q);
+        }
+    }
+    assert_eq!(app.sheet().links.len(), 4);
+    let l = &app.sheet().links[3];
+    assert_eq!((&l.start, &l.end), (&a, &b));
+    assert_eq!(
+        app.edit().doc().attributes(l.preset, &l.attrs)["speed"],
+        "10GbE"
+    );
+    assert_eq!(app.sheet().links[..3], original.sheets[0].links);
+    let out = paint(&mut app, vec![]);
+    let pos = control(&out, "シート内を検索", |p| p.y < 106.);
+    tap(&mut app, pos);
+    paint(&mut app, vec![eg::Event::Text("ESXi-02".into())]);
+    let out = paint(&mut app, vec![]);
+    tap(
+        &mut app,
+        control(&out, "ESXi-02", |p| p.x < 275. && p.y > 220.),
+    );
+    assert_eq!(app.single(), Some(app.sheet().shapes[3].id));
+}
+
+#[test]
+fn narrow_search_can_read_the_full_assembly_name() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.prefs.mode = Mode::Logical;
+    app.lib.query = "ESXi".into();
+    for _ in 0..4 {
+        draw_ui_size(&mut app, &ctx, vec2(900., 600.), vec![]);
+    }
+    let out = draw_ui_size(&mut app, &ctx, vec2(900., 600.), vec![]);
+    let (f, clip) = out
+        .shapes
+        .iter()
+        .find_map(|s| {
+            if let eg::Shape::Text(t) = &s.shape
+                && t.galley.text() == "ESXi 内部ネットワーク"
+                && t.pos.x < 235.
+            {
+                Some((t, s.clip_rect))
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert!(!f.galley.elided);
+    assert!(clip.contains_rect(eg::Rect::from_min_size(f.pos, f.galley.size())));
+    let blank = control(&out, "ESXi ホスト", |p| p.x < 235.);
+    assert!(blank.y > f.pos.y + f.galley.size().y + 6.);
+}

@@ -46,6 +46,12 @@ pub enum Command {
         at: Option<Point>,
         parent: Option<Id>,
     },
+    PlacePartConnected {
+        part: Box<parts::Part>,
+        parent: Id,
+        source: Id,
+        target: Id,
+    },
     SetParent {
         id: Id,
         parent: Option<Id>,
@@ -246,6 +252,7 @@ impl State {
                 | UpdateShape { .. }
                 | SetParent { .. }
                 | PlacePart { .. }
+                | PlacePartConnected { .. }
                 | Delete { .. }
                 | Move { .. }
                 | Resize { .. }
@@ -268,6 +275,7 @@ impl State {
                     c,
                     Move { .. }
                         | PlacePart { .. }
+                        | PlacePartConnected { .. }
                         | UpdateShape { .. }
                         | Resize { .. }
                         | SetParent { .. }
@@ -333,31 +341,13 @@ impl State {
                 start,
                 count,
             } => doc.sheets[i].add_ports(*shape, *side, prefix, start, *count)?,
-            PlacePart { part, at, parent } => {
-                let data = part.prepare(doc)?;
-                let sheet = &mut doc.sheets[i];
-                let to = if let Some(owner) = parent {
-                    at.unwrap_or(sheet.next_slot(*owner)?)
-                } else {
-                    at.unwrap_or_default()
-                };
-                let first = sheet.shapes.len();
-                sheet.paste(&data, to, 0)?;
-                if let Some(owner) = parent {
-                    sheet
-                        .shapes
-                        .iter_mut()
-                        .find(|s| s.id == *owner)
-                        .unwrap()
-                        .container = true;
-                    for s in &mut sheet.shapes[first..] {
-                        if s.parent.is_none() {
-                            s.parent = Some(*owner);
-                        }
-                    }
-                    sheet.make_room(*owner)?;
-                }
-            }
+            PlacePart { part, at, parent } => doc.insert_part(i, part, *at, *parent, None)?,
+            PlacePartConnected {
+                part,
+                parent,
+                source,
+                target,
+            } => doc.insert_part(i, part, None, Some(*parent), Some((*source, *target)))?,
             SetParent { id, parent } => doc.sheets[i].set_parent(*id, *parent)?,
             SetPorts {
                 shape,

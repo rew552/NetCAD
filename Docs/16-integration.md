@@ -58,6 +58,8 @@ MCPがローカルで動作していても、接続先のエージェントが�
 
 CLI と MCP の inspect、search は文書と `.ncadlib` を区別する。利用者の部品フォルダーを暗黙に参照しない。呼び出し元が検査した部品を `place_part` に渡す。端末にない部品も同じコマンドで配置できる。`set_parent` で取り付けと取り外し、リンクの `relation` で物理配線・論理接続・利用関係を指定する。
 
+`place_part_connected` は `part` と追加先 `parent`、部品定義内の接続元 `source`、図上の接続先 `target` を受け取る。`source` は `part.connection.source` と一致させる。配置時に変わる ID を事前に推測する必要はない。対象がなくなった場合などは挿入全体を取り消す。未接続のまま追加する場合は `place_part` を使う。
+
 [CLI の例](cli.md)と[公式 SDK を用いた試験](../tests/mcp_client.py)で、追加後に割り当てられた ID の取得方法と、不正な所属変更を含むバッチの取り消しを確認できる。
 
 ## 受け入れ条件

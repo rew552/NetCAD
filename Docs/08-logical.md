@@ -25,6 +25,12 @@ VRFやセキュリティゾーンなどは、必要に応じて領域や自由�
 タグは6個ごとに折り返す。シート上に同じ色の異なるネットワーク定義が混在する場合はVLAN番号や短い名称を表示する。番号や名称でも区別しにくい場合は、凡例と選択欄にも同じ識別番号を表示する（[判断D43](decisions.md)）。トランクはネットワーク定義IDの集合を参照し、同じIDの重複は除くが、同じVLAN IDを持つ異なる定義は区別する。
 Native VLAN、Untagged VLAN、Accessモード、タグ付け方式の設定管理は初期対象外。トランク設定は論理UIの主要機能とするが、シート種別による制限はない。
 
+## 仮想ホストの内部
+
+標準スイッチはホストごとに置く。VM の仮想 NIC とホストの VMkernel NIC はそれぞれの所有元に置き、ポートグループへ論理接続する。VLAN は PG の属性、物理 NIC はホストの部品とし、スイッチへの割り当てと筐体外への物理配線を分ける。名前だけが一致する別ホストの PG は共用しない。複数の上り回線を置いても運用時の有効経路や LAG は確定しない。
+
+モデルの照合には Broadcom の [標準スイッチ](https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.host.VirtualSwitch.html)、[PG の設定](https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.host.PortGroup.Specification.html)、[ホスト仮想 NIC](https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.host.VirtualNic.html) を使用した。
+
 ## 対象外
 物理リンクやLAGとの自動同期・対応付け、VLAN/ルーティングの設計妥当性検証、IPAM、ルーティング設定生成。物理上の同一構成を別シートに描いても自動で変更しない。
 

@@ -1,7 +1,7 @@
 use crate::*;
 use std::collections::HashMap;
 impl Sheet {
-    pub(super) fn remap_ids(&mut self) -> Result<()> {
+    pub(super) fn remap_ids(&mut self) -> Result<HashMap<Id, Id>> {
         let ids: HashMap<_, _> = self
             .order
             .iter()
@@ -68,7 +68,7 @@ impl Sheet {
                 endpoint(&mut leg.end)?;
             }
         }
-        Ok(())
+        Ok(ids)
     }
 }
 use std::collections::HashSet;
@@ -265,7 +265,12 @@ impl Sheet {
         self.sort_cells();
         Ok(())
     }
-    pub(super) fn paste(&mut self, data: &Fragment, to: Point, step: u32) -> Result<()> {
+    pub(super) fn paste(
+        &mut self,
+        data: &Fragment,
+        to: Point,
+        step: u32,
+    ) -> Result<HashMap<Id, Id>> {
         ensure!(
             data.area.valid() && to.cell(),
             "貼り付け範囲を確認してください"
@@ -278,7 +283,7 @@ impl Sheet {
         let delta = to.delta(data.area.origin());
         self.paste_cells(data, delta)?;
         let mut src = data.content.clone();
-        src.remap_ids()?;
+        let ids = src.remap_ids()?;
         for s in &mut src.shapes {
             s.bounds = s.bounds.shifted(delta);
             if step > 0 && s.name.parse::<std::net::IpAddr>().is_err() {
@@ -302,7 +307,7 @@ impl Sheet {
         self.breakouts.extend(src.breakouts);
         self.groups.extend(src.groups);
         self.order.extend(src.order);
-        Ok(())
+        Ok(ids)
     }
     pub(super) fn repeat(
         &mut self,

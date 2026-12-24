@@ -153,7 +153,17 @@ fn obstacle(s: &Shape) -> Option<Block> {
     // The lower grid line remains available for the first row of inner ports.
     let bounds = if s.container {
         let center = s.center_box();
-        rect(center.x, center.y, center.w, (s.heading_rows() - 1).max(1))
+        // A left-aligned switch can leave clear lanes to its internal ports.
+        // Without the document's preset, reserve the full heading when its
+        // effective size or alignment could be inherited.
+        let width = if s.style.align == Some(Align::Left) && s.preset.is_none() {
+            let icon = !s.hide_icon && (!s.icon.is_empty() || s.asset.is_some());
+            (geometry::columns(&s.central_label(None), s.font_size(None, 14)) + 2 * i32::from(icon))
+                .min(center.w)
+        } else {
+            center.w
+        };
+        rect(center.x, center.y, width, (s.heading_rows() - 1).max(1))
     } else {
         s.bounds
     };

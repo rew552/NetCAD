@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 45;
+const CAMPUS: usize = 47;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const WARMUP: u32 = 30;
@@ -260,10 +260,10 @@ impl eframe::App for Capture {
                     self.app.prefs.mode = Mode::Logical;
                     self.app.lib.query = "vsphere".into();
                     for (name, at) in [
-                        ("標準スイッチ構成", pt(2, 3)),
-                        ("標準スイッチ構成", pt(34, 3)),
-                        ("分散スイッチ vDS", pt(5, 28)),
-                        ("共有データストア", pt(40, 28)),
+                        ("ESXi 内部ネットワーク", pt(2, 3)),
+                        ("ESXi 内部ネットワーク", pt(34, 3)),
+                        ("分散スイッチ vDS", pt(5, 33)),
+                        ("共有データストア", pt(40, 33)),
                     ] {
                         let id = self
                             .app
@@ -517,6 +517,44 @@ impl eframe::App for Capture {
                         }
                         self.app.view.fit = true;
                     }
+                }
+                45 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let (id, _, _) = rack::rack(&mut self.app.ws.editor);
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = false;
+                    self.app.prefs.zoom = 1.;
+                }
+                46 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "ESXi".into();
+                    let key = |name: &str| {
+                        self.app
+                            .catalog
+                            .all
+                            .parts
+                            .iter()
+                            .find(|p| p.name() == name)
+                            .unwrap()
+                            .id()
+                    };
+                    let (host, vm) = (key("ESXi 内部ネットワーク"), key("VM と仮想 NIC"));
+                    self.app.place_part(host, pt(1, 1), None);
+                    let owner = self.app.single();
+                    let target = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.name == "PG-業務")
+                        .unwrap()
+                        .id;
+                    self.app
+                        .place_with_target(vm, Point::default(), owner, Some(target));
+                    self.app.view.fit = true;
                 }
                 COMPOSITE => {
                     self.app = App::default();

@@ -446,7 +446,7 @@ fn connect_to_shared_storage_from_inspector_and_release_only_that_end() {
 #[test]
 fn product_templates_still_place_directly_from_global_search_and_offer_children() {
     for (query, name, count, links, add) in [
-        ("vSphere", "標準スイッチ構成", 5, 2, "VMkernel NIC"),
+        ("vSphere", "ESXi 内部ネットワーク", 9, 4, "VMkernel NIC"),
         (
             "vSphere 構成",
             "分散スイッチ構成",
@@ -486,7 +486,7 @@ fn product_templates_still_place_directly_from_global_search_and_offer_children(
 #[test]
 fn product_shelves_offer_direct_placement_and_resolve_the_same_portable_pack() {
     for (pack, template) in [
-        ("VMware vSphere", "標準スイッチ構成"),
+        ("VMware vSphere", "ESXi 内部ネットワーク"),
         ("Microsoft Hyper-V", "外部スイッチ構成"),
         ("NetApp ONTAP", "ONTAP 2ノード構成"),
     ] {
@@ -1109,4 +1109,93 @@ fn wire_tracking_and_speed_options_remain_local_to_their_target() {
     );
     click_label(&mut app, &ctx, "定義の値に戻す", |p| p.x > 1100.);
     assert!(!app.sheet().links[1].attrs.contains_key("speed"));
+}
+
+#[test]
+fn add_vm_to_selected_pg_from_inspector_and_retarget_then_save() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    click_label(&mut app, &ctx, "論理構成図", |p| p.y < 54.);
+    click_label(&mut app, &ctx, "機器・配線を検索", |p| p.x < 270.);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("ESXi".into())]);
+    let label = label_position(&mut app, &ctx, "ESXi 内部ネットワーク", |p| {
+        p.x < 270.
+    });
+    let blank = label_position(&mut app, &ctx, "ESXi ホスト", |p| p.x < 270.);
+    assert!(label.y < blank.y);
+    click(&mut app, &ctx, label);
+    let at = app.view.map.unwrap().point(pt(1, 1));
+    click(&mut app, &ctx, at);
+    let owner = app.single().unwrap();
+    let before = app.edit().snapshot();
+    click_label(&mut app, &ctx, "VM を追加", |p| p.x > 1080.);
+    click_label(&mut app, &ctx, "PG-業務  /  VLAN 20", |p| p.x > 830.);
+    let new = app.single().unwrap();
+    assert_eq!(app.sheet().shape(new).unwrap().parent, Some(owner));
+    let nic = app.sheet().children(new).next().unwrap().id;
+    let target = |app: &App| {
+        app.sheet()
+            .links
+            .iter()
+            .find(|l| l.start.owner() == Some(nic))
+            .unwrap()
+            .end
+            .owner()
+            .unwrap()
+    };
+    let first = target(&app);
+    assert_eq!(app.sheet().shape(first).unwrap().attrs["vlan"], "20");
+    let connected = app.edit().snapshot();
+    click_label(&mut app, &ctx, "PG-業務  /  VLAN 20", |p| p.x > 1100.);
+    click_label(&mut app, &ctx, "PG-管理  /  VLAN 10", |p| p.x > 830.);
+    assert_eq!(app.sheet().shape(target(&app)).unwrap().attrs["vlan"], "10");
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), connected);
+    let path = dir.path().join("ESXi.ncad");
+    app.ws.save_as(&path, None).unwrap();
+    let (again, _) = Workspace::open(&path).unwrap();
+    assert_eq!(again.editor.snapshot(), connected);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+    app.objects(vec![owner], None);
+    click_label(&mut app, &ctx, "VM を追加", |p| p.x > 1080.);
+    click_label(&mut app, &ctx, "未接続で追加", |p| p.x > 830.);
+    assert_eq!(app.sheet().links, before.sheets[0].links);
+    assert_eq!(app.sheet().shapes.len(), before.sheets[0].shapes.len() + 2);
+}
+
+#[test]
+fn inserting_a_large_assembly_off_center_and_recapturing_its_guest() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    let part = app
+        .catalog
+        .all
+        .parts
+        .iter()
+        .find(|p| p.name() == "ESXi 内部ネットワーク")
+        .unwrap()
+        .id();
+    app.place_part(part, pt(12, 10), None);
+    for _ in 0..3 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    let map = app.view.map.unwrap();
+    let host = app.sheet().shape(app.single().unwrap()).unwrap();
+    assert!(map.zone.contains_rect(map.rect(host.bounds.into())));
+    let guest = app
+        .sheet()
+        .children(host.id)
+        .find(|s| s.name == "VM-01")
+        .unwrap()
+        .id;
+    app.objects(vec![guest], None);
+    app.register_selection();
+    let Some(Dialog::Library(LibraryAction::Register { part, .. })) = &app.dialog else {
+        panic!("登録画面がありません")
+    };
+    let hint = part.connection.as_ref().unwrap();
+    assert_eq!(part.drawing.shape(hint.source).unwrap().name, "vNIC0");
+    assert_eq!(hint.action, "VM を追加");
+    part.validate().unwrap();
 }
