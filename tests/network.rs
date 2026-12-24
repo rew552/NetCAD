@@ -944,9 +944,11 @@ fn trunk_labels_distinguish_same_color_networks_across_links_and_follow_edits() 
     let desc = labels(&edit, legend.id);
     assert_ne!(p, q);
     for tag in [&p[0], &q[0]] {
+        assert!(tag.contains("VLAN 10"), "{tag}");
+        let key = tag.split_whitespace().last().unwrap();
         assert!(
-            desc.iter().any(|line| line.contains(tag)),
-            "{tag:?} {desc:?}"
+            desc.iter().any(|line| line.contains(key)),
+            "{key:?} {desc:?}"
         );
     }
     b.style.stroke = Some("#51B8A5".into());
@@ -955,7 +957,9 @@ fn trunk_labels_distinguish_same_color_networks_across_links_and_follow_edits() 
         confirm: true,
     }])
     .unwrap();
-    assert!(labels(&edit, first.id).is_empty() && labels(&edit, second.id).is_empty());
+    // Changing color must not erase the two different printed identities.
+    assert_eq!(p, labels(&edit, first.id));
+    assert_eq!(q, labels(&edit, second.id));
 }
 
 #[test]
@@ -1020,4 +1024,244 @@ fn an_explicit_link_definition_takes_priority_and_an_unchanged_save_needs_no_con
     assert_eq!(e.snapshot(), before);
     assert!(e.undo());
     assert!(e.sheet().empty());
+}
+
+fn link_text(scene: &render::Scene, id: Id) -> String {
+    scene
+        .items
+        .iter()
+        .find(|i| i.id == id)
+        .unwrap()
+        .parts
+        .iter()
+        .filter_map(|p| match &p.geom {
+            render::Geometry::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+fn numbered_vlan(v: u16) -> Preset {
+    Preset {
+        id: Id::new_v4(),
+        name: format!("系統 {v}"),
+        category: Category::Network,
+        attrs: [("vlan".into(), v.to_string())].into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn link_label_includes_meaning() {
+    let mut e = Editor::new();
+    let mut l = Link::new(Endpoint::free(1, 5), Endpoint::free(32, 5));
+    l.name = "東棟".into();
+    l.preset = Some(
+        e.doc()
+            .presets
+            .iter()
+            .find(|p| p.name == "10GbE")
+            .unwrap()
+            .id,
+    );
+    l.attrs = [
+        ("medium".into(), "DAC".into()),
+        ("notes".into(), "長い備考".into()),
+    ]
+    .into();
+    let (a, b) = (numbered_vlan(10), numbered_vlan(20));
+    l.trunk = vec![a.id, b.id];
+    e.apply(&[AddPreset { preset: a }, AddPreset { preset: b }, link(&l)])
+        .unwrap();
+    let title = link_text(&render::render(e.sheet(), e.doc()), l.id);
+    assert!(
+        title.contains("10 GbE") && title.contains("DAC") && title.contains("東棟"),
+        "{title}"
+    );
+    assert!(
+        title.contains("VLAN 10, 20") && title.contains("トランク"),
+        "{title}"
+    );
+    assert!(!title.contains("長い備考"));
+    l.attrs.insert("speed".into(), "25GbE".into());
+    l.show_details = true;
+    e.apply(&[UpdateLink { link: l.clone() }]).unwrap();
+    let t = link_text(&render::render(e.sheet(), e.doc()), l.id);
+    assert!(t.contains("25 GbE") && !t.contains("10 GbE") && t.contains("長い備考"));
+    let mut plain = Link::new(Endpoint::free(1, 8), Endpoint::free(32, 8));
+    plain.relation = Relation::Network;
+    plain.name = "管理".into();
+    e.apply(&[link(&plain)]).unwrap();
+    assert_eq!(
+        link_text(&render::render(e.sheet(), e.doc()), plain.id),
+        "管理"
+    );
+}
+
+#[test]
+fn link_label_avoids_intersections_objects_and_previous_text() {
+    use render::*;
+    let mut e = Editor::new();
+    let mut l = Link::new(Endpoint::free(1, 5), Endpoint::free(33, 5));
+    l.attrs.insert("speed".into(), "10GbE".into());
+    let mut v = Link::new(Endpoint::free(17, 1), Endpoint::free(17, 13));
+    v.attrs.insert("vlan".into(), "20".into());
+    v.relation = Relation::Network;
+    let mut tiny = Link::new(Endpoint::free(3, 9), Endpoint::free(4, 9));
+    tiny.name = "短い配線でも名称を省略しない".into();
+    let obstacle = Shape::new(Kind::Rectangle, "障害物", rect(5, 7, 12, 4));
+    e.apply(&[add(&obstacle), link(&l), link(&v), link(&tiny)])
+        .unwrap();
+    let doc = e.snapshot();
+    let scene = render(e.sheet(), e.doc());
+    let mut seen = vec![
+        Frame::from(obstacle.bounds),
+        frame(17. * 24. - 3., 5. * 24. - 3., 6., 6.),
+    ];
+    for i in scene.items.iter().filter(|i| i.id != obstacle.id) {
+        for p in i
+            .parts
+            .iter()
+            .filter(|p| matches!(p.geom, Geometry::Text { .. }))
+        {
+            let a = p.frame;
+            assert!(a.x >= 0. && a.y >= 0.);
+            assert!(
+                seen.iter().all(|b| a.right() <= b.x
+                    || b.right() <= a.x
+                    || a.bottom() <= b.y
+                    || b.bottom() <= a.y),
+                "{a:?}  {seen:?}"
+            );
+            seen.push(a);
+        }
+    }
+    assert!(seen.len() >= 5);
+    assert!(link_text(&scene, tiny.id).contains(&tiny.name));
+    assert!(
+        scene
+            .items
+            .iter()
+            .find(|i| i.id == tiny.id)
+            .unwrap()
+            .parts
+            .iter()
+            .any(|p| p.name == "引き出し線")
+    );
+    assert_eq!(e.snapshot(), doc);
+}
+
+#[test]
+fn link_label_ranges_do_not_merge_duplicate_vlans_or_drop_names_without_a_legend() {
+    let mut e = Editor::new();
+    let mut l = Link::new(Endpoint::free(1, 6), Endpoint::free(21, 6));
+    let mut ops = vec![];
+    for n in [
+        10, 11, 12, 13, 13, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42,
+    ] {
+        let preset = numbered_vlan(n);
+        l.trunk.push(preset.id);
+        ops.push(AddPreset { preset });
+    }
+    let name = Preset {
+        id: Id::new_v4(),
+        name: "開発用".into(),
+        category: Category::Network,
+        ..Default::default()
+    };
+    l.trunk.push(name.id);
+    ops.push(AddPreset { preset: name });
+    ops.push(link(&l));
+    e.apply(&ops).unwrap();
+    let title = render::link_label(e.doc(), &l);
+    assert!(
+        title.contains("VLAN 10–13, 13 #") && title.contains("開発用"),
+        "{title}"
+    );
+    let scene = render::render(e.sheet(), e.doc());
+    let parts = &scene.items[0].parts;
+    assert!(parts.iter().any(|p| p.name == "引き出し線"));
+    assert!(parts.iter().any(|p| p.name == "対応記号"));
+    let printed = link_text(&scene, l.id).replace('\n', "");
+    assert!(printed.contains(&title), "{printed:?}");
+    assert_eq!(printed.matches("[1]").count(), 2);
+    assert_eq!(e.sheet().links[0].trunk, l.trunk);
+    let snapshot = e.snapshot();
+    l.hide_summary = true;
+    l.name = "搬送".into();
+    e.apply(&[UpdateLink { link: l.clone() }]).unwrap();
+    assert_eq!(link_text(&render::render(e.sheet(), e.doc()), l.id), "搬送");
+    let again = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    assert_eq!(again, *e.doc());
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), snapshot);
+}
+
+#[test]
+fn link_label_storage_follows_target_rename_and_network_has_no_guessed_speed() {
+    let mut e = Editor::new();
+    let mut volume = dev("vol_data", 22, 1);
+    let mut storage = Link::new(Endpoint::free(1, 2), volume.anchor_towards(pt(1, 2)));
+    storage.relation = Relation::Storage;
+    storage.attrs.insert("protocol".into(), "NFS".into());
+    e.apply(&[add(&volume), link(&storage)]).unwrap();
+    assert_eq!(render::link_label(e.doc(), &storage), "NFS  vol_data");
+    volume.name = "vol_112".into();
+    e.apply(&[UpdateShape { shape: volume }]).unwrap();
+    assert_eq!(render::link_label(e.doc(), &storage), "NFS  vol_112");
+    let mut logical = storage.clone();
+    logical.relation = Relation::Network;
+    logical.preset = e
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "業務系")
+        .map(|p| p.id);
+    logical.attrs.clear();
+    assert_eq!(render::link_label(e.doc(), &logical), "業務系");
+}
+
+#[test]
+fn logical_line_respects_the_registered_stroke_and_its_override() {
+    let mut e = Editor::new();
+    let mut p = numbered_vlan(20);
+    p.style.dashed = Some(false);
+    let mut l = Link::new(Endpoint::free(1, 2), Endpoint::free(14, 2));
+    l.relation = Relation::Network;
+    l.preset = Some(p.id);
+    e.apply(&[AddPreset { preset: p }, link(&l)]).unwrap();
+    assert_eq!(l.display_style(e.doc()).dashed, Some(false));
+    l.style.dashed = Some(true);
+    assert_eq!(l.display_style(e.doc()).dashed, Some(true));
+}
+
+#[test]
+fn example_trunk_clear_keeps_the_logical_path_and_removes_the_derived_title() {
+    let d = sample::example().unwrap();
+    let sheet = &d.sheets[1];
+    assert!(sheet.links.iter().all(|l| l.relation == Relation::Network));
+    let mut trunk = sheet
+        .links
+        .iter()
+        .find(|l| !l.trunk.is_empty())
+        .unwrap()
+        .clone();
+    assert!(render::link_label(&d, &trunk).contains("トランク"));
+    trunk.trunk.clear();
+    assert!(!render::link_label(&d, &trunk).contains("トランク"));
+}
+
+#[test]
+fn readable_labels_beside_parallel_wires_need_no_numbered_callout() {
+    let mut e = Editor::new();
+    for x in [5, 6] {
+        let mut l = Link::new(Endpoint::free(x, 3), Endpoint::free(x, 12));
+        l.attrs.insert("speed".into(), "100GbE".into());
+        e.apply(&[link(&l)]).unwrap();
+    }
+    let scene = render::render(e.sheet(), e.doc());
+    for item in &scene.items {
+        assert_eq!(link_text(&scene, item.id), "100 GbE");
+        assert!(item.parts.iter().all(|p| p.name != "引き出し線"));
+    }
 }

@@ -247,7 +247,21 @@ fn cli_reports_moved_device_and_following_links_and_finds_effective_network_attr
     assert_eq!(diff["added"], json!([]));
     let matches = run(&["search", "campus.ncad", "192.0.2.0/24"]);
     let hits = matches["matches"].as_array().unwrap();
-    for name in ["業務系", "業務ネットワーク", "トランク", "凡例"] {
+    let trunk = doc.sheets[1]
+        .links
+        .iter()
+        .find(|l| !l.trunk.is_empty())
+        .unwrap();
+    assert!(hits.iter().any(|hit| hit["id"] == json!(trunk.id)));
+    let by_label = run(&["search", "campus.ncad", "トランク"]);
+    assert!(
+        by_label["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|hit| hit["id"] == json!(trunk.id))
+    );
+    for name in ["業務系", "業務ネットワーク", "凡例"] {
         assert!(hits.iter().any(|hit| hit["name"] == name), "missing {name}");
     }
     assert!(!hits.iter().any(|hit| hit["name"] == "管理ネットワーク"));

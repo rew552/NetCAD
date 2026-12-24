@@ -1,6 +1,6 @@
 //! Built-ins are snapshots inside each new document. Editing one never changes another file.
 use crate::*;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 pub const BREAKOUT_PRESETS: [(&str, usize, &str); 7] = [
     ("40G", 4, "10G"),
     ("100G", 4, "25G"),
@@ -138,66 +138,27 @@ impl Preset {
 }
 
 impl Document {
-    // The first short label stays put when adding a preset. A second definition
-    // with the same meaning on paper needs its own key, including in the legend.
-    fn tag_label(&self, preset: &Preset) -> String {
+    // The same key is printed on links, in the chooser and in the legend.
+    // Color is not an identifier, especially on a monochrome printout.
+    pub(crate) fn network_key(&self, preset: &Preset) -> Option<String> {
+        let index = self.presets.iter().position(|p| p.id == preset.id)?;
         let label = preset.short_tag();
-        let Some(index) = self.presets.iter().position(|p| p.id == preset.id) else {
-            return label;
-        };
         let numbered = label.trim_start().starts_with('#')
             || label.contains(['\n', '\r', '\t'])
             || label.chars().count() > 12
             || self.presets[..index].iter().any(|other| {
-                other.category == Category::Network
-                    && other.tag_color().eq_ignore_ascii_case(preset.tag_color())
-                    && other.short_tag().trim() == label.trim()
+                other.category == Category::Network && other.short_tag().trim() == label.trim()
             });
-        if numbered {
-            format!("#{}", index + 1)
-        } else {
-            label
-        }
+        numbered.then(|| format!("#{}", index + 1))
     }
     pub fn preset_title(&self, preset: &Preset) -> String {
-        if preset.category == Category::Network {
-            let tag = self.tag_label(preset);
-            if tag.starts_with('#') {
-                return format!("{} {tag}", preset.name);
-            }
+        if preset.category == Category::Network
+            && let Some(key) = self.network_key(preset)
+        {
+            return format!("{} {key}", preset.name);
         }
         preset.name.clone()
     }
-    pub(crate) fn trunk_labels(&self, sheet: &Sheet) -> HashMap<Id, String> {
-        if sheet.links.iter().all(|l| l.trunk.is_empty()) {
-            return HashMap::new();
-        }
-        let mut used = HashSet::new();
-        for l in &sheet.links {
-            used.extend(l.preset);
-            used.extend(l.trunk.iter().copied());
-        }
-        for shape in &sheet.shapes {
-            used.extend(shape.preset);
-            used.extend(shape.entries.iter().filter_map(|e| e.preset));
-        }
-        let mut colors: HashMap<_, Vec<_>> = HashMap::new();
-        for p in &self.presets {
-            if p.category == Category::Network && used.contains(&p.id) {
-                colors
-                    .entry(p.tag_color().to_ascii_uppercase())
-                    .or_default()
-                    .push(p);
-            }
-        }
-        colors
-            .into_values()
-            .filter(|group| group.len() > 1)
-            .flatten()
-            .map(|p| (p.id, self.tag_label(p)))
-            .collect()
-    }
-
     pub fn style(&self, preset: Option<Id>, overrides: &Style) -> Style {
         preset
             .and_then(|id| self.preset(id).ok())

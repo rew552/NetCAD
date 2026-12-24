@@ -1,5 +1,7 @@
 //! GUI-neutral, ordered drawing instructions in 96 dpi logical pixels.
 mod icons;
+mod labels;
+pub use labels::link_label;
 mod shapes;
 use crate::{
     geometry::{PITCH as U, text_width},
@@ -345,13 +347,13 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
     for s in &sheet.shapes {
         items.insert(s.id, shapes::shape(doc, s));
     }
-    let tags = doc.trunk_labels(sheet);
     for l in &sheet.links {
-        items.insert(l.id, shapes::link(doc, l, &tags));
+        items.insert(l.id, shapes::link(doc, l));
     }
     for b in &sheet.breakouts {
         items.insert(b.id, shapes::breakout(doc, b));
     }
+    labels::place(doc, sheet, &cells, &mut items);
     let mut items: Vec<_> = sheet
         .order
         .iter()

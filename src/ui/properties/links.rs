@@ -183,7 +183,26 @@ impl App {
                 }
             }
         });
-        ui.checkbox(&mut edit.show_details, "属性を図中にも表示");
+        let mut visible = !edit.hide_summary;
+        let description = match edit.relation {
+            Relation::Physical if l.trunk.is_empty() && !edit.attrs.contains_key("vlan") => {
+                "速度・媒体を表示"
+            }
+            Relation::Storage => "方式と利用先を表示",
+            Relation::Network if !edit.attrs.contains_key("speed") => "VLAN・系統を表示",
+            _ => "速度・媒体・VLAN を表示",
+        };
+        if ui.checkbox(&mut visible, description).changed() {
+            edit.hide_summary = !visible;
+        }
+        ui.horizontal(|ui| {
+            if ui.button("トランクを設定…").clicked() {
+                self.modal(Dialog::Trunk(l.id, l.trunk.clone()));
+            }
+            if !l.trunk.is_empty() {
+                ui.label(subtle(&format!("{} 件", l.trunk.len())));
+            }
+        });
         if let Some(p) = preset
             && keys
                 .iter()
@@ -219,18 +238,13 @@ impl App {
                     via: vec![],
                 });
             }
-            if ui
-                .button(format!("トランク設定…  ({})", l.trunk.len()))
-                .clicked()
-            {
-                self.modal(Dialog::Trunk(l.id, l.trunk.clone()));
-            }
             if edit.style != Style::default() && ui.link("線の書式を定義に戻す").clicked()
             {
                 edit.style = Style::default();
             }
         });
         forms::attributes(ui, &mut edit.attrs, None, &[("notes", "備考")]);
+        ui.checkbox(&mut edit.show_details, "備考と追加属性も表示");
         if edit != *l {
             self.exec(Command::UpdateLink { link: edit });
         }

@@ -731,3 +731,58 @@ fn mixed_script_labels_fit_normal_bold_and_rotated_text_frames() {
         );
     }
 }
+
+#[test]
+fn black_and_white_links_keep_their_meaning_as_editable_text() {
+    let mut e = Editor::new();
+    let mut wire = Link::new(Endpoint::free(2, 4), Endpoint::free(36, 4));
+    wire.attrs = [
+        ("medium".into(), "DAC".into()),
+        ("speed".into(), "10GbE".into()),
+    ]
+    .into();
+    wire.style.stroke = Some("#000000".into());
+    wire.style.color = Some("#000000".into());
+    for v in ["10", "20"] {
+        let p = Preset {
+            id: Id::new_v4(),
+            category: Category::Network,
+            name: format!("net-{v}"),
+            attrs: [("vlan".into(), v.to_owned())].into(),
+            style: wire.style.clone(),
+            ..Default::default()
+        };
+        wire.trunk.push(p.id);
+        e.apply(&[AddPreset { preset: p }]).unwrap();
+    }
+    e.apply(&[AddLink { link: wire }]).unwrap();
+    let scene = render(e.sheet(), e.doc());
+    let svg = svg(&scene, e.doc()).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let drawing = part(&mut zip, "xl/drawings/drawing1.xml");
+    let image = resvg::tiny_skia::Pixmap::decode_png(&png(&scene, e.doc()).unwrap()).unwrap();
+    assert!(
+        image
+            .pixels()
+            .iter()
+            .all(|p| p.red() == p.green() && p.green() == p.blue())
+    );
+    // Black text extends well off the single horizontal cable.
+    assert!(
+        image
+            .pixels()
+            .chunks(image.width() as usize)
+            .filter(|row| row.iter().any(|p| p.red() < 80))
+            .count()
+            > 7
+    );
+    for content in [svg.as_str(), &drawing] {
+        for label in ["10 GbE", "DAC", "トランク", "VLAN 10, 20"] {
+            assert!(content.contains(label), "{label}");
+        }
+    }
+    assert_eq!(
+        count(&roxmltree::Document::parse(&drawing).unwrap(), "pic"),
+        0
+    );
+}

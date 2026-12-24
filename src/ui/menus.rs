@@ -253,7 +253,7 @@ impl App {
                     self.legend_dialog(Some(id), false);
                 }
                 if self.sheet().link(id).is_ok() {
-                    if menu(ui, "トランク設定…", "") {
+                    if menu(ui, "トランクを設定…", "") {
                         self.modal(Dialog::Trunk(
                             id,
                             self.sheet().link(id).unwrap().trunk.clone(),

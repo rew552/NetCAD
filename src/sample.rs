@@ -175,15 +175,17 @@ pub fn example() -> Result<Document> {
         .map(|s| AddShape { shape: s.clone() })
         .collect::<Vec<_>>();
     for (d, i) in [(&a, 8), (&b, 32)] {
-        ops.push(AddLink {
-            link: Link::new(attach(&top, Side::Bottom, i), attach(d, Side::Top, 5)),
-        });
-        ops.push(AddLink {
-            link: Link::new(attach(d, Side::Bottom, 5), attach(&bottom, Side::Top, i)),
-        });
+        for (start, end) in [
+            (attach(&top, Side::Bottom, i), attach(d, Side::Top, 5)),
+            (attach(d, Side::Bottom, 5), attach(&bottom, Side::Top, i)),
+        ] {
+            let mut link = Link::new(start, end);
+            link.relation = Relation::Network;
+            ops.push(AddLink { link });
+        }
     }
     let mut l = Link::new(attach(&a, Side::Right, 1), attach(&b, Side::Left, 1));
-    l.name = "トランク".into();
+    l.relation = Relation::Network;
     l.trunk = networks;
     ops.push(AddLink { link: l });
     e.apply(&ops)?;

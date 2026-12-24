@@ -155,45 +155,87 @@ impl App {
         field(ui, "接続方式", &mut c.medium, false);
         ui.label(subtle("配置後、分岐点や各端点をドラッグして接続できます。"));
     }
-    pub(super) fn trunk_dialog(&self, ui: &mut Ui, ids: &mut Vec<Id>) {
-        ui.label("このリンクで表示するネットワークを選択します。");
-        for p in self
-            .edit()
-            .doc()
-            .presets
-            .iter()
-            .filter(|p| p.category == Category::Network && (!p.hidden || ids.contains(&p.id)))
-            .cloned()
-            .collect::<Vec<_>>()
-        {
-            ui.push_id(p.id, |ui| {
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(29., 12.), eg::Sense::hover());
-                    ui.painter().rect_filled(r, 2., rgb(p.tag_color()));
-                    let mut active = ids.contains(&p.id);
-                    let vlan = p
-                        .attrs
-                        .get("vlan")
-                        .map_or(String::new(), |v| format!("  VLAN {v}"));
-                    if ui
-                        .checkbox(
-                            &mut active,
-                            format!("{}{vlan}", self.edit().doc().preset_title(&p)),
-                        )
-                        .changed()
-                    {
-                        if active {
-                            ids.push(p.id)
-                        } else {
-                            ids.retain(|id| *id != p.id)
-                        }
-                    }
-                })
+    pub(super) fn trunk_dialog(&self, ui: &mut Ui, id: Id, ids: &mut Vec<Id>) -> bool {
+        let Ok(link) = self.sheet().link(id) else {
+            return false;
+        };
+        let doc = self.edit().doc();
+        ui.label("この 1 本が通す VLAN・ネットワークを選びます。");
+        let mut next = link.clone();
+        next.trunk = ids.clone();
+        if link.hide_summary {
+            ui.label(subtle("図では要約を非表示にしています。"));
+            next.hide_summary = false;
+        }
+        let caption = |l: &Link| {
+            let name = render::link_label(doc, l);
+            if name.is_empty() {
+                "（表示なし）".into()
+            } else {
+                name
+            }
+        };
+        let mut current = link.clone();
+        current.hide_summary = false;
+        for (key, summary) in [("現在", caption(&current)), ("変更後", caption(&next))] {
+            ui.horizontal_top(|ui| {
+                ui.add_sized([60., 22.], eg::Label::new(subtle(key)));
+                ui.add(
+                    eg::Label::new(if key == "変更後" {
+                        emphasis(&summary)
+                    } else {
+                        eg::RichText::new(summary)
+                    })
+                    .wrap(),
+                );
             });
         }
-        if ui.button("選択をすべて解除").clicked() {
-            ids.clear();
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(emphasis(&format!("選択中  {} 件", ids.len())));
+            if ui
+                .add_enabled(!ids.is_empty(), eg::Button::new("選択をすべて解除"))
+                .clicked()
+            {
+                ids.clear();
+            }
+        });
+        eg::ScrollArea::vertical()
+            .id_salt("trunk-presets")
+            .max_height((ui.ctx().content_rect().height() - 380.).clamp(155., 350.))
+            .show(ui, |ui| {
+                for p in &doc.presets {
+                    if p.category != Category::Network || (p.hidden && !link.trunk.contains(&p.id))
+                    {
+                        continue;
+                    }
+                    ui.push_id(p.id, |ui| {
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(vec2(28., 10.), eg::Sense::hover());
+                            ui.painter().rect_filled(r, 2., rgb(p.tag_color()));
+                            let mut active = ids.contains(&p.id);
+                            let mut name = doc.preset_title(p);
+                            if let Some(v) = p.attrs.get("vlan").filter(|v| !v.trim().is_empty()) {
+                                name.push_str(&format!("  VLAN {v}"));
+                            }
+                            if p.hidden {
+                                name.push_str("  （非表示）");
+                            }
+                            if ui.checkbox(&mut active, name).changed() {
+                                if active {
+                                    ids.push(p.id);
+                                } else {
+                                    ids.retain(|id| *id != p.id);
+                                }
+                            }
+                        });
+                    });
+                }
+            });
+        if link.locked {
+            ui.colored_label(AMBER, "配線のロックを解除してください。");
         }
+        !link.locked && *ids != link.trunk
     }
     pub(super) fn preset_dialog(
         &self,

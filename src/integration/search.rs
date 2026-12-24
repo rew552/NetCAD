@@ -106,6 +106,7 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                 break;
             }
             if matches(&link.name, link.id)
+                || found(&render::link_label(doc, link))
                 || found(link.relation.title())
                 || found(&format!("{:?}", link.relation))
                 || uses(link.preset, &link.attrs)

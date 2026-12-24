@@ -440,6 +440,9 @@ pub struct Link {
     pub style: Style,
     pub attrs: Attributes,
     pub trunk: Vec<Id>,
+    /// Suppress the generated route summary while retaining the user's name.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_summary: bool,
     pub locked: bool,
     pub show_details: bool,
 }

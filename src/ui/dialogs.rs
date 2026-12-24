@@ -36,7 +36,7 @@ impl Dialog {
                 }
             }
             Dialog::Legend(id, ..) => ("凡例を編集", if id.is_some() { "更新" } else { "配置へ" }),
-            Dialog::Trunk(..) => ("トランク設定", "適用"),
+            Dialog::Trunk(..) => ("トランクを設定", "適用"),
             Dialog::Bundle(..) => ("リンクをまとめる", "作成"),
             Dialog::Cable(..) => ("ブレークアウト", "配置へ"),
             Dialog::Goto(_) => ("ジャンプ", "移動"),
@@ -149,7 +149,7 @@ impl App {
                     Dialog::Legend(_, entries, horizontal) => {
                         valid = self.legend_editor(ui, entries, horizontal)
                     }
-                    Dialog::Trunk(_, ids) => self.trunk_dialog(ui, ids),
+                    Dialog::Trunk(id, ids) => valid = self.trunk_dialog(ui, *id, ids),
                     Dialog::Cable(config) => self.cable_dialog(ui, config),
                     Dialog::Goto(address) => {
                         let r = field(ui, "参照先", address, first);

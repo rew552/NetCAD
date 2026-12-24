@@ -139,10 +139,10 @@
 
 対象は `src/palette.rs`、`src/render.rs`、`src/render/shapes.rs`、`src/ui/{menus,dialogs}.rs`、`src/ui/dialogs/network.rs`、`src/ui/properties/links.rs`、`tests/{network,export}.rs`、`Docs/{08-logical,10-physical,12-legend}.md`。
 
-- [ ] `link_label_includes_meaning` は `assert!(label.contains("10 GbE"))`、`assert!(label.contains("VLAN 10, 20"))`。表示名しかない線には値を補完しない。同色・同番号で別定義の VLAN は区別する。`cargo test --locked --test network link_label` で無文字のタグを検出。
-- [ ] `link_label(doc: &Document, link: &Link) -> String` で実効属性と `trunk` の参照先から短い表示を作る。個別の名前・上書きを保持し、`show_details` の全備考連結と分ける。速度と VLAN を併記でき、論理線に物理情報を捏造しない。利用関係にはプロトコルと対象名を優先。
-- [ ] 「トランクを設定」は 1 本の接続について VLAN 定義を選択・変更・解除する。選択前後のラベルを比較できるようにする。グループを作らない。長い一覧は連続範囲または図上の対応記号と完全な凡例で提示し、同一 VLAN 番号でも違う定義をまとめない。
-- [ ] 長い直線区間から候補を探し、機器・他ラベル・交点を避ける。余白が足りないときは短い記号と引き出しを使う。凡例未配置で対応情報を消さない。`cargo test --locked --test network --test export` と白黒出力で検査して独立コミット。
+- [x] `link_label_includes_meaning` は `assert!(label.contains("10 GbE"))`、`assert!(label.contains("VLAN 10, 20"))`。表示名しかない線には値を補完しない。同色・同番号で別定義の VLAN は区別する。`cargo test --locked --test network link_label` で無文字のタグを検出。
+- [x] `link_label(doc: &Document, link: &Link) -> String` で実効属性と `trunk` の参照先から短い表示を作る。個別の名前・上書きを保持し、`show_details` の全備考連結と分ける。速度と VLAN を併記でき、論理線に物理情報を捏造しない。利用関係にはプロトコルと対象名を優先。
+- [x] 「トランクを設定」は 1 本の接続について VLAN 定義を選択・変更・解除する。選択前後のラベルを比較できるようにする。グループを作らない。長い一覧は連続範囲または図上の対応記号と完全な凡例で提示し、同一 VLAN 番号でも違う定義をまとめない。
+- [x] 長い直線区間から候補を探し、機器・他ラベル・交点を避ける。余白が足りないときは短い記号と引き出しを使う。凡例未配置で対応情報を消さない。`cargo test --locked --test network --test export` と白黒出力で検査して独立コミット。
 
 #### Task 6 — LAG とチーミングの所属を配置に合わせて示す
 

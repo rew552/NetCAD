@@ -1199,3 +1199,50 @@ fn inserting_a_large_assembly_off_center_and_recapturing_its_guest() {
     assert_eq!(hint.action, "VM を追加");
     part.validate().unwrap();
 }
+
+#[test]
+fn trunk_editor_previews_the_label_then_updates_only_one_wire() {
+    let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    let mut v = app
+        .edit()
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "業務系")
+        .unwrap()
+        .clone();
+    v.attrs.insert("vlan".into(), "20".into());
+    let id = v.id;
+    assert!(app.exec(Command::UpdatePreset {
+        preset: v,
+        confirm: true
+    }));
+    app.connect(c, d, PathMode::Orthogonal);
+    app.connect(a, b, PathMode::Orthogonal);
+    let before = app.edit().snapshot();
+    for accept in [false, true] {
+        click_label(&mut app, &ctx, "トランクを設定…", |p| p.x > 1080.);
+        click_label(&mut app, &ctx, "業務系  VLAN 20", |p| p.x > 400.);
+        label_position(&mut app, &ctx, "トランク VLAN 20", |p| p.x > 400.);
+        assert_eq!(app.edit().snapshot(), before);
+        click_label(
+            &mut app,
+            &ctx,
+            if accept { "適用" } else { "キャンセル" },
+            |_| true,
+        );
+        if !accept {
+            assert_eq!(app.edit().snapshot(), before);
+        }
+    }
+    assert_eq!(app.sheet().shapes, before.sheets[0].shapes);
+    assert_eq!(app.sheet().links[0], before.sheets[0].links[0]);
+    assert_eq!(app.sheet().links[1].trunk, vec![id]);
+    assert_eq!(app.sheet().links[1].route, before.sheets[0].links[1].route);
+    click_label(&mut app, &ctx, "トランクを設定…", |p| p.x > 1080.);
+    click_label(&mut app, &ctx, "選択をすべて解除", |_| true);
+    click_label(&mut app, &ctx, "適用", |_| true);
+    assert_eq!(app.edit().snapshot(), before);
+    app.history(false);
+    assert_eq!(app.sheet().links[1].trunk, vec![id]);
+}

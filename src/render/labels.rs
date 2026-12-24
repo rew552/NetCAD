@@ -1,0 +1,438 @@
+//! Link text is derived from the same effective values in previews and exports.
+//! Layout is transient. No label changes an anchor, a route, or a user waypoint.
+use super::*;
+use std::collections::HashMap;
+
+fn speed(value: &str) -> String {
+    if let Some(number) = value.strip_suffix("GbE")
+        && !number.is_empty()
+        && number.bytes().all(|c| c.is_ascii_digit() || c == b'.')
+    {
+        format!("{number} GbE")
+    } else {
+        value.to_owned()
+    }
+}
+
+fn ranges(ids: &mut Vec<u16>, out: &mut Vec<String>) {
+    let mut rest = ids.as_slice();
+    while let Some(&start) = rest.first() {
+        let n = rest
+            .iter()
+            .enumerate()
+            .take_while(|(i, n)| usize::from(**n) == usize::from(start) + i)
+            .count();
+        if n >= 3 {
+            out.push(format!("{start}–{}", rest[n - 1]));
+        } else {
+            out.extend(rest[..n].iter().map(u16::to_string));
+        }
+        rest = &rest[n..];
+    }
+    ids.clear();
+}
+
+fn trunk(doc: &Document, l: &Link) -> String {
+    let mut numbers = vec![];
+    let mut names = vec![];
+    let mut run = vec![];
+    for p in l.trunk.iter().filter_map(|id| doc.preset(*id).ok()) {
+        let Some(v) = p
+            .attrs
+            .get("vlan")
+            .map(|s| s.trim())
+            .filter(|v| !v.is_empty())
+        else {
+            names.push(doc.preset_title(p));
+            continue;
+        };
+        let key = doc.network_key(p);
+        if key.is_none()
+            && let Ok(n) = v.parse::<u16>()
+            && n.to_string() == v
+        {
+            run.push(n);
+        } else {
+            ranges(&mut run, &mut numbers);
+            numbers.push(key.map_or_else(|| v.into(), |k| format!("{v} {k}")));
+        }
+    }
+    ranges(&mut run, &mut numbers);
+    if !numbers.is_empty() {
+        names.insert(0, format!("VLAN {}", numbers.join(", ")));
+    }
+    names.join(" / ")
+}
+
+pub fn link_label(doc: &Document, l: &Link) -> String {
+    let mut parts = Vec::new();
+    let mut push = |s: String| {
+        if !s.is_empty() && !parts.contains(&s) {
+            parts.push(s);
+        }
+    };
+    let a = doc.attributes(l.preset, &l.attrs);
+    let value = |key: &str| a.get(key).map(|s| s.trim()).filter(|v| !v.is_empty());
+    let explicit = l.name.trim();
+    push(l.name.clone());
+    if !l.hide_summary {
+        if l.relation == Relation::Storage {
+            if let Some(protocol) = value("protocol") {
+                push(protocol.to_owned());
+            }
+            if let Some(target) = l
+                .end
+                .owner()
+                .and_then(|id| doc.sheets.iter().find_map(|s| s.shape(id).ok()))
+            {
+                push(target.name.clone());
+            } else if value("protocol").is_none() && explicit.is_empty() {
+                push("利用".into());
+            }
+        }
+        if let Some(v) = value("speed") {
+            push(speed(v));
+        }
+        if let Some(v) = value("medium") {
+            push(v.into());
+        }
+        let net = l
+            .preset
+            .and_then(|id| doc.preset(id).ok())
+            .filter(|p| p.category == Category::Network);
+        if let Some(v) = value("vlan") {
+            let key = net
+                .filter(|p| p.attrs.get("vlan").is_some_and(|s| s.trim() == v))
+                .and_then(|p| doc.network_key(p));
+            push(match key {
+                Some(k) => format!("VLAN {v} {k}"),
+                None => format!("VLAN {v}"),
+            });
+        } else if let Some(v) = value("network") {
+            push(v.into());
+        } else if let Some(p) = net
+            && p.name != "標準"
+        {
+            push(doc.preset_title(p));
+        }
+        if !l.trunk.is_empty() {
+            let allowed = trunk(doc, l);
+            push(if explicit == "トランク" {
+                allowed
+            } else {
+                format!("トランク {allowed}")
+            });
+        }
+    }
+    if l.show_details {
+        for (k, v) in a {
+            if !matches!(k.as_str(), "medium" | "speed" | "vlan" | "network")
+                && !(k == "protocol" && l.relation == Relation::Storage)
+            {
+                push(v);
+            }
+        }
+    }
+    parts.join("  ")
+}
+
+#[derive(Clone, Copy)]
+struct Span {
+    owner: Id,
+    a: (f32, f32),
+    b: (f32, f32),
+}
+impl Span {
+    fn at(&self, t: f32) -> (f32, f32) {
+        (
+            self.a.0 + (self.b.0 - self.a.0) * t,
+            self.a.1 + (self.b.1 - self.a.1) * t,
+        )
+    }
+    fn length(&self) -> f32 {
+        (self.b.0 - self.a.0).hypot(self.b.1 - self.a.1)
+    }
+    fn crosses(self, r: Frame) -> bool {
+        let (mut lo, mut hi) = (0_f32, 1_f32);
+        for (a, b, min, max) in [
+            (self.a.0, self.b.0, r.x, r.right()),
+            (self.a.1, self.b.1, r.y, r.bottom()),
+        ] {
+            if a == b {
+                if a < min || a > max {
+                    return false;
+                }
+            } else {
+                let (u, v) = ((min - a) / (b - a), (max - a) / (b - a));
+                lo = lo.max(u.min(v));
+                hi = hi.min(u.max(v));
+                if hi < lo {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
+impl Frame {
+    pub fn overlaps(self, b: Frame) -> bool {
+        self.x < b.right() && self.right() > b.x && self.y < b.bottom() && self.bottom() > b.y
+    }
+    fn centered(self, (x, y): (f32, f32)) -> Self {
+        frame(x - self.w * 0.5, y - self.h * 0.5, self.w, self.h)
+    }
+}
+
+#[derive(Default)]
+struct Layout {
+    taken: Vec<Frame>,
+    paths: Vec<Span>,
+}
+
+impl Layout {
+    fn new(sheet: &Sheet, cells: &[Primitive], items: &HashMap<Id, Item>) -> Self {
+        let mut layout = Self::default();
+        layout.taken.extend(
+            cells
+                .iter()
+                .filter(|p| matches!(p.geom, Geometry::Text { .. }))
+                .map(|p| p.frame),
+        );
+        for s in &sheet.shapes {
+            let r = Frame::from(s.bounds);
+            if s.container {
+                let mut title = Frame::from(s.center_box());
+                title.h = s.heading_rows() as f32 * U;
+                layout.taken.push(title);
+                layout
+                    .taken
+                    .extend(s.port_layout().iter().map(|p| Frame::from(p.bounds)));
+            } else if s.kind == Kind::Region {
+                layout.taken.push(frame(r.x, r.y, r.w, U));
+            } else {
+                layout.taken.push(r);
+            }
+        }
+        for id in sheet
+            .links
+            .iter()
+            .map(|l| l.id)
+            .chain(sheet.breakouts.iter().map(|b| b.id))
+        {
+            for p in &items[&id].parts {
+                if let Geometry::Line { a, b, .. } = p.geom {
+                    layout.paths.push(Span { owner: id, a, b });
+                } else {
+                    layout.taken.push(p.frame);
+                }
+            }
+        }
+        layout
+    }
+
+    fn clear(&self, r: Frame, except: Option<Span>) -> bool {
+        r.x >= 0.
+            && r.y >= 0.
+            && r.right() <= COLS as f32 * U
+            && r.bottom() <= ROWS as f32 * U
+            && !self.taken.iter().any(|b| b.overlaps(r.grow(2.)))
+            && !self.paths.iter().any(|s| {
+                !except.is_some_and(|e| s.owner == e.owner && s.a == e.a && s.b == e.b)
+                    && s.crosses(r.grow(3.))
+            })
+    }
+
+    // A white text background may cover the selected span, never an adjacent
+    // conductor or a bend. Look beyond the midpoint before using a leader.
+    fn inline(&self, spans: &[Span], dims: Frame) -> Option<Frame> {
+        for span in spans {
+            let length = span.length();
+            let reach = if span.a.0 == span.b.0 { dims.h } else { dims.w };
+            for t in [0.5_f32, 0.33, 0.67, 0.2, 0.8, 0.1, 0.9] {
+                if length * t.min(1. - t) < reach * 0.5 + 5. {
+                    continue;
+                }
+                let r = dims.centered(span.at(t));
+                if self.clear(r, Some(*span)) {
+                    return Some(r);
+                }
+            }
+        }
+        // On parallel vertical wires keep the text next to its wire. A
+        // leader would obscure the route and resemble another connection.
+        for span in spans
+            .iter()
+            .filter(|s| s.a.0 == s.b.0 && s.length() >= dims.h + 12.)
+        {
+            for t in [0.5_f32, 0.33, 0.67] {
+                let (x, y) = span.at(t);
+                for sign in [1., -1.] {
+                    let r = dims.centered((x + sign * (dims.w * 0.5 + 5.), y));
+                    if self.clear(r, None) && self.clear(frame(x - 1., y - 1., 2., 2.), Some(*span))
+                    {
+                        return Some(r);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn note(&mut self, item: &mut Item, r: Frame, name: &str, text: &str, face: &Style) {
+        item.add(Primitive::new(
+            "ラベル背景",
+            Geometry::Box,
+            r,
+            fill("#FFFFFF"),
+        ));
+        item.add(Primitive::text(name, r, text, face, 0));
+        self.taken.push(r);
+    }
+
+    fn callout(&mut self, item: &mut Item, spans: &[Span], title: &str, key: &str, face: &Style) {
+        let mark = label(11, true);
+        let badge = self.inline(spans, measure(key, 11));
+        let mut at = badge.map_or_else(|| spans[0].at(0.5), Frame::mid);
+        if badge.is_none() {
+            // A short line can still carry a leader. Avoid attaching it at a junction.
+            for t in [0.5, 0.33, 0.67, 0.15, 0.85] {
+                let pt = spans[0].at(t);
+                if self.clear(frame(pt.0 - 1., pt.1 - 1., 2., 2.), Some(spans[0])) {
+                    at = pt;
+                    break;
+                }
+            }
+        }
+        let caption = format!("{key}  {title}");
+        let size = face.size.unwrap_or(13);
+        let text = wrap_caption(&caption, size);
+        let dims = measure(&text, size);
+        let mut selected = None;
+        let mut fallback = None;
+        for radius in 0..12 {
+            let delta = radius as f32 * U;
+            let (dx, dy) = (dims.w * 0.5 + 20. + delta, dims.h * 0.5 + 20. + delta);
+            for (x, y) in [
+                (0., -dy),
+                (0., dy),
+                (dx, 0.),
+                (-dx, 0.),
+                (dx, -dy),
+                (-dx, -dy),
+                (dx, dy),
+                (-dx, dy),
+            ] {
+                let mut r = dims.centered((at.0 + x, at.1 + y));
+                r.x = r.x.max(0.);
+                r.y = r.y.max(0.);
+                if !self.clear(r, None) {
+                    continue;
+                }
+                let leader = Span {
+                    owner: item.id,
+                    a: at,
+                    b: r.mid(),
+                };
+                fallback.get_or_insert(r);
+                if !self.taken.iter().any(|b| leader.crosses(*b)) {
+                    selected = Some(r);
+                    break;
+                }
+            }
+            if selected.is_some() {
+                break;
+            }
+        }
+        let r = selected.or(fallback).unwrap_or_else(|| {
+            let bottom = self
+                .taken
+                .iter()
+                .map(|r| r.bottom())
+                .chain(self.paths.iter().map(|s| s.a.1.max(s.b.1)))
+                .fold(0., f32::max);
+            frame((at.0 - dims.w / 2.).max(0.), bottom + U, dims.w, dims.h)
+        });
+        let mut style = stroke("#64748B", 1);
+        style.dashed = Some(true);
+        item.add(Primitive::line("引き出し線", at, r.mid(), &style));
+        self.paths.push(Span {
+            owner: item.id,
+            a: at,
+            b: r.mid(),
+        });
+        self.note(item, r, "配線ラベル", &text, face);
+        if let Some(badge) = badge {
+            self.note(item, badge, "対応記号", key, &mark);
+        }
+    }
+}
+
+fn measure(text: &str, size: u8) -> Frame {
+    frame(
+        0.,
+        0.,
+        text_width(text, size) + 12.,
+        (f32::from(size) * 1.4 * text.lines().count().max(1) as f32).ceil() + 2.,
+    )
+}
+
+fn wrap_caption(text: &str, size: u8) -> String {
+    if text_width(text, size) <= 360. {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    let mut width = 0.;
+    for word in text.split_inclusive([',', ' ', '\n']) {
+        let w = text_width(word, size);
+        if width > 0. && width + w > 360. {
+            out.push('\n');
+            width = 0.;
+        }
+        out.push_str(word);
+        width = if word.ends_with('\n') { 0. } else { width + w };
+    }
+    out
+}
+
+fn segments(l: &Link) -> Vec<Span> {
+    let mut spans = l
+        .route
+        .points
+        .windows(2)
+        .map(|pair| Span {
+            owner: l.id,
+            a: xy(pair[0]),
+            b: xy(pair[1]),
+        })
+        .collect::<Vec<_>>();
+    spans.sort_by(|a, b| b.length().total_cmp(&a.length()));
+    spans
+}
+
+pub(super) fn place(
+    doc: &Document,
+    sheet: &Sheet,
+    cells: &[Primitive],
+    items: &mut HashMap<Id, Item>,
+) {
+    let mut layout = Layout::new(sheet, cells, items);
+    for (i, l) in sheet.links.iter().enumerate() {
+        let title = link_label(doc, l);
+        if title.trim().is_empty() {
+            continue;
+        }
+        let item = items.get_mut(&l.id).unwrap();
+        let spans = segments(l);
+        let mut face = label(13, false).with(&l.display_style(doc));
+        face.wrap = Some(false);
+        let dims = measure(&title, face.size.unwrap_or(13));
+        if (dims.w <= 372. || l.trunk.is_empty())
+            && let Some(r) = layout.inline(&spans, dims)
+        {
+            layout.note(item, r, "配線ラベル", &title, &face);
+        } else {
+            layout.callout(item, &spans, &title, &format!("[{}]", i + 1), &face);
+        }
+    }
+}

@@ -1098,7 +1098,11 @@ impl App {
             }
         }
         for l in &sheet.links {
-            let mut info = detail(l.preset, &l.attrs);
+            let mut info = format!(
+                "{}  {}",
+                render::link_label(&doc, l),
+                detail(l.preset, &l.attrs)
+            );
             for id in &l.trunk {
                 info.push_str("  ");
                 info.push_str(&detail(Some(*id), &Attributes::new()));

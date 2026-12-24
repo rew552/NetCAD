@@ -363,13 +363,13 @@ impl Link {
             Relation::Storage => "#7D4598",
         };
         let mut style = stroke(stroke_color, 2).with(&doc.style(self.preset, &self.style));
-        if self.relation != Relation::Physical && self.style.dashed.is_none() {
+        if self.relation != Relation::Physical && style.dashed.is_none() {
             style.dashed = Some(true);
         }
         style
     }
 }
-pub fn link(doc: &Document, l: &Link, tags: &std::collections::HashMap<Id, String>) -> Item {
+pub fn link(doc: &Document, l: &Link) -> Item {
     let p = &l.route.points;
     let anchor = xy(p[0]);
     let mut item = Item::new(
@@ -379,85 +379,7 @@ pub fn link(doc: &Document, l: &Link, tags: &std::collections::HashMap<Id, Strin
     );
     item.group = false;
     item.unresolved = l.route.unresolved;
-    let style = l.display_style(doc);
-    item.polyline(p, &style);
-    let (x, y) = item
-        .parts
-        .iter()
-        .max_by_key(|p| (p.frame.w + p.frame.h) as i32)
-        .unwrap()
-        .frame
-        .mid();
-    let mut title = l.name.clone();
-    if title.is_empty() && l.relation == Relation::Storage {
-        title = "利用".into();
-    }
-    if l.show_details {
-        for (k, v) in doc.attributes(l.preset, &l.attrs) {
-            if !v.is_empty() {
-                if !title.is_empty() {
-                    title.push(' ');
-                }
-                if k == "vlan" {
-                    title.push_str("VLAN ");
-                }
-                title.push_str(&v);
-            }
-        }
-    }
-    let mut tag_y = y + 11.;
-    if !title.trim().is_empty() {
-        let size = style.size.unwrap_or(13);
-        let w = text_width(&title, size) + 12.;
-        let h = (f32::from(size) * 1.4 * title.lines().count().max(1) as f32).ceil() + 2.;
-        let box_ = frame((x - w / 2.).max(0.), (y - h / 2.).max(0.), w, h);
-        item.add(Primitive::new(
-            "リンク名背景",
-            Geometry::Box,
-            box_,
-            fill("#FFFFFF"),
-        ));
-        tag_y = box_.bottom() + 2.;
-        text(&mut item, box_, &title, &label(13, false).with(&style));
-    }
-    let mut offset = 0.;
-    for (i, &id) in l.trunk.iter().enumerate() {
-        let Ok(p) = doc.preset(id) else {
-            continue;
-        };
-        let color = p.tag_color();
-        let tag = tags.get(&id);
-        let w = tag.map_or(15., |s| text_width(s, 11) + 10.);
-        if i % 6 == 0 {
-            offset = 0.;
-        }
-        let r = frame(
-            (x - 12.).max(0.) + offset,
-            tag_y + (i / 6) as f32 * 19.,
-            w,
-            if tag.is_some() { 16. } else { 10. },
-        );
-        item.add(Primitive::new(
-            &format!("トランク {}", p.name),
-            Geometry::Box,
-            r,
-            fill(color),
-        ));
-        if let Some(tag) = tag {
-            let rgb = u32::from_str_radix(color.trim_start_matches('#'), 16).unwrap_or(0);
-            let light = (rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114;
-            text(
-                &mut item,
-                r,
-                tag,
-                &Style {
-                    color: Some(if light > 145000 { INK } else { "#FFFFFF" }.into()),
-                    ..label(11, true)
-                },
-            );
-        }
-        offset += w + 3.;
-    }
+    item.polyline(p, &l.display_style(doc));
     item
 }
 pub fn breakout(doc: &Document, b: &Breakout) -> Item {
