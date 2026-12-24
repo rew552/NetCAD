@@ -610,3 +610,35 @@ fn sparse_worksheets_set_a_fixed_pitch_for_empty_rows_and_columns() {
         assert_eq!(pixels, geometry::PITCH);
     }
 }
+
+#[test]
+fn strikeout_survives_native_cell_and_shape_text_in_excel_and_svg() {
+    let mut e = Editor::new();
+    let style = Style {
+        strike: Some(true),
+        underline: Some(true),
+        ..Default::default()
+    };
+    let mut shape = Shape::new(Kind::Device, "撤去予定", rect(2, 3, 14, 4));
+    shape.style = style.clone();
+    e.apply(&[
+        SetCell {
+            at: pt(2, 2),
+            text: "旧機器".into(),
+        },
+        FormatCells {
+            range: rect(2, 2, 1, 1),
+            style,
+        },
+        AddShape { shape },
+    ])
+    .unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let body = part(&mut zip, "xl/drawings/drawing1.xml");
+    let styles = part(&mut zip, "xl/styles.xml");
+    assert!(body.contains("strike=\"sngStrike\"") && body.contains("撤去予定"));
+    assert!(styles.contains("<strike/>") && styles.contains("<u/>"));
+    let svg = String::from_utf8(generate(e.doc(), 0, "svg").unwrap().bytes).unwrap();
+    assert_eq!(svg.matches("underline line-through").count(), 2);
+    assert!(generate(e.doc(), 0, "png").unwrap().bytes.len() > 100);
+}

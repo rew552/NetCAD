@@ -1,6 +1,6 @@
 //! Editable DrawingML, in the same paint order and coordinate system as the screen.
 use super::*;
-use crate::render::{Frame, Geometry, Primitive, Scene};
+use crate::render::{Frame, Geometry, Item, Primitive, Scene};
 use std::collections::HashMap;
 const CELL_EMU: i64 = 228_600;
 fn emu(px: f32) -> i64 {
@@ -92,12 +92,85 @@ fn text(out: &mut String, contents: &str, angle: i16, s: &Style) {
         } else {
             "none"
         };
-        write!(out,r#"<a:p><a:pPr algn="{align}"/><a:r><a:rPr lang="ja-JP" sz="{sz}" b="{}" i="{}" u="{u}">"#,u8::from(s.bold.unwrap_or(false)),u8::from(s.italic.unwrap_or(false))).unwrap();
+        let strike = if s.strike == Some(true) {
+            r#" strike="sngStrike""#
+        } else {
+            ""
+        };
+        write!(out,r#"<a:p><a:pPr algn="{align}"/><a:r><a:rPr lang="ja-JP" sz="{sz}" b="{}" i="{}" u="{u}"{strike}>"#,u8::from(s.bold.unwrap_or(false)),u8::from(s.italic.unwrap_or(false))).unwrap();
         color(out, Some(s.color.as_deref().unwrap_or(render::INK)));
         write!(out,r#"<a:latin typeface="{font}"/><a:ea typeface="{font}"/></a:rPr><a:t>{}</a:t></a:r></a:p>"#,xml(line)).unwrap();
     }
     out.push_str("</xdr:txBody>");
 }
+// Emit components in depth-first order. Only the root is anchored in cells.
+// Child transforms are relative to their immediate parent. An internal link
+// travels with the nearest enclosure shared by its two endpoints.
+fn layers<'a>(scene: &'a Scene, sheet: &Sheet) -> Vec<(&'a Item, usize)> {
+    let mut owner: HashMap<_, _> = sheet
+        .shapes
+        .iter()
+        .filter_map(|s| s.parent.map(|p| (s.id, p)))
+        .collect();
+    if owner.is_empty() {
+        return scene.items.iter().map(|i| (i, 0)).collect();
+    }
+    let containers: std::collections::HashSet<_> = sheet
+        .shapes
+        .iter()
+        .filter(|s| s.container)
+        .map(|s| s.id)
+        .collect();
+    // Cables stay inside the nearest enclosure shared by *all* endpoints.
+    // External and partially connected cables remain on the sheet.
+    let mut add_cable = |id: Id, ends: &[Option<Id>]| {
+        let Some(Some(first)) = ends.first() else {
+            return;
+        };
+        let ancestors = |node| std::iter::successors(Some(node), |n| owner.get(n).copied());
+        let parent = ancestors(*first).find(|p| {
+            containers.contains(p)
+                && ends
+                    .iter()
+                    .all(|end| end.is_some_and(|n| ancestors(n).any(|a| a == *p)))
+        });
+        if let Some(parent) = parent {
+            owner.insert(id, parent);
+        }
+    };
+    for link in &sheet.links {
+        add_cable(link.id, &[link.start.owner(), link.end.owner()]);
+    }
+    for cable in &sheet.breakouts {
+        add_cable(
+            cable.id,
+            &cable.ends().map(|leg| leg.end.owner()).collect::<Vec<_>>(),
+        );
+    }
+    let mut groups: HashMap<Option<Id>, Vec<&Item>> = HashMap::new();
+    for item in &scene.items {
+        groups
+            .entry(owner.get(&item.id).copied())
+            .or_default()
+            .push(item);
+    }
+    let mut result = Vec::with_capacity(scene.items.len());
+    let mut stack: Vec<_> = groups
+        .remove(&None)
+        .unwrap_or_default()
+        .into_iter()
+        .rev()
+        .map(|i| (i, 0))
+        .collect();
+    while let Some((item, depth)) = stack.pop() {
+        result.push((item, depth));
+        if let Some(children) = groups.remove(&Some(item.id)) {
+            stack.extend(children.into_iter().rev().map(|c| (c, depth + 1)));
+        }
+    }
+    result
+}
+
 /// Assign targets before writing any connectors. Port bands are shapes within the device group.
 #[derive(Default)]
 struct Sites {
@@ -105,7 +178,7 @@ struct Sites {
     bodies: HashMap<Id, (usize, Rect)>,
 }
 impl Sites {
-    fn new(scene: &Scene, sheet: &Sheet) -> Self {
+    fn new(layers: &[(&Item, usize)], sheet: &Sheet) -> Self {
         let mut sites = Self::default();
         let mut id = 1;
         let sides: HashMap<_, _> = sheet
@@ -115,7 +188,7 @@ impl Sites {
             .map(|p| (p.id, p.side))
             .collect();
         let shapes: HashMap<_, _> = sheet.shapes.iter().map(|s| (s.id, s.bounds)).collect();
-        for item in &scene.items {
+        for (item, _) in layers {
             if item.group && item.parts.len() > 1 {
                 id += 1;
             }
@@ -226,16 +299,42 @@ pub(super) fn write(
     let mut out = format!(
         r#"<xdr:wsDr xmlns:xdr="{BASE}/drawingml/2006/spreadsheetDrawing" xmlns:a="{BASE}/drawingml/2006/main" xmlns:r="{REL}">"#
     );
-    let sites = Sites::new(scene, sheet);
+    let layers = layers(scene, sheet);
+    ensure!(
+        layers.len() == scene.items.len(),
+        "描画要素の所属を確認してください"
+    );
+    let sites = Sites::new(&layers, sheet);
     let mut pictures = Pictures::default();
     let links: HashMap<_, _> = sheet.links.iter().map(|l| (l.id, l)).collect();
+    // The renderer emits one segment per pair of points, starting at
+    // each physical port and ending at the breakout junction.
+    let mut branches = HashMap::new();
+    for cable in &sheet.breakouts {
+        let mut index = 0;
+        for leg in cable.ends() {
+            branches.insert((cable.id, index), &leg.end);
+            index += leg.route.points.len() - 1;
+        }
+    }
     let mut id = 1;
-    for item in &scene.items {
+    let mut stack = Vec::<Frame>::new();
+    for (item, depth) in layers {
+        while stack.len() > depth {
+            stack.pop();
+            out.push_str("</xdr:grpSp>");
+            if stack.is_empty() {
+                out.push_str(END);
+            }
+        }
+        ensure!(stack.len() == depth, "グループの深さが不正です");
         let group = item.group && item.parts.len() > 1;
         let r = item.bounds;
-        let mut origin = Frame::default();
+        let mut origin = stack.last().copied().unwrap_or_default();
         if group {
-            anchor(&mut out, r);
+            if depth == 0 {
+                anchor(&mut out, r);
+            }
             write!(
                 out,
                 "<xdr:grpSp><xdr:nvGrpSpPr>{}<xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr>",
@@ -245,10 +344,11 @@ pub(super) fn write(
             xfrm(&mut out, r, origin, "", true);
             out.push_str("</xdr:grpSpPr>");
             origin = r;
+            stack.push(r);
             id += 1;
         }
         for (i, p) in item.parts.iter().enumerate() {
-            if !group {
+            if !group && depth == 0 {
                 anchor(&mut out, p.frame);
             }
             let nv = properties(id, &p.name);
@@ -262,6 +362,8 @@ pub(super) fn write(
                         if i + 2 == link.route.points.len() {
                             sites.endpoint(&mut out, "endCxn", &link.end);
                         }
+                    } else if let Some(endpoint) = branches.get(&(item.id, i)) {
+                        sites.endpoint(&mut out, "stCxn", endpoint);
                     }
                     out.push_str("</xdr:cNvCxnSpPr></xdr:nvCxnSpPr><xdr:spPr>");
                     let flip = format!(
@@ -286,19 +388,21 @@ pub(super) fn write(
                 }
                 _ => shape(&mut out, &nv, origin, p),
             }
-            if !group {
+            if !group && depth == 0 {
                 out.push_str(END);
             }
             id += 1;
-        }
-        if group {
-            out.push_str("</xdr:grpSp>");
-            out.push_str(END);
         }
         ensure!(
             out.len() < 128 * 1024 * 1024,
             "図面が大きすぎます。シートを分けてください"
         );
+    }
+    while stack.pop().is_some() {
+        out.push_str("</xdr:grpSp>");
+        if stack.is_empty() {
+            out.push_str(END);
+        }
     }
     package.xml(
         &format!("xl/drawings/drawing{n}.xml"),

@@ -232,7 +232,8 @@ impl Sheet {
         }
         self.sort_cells();
         for s in &mut self.shapes {
-            let stretch = s.kind == Kind::Region
+            let stretch = s.container
+                || s.kind == Kind::Region
                 || (s.kind == Kind::Segment && s.vertical == (axis == Axis::Row));
             let mut next = shift.interval(s.bounds, stretch);
             next.w = next.w.max(1);

@@ -50,6 +50,21 @@ impl App {
             .as_ref()
             .filter(|c| !plain && c.text.replace("\r\n", "\n") == text.replace("\r\n", "\n"))
             .cloned();
+        if std::mem::take(&mut self.paste_formats) {
+            let Some(clip) = clip.filter(|c| c.data.with_cells && !c.cut) else {
+                self.warn("コピー元が変わりました。セルをコピーし直してください");
+                return;
+            };
+            let from = clip.data.area;
+            if self.exec(Command::PasteFormats {
+                from,
+                cells: clip.data.content.cells,
+                to: at,
+            }) {
+                self.select_range(rect(at.x, at.y, from.w, from.h));
+            }
+            return;
+        }
         let (area, op, objects, cut) = if let Some(clip) = clip {
             if self.single().is_some() || !self.selection.ids().is_empty() {
                 at = self
@@ -106,25 +121,16 @@ impl App {
             );
             (r, Command::PasteTsv { at, text }, false, false)
         };
-        let before = self.sheet().order.clone();
+        let before = self.sheet().order.len();
         if self.exec(op) {
-            if cut {
-                self.clip = None
-            }
             if objects {
-                let ids = self
-                    .sheet()
-                    .order
-                    .iter()
-                    .filter(|id| !before.contains(id))
-                    .copied()
-                    .collect::<Vec<_>>();
-                if !ids.is_empty() {
-                    self.objects(ids, None)
-                }
+                self.select_pasted_objects(before);
             } else {
                 self.cell(area.origin(), false);
                 self.cell(area.last(), true);
+            }
+            if cut {
+                self.clip = None;
             }
             self.notify(format!(
                 "{} ～ {} に貼り付けました",
@@ -133,8 +139,31 @@ impl App {
             ));
         }
     }
+    // Paste appends the fragment in its original draw order. Restore only
+    // explicitly selected objects, not their implicit contents or wiring.
+    pub(super) fn select_pasted_objects(&mut self, before: usize) {
+        let Some(clip) = &self.clip else { return };
+        if clip.data.with_cells {
+            return;
+        }
+        let source = &clip.data.content.order;
+        let pasted = if clip.cut && clip.source == self.sheet().id {
+            source.as_slice()
+        } else {
+            &self.sheet().order[before..]
+        };
+        let selected: std::collections::HashSet<_> = clip.sel.ids().iter().collect();
+        let ids = source
+            .iter()
+            .zip(pasted)
+            .filter_map(|(old, new)| selected.contains(old).then_some(*new))
+            .collect();
+        self.objects(ids, None);
+    }
+
     pub fn request_clipboard(&mut self, ctx: &Context, plain: bool) {
         self.request_paste = plain;
+        self.paste_formats = false;
         ctx.send_viewport_cmd(eg::ViewportCommand::RequestPaste);
     }
 }

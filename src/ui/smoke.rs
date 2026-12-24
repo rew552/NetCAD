@@ -4,7 +4,9 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 12;
+const CAMPUS: usize = 25;
+const COMPOSITE: usize = CAMPUS + 1;
+const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const WARMUP: u32 = 30;
 const FRAMES: u32 = 120;
 pub(super) struct Capture {
@@ -59,7 +61,12 @@ impl Capture {
         self.work.sort_by(f64::total_cmp);
         let p95 = self.gaps.len() * 95 / 100 - 1;
         eprintln!(
-            "NetCAD native size={:?} scale={} {} frames | {:.1} updates/s | p95 interval {:.2} ms | p95 UI work {:.2} ms",
+            "NetCAD native {} size={:?} scale={} {} frames | {:.1} updates/s | p95 interval {:.2} ms | p95 UI work {:.2} ms",
+            match self.step {
+                CAMPUS => "campus pan",
+                CAMPUS_EDIT => "campus edit",
+                _ => "composite edit",
+            },
             ctx.content_rect().size(),
             ctx.pixels_per_point(),
             FRAMES,
@@ -71,13 +78,35 @@ impl Capture {
 }
 impl eframe::App for Capture {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        if self.step > CAMPUS {
+        if self.step > CAMPUS_EDIT {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
             return;
         }
         let tick = Instant::now();
         if self.step == CAMPUS {
+            if self.frame == 2 {
+                ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+            }
             self.app.view.offset.x = self.frame.min(WARMUP + FRAMES) as f32 * 3.;
+        }
+        if self.step >= COMPOSITE && self.frame < WARMUP + FRAMES {
+            // Repaint and edit through the same application actions as the keyboard.
+            let zoom = if self.step == CAMPUS_EDIT { 0.35 } else { 0.6 };
+            let id = self.app.selection.ids()[0];
+            match self.frame % 6 {
+                0 => {
+                    let old = self.app.sheet().shape(id).unwrap().bounds;
+                    self.app.move_selection(pt(1, 0));
+                    assert_eq!(self.app.sheet().shape(id).unwrap().bounds.x, old.x + 1);
+                }
+                1 | 3 => self.app.history(false),
+                2 => {
+                    assert!(self.app.set_text("試験-01".to_owned()));
+                    assert_eq!(self.app.sheet().shape(id).unwrap().name, "試験-01");
+                }
+                4 => self.app.set_zoom(zoom + 0.1, None),
+                _ => self.app.set_zoom(zoom, None),
+            }
         }
         self.app.show(ctx);
         if self.step == 0 && self.frame == 0 {
@@ -86,21 +115,23 @@ impl eframe::App for Capture {
                 self.start.elapsed().as_secs_f64() * 1000.
             );
         }
-        if self.step == CAMPUS && (WARMUP..WARMUP + FRAMES).contains(&self.frame) {
+        if self.step >= CAMPUS && (WARMUP..WARMUP + FRAMES).contains(&self.frame) {
             self.gaps
                 .push(tick.duration_since(self.last).as_secs_f64() * 1000.);
             self.work.push(tick.elapsed().as_secs_f64() * 1000.);
         }
         self.last = tick;
         self.frame += 1;
-        let goal = if self.step == CAMPUS {
+        let goal = if self.step >= CAMPUS {
             WARMUP + FRAMES
         } else {
             18
         };
         if self.frame == goal {
-            if self.step == CAMPUS {
+            if self.step >= CAMPUS {
                 self.report(ctx);
+                self.gaps.clear();
+                self.work.clear();
             }
             ctx.send_viewport_cmd(eg::ViewportCommand::Screenshot(eg::UserData::default()));
         }
@@ -183,8 +214,193 @@ impl eframe::App for Capture {
                         vec![PortRow::default(), PortRow::default()],
                     ));
                 }
-                CAMPUS => {
+                12 => {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "vsphere".into();
+                    for (name, at) in [
+                        ("標準スイッチ構成", pt(2, 3)),
+                        ("標準スイッチ構成", pt(34, 3)),
+                        ("分散スイッチ vDS", pt(5, 28)),
+                        ("共有データストア", pt(40, 28)),
+                    ] {
+                        let id = self
+                            .app
+                            .catalog
+                            .all
+                            .parts
+                            .iter()
+                            .find(|p| p.name() == name)
+                            .unwrap()
+                            .id();
+                        self.app.place_part(id, at, None);
+                    }
+                    let ids: Vec<_> = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .filter(|s| s.parent.is_none())
+                        .map(|s| s.id)
+                        .collect();
+                    self.app.objects(vec![ids[1]], None);
+                    self.app.set_text("ESXi-02".into());
+                    for i in 0..2 {
+                        for (j, relation) in [(2, Relation::Network), (3, Relation::Storage)] {
+                            let a = self.app.sheet().shape(ids[i]).unwrap();
+                            let b = self.app.sheet().shape(ids[j]).unwrap();
+                            let start = a.anchor_at(pt(
+                                a.bounds.x + 7 + (j - 2) as i32 * 11,
+                                a.bounds.bottom(),
+                            ));
+                            let end = b.anchor_at(pt(b.bounds.x + 3 + i as i32 * 7, b.bounds.y));
+                            self.app
+                                .connect_as(start, end, PathMode::Orthogonal, relation);
+                        }
+                    }
+                    self.app.objects(vec![ids[0]], None);
+                    self.app.view.fit = true;
+                }
+                13 => {
+                    self.app.register_selection();
+                }
+                14 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.lib.query = "SAS".into();
+                    for (name, at) in [
+                        ("ディスクシェルフ", pt(3, 2)),
+                        ("ディスクシェルフ", pt(3, 20)),
+                    ] {
+                        let id = self
+                            .app
+                            .catalog
+                            .all
+                            .parts
+                            .iter()
+                            .find(|p| p.name() == name)
+                            .unwrap()
+                            .id();
+                        self.app.place_part(id, at, None);
+                    }
+                    self.app.set_text("Shelf 02".into());
+                    for i in 1..=2 {
+                        let a = &self.app.sheet().shapes[i];
+                        let b = &self.app.sheet().shapes[i + 3];
+                        self.app.connect(
+                            Endpoint::Port {
+                                shape: a.id,
+                                port: a.ports[2].id,
+                            },
+                            Endpoint::Port {
+                                shape: b.id,
+                                port: b.ports[0].id,
+                            },
+                            PathMode::Orthogonal,
+                        );
+                        self.app.set_text(if i == 1 {
+                            "SAS A".into()
+                        } else {
+                            "SAS B".into()
+                        });
+                    }
+                    self.app.view.fit = true;
+                }
+                15 => {
+                    self.app.set_zoom(1.5, None);
+                    let s = &self.app.sheet().shapes[1];
+                    self.app.objects(vec![s.id], Some(s.ports[2].id));
+                    self.app.focus_selection();
+                }
+                16 => {
+                    self.app = App::default();
+                    self.app.proceed(Next::Infrastructure);
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "vSphere".into();
+                    let id = self.app.sheet().shapes[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                17 => self.app.modal(Dialog::Help),
+                18 => {
+                    self.app.dialog = None;
+                    for _ in 0..8 {
+                        self.app.sheet_step(1);
+                    }
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.lib.query = "SAS".into();
+                    let id = self.app.sheet().links[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                19 => {
+                    ctx.set_zoom_factor(1.5);
+                    let s = &self.app.sheet().shapes[3];
+                    self.app.objects(vec![s.id], Some(s.ports[2].id));
+                    self.app.set_zoom(1., None);
+                    self.app.focus_selection();
+                }
+                20 => {
+                    ctx.set_zoom_factor(1.);
+                    self.app.sheet_step(-1);
+                    self.app.sheet_step(-1);
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "ONTAP".into();
+                    let id = self.app.sheet().links[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                21 => {
+                    let id = self.app.sheet().shapes[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.register_selection();
+                }
+                22 => {
+                    let id = self.app.sheet().shapes[0].part.unwrap();
+                    self.app.export_parts(Some(id));
+                }
+                23 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "Hyper-V 構成".into();
+                    let id = self
+                        .app
+                        .catalog
+                        .all
+                        .parts
+                        .iter()
+                        .find(|p| p.name() == "外部スイッチ構成")
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(2, 2), None);
+                    self.app.view.fit = true;
+                }
+                24 => {
+                    ctx.set_zoom_factor(1.5);
+                    let lib = parts::Library::decode(include_bytes!(
+                        "../../examples/edge-device.ncadlib"
+                    ))
+                    .unwrap();
+                    self.app.modal(Dialog::Library(LibraryAction::Import(lib)));
+                }
+                COMPOSITE => {
+                    self.app = App::default();
+                    self.app.proceed(Next::Infrastructure);
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "vSphere".into();
+                    let id = self.app.sheet().shapes[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = false;
+                    self.app.prefs.zoom = 0.6;
+                }
+                CAMPUS_EDIT => {
+                    self.campus();
+                    let id = self.app.sheet().shapes[45].id;
+                    self.app.objects(vec![id], None);
+                }
+                CAMPUS => {
+                    ctx.set_zoom_factor(1.);
                     self.campus();
                 }
                 _ => {}

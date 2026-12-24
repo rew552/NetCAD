@@ -19,18 +19,40 @@ fn document_path(path: &Path) -> Result<()> {
     );
     Ok(())
 }
-fn create(path: &Path, sample: bool) -> Result<Value> {
+fn create(path: &Path, doc: Document) -> Result<Value> {
     document_path(path)?;
     let mut lease = storage::Lease::acquire(path)?;
-    let doc = if sample {
-        sample::example()?
-    } else {
-        Document::default()
-    };
     let revision = lease.save(&doc, None)?;
     Ok(json!({"revision":revision,"sheet":doc.sheets[0].id}))
 }
+fn read_parts(path: &Path) -> Result<Option<(parts::Library, String)>> {
+    if !path
+        .extension()
+        .is_some_and(|s| s.eq_ignore_ascii_case("ncadlib"))
+    {
+        return Ok(None);
+    }
+    let bytes = storage::bounded_read(path, MAX_DOCUMENT)?;
+    Ok(Some((
+        parts::Library::decode(&bytes)?,
+        storage::hash(&bytes),
+    )))
+}
+
+fn part_info(p: &parts::Part) -> Value {
+    json!({"id":p.id(),"name":p.name(),"category":p.category,"aliases":p.aliases,
+        "additions":p.additions,"bounds":p.bounds(),"shapes":p.drawing.shapes.len(),
+        "ports":p.drawing.shapes.iter().map(|s| s.ports.len()).sum::<usize>()})
+}
+
 fn inspect(path: &Path, summary: bool) -> Result<Value> {
+    if let Some((lib, revision)) = read_parts(path)? {
+        if summary {
+            let parts = lib.parts.iter().map(part_info).collect::<Vec<_>>();
+            return Ok(json!({"revision":revision,"version":lib.version,"parts":parts}));
+        }
+        return Ok(json!({"revision":revision,"library":lib}));
+    }
     document_path(path)?;
     let (d, rev) = storage::read(path)?;
     if summary {
@@ -45,6 +67,17 @@ fn inspect(path: &Path, summary: bool) -> Result<Value> {
     }
 }
 fn find(path: &Path, query: &str) -> Result<Value> {
+    if let Some((lib, revision)) = read_parts(path)? {
+        let by_id = Id::parse_str(query).ok();
+        let mut found = lib
+            .parts
+            .iter()
+            .filter(|p| Some(p.id()) == by_id || p.matches(query));
+        let matches = found.by_ref().take(1000).map(part_info).collect::<Vec<_>>();
+        return Ok(
+            json!({"revision":revision,"matches":matches,"truncated":found.next().is_some()}),
+        );
+    }
     document_path(path)?;
     let (d, rev) = storage::read(path)?;
     let mut matches = search(&d, query, 1001);

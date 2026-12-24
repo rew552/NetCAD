@@ -63,6 +63,13 @@ impl Workspace {
             ..Default::default()
         })
     }
+    pub fn infrastructure() -> Result<Self> {
+        Ok(Self {
+            editor: Editor::from_document(sample::infrastructure()?)?,
+            untitled: true,
+            ..Default::default()
+        })
+    }
     pub fn recovered(path: &Path) -> Result<Self> {
         let source = Lease::acquire(path)?;
         let (doc, revision) = storage::read(source.path())?;
@@ -161,7 +168,7 @@ impl Local {
         let settings = folder.join("view.json");
         let mut settings_warning = None;
         let mut prefs = if settings.is_file() {
-            storage::bounded_read(&settings, 16_384)
+            storage::bounded_read(&settings, 1024 * 1024)
                 .and_then(|s| Ok(serde_json::from_slice::<Settings>(&s)?))
                 .unwrap_or_else(|e| {
                     settings_warning = Some(format!(
@@ -182,6 +189,9 @@ impl Local {
             },
             prefs,
         ))
+    }
+    pub fn parts_path(&self) -> Option<PathBuf> {
+        self.folder.as_ref().map(|p| p.join("parts.ncadlib"))
     }
     pub fn save_settings(&self, prefs: &Settings) -> Result<()> {
         if let Some(folder) = &self.folder

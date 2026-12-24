@@ -18,6 +18,7 @@ impl Sheet {
             .filter(|p| !ports.iter().any(|n| n.id == p.id))
             .map(|p| p.id)
             .collect();
+        self.protect_cables(|e| e.port_id().is_some_and(|p| removed.contains(&p)))?;
         let mut impact = 0;
         let mut detach = |e: &mut Endpoint, at: Point| {
             if e.port_id().is_some_and(|p| removed.contains(&p)) {

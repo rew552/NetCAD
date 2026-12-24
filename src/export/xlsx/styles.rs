@@ -38,6 +38,7 @@ impl Table {
             for (tag, yes) in [
                 ("b", style.bold),
                 ("i", style.italic),
+                ("strike", style.strike),
                 ("u", style.underline),
             ] {
                 if yes == Some(true) {

@@ -1,9 +1,10 @@
 use super::*;
-use actions::{ICONS, kind_name, side_name};
+use actions::{kind_name, side_name};
 use widgets::*;
 pub(super) mod forms;
-mod links;
+pub(super) mod links;
 mod ports;
+pub(super) mod structure;
 
 pub(super) const NET_KEYS: &[(&str, &str)] = &[
     ("network", "系統"),
@@ -57,17 +58,24 @@ impl App {
                 if range.w == 1 && range.h == 1 {
                     format!("セル   {}", cell_name(at))
                 } else {
-                    format!("{} : {}", cell_name(at), cell_name(range.last()))
+                    format!(
+                        "{} : {}",
+                        cell_name(range.origin()),
+                        cell_name(range.last())
+                    )
                 }
             }
             Some(Target::Object(id)) => sheet
                 .shape(id)
-                .map(|x| kind_name(x.kind))
-                .unwrap_or(if sheet.cable(id).is_ok() {
-                    "ブレークアウト"
-                } else {
-                    "リンク"
+                .map(|x| {
+                    if x.parent.is_some() {
+                        "内部部品"
+                    } else {
+                        kind_name(x.kind)
+                    }
                 })
+                .or_else(|_| sheet.link(id).map(|l| l.relation.title()))
+                .unwrap_or("ブレークアウト")
                 .to_owned(),
             Some(Target::Port(..)) => "ポート".into(),
             None => format!("{} 個を選択", selection.ids().len()),
@@ -82,7 +90,13 @@ impl App {
         });
         ui.separator();
         ui.horizontal(|ui| {
-            ui.label(eg::RichText::new(name).color(ACCENT).font(bold(13.)));
+            eg::Frame::new()
+                .fill(ACTIVE)
+                .corner_radius(4.)
+                .inner_margin(eg::Margin::symmetric(7, 4))
+                .show(ui, |ui| {
+                    ui.label(eg::RichText::new(name).color(ACCENT).font(bold(13.)));
+                });
             if !selection.ids().is_empty() {
                 ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                     if ui
@@ -113,17 +127,43 @@ impl App {
             .show(ui, |ui| {
                 ui.add_enabled_ui(!has_lock, |ui| {
                     ui.push_id(tag, |ui| {
+                        if self.focus_next && self.focus == Focus::Right {
+                            self.focus_next = false;
+                            let id = ui.make_persistent_id((
+                                "draft",
+                                if self.port.is_some() { "名称" } else { "" },
+                            ));
+                            ui.memory_mut(|m| m.request_focus(id));
+                        }
                         if let (Some(id), Some(pid)) = (id, self.port)
                             && let Ok(s) = sheet.shape(id)
                         {
+                            if std::mem::take(&mut self.show_format) {
+                                ui.scroll_to_cursor(Some(eg::Align::Min));
+                            }
                             self.port_fields(ui, s, pid);
                             return;
                         }
                         let cells = selection.range().is_some();
+                        if let Some(object) = id.and_then(|key| sheet.shape(key).ok()) {
+                            self.ancestry(ui, sheet, object);
+                        }
                         if let Some(t) = self.target()
                             && let Some(text) = self.label(t)
                         {
-                            ui.label(subtle(if cells { "セルの内容" } else { "名前" }));
+                            let definition = id
+                                .and_then(|id| sheet.shape(id).ok())
+                                .and_then(|s| s.part)
+                                .and_then(|id| self.catalog.all.get(id));
+                            let title = if cells {
+                                "セルの内容".to_owned()
+                            } else if let Some(part) = definition {
+                                format!("名前   ·   {}", part.name())
+                            } else {
+                                "名前".to_owned()
+                            };
+                            ui.add(eg::Label::new(subtle(&title)).truncate())
+                                .on_hover_text(title);
                             if let Some(next) =
                                 forms::field(ui, "", &text, cells || text.contains('\n'))
                             {
@@ -142,12 +182,20 @@ impl App {
                             self.multi_fields(ui, selection.ids());
                         }
                         let style = self.current_style();
-                        group(ui, "文字", cells, |ui| {
-                            let patch = forms::font_fields(ui, &style, cells);
-                            if patch != Style::default() {
-                                self.format(patch);
-                            }
-                        });
+                        let show = std::mem::take(&mut self.show_format);
+                        if show {
+                            ui.scroll_to_cursor(Some(eg::Align::Min));
+                        }
+                        ui.separator();
+                        eg::CollapsingHeader::new(emphasis("文字"))
+                            .default_open(cells)
+                            .open(show.then_some(true))
+                            .show_unindented(ui, |ui| {
+                                let patch = forms::font_fields(ui, &style, cells);
+                                if patch != Style::default() {
+                                    self.format(patch);
+                                }
+                            });
                         group(ui, "塗りと線", true, |ui| {
                             let patch = forms::line_fields(ui, &style, true);
                             if patch != Style::default() {
@@ -157,6 +205,9 @@ impl App {
                         if let Some(range) = selection.range() {
                             self.cell_fields(ui, range);
                         } else {
+                            if ui.button("部品として登録…").clicked() {
+                                self.register_selection();
+                            }
                             if ui.button("選択内容から定義を作成…").clicked() {
                                 self.new_preset(true);
                             }
@@ -222,22 +273,40 @@ impl App {
         });
     }
     fn shape_fields(&mut self, ui: &mut Ui, s: &Shape, doc: &Document) {
-        let mut r = s.bounds;
-        ui.label(subtle("位置とサイズ  •  セル単位"));
-        numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
-        numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
-        if r != s.bounds {
-            self.exec(Command::Resize {
-                id: s.id,
-                bounds: r,
-            });
+        if s.kind == Kind::Device {
+            self.structure_fields(ui, s, &doc.sheets[self.index()]);
         }
+        group(ui, "位置とサイズ", s.kind != Kind::Device, |ui| {
+            let mut r = s.bounds;
+            ui.label(subtle("セル単位"));
+            numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
+            numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
+            if r != s.bounds {
+                self.exec(Command::Resize {
+                    id: s.id,
+                    bounds: r,
+                });
+            }
+        });
         let mut edit = s.clone();
         match s.kind {
             Kind::Device => {
                 self.ports(ui, s);
                 group(ui, "機器の属性", false, |ui| {
-                    forms::attributes(ui, &mut edit.attrs, None, DEVICE_KEYS);
+                    let preset = s.preset.and_then(|id| doc.preset(id).ok());
+                    forms::attributes(ui, &mut edit.attrs, preset, DEVICE_KEYS);
+                    forms::attributes(ui, &mut edit.attrs, preset, NET_KEYS);
+                    forms::attributes(
+                        ui,
+                        &mut edit.attrs,
+                        preset,
+                        &[
+                            ("ip", "IP"),
+                            ("protocol", "方式"),
+                            ("path", "パス"),
+                            ("lun", "LUN"),
+                        ],
+                    );
                     ui.checkbox(&mut edit.show_details, "図中にも表示");
                 });
             }
@@ -283,7 +352,12 @@ impl App {
                             .find(|a| a.id == id)
                             .map(|a| a.name.as_str())
                     })
-                    .or_else(|| ICONS.iter().find(|(k, _)| k == &s.icon).map(|(_, n)| *n))
+                    .or_else(|| {
+                        self.catalog
+                            .icons()
+                            .find(|(k, _)| *k == s.icon)
+                            .map(|(_, n)| n)
+                    })
                     .unwrap_or("なし");
                 eg::ComboBox::from_id_salt("icon")
                     .width(ui.available_width() - 4.)
@@ -297,7 +371,7 @@ impl App {
                             edit.icon.clear();
                             edit.asset = None;
                         }
-                        for &(key, name) in ICONS {
+                        for (key, name) in self.catalog.icons() {
                             if ui
                                 .selectable_label(s.icon == key && s.asset.is_none(), name)
                                 .clicked()

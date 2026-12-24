@@ -337,3 +337,79 @@ fn unknown_legend_sample_fields_block_inspection_and_overwrite() {
     assert_eq!(fs::read(file).unwrap(), bytes);
     assert!(storage::decode(&bytes).is_err());
 }
+
+#[test]
+fn portable_library_and_cli_produce_the_same_nested_layout_as_the_editor() {
+    use netcad::{parts::Library, pt};
+    let dir = tempdir().unwrap();
+    let p = dir.path();
+    let call = |args: &[&str]| cli(p, args, true);
+    fs::write(
+        p.join("部品.ncadlib"),
+        include_bytes!("../resources/standard.ncadlib"),
+    )
+    .unwrap();
+    let lib = Library::standard().unwrap();
+    let found = call(&["search", "部品.ncadlib", "シャーシ"]);
+    let hit = found["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "モジュール式スイッチ")
+        .unwrap();
+    let root = lib
+        .get(serde_json::from_value(hit["id"].clone()).unwrap())
+        .unwrap();
+    let card = lib.get(root.additions[0]).unwrap();
+    let inspect = call(&["inspect", "部品.ncadlib"]);
+    assert_eq!(
+        serde_json::from_value::<Library>(inspect["library"].clone()).unwrap(),
+        lib
+    );
+    let rev = call(&["new", "SW.ncad"]);
+    let apply = |ops: Value, rev: &Value, ok| {
+        fs::write(p.join("コマンド.json"), ops.to_string()).unwrap();
+        cli(
+            p,
+            &[
+                "apply",
+                "SW.ncad",
+                "--revision",
+                rev.as_str().unwrap(),
+                "コマンド.json",
+            ],
+            ok,
+        )
+    };
+    let placed = apply(
+        json!([{"op":"place_part","part":root,"at":pt(2,1)}]),
+        &rev["revision"],
+        true,
+    );
+    let parent = placed["diff"]["changed_sheets"][0]["added"][0].clone();
+    let mut e = Editor::from_document(storage::read(&p.join("SW.ncad")).unwrap().0).unwrap();
+    let add = json!({"op":"place_part","part":card,"parent":parent});
+    let ops = json!([add, add]);
+    e.apply(&serde_json::from_value::<Vec<Command>>(ops.clone()).unwrap())
+        .unwrap();
+    let next = apply(ops, &placed["revision"], true);
+    let path = p.join("SW.ncad");
+    let (doc, rev) = storage::read(&path).unwrap();
+    assert_eq!(rev, next["revision"]);
+    let summary = |s: &netcad::Sheet| {
+        s.shapes
+            .iter()
+            .map(|x| (x.bounds, x.parent, x.ports.len(), x.part))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(summary(&doc.sheets[0]), summary(e.sheet()));
+    let child = doc.sheets[0].shapes[1].id;
+    let original = fs::read(&path).unwrap();
+    apply(
+        json!([add,{"op":"set_parent","id":parent,"parent":child}]),
+        &next["revision"],
+        false,
+    );
+    assert_eq!(original, fs::read(&path).unwrap());
+    call(&["export", "SW.ncad", "SW.xlsx"]);
+}

@@ -49,6 +49,7 @@ impl Route {
 #[derive(Default)]
 pub(crate) struct Before {
     bounds: HashMap<Id, Rect>,
+    pub(crate) insets: HashMap<Id, Point>,
     paths: Option<HashMap<Id, Vec<Point>>>,
 }
 impl Before {
@@ -57,8 +58,14 @@ impl Before {
             bounds: sheet
                 .shapes
                 .iter()
-                .filter(|s| obstacle(s))
+                .filter_map(obstacle)
                 .map(|s| (s.id, s.bounds))
+                .collect(),
+            insets: sheet
+                .shapes
+                .iter()
+                .filter(|s| s.container)
+                .map(|s| (s.id, s.content_area().origin().delta(s.bounds.origin())))
                 .collect(),
             paths: shift_paths.then(|| {
                 sheet
@@ -129,11 +136,28 @@ fn axis_aligned(a: Point, b: Point) -> bool {
 fn segments(points: &[Point]) -> impl Iterator<Item = Line> + '_ {
     points.windows(2).map(|w| (w[0], w[1]))
 }
-fn obstacle(s: &Shape) -> bool {
-    !matches!(
+#[derive(Clone, Copy)]
+struct Block {
+    id: Id,
+    bounds: Rect,
+}
+
+fn obstacle(s: &Shape) -> Option<Block> {
+    if matches!(
         s.kind,
         Kind::Region | Kind::Segment | Kind::Team | Kind::Lag | Kind::Line | Kind::Arrow
-    )
+    ) {
+        return None;
+    }
+    // Route through empty space inside equipment, but never across a title.
+    // The lower grid line remains available for the first row of inner ports.
+    let bounds = if s.container {
+        let center = s.center_box();
+        rect(center.x, center.y, center.w, (s.heading_rows() - 1).max(1))
+    } else {
+        s.bounds
+    };
+    Some(Block { id: s.id, bounds })
 }
 
 struct Map {
@@ -149,7 +173,7 @@ impl Map {
             blocks: sheet
                 .shapes
                 .iter()
-                .filter(|s| obstacle(s))
+                .filter_map(obstacle)
                 .map(|s| s.bounds)
                 .collect(),
             lines: vec![],
@@ -398,7 +422,7 @@ impl Sheet {
         if self.links.is_empty() && self.breakouts.is_empty() {
             return Ok(());
         }
-        let blocks: Vec<_> = self.shapes.iter().filter(|s| obstacle(s)).collect();
+        let blocks: Vec<_> = self.shapes.iter().filter_map(obstacle).collect();
         let changed: Vec<_> = blocks
             .iter()
             .copied()
@@ -465,6 +489,13 @@ impl Sheet {
         for (i, l) in self.links.iter().enumerate() {
             let a = self.resolve(&l.start)?;
             let b = self.resolve(&l.end)?;
+            if l.locked && !l.route.points.is_empty() {
+                ensure!(
+                    l.route.points.first() == Some(&a.0) && l.route.points.last() == Some(&b.0),
+                    "接続中の配線のロックを解除してください"
+                );
+                continue;
+            }
             if needs(
                 l.id,
                 &l.route,
@@ -500,6 +531,14 @@ impl Sheet {
                         b.direction
                     }),
                 );
+                if b.locked && !leg.route.points.is_empty() {
+                    ensure!(
+                        leg.route.points.first() == Some(&a.0)
+                            && leg.route.points.last() == Some(&joint.0),
+                        "接続中の分岐配線のロックを解除してください"
+                    );
+                    continue;
+                }
                 if needs(
                     leg.id,
                     &leg.route,

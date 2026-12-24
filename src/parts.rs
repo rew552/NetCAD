@@ -1,0 +1,362 @@
+//! Portable, declarative component libraries. A definition owns every resource
+//! needed to draw it. References to other parts only drive the suggestions UI.
+use crate::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
+
+pub const VERSION: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub category: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub additions: Vec<Id>,
+    pub drawing: Sheet,
+    #[serde(default)]
+    pub presets: Vec<Preset>,
+    #[serde(default)]
+    pub assets: Vec<Asset>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Library {
+    pub version: u32,
+    pub parts: Vec<Part>,
+}
+impl Default for Library {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            parts: vec![],
+        }
+    }
+}
+
+fn resources(s: &Sheet) -> (HashSet<Id>, HashSet<Id>) {
+    let mut presets = HashSet::new();
+    let mut assets = HashSet::new();
+    for shape in &s.shapes {
+        presets.extend(shape.preset);
+        presets.extend(shape.entries.iter().filter_map(|e| e.preset));
+        assets.extend(shape.asset);
+    }
+    for link in &s.links {
+        presets.extend(link.preset);
+        presets.extend(link.trunk.iter().copied());
+    }
+    presets.extend(s.breakouts.iter().filter_map(|b| b.preset));
+    (presets, assets)
+}
+
+impl Part {
+    pub fn id(&self) -> Id {
+        self.drawing.id
+    }
+    pub fn name(&self) -> &str {
+        &self.drawing.name
+    }
+
+    pub fn capture(
+        doc: &Document,
+        sheet: Id,
+        ids: &[Id],
+        name: &str,
+        category: &str,
+    ) -> Result<Self> {
+        let mut drawing = doc.sheets[doc.sheet_index(sheet)?]
+            .copy(&Selection::objects(ids.to_vec()))?
+            .content;
+        drawing.name = name.trim().to_owned();
+        // Freeze the selected geometry, not the identity of a previous template.
+        for s in &mut drawing.shapes {
+            if s.parent.is_none() {
+                s.part = None;
+            }
+        }
+        let (presets, assets) = resources(&drawing);
+        let part = Self {
+            category: category.trim().to_owned(),
+            aliases: vec![],
+            additions: vec![],
+            drawing,
+            presets: doc
+                .presets
+                .iter()
+                .filter(|p| presets.contains(&p.id))
+                .cloned()
+                .collect(),
+            assets: doc
+                .assets
+                .iter()
+                .filter(|a| assets.contains(&a.id))
+                .cloned()
+                .collect(),
+        };
+        part.validate()?;
+        Ok(part)
+    }
+
+    pub fn document(&self) -> Document {
+        Document {
+            schema_version: SCHEMA_VERSION,
+            sheets: vec![self.drawing.clone()],
+            presets: self.presets.clone(),
+            assets: self.assets.clone(),
+        }
+    }
+
+    /// Bounds of the component itself. A manual cable may extend outside.
+    pub fn bounds(&self) -> Rect {
+        self.drawing
+            .shapes
+            .iter()
+            .map(|s| s.bounds)
+            .reduce(Rect::union)
+            .unwrap_or(rect(0, 0, 1, 1))
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        validation::text(&self.category, 80)?;
+        ensure!(
+            !self.category.trim().is_empty() && !self.category.contains(['\r', '\n']),
+            "部品の分類を入力してください"
+        );
+        ensure!(
+            self.aliases.len() <= 64 && validation::unique(&self.additions),
+            "別名の数または追加候補の重複を確認してください"
+        );
+        for name in &self.aliases {
+            validation::text(name, 128)?;
+        }
+        let d = &self.drawing;
+        ensure!(
+            !d.shapes.is_empty() && d.cells.is_empty() && d.merges.is_empty(),
+            "図形を選択してください。セルは部品に含められません"
+        );
+        self.document().validate()?;
+        let (presets, assets) = resources(d);
+        ensure!(
+            presets.len() == self.presets.len() && assets.len() == self.assets.len(),
+            "使われていない定義または素材が含まれています"
+        );
+        Ok(())
+    }
+
+    fn dependencies(&self) -> impl Iterator<Item = Id> + '_ {
+        self.additions
+            .iter()
+            .copied()
+            .chain(self.drawing.shapes.iter().filter_map(|s| s.part))
+    }
+
+    pub fn matches(&self, query: &str) -> bool {
+        let words = std::iter::once(self.name())
+            .chain([self.category.as_str()])
+            .chain(self.aliases.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        query
+            .to_lowercase()
+            .split_whitespace()
+            .all(|q| words.contains(q))
+    }
+
+    /// Always embed a full copy. Reuse identical resources, never change a
+    /// local preset or SVG if the imported ID is already used for other data.
+    pub(crate) fn prepare(&self, doc: &mut Document) -> Result<Fragment> {
+        self.validate()?;
+        let mut drawing = self.drawing.clone();
+        let mut presets = HashMap::new();
+        // Even visually identical VLAN definitions may represent two distinct networks.
+        let mut assigned = HashSet::new();
+        for p in &self.presets {
+            let mut copy = p.clone();
+            let id = if let Some(existing) = doc.presets.iter().find(|e| {
+                copy.id = e.id;
+                !assigned.contains(&e.id) && **e == copy
+            }) {
+                existing.id
+            } else {
+                copy.id = Id::new_v4();
+                let id = copy.id;
+                doc.presets.push(copy);
+                id
+            };
+            assigned.insert(id);
+            presets.insert(p.id, id);
+        }
+        let mut assets = HashMap::new();
+        for a in &self.assets {
+            let id = if let Some(existing) = doc
+                .assets
+                .iter()
+                .find(|e| e.svg == a.svg && e.name == a.name)
+            {
+                existing.id
+            } else {
+                let id = Id::new_v4();
+                doc.assets.push(Asset { id, ..a.clone() });
+                id
+            };
+            assets.insert(a.id, id);
+        }
+        let remap = |id: Id| presets[&id];
+        for s in &mut drawing.shapes {
+            if s.parent.is_none() {
+                s.part = Some(self.id());
+            }
+            s.asset = s.asset.map(|id| assets[&id]);
+            s.preset = s.preset.map(remap);
+            for e in &mut s.entries {
+                e.preset = e.preset.map(remap);
+            }
+        }
+        for l in &mut drawing.links {
+            l.preset = l.preset.map(remap);
+            for id in &mut l.trunk {
+                *id = remap(*id);
+            }
+        }
+        for b in &mut drawing.breakouts {
+            b.preset = b.preset.map(remap);
+        }
+        Ok(Fragment {
+            area: self.bounds(),
+            content: drawing,
+            with_cells: false,
+        })
+    }
+}
+
+impl Library {
+    pub fn standard() -> Result<Self> {
+        Self::decode(include_bytes!("../resources/standard.ncadlib"))
+    }
+    pub fn get(&self, id: Id) -> Option<&Part> {
+        self.parts.iter().find(|p| p.id() == id)
+    }
+    pub fn validate(&self) -> Result<()> {
+        ensure!(
+            self.version == VERSION,
+            "この部品集の形式（{}）には対応していません",
+            self.version
+        );
+        let ids: HashSet<_> = self.parts.iter().map(Part::id).collect();
+        ensure!(
+            self.parts.len() == ids.len(),
+            "部品の識別子が重複しています"
+        );
+        for part in &self.parts {
+            part.validate()
+                .map_err(|e| Error::new(e.code, format!("{}　{}", part.name(), e)))?;
+            ensure!(
+                part.dependencies().all(|id| ids.contains(&id)),
+                "「{}」の内部部品または追加候補が見つかりません",
+                part.name()
+            );
+        }
+        storage::encoded_size(self)?;
+        Ok(())
+    }
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
+        ensure!(bytes.len() <= MAX_DOCUMENT, "部品集が32 MiBを超えています");
+        let lib: Self = serde_json::from_slice(bytes)?;
+        lib.validate()?;
+        Ok(lib)
+    }
+    pub fn read(path: &Path) -> Result<Self> {
+        Self::decode(&storage::bounded_read(path, MAX_DOCUMENT)?)
+    }
+    pub fn encode(&self) -> Result<Vec<u8>> {
+        self.validate()?;
+        let mut bytes = serde_json::to_vec_pretty(self)?;
+        bytes.push(b'\n');
+        Ok(bytes)
+    }
+
+    /// Include the transitive closure even if suggestions form a cycle.
+    pub fn subset(&self, roots: &[Id]) -> Result<Self> {
+        let by_id: HashMap<_, _> = self.parts.iter().map(|p| (p.id(), p)).collect();
+        let mut included = HashSet::new();
+        let mut todo = roots.to_vec();
+        while let Some(id) = todo.pop() {
+            if included.insert(id) {
+                let p = by_id
+                    .get(&id)
+                    .ok_or_else(|| Error::invalid("書き出す部品が見つかりません"))?;
+                todo.extend(p.dependencies());
+            }
+        }
+        let lib = Self {
+            version: VERSION,
+            parts: self
+                .parts
+                .iter()
+                .filter(|p| included.contains(&p.id()))
+                .cloned()
+                .collect(),
+        };
+        lib.validate()?;
+        Ok(lib)
+    }
+
+    /// Re-key conflicting revisions together with their dependants. Stable IDs
+    /// keep a second import of the same file idempotent, even after a stock update.
+    pub fn merged(&self, incoming: &Self) -> Result<Self> {
+        incoming.validate()?;
+        let existing: HashMap<_, _> = self.parts.iter().map(|p| (p.id(), p)).collect();
+        let mut dependants: HashMap<Id, Vec<Id>> = HashMap::new();
+        let mut todo = vec![];
+        for p in &incoming.parts {
+            if existing.get(&p.id()).is_some_and(|q| **q != *p) {
+                todo.push(p.id());
+            }
+            for target in p.dependencies() {
+                dependants.entry(target).or_default().push(p.id());
+            }
+        }
+        let mut remap = HashMap::new();
+        if !todo.is_empty() {
+            let revision = storage::hash(&serde_json::to_vec(incoming)?);
+            while let Some(id) = todo.pop() {
+                if remap.contains_key(&id) {
+                    continue;
+                }
+                let digest = storage::hash(format!("{revision}/{id}").as_bytes());
+                let key = Id::parse_str(&digest[..32]).expect("SHA-256 hexadecimal prefix");
+                remap.insert(id, key);
+                todo.extend(dependants.get(&id).into_iter().flatten().copied());
+            }
+        }
+        let map = |id: Id| remap.get(&id).copied().unwrap_or(id);
+        let mut result = self.clone();
+        for mut p in incoming.parts.iter().cloned() {
+            p.drawing.id = map(p.id());
+            for id in &mut p.additions {
+                *id = map(*id);
+            }
+            for s in &mut p.drawing.shapes {
+                s.part = s.part.map(map);
+            }
+            if let Some(previous) = existing.get(&p.id()) {
+                ensure!(
+                    **previous == p,
+                    "同じ識別子の部品があります。既存の部品は変更していません"
+                );
+            } else {
+                result.parts.push(p);
+            }
+        }
+        result.validate()?;
+        Ok(result)
+    }
+}

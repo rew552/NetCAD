@@ -350,11 +350,31 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
     for b in &sheet.breakouts {
         items.insert(b.id, shapes::breakout(doc, b));
     }
-    let items: Vec<_> = sheet
+    let mut items: Vec<_> = sheet
         .order
         .iter()
         .filter_map(|id| items.remove(id))
         .collect();
+    if sheet.shapes.iter().any(|s| s.container) {
+        // Draw enclosures behind their contents, including any internal cables.
+        let by_id: HashMap<_, _> = sheet.shapes.iter().map(|s| (s.id, s)).collect();
+        items.sort_by_cached_key(|item| match by_id.get(&item.id) {
+            Some(s) if s.kind == Kind::Region => 0,
+            Some(s) if s.container => {
+                let mut depth = 1;
+                let mut parent = s.parent;
+                while let Some(id) = parent {
+                    if depth > 32 {
+                        break;
+                    }
+                    depth += 1;
+                    parent = by_id.get(&id).and_then(|p| p.parent);
+                }
+                depth
+            }
+            _ => 40,
+        });
+    }
     let bounds = cells
         .iter()
         .map(|c| c.frame)

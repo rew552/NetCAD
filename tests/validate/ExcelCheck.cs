@@ -24,21 +24,30 @@ static class ExcelCheck
         item.Descendants<X.NonVisualDrawingProperties>().First().Name.Value;
 
     record Items(string Device, string Label, string Port, string Border,
-                 string Legend, string Title, string Wire);
+                 string Legend, string Title, string Wire, string Card, string CardLabel);
 
     // Locate the actual element names before opening Excel. IDs can change as
     // drawing elements are added to the fixture.
-    static Items Preflight(string path)
+    static Items Preflight(string path, bool infrastructure)
     {
         using var book = SpreadsheetDocument.Open(path, false);
         var problem = new OpenXmlValidator().Validate(book).FirstOrDefault();
         if (problem != null) throw new InvalidDataException(problem.Description);
         var part = book.WorkbookPart;
         var sheets = part.Workbook.Descendants<Sheet>().ToArray();
-        if (sheets.Length != 3) throw new InvalidDataException("Expected three worksheets");
-        var drawing = ((WorksheetPart)part.GetPartById(sheets[0].Id.Value)).DrawingsPart.WorksheetDrawing;
+        Check(sheets.Length == (infrastructure ? 9 : 3), "Sheet count");
+        var sheet = sheets[infrastructure ? 2 : 0];
+        var drawing = ((WorksheetPart)part.GetPartById(sheet.Id.Value)).DrawingsPart.WorksheetDrawing;
         var groups = drawing.Descendants<X.GroupShape>();
-        var device = groups.Single(g => Name(g).StartsWith("WEB-01 "));
+        string deviceName = infrastructure ? "Modular SW-01" : "WEB-01";
+        var device = groups.Single(g => Name(g).StartsWith(deviceName + " "));
+        var ports = infrastructure ? device.Elements<X.GroupShape>().Single(g => Name(g).StartsWith("Slot 1 ")) : device;
+        if (infrastructure) {
+            Check(device.Elements<X.GroupShape>().Count() == 2, "Expected two nested card groups");
+            Check(ports.Elements<X.Shape>().Count(s => Name(s).StartsWith("ポート名 ")) == 8, "Card ports");
+            var access = groups.Single(g => Name(g).StartsWith("Access SW-01 "));
+            Check(access.Elements<X.Shape>().Count(s => Name(s).StartsWith("ポート名 ")) == 48, "Access ports");
+        }
         var legend = groups.Single(g => Name(g).StartsWith("凡例 "));
         var wire = drawing.Elements<X.TwoCellAnchor>().SelectMany(a => a.Elements<X.ConnectionShape>())
             .First(s => Name(s).StartsWith("配線 "));
@@ -46,19 +55,21 @@ static class ExcelCheck
             .Where(s => s is X.Shape or X.ConnectionShape).Select(Name)
             .FirstOrDefault(n => n.StartsWith(name + " "))
             ?? throw new InvalidDataException($"Missing {name} in {Name(parent)}");
-        return new Items(Name(device), Child(device, "WEB-01"), Child(device, "ポート名"),
-            Child(device, "ポート境界"), Name(legend), Child(legend, "凡例"), Name(wire));
+        return new Items(Name(device), Child(device, deviceName), Child(ports, "ポート名"),
+            Child(ports, "ポート境界"), Name(legend), Child(legend, "凡例"), Name(wire),
+            infrastructure ? Name(ports) : null, infrastructure ? Child(ports, "Slot 1") : null);
     }
 
-    public static int Run(string cli)
+    public static int Run(string cli, bool infrastructure)
     {
         var dir = Directory.CreateTempSubdirectory("NetCAD-Excel-").FullName;
         Console.WriteLine($"Test directory: {dir}");
         var file = Path.Combine(dir, "検証用 図面.ncad");
         var source = Path.Combine(dir, "出力.xlsx");
-        Generate(cli, "sample", file);
+        if (infrastructure) Generate(cli, "sample", file, "--infrastructure");
+        else Generate(cli, "sample", file);
         Generate(cli, "export", file, source);
-        var items = Preflight(source);
+        var items = Preflight(source, infrastructure);
         Console.WriteLine($"Preflight passed: {items}");
         if (!OperatingSystem.IsWindows()) {
             Console.Error.WriteLine("NOT RUN: Windows and desktop Excel are required for the edit test.");
@@ -90,27 +101,34 @@ static class ExcelCheck
             app.DisplayAlerts = true;
             Console.WriteLine($"Excel {app.Version}, build {app.Build}. Check for repair dialogs.");
             double left = 0;
+            bool nested = items.Card != null;
             for (int i = 0; i < 2; i++) {
                 // UpdateLinks=0, normal loading. Retain native Excel warnings.
                 book = app.Workbooks.Open(i == 0 ? source : output, 0, false);
-                Check(book.Worksheets.Count == 3, "Sheet count");
-                dynamic sheet = book.Worksheets.Item(1);
+                Check(book.Worksheets.Count == (nested ? 9 : 3), "Sheet count");
+                dynamic sheet = book.Worksheets.Item(nested ? 3 : 1);
                 dynamic group = sheet.Shapes.Item(items.Device);
                 dynamic legend = sheet.Shapes.Item(items.Legend);
                 dynamic wire = sheet.Shapes.Item(items.Wire);
                 Check(group.Type == 6 && legend.Type == 6, "Equipment and legend must be groups");
                 Check(wire.Connector == -1, "Expected an editable connector");
                 dynamic label = group.GroupItems.Item(items.Label).TextFrame2.TextRange;
-                dynamic port = group.GroupItems.Item(items.Port).TextFrame2.TextRange;
-                dynamic border = group.GroupItems.Item(items.Border);
+                dynamic ports = nested ? group.GroupItems.Item(items.Card) : group;
+                dynamic card = nested ? ports.GroupItems.Item(items.CardLabel).TextFrame2.TextRange : null;
+                dynamic port = ports.GroupItems.Item(items.Port).TextFrame2.TextRange;
+                dynamic border = ports.GroupItems.Item(items.Border);
                 dynamic title = legend.GroupItems.Item(items.Title).TextFrame2.TextRange;
                 dynamic cell = sheet.Range["A50"];
                 const int red = 0x0000FF; // Office RGB
                 if (i == 0) {
-                    Check(label.Text == "WEB-01" && port.Text == "GE1", "Original equipment labels");
+                    Check(label.Text == (nested ? "Modular SW-01" : "WEB-01") && port.Text == (nested ? "1" : "GE1"), "Original equipment labels");
+                    if (nested) {
+                        Check(ports.Type == 6 && card.Text == "Slot 1", "Nested card");
+                        card.Text = "増設01";
+                    }
                     left = (double)group.Left + (double)sheet.Range["A1"].Width;
                     group.Left = (float)left;
-                    label.Text = "WEB-検証";
+                    label.Text = "機器変更";
                     port.Text = "試験01";
                     border.Line.ForeColor.RGB = red;
                     title.Text = "凡例変更";
@@ -119,7 +137,8 @@ static class ExcelCheck
                     book.SaveCopyAs(output);
                 } else {
                     Check(Math.Abs((double)group.Left - left) < 0.75, "Moved group");
-                    Check(label.Text == "WEB-検証" && port.Text == "試験01", "Edited equipment labels");
+                    Check(label.Text == "機器変更" && port.Text == "試験01", "Edited equipment labels");
+                    if (nested) Check(card.Text == "増設01", "Edited nested card");
                     Check(border.Line.ForeColor.RGB == red, "Port border");
                     Check(title.Text == "凡例変更", "Legend text");
                     Check(wire.Line.ForeColor.RGB == red, "Wire color");

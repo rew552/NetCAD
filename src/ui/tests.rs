@@ -396,7 +396,7 @@ fn modal_previews_show_and_cancel_without_committing() {
         Dialog::Repeat(Axis::Row, 2, 1, false),
         Dialog::Unsaved(Next::Blank),
         Dialog::Help,
-        Dialog::Paste,
+        Dialog::Paste(PasteKind::All),
     ] {
         app.modal(dialog);
         for _ in 0..2 {
@@ -525,7 +525,9 @@ fn library_favorites_and_recent_tools_survive_restart_without_document_data() {
     install(&ctx);
     click_label(&mut app, &ctx, "お気に入り", |p| p.x < 300.);
     click_label(&mut app, &ctx, "スイッチ", |p| p.x < 300.);
-    assert_eq!(app.tool, Tool::Icon("switch"));
+    assert!(
+        matches!(app.tool,Tool::Part(id) if app.catalog.all.get(id).unwrap().name()=="スイッチ")
+    );
     click_label(&mut app, &ctx, "最近", |p| p.x < 300.);
     click_label(&mut app, &ctx, "機器", |p| p.x < 300.);
     assert_eq!(app.tool, Tool::Draw(Kind::Device));
@@ -668,7 +670,7 @@ fn lines_and_arrows_keep_the_drag_direction_even_on_a_single_axis() {
 #[test]
 fn each_library_symbol_has_distinct_geometry() {
     let mut symbols = std::collections::HashSet::new();
-    for (key, _) in actions::ICONS {
+    for (key, _) in Catalog::default().icons() {
         let parts = render::symbol(key, render::frame(0., 0., 32., 32.), "#134B6A");
         let geometry = parts
             .iter()
@@ -1344,3 +1346,5 @@ fn hiding_a_current_preset_does_not_apply_it_to_new_objects() {
     assert_eq!(app.sheet().shapes[1].preset, None);
     assert_eq!(app.sheet().shapes[0].preset, Some(id));
 }
+mod catalog_ui;
+mod shortcuts;

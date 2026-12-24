@@ -20,6 +20,10 @@ impl App {
     }
     pub(super) fn pointer(&mut self, ui: &Ui, r: &eg::Response, m: Map, scene: &Scene, pos: Pos2) {
         let mods = ui.input(|i| i.modifiers);
+        if r.clicked() || r.drag_started() || r.secondary_clicked() {
+            self.focus = Focus::Canvas;
+            self.end_mode = false;
+        }
         if r.hovered() && m.zone.contains(pos) {
             let icon = match self.tool {
                 Tool::Pan => CursorIcon::Grab,
@@ -52,16 +56,15 @@ impl App {
             } else {
                 let hit = self.hit(m, scene, pos);
                 if let Some(id) = hit.id() {
-                    if !self.selection.ids().contains(&id) {
-                        self.select_object(
-                            id,
-                            if let Hit::Port(_, p) = hit {
-                                Some(p)
-                            } else {
-                                None
-                            },
-                            false,
-                        );
+                    let target_port = if let Hit::Port(_, p) = hit {
+                        Some(p)
+                    } else {
+                        None
+                    };
+                    if !self.selection.ids().contains(&id)
+                        || (self.single() == Some(id) && self.port != target_port)
+                    {
+                        self.select_object(id, target_port, false);
                     }
                 } else if self
                     .selection
@@ -84,17 +87,18 @@ impl App {
             match self.tool {
                 Tool::Pan => {}
                 Tool::Select => {
+                    let before = self.target();
                     if let Some(id) = hit.id() {
                         let port = if let Hit::Port(_, p) = hit {
                             Some(p)
                         } else {
                             None
                         };
-                        self.select_object(id, port, mods.command || mods.ctrl);
+                        self.select_object(id, port, mods.command || mods.ctrl || mods.shift);
                     } else {
-                        self.cell(m.cell(pos), mods.shift);
+                        self.cell(m.cell(pos), mods.shift || self.extending);
                     }
-                    if r.double_clicked() {
+                    if r.double_clicked() && before == self.target() && !self.extending {
                         self.begin_text(None);
                     }
                 }
@@ -187,7 +191,7 @@ impl App {
                         }
                     }
                     if !self.selection.ids().contains(&id) {
-                        self.select_object(id, None, mods.command || mods.ctrl);
+                        self.select_object(id, None, mods.command || mods.ctrl || mods.shift);
                     }
                     Gesture::Move(at)
                 }
@@ -210,7 +214,7 @@ impl App {
                         number: false,
                     };
                     if self.exec(cmd) {
-                        self.last = Some(Repeatable::Repeat(axis, count, 0, false));
+                        self.remember(Repeatable::Repeat(axis, count, 0, false));
                         self.cell(r.origin(), false);
                         self.cell(area.last(), true);
                     }

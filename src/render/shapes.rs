@@ -107,9 +107,29 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
             } else {
                 color
             };
-            let base = style.fill.as_deref().unwrap_or("#FFFFFF");
+            let base = if s.container {
+                "none"
+            } else {
+                style.fill.as_deref().unwrap_or("#FFFFFF")
+            };
             body.add(Primitive::new("機器外形", Geometry::Box, r, fill(base)));
             let mut central = Frame::from(s.center_box());
+            if s.container {
+                central.h = (s.heading_rows() as f32 * U).min(central.h);
+                let panel = style.fill.clone().unwrap_or_else(|| tint(color, 0.10));
+                body.add(Primitive::new(
+                    "機器見出し",
+                    Geometry::Box,
+                    central,
+                    fill(&panel),
+                ));
+                body.add(Primitive::line(
+                    "見出し境界",
+                    (central.x, central.bottom()),
+                    (central.right(), central.bottom()),
+                    &stroke(color, 1),
+                ));
+            }
             let placements = s.port_layout();
             let mut edges = Edges::default();
             for (p, b) in s.ports.iter().zip(placements) {
@@ -335,6 +355,20 @@ impl Edges {
         result
     }
 }
+impl Link {
+    pub fn display_style(&self, doc: &Document) -> Style {
+        let stroke_color = match self.relation {
+            Relation::Physical => LINK_COLOR,
+            Relation::Network => "#176CAB",
+            Relation::Storage => "#7D4598",
+        };
+        let mut style = stroke(stroke_color, 2).with(&doc.style(self.preset, &self.style));
+        if self.relation != Relation::Physical && self.style.dashed.is_none() {
+            style.dashed = Some(true);
+        }
+        style
+    }
+}
 pub fn link(doc: &Document, l: &Link, tags: &std::collections::HashMap<Id, String>) -> Item {
     let p = &l.route.points;
     let anchor = xy(p[0]);
@@ -345,7 +379,7 @@ pub fn link(doc: &Document, l: &Link, tags: &std::collections::HashMap<Id, Strin
     );
     item.group = false;
     item.unresolved = l.route.unresolved;
-    let style = stroke(LINK_COLOR, 2).with(&doc.style(l.preset, &l.style));
+    let style = l.display_style(doc);
     item.polyline(p, &style);
     let (x, y) = item
         .parts
@@ -355,6 +389,9 @@ pub fn link(doc: &Document, l: &Link, tags: &std::collections::HashMap<Id, Strin
         .frame
         .mid();
     let mut title = l.name.clone();
+    if title.is_empty() && l.relation == Relation::Storage {
+        title = "利用".into();
+    }
     if l.show_details {
         for (k, v) in doc.attributes(l.preset, &l.attrs) {
             if !v.is_empty() {

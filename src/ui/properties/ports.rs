@@ -1,5 +1,22 @@
 use super::*;
 use forms::side_select;
+
+pub(super) fn used_ports(sheet: &Sheet, shape: Id) -> std::collections::HashSet<Id> {
+    sheet
+        .links
+        .iter()
+        .flat_map(|l| [&l.start, &l.end])
+        .chain(
+            sheet
+                .breakouts
+                .iter()
+                .flat_map(|b| b.ends().map(|e| &e.end)),
+        )
+        .filter(|e| e.owner() == Some(shape))
+        .filter_map(Endpoint::port_id)
+        .collect()
+}
+
 impl PortRow {
     pub fn from_shape(s: &Shape, row: u32) -> Self {
         let group = s.ports.iter().filter(|p| p.row == row).collect::<Vec<_>>();
@@ -75,6 +92,16 @@ impl App {
         let Some(i) = s.ports.iter().position(|p| p.id == pid) else {
             return;
         };
+        let doc = self.edit().snapshot();
+        let sheet = &doc.sheets[self.index()];
+        if ui
+            .link(structure::path_name(sheet, s))
+            .on_hover_text("機器を選択")
+            .clicked()
+        {
+            self.objects(vec![s.id], None);
+        }
+        self.connection_list(ui, sheet, s.id, Some(pid));
         let mut ports = s.ports.clone();
         let p = &mut ports[i];
         if let Some(name) = forms::field(ui, "名称", &p.name, false) {
@@ -121,14 +148,18 @@ impl App {
                 confirm: false,
             });
         }
-        if ui.link(format!("{} の設定へ", s.name)).clicked() {
-            self.port = None;
-        }
     }
     pub(super) fn ports(&mut self, ui: &mut Ui, s: &Shape) {
+        let used = used_ports(self.sheet(), s.id);
         ui.separator();
         ui.horizontal(|ui| {
             ui.label(emphasis(&format!("ポート  {}", s.ports.len())));
+            if !s.ports.is_empty() {
+                ui.label(subtle(&format!(
+                    "空き {}",
+                    s.ports.len().saturating_sub(used.len())
+                )));
+            }
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                 if ui.button("＋  追加").clicked() {
                     self.modal(Dialog::Ports(s.id, vec![PortRow::default()]));
@@ -158,9 +189,14 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(3., 3.);
                     for port in s.ports.iter().filter(|p| p.row == row) {
+                        let occupied = used.contains(&port.id);
+                        let status = if occupied { "接続済み" } else { "空き" };
+                        let button = eg::Button::new(eg::RichText::new(&port.name).size(11.5))
+                            .small()
+                            .selected(occupied);
                         if ui
-                            .add(eg::Button::new(eg::RichText::new(&port.name).size(11.5)).small())
-                            .on_hover_text(port.label())
+                            .add(button)
+                            .on_hover_text(format!("{}  ·  {status}", port.label()))
                             .clicked()
                         {
                             self.port = Some(port.id);

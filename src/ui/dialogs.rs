@@ -15,11 +15,11 @@ enum Answer {
     Duplicate,
     Remove,
     Recover(PathBuf),
-    Plain,
 }
 impl Dialog {
     fn title(&self) -> (&'static str, &'static str) {
         match self {
+            Dialog::Library(action) => action.title(),
             Dialog::Confirm { .. } => ("変更内容の確認", "続ける"),
             Dialog::Unsaved(_) => ("変更を保存しますか？", "保存"),
             Dialog::Recovery => ("復旧できる図面", "閉じる"),
@@ -37,7 +37,8 @@ impl Dialog {
             Dialog::Trunk(..) => ("トランク設定", "適用"),
             Dialog::Bundle(..) => ("リンクをまとめる", "作成"),
             Dialog::Cable(..) => ("ブレークアウト", "配置へ"),
-            Dialog::Paste => ("形式を選択して貼り付け", "通常の貼り付け"),
+            Dialog::Goto(_) => ("ジャンプ", "移動"),
+            Dialog::Paste(_) => ("形式を選択して貼り付け", "貼り付け"),
             Dialog::Space(_, _, n) => {
                 if *n > 0 {
                     ("行・列の挿入", "挿入")
@@ -50,7 +51,7 @@ impl Dialog {
         }
     }
 }
-fn field(ui: &mut Ui, label: &str, value: &mut String, first: bool) -> eg::Response {
+pub(super) fn field(ui: &mut Ui, label: &str, value: &mut String, first: bool) -> eg::Response {
     ui.horizontal(|ui| {
         ui.add_sized([100., 27.], eg::Label::new(label).halign(eg::Align::Min));
         let r = ui.add(
@@ -83,7 +84,7 @@ impl App {
             ui.set_width(
                 if matches!(
                     dialog,
-                    Dialog::Legend(..) | Dialog::Help | Dialog::Ports(..)
+                    Dialog::Legend(..) | Dialog::Help | Dialog::Ports(..) | Dialog::Library(_)
                 ) {
                     570.
                 } else {
@@ -99,6 +100,7 @@ impl App {
                 .max_height((ctx.content_rect().height() - 200.).max(220.))
                 .auto_shrink([false, true])
                 .show(ui, |ui| match &mut dialog {
+                    Dialog::Library(action) => valid = self.library_dialog(ui, action, first),
                     Dialog::Confirm { message, .. } => {
                         ui.label(&*message);
                     }
@@ -143,11 +145,34 @@ impl App {
                     }
                     Dialog::Trunk(_, ids) => self.trunk_dialog(ui, ids),
                     Dialog::Cable(config) => self.cable_dialog(ui, config),
-                    Dialog::Paste => {
-                        ui.label("通常の貼り付けは、同じ図面内の書式と図形を保持します。");
-                        if ui.button("文字のみ貼り付け  （TSV）").clicked() {
-                            answer = Answer::Plain;
+                    Dialog::Goto(address) => {
+                        let r = field(ui, "参照先", address, first);
+                        valid = keys::parse_range(address).is_some();
+                        enter = r.lost_focus()
+                            && ui.input(|i| {
+                                i.key_pressed(eg::Key::Enter)
+                                    && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
+                            });
+                        ui.label(subtle("A1、D20、B3:F9 のように入力してください。"));
+                    }
+                    Dialog::Paste(kind) => {
+                        let formats = self.selection.range().is_some() && self.clip.as_ref()
+                            .is_some_and(|c| c.data.with_cells && !c.cut);
+                        if !first && ui.input(|i| i.modifiers.is_none() && !i.events.iter().any(|e|matches!(e,eg::Event::Ime(_)))) {
+                            ui.input(|i| {
+                                if i.key_pressed(eg::Key::A) { *kind=PasteKind::All; }
+                                if i.key_pressed(eg::Key::V) { *kind=PasteKind::Text; }
+                                if i.key_pressed(eg::Key::T) && formats { *kind=PasteKind::Formats; }
+                                enter=i.key_pressed(eg::Key::Enter);
+                            });
                         }
+                        ui.radio_value(kind, PasteKind::All, "すべて  (A)");
+                        ui.radio_value(kind, PasteKind::Text, "文字のみ  (V)");
+                        ui.add_enabled_ui(formats,|ui| {
+                            ui.radio_value(kind,PasteKind::Formats, "書式のみ  (T)")
+                                .on_disabled_hover_text("同じ図面のセルをコピーしてから選択できます");
+                        });
+                        ui.label(subtle("同じ図面のコピーでは書式と図形を保持します。外部からは TSV の文字を取り込みます。"));
                     }
                     Dialog::Space(axis, at, n) => valid = self.space_dialog(ui, axis, at, n),
                     Dialog::Repeat(axis, count, gap, number) => {
@@ -199,7 +224,6 @@ impl App {
                     self.proceed(next);
                 }
             }
-            Answer::Plain => self.request_clipboard(ctx, true),
             Answer::Duplicate => {
                 if let Dialog::Preset(mut p, _) = dialog {
                     p.id = Id::new_v4();
@@ -218,6 +242,13 @@ impl App {
     }
     fn accept(&mut self, ctx: &Context, dialog: Dialog) {
         let command = match dialog {
+            Dialog::Library(action) => {
+                if let Err(e) = self.apply_library(&action) {
+                    self.warn(e);
+                    self.modal(Dialog::Library(action));
+                }
+                return;
+            }
             Dialog::Confirm { .. } => {
                 self.dialog = Some(dialog);
                 self.confirm_pending();
@@ -315,8 +346,16 @@ impl App {
                 self.use_tool(Tool::Cable);
                 return;
             }
-            Dialog::Paste => {
-                self.request_clipboard(ctx, false);
+            Dialog::Goto(address) => {
+                if let Some(r) = keys::parse_range(&address) {
+                    self.select_range(r);
+                    self.focus_selection();
+                }
+                return;
+            }
+            Dialog::Paste(kind) => {
+                self.request_clipboard(ctx, kind == PasteKind::Text);
+                self.paste_formats = kind == PasteKind::Formats;
                 return;
             }
             Dialog::Space(axis, at, count) => Command::Space {
@@ -334,38 +373,166 @@ impl App {
     }
 }
 fn help(ui: &mut Ui) {
-    ui.label("ファイルからサンプルを開くと、機器・配線・表を試せます。");
-    eg::Grid::new("guide")
-        .spacing(vec2(18., 9.))
-        .show(ui, |ui| {
-            for (title, action) in [
-                ("作図", "左の部品を選んでクリック、またはドラッグで配置"),
-                ("セル", "空白で入力。ドラッグで範囲を選択"),
-                ("編集", "ダブルクリック または F2。Alt+Enter で改行"),
-                ("接続", "ポートや図形の辺からドラッグ。空白では自由端"),
-                ("経路", "リンクを選択して端点・折れ点・線分をドラッグ"),
-                (
-                    "ポートの移動",
-                    "Alt を押しながらポートを別の面や位置へドラッグ",
-                ),
-                ("複数選択", "Ctrl+クリック または Alt+空白ドラッグ"),
-                ("グループ化", "Ctrl+G　解除は Ctrl+Shift+G"),
-                ("展開", "Ctrl+D で下へ、Ctrl+R で右へ。詳細は右クリック"),
-                (
-                    "移動・ズーム",
-                    "手のひら、ホイール、中ボタン、Ctrl+ホイール",
-                ),
-                ("検索 / 置換", "Ctrl+F / Ctrl+H。置換は選択範囲だけ"),
-                ("変換と保存", "Ctrl+S で原本を保存。Excel 出力は全シート"),
-                (
-                    "中止 / やり直し",
-                    "Esc / Ctrl+Z / Ctrl+Y。F4 で直前の書式などを再適用",
-                ),
-            ] {
-                ui.label(emphasis(title));
-                ui.label(action);
-                ui.end_row();
-            }
-        });
-    ui.label(subtle("Macでは多くの Ctrl 操作を ⌘ でも使えます。"));
+    ui.label("「ファイル」から「インフラ構成の作例」を開くと、9 枚の図を編集できます。");
+    let section = |ui: &mut Ui, name: &str, open: bool, rows: &[(&str, &str)]| {
+        eg::CollapsingHeader::new(emphasis(name))
+            .default_open(open)
+            .show_unindented(ui, |ui| {
+                eg::Grid::new(("guide", name))
+                    .spacing(vec2(16., 7.))
+                    .show(ui, |ui| {
+                        for &(title, action) in rows {
+                            ui.label(subtle(title));
+                            ui.label(action);
+                            ui.end_row();
+                        }
+                    });
+            });
+    };
+    section(
+        ui,
+        "作図と配線",
+        true,
+        &[
+            ("配置", "左の部品を方眼へドラッグ。星印でお気に入りに登録"),
+            (
+                "内部部品",
+                "機器を選び右の「＋ 追加」。見出しで機器全体を選択",
+            ),
+            ("配線", "ポートや図形の辺からドラッグ。空白は自由端"),
+            (
+                "経路の修正",
+                "端点・折れ点をドラッグ。右で接続先・ポートを変更",
+            ),
+            ("ポートの移動", "Alt+ドラッグで別の面や位置へ移動"),
+            ("共有先", "「＋ 接続」で論理接続やストレージ利用を選択"),
+            (
+                "再利用",
+                "機器を右クリックして登録。部品集から書き出し・取込",
+            ),
+            (
+                "移動・ズーム",
+                "中ボタン、ホイール、Ctrl+ホイール、Ctrl+Alt+＋ / －",
+            ),
+        ],
+    );
+    section(
+        ui,
+        "セルの入力とコピー",
+        true,
+        &[
+            ("入力", "文字で置換、F2 で末尾から編集、Alt+Enter で改行"),
+            (
+                "確定",
+                "Enter は下、Tab は右。Shift で逆。Ctrl+Enter は範囲に入力",
+            ),
+            (
+                "消去",
+                "Backspace は 1 セルの編集、Delete は選択範囲の内容消去",
+            ),
+            ("貼り付け", "Ctrl+C / X / V。Ctrl+Shift+V は文字のみ"),
+            (
+                "形式を選択",
+                "Ctrl+Alt+V の後に A 全部、V 文字、T 書式 → Enter",
+            ),
+            (
+                "下 / 右へコピー",
+                "Ctrl+D / R で先頭行 / 列の内容と書式を範囲内にコピー",
+            ),
+            (
+                "繰り返し展開",
+                "右下のハンドルか右クリックで機器を含む範囲全体を複製",
+            ),
+        ],
+    );
+    section(
+        ui,
+        "移動・選択・書式",
+        false,
+        &[
+            (
+                "移動",
+                "矢印、Ctrl+矢印、End → 矢印。Shift または F8 で範囲を拡張",
+            ),
+            (
+                "端へ移動",
+                "Home は行頭、Ctrl+Home / End は A1 / 使用範囲の末尾",
+            ),
+            ("ページ移動", "Page Up / Down で上下。Alt を加えると左右"),
+            ("ジャンプ", "F5 またはセルで Ctrl+G。例 B2 または A1:D5"),
+            (
+                "範囲の四隅",
+                "Ctrl+. で順送り。Ctrl+Backspace で現在のセルを表示",
+            ),
+            (
+                "日付 / 時刻",
+                "Ctrl+; / Ctrl+Shift+: で現在の値を文字列として入力",
+            ),
+            (
+                "図形の表示",
+                "Ctrl+6 で図形と配線を隠す / 再表示。画面だけに反映",
+            ),
+            (
+                "選択",
+                "Ctrl+A で領域、再度で全体。Ctrl+Shift+8 は領域。Shift+空白で行、Ctrl+空白で列",
+            ),
+            ("行・列", "Ctrl+＋ / － で挿入 / 削除。確定前に対象を確認"),
+            (
+                "書式",
+                "Ctrl+1 / Ctrl+Shift+F で右側を表示。Ctrl+B / I / U、Ctrl+5 は取り消し線",
+            ),
+            ("外枠", "Ctrl+Shift+& で設定。Ctrl+Shift+_ で解除"),
+        ],
+    );
+    section(
+        ui,
+        "図形・検索・パネル",
+        false,
+        &[
+            (
+                "複数選択",
+                "Ctrl または Shift+クリック。Alt+空白ドラッグで囲む",
+            ),
+            (
+                "図形へ移動",
+                "Ctrl+Alt+5。Tab / Shift+Tab で次 / 前。矢印で移動",
+            ),
+            ("全選択", "図形の選択中に Ctrl+Shift+空白 または Ctrl+A"),
+            ("グループ化", "図形の選択中に Ctrl+G。Ctrl+Shift+G で解除"),
+            (
+                "名前を編集",
+                "F2 またはダブルクリックで末尾から編集。Esc で中止",
+            ),
+            (
+                "検索 / 置換",
+                "Ctrl+F / H。置換は選択範囲のみ。Alt+F10 で一覧",
+            ),
+            (
+                "フォーカス",
+                "F6 / Shift+F6 でパネルを移動。Shift+F10 でメニュー",
+            ),
+        ],
+    );
+    section(
+        ui,
+        "シート・保存・取り消し",
+        false,
+        &[
+            (
+                "シート",
+                "Ctrl+Page Up / Down で前後。Shift+F11 / Alt+Shift+F1 で追加",
+            ),
+            ("ファイル", "Ctrl+N / O / S。F12 / Ctrl+Shift+S で別名保存"),
+            ("終了", "Ctrl+W / Ctrl+F4 / Ctrl+Q。未保存の変更を確認"),
+            (
+                "取り消し",
+                "Ctrl+Z で戻す。Ctrl+Y / F4 でやり直し、または直前の書式などを反復",
+            ),
+            (
+                "Excel 出力",
+                "全シートを出力。編集用の原本は .ncad 形式で保存",
+            ),
+        ],
+    );
+    ui.label(subtle("Mac では多くの Ctrl 操作に ⌘ も使えます。"));
 }

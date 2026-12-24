@@ -150,6 +150,15 @@ impl App {
         if let Some(range) = self.selection.range() {
             let r = self.highlight(m, range);
             outline(p, r.shrink(0.65), ACCENT);
+            let active = s.cell_rect(self.active);
+            if active != range && range.contains(self.active) {
+                p.rect_stroke(
+                    m.rect(active.into()).shrink(1.),
+                    0.,
+                    (1., ACCENT),
+                    StrokeKind::Inside,
+                );
+            }
             if self.header.is_none() {
                 p.rect_filled(
                     eg::Rect::from_center_size(r.max, Vec2::splat(5.)),
@@ -242,7 +251,88 @@ impl App {
     }
 }
 
+// Keep the destination visible while dragging, even beside a sheet edge.
+fn connection_label(
+    p: &Painter,
+    m: Map,
+    pos: Pos2,
+    sheet: &Sheet,
+    start: &Endpoint,
+    end: &Endpoint,
+) {
+    let label = |endpoint| properties::links::endpoint_label(sheet, endpoint);
+    let caption = format!("{}   →   {}", label(start), label(end));
+    let mut job =
+        eg::text::LayoutJob::simple_singleline(caption, FontId::proportional(12.), Color::WHITE);
+    job.wrap.max_width = (m.zone.width() - 24.).clamp(40., 520.);
+    job.wrap.max_rows = 2;
+    let galley = p.layout_job(job);
+    let size = galley.size() + vec2(18., 12.);
+    let y = if pos.y + size.y + 21. < m.zone.bottom() {
+        pos.y + 18.
+    } else {
+        pos.y - size.y - 18.
+    };
+    let at = pos2(pos.x + 10., y)
+        .min(m.zone.max - size - Vec2::splat(3.))
+        .max(m.zone.min + Vec2::splat(3.));
+    p.rect_filled(eg::Rect::from_min_size(at, size), 5., INK);
+    p.galley(at + vec2(9., 6.), galley, Color::WHITE);
+}
+
 impl App {
+    pub(super) fn part_preview(&mut self, p: &Painter, map: Map, pos: Pos2) {
+        let (id, at) = match self.view.drag {
+            Some(Gesture::Draw(Tool::Part(id), a)) => (id, a),
+            None if self.view.inline.is_none() && map.zone.contains(pos) => {
+                let Tool::Part(id) = self.view.drop.unwrap_or(self.tool) else {
+                    return;
+                };
+                (id, map.snap(pos))
+            }
+            _ => return,
+        };
+        let Some(part) = self.catalog.all.get(id) else {
+            return;
+        };
+        if self
+            .view
+            .preview
+            .as_ref()
+            .is_none_or(|ghost| ghost.id != id)
+        {
+            let doc = part.document();
+            let scene = render::render(&part.drawing, &doc);
+            self.view.preview = Some(PartPreview {
+                id,
+                doc,
+                scene,
+                images: Default::default(),
+            });
+        }
+        let ghost = self.view.preview.as_mut().unwrap();
+        let mut painter = p.clone();
+        painter.set_opacity(0.72);
+        let delta = part.bounds().origin().delta(at);
+        let map = Map::new(
+            map.zone,
+            map.offset + vec2(delta.x as f32, delta.y as f32) * U,
+            map.zoom,
+        );
+        for item in &ghost.scene.items {
+            if map.rect(item.bounds).intersects(p.clip_rect()) {
+                for primitive in &item.parts {
+                    paint::primitive(
+                        &painter,
+                        map,
+                        primitive,
+                        Some((&mut ghost.images, &ghost.doc)),
+                    );
+                }
+            }
+        }
+    }
+
     fn preview(&self, p: &Painter, m: Map, scene: &Scene, pos: Pos2) {
         let s = self.sheet();
         let to = m.snap(pos);
@@ -282,6 +372,7 @@ impl App {
             }
             handle(p, first, BLUE);
             handle(p, end, TARGET);
+            connection_label(p, m, pos, s, start, &m.target(s, scene, pos));
         };
         match &self.view.drag {
             Some(Gesture::Wire(start, mode)) => wire(start, *mode),
@@ -319,6 +410,12 @@ impl App {
             }
             Some(Gesture::Draw(Tool::Draw(k @ (Kind::Arrow | Kind::Line)), a)) => {
                 preview_line(*k, m.point(*a), pointer)
+            }
+            Some(Gesture::Draw(Tool::Part(id), a)) => {
+                if let Some(part) = self.catalog.all.get(*id) {
+                    let r = part.bounds();
+                    shadow(m.rect(rect(a.x, a.y, r.w, r.h).into()));
+                }
             }
             Some(Gesture::Draw(t, a)) => shadow(m.rect(bounds(*t, *a, Some(to)).into())),
             Some(Gesture::Port(id, _)) => {
@@ -371,6 +468,13 @@ impl App {
                         let fixed = points[if start { 1 } else { points.len() - 2 }];
                         line(p, m.point(fixed), target(), stroke, true);
                         handle(p, target(), TARGET);
+                        let end = m.target(s, scene, pos);
+                        let (from, to) = if start {
+                            (&end, &link.end)
+                        } else {
+                            (&link.start, &end)
+                        };
+                        connection_label(p, m, pos, s, from, to);
                     }
                 }
                 _ => {
@@ -384,7 +488,13 @@ impl App {
                         let r = bounds(t, to, None);
                         preview_line(k, m.point(pt(r.x, r.bottom())), m.point(pt(r.right(), r.y)));
                     }
-                    Tool::Draw(_) | Tool::Icon(_) | Tool::Asset(_) => {
+                    Tool::Part(id) => {
+                        if let Some(part) = self.catalog.all.get(id) {
+                            let r = part.bounds();
+                            shadow(m.rect(rect(to.x, to.y, r.w, r.h).into()));
+                        }
+                    }
+                    Tool::Draw(_) | Tool::Asset(_) => {
                         shadow(m.rect(bounds(self.view.drop.unwrap_or(self.tool), to, None).into()))
                     }
                     Tool::Cable => handle(p, pointer, BLUE),

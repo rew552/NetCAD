@@ -9,7 +9,11 @@ impl App {
                 .shape(id)
                 .map(|s| {
                     if s.kind == Kind::Device {
-                        s.center_box()
+                        let mut center = s.center_box();
+                        if s.container {
+                            center.h = s.heading_rows();
+                        }
+                        center
                     } else {
                         s.bounds
                     }
@@ -80,63 +84,78 @@ impl App {
             ctx.memory_mut(|mem| mem.request_focus(id));
             let mut state = eg::text_edit::TextEditState::default();
             let last = eg::text::CCursor::new(edit.text.chars().count());
-            state.cursor.set_char_range(Some(if edit.replace {
-                eg::text::CCursorRange::two(eg::text::CCursor::new(0), last)
-            } else {
-                eg::text::CCursorRange::one(last)
-            }));
+            state
+                .cursor
+                .set_char_range(Some(eg::text::CCursorRange::one(last)));
             state.store(&ctx, id);
             edit.initial = false;
         }
-        let (escape, enter, tab, shift, save) = ctx.input_mut(|i| {
-            // The key that accepts an IME candidate can precede its Commit
-            // event by one or more frames. It must not advance to the next cell.
-            let mut composing = edit.composing;
+        let composing = properties::forms::ime_input(&ctx, id, &mut edit.composing);
+        if cell && !composing {
+            ctx.input_mut(|input| {
+                for event in &mut input.events {
+                    if let eg::Event::Key {
+                        key: key @ (Key::Semicolon | Key::Colon),
+                        modifiers,
+                        pressed: true,
+                        ..
+                    } = event
+                        && (modifiers.ctrl || modifiers.command)
+                        && !modifiers.alt
+                    {
+                        let format = if *key == Key::Colon || modifiers.shift {
+                            "%H:%M"
+                        } else {
+                            "%Y/%m/%d"
+                        };
+                        *event = eg::Event::Text(chrono::Local::now().format(format).to_string());
+                    }
+                }
+            });
+        }
+        let (escape, enter, tab, shift, fill, save) = ctx.input(|i| {
             let mut save = None;
             for event in &i.events {
                 match event {
-                    eg::Event::Ime(eg::ImeEvent::Preedit(text)) => {
-                        composing = true;
-                        edit.composing = !text.is_empty();
-                    }
-                    eg::Event::Ime(eg::ImeEvent::Commit(_) | eg::ImeEvent::Disabled) => {
-                        composing = true;
-                        edit.composing = false;
-                    }
                     eg::Event::Key {
                         key: Key::S,
                         modifiers,
                         pressed: true,
                         ..
-                    } if modifiers.command || modifiers.ctrl => save = Some(modifiers.shift),
+                    } if !modifiers.alt && (modifiers.command || modifiers.ctrl) => {
+                        save = Some(modifiers.shift)
+                    }
+                    eg::Event::Key {
+                        key: Key::F12,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.is_none() => save = Some(true),
                     _ => {}
                 }
             }
             if composing {
-                i.events.retain(|ev| {
-                    !matches!(
-                        ev,
-                        eg::Event::Key {
-                            key: Key::Escape
-                                | Key::Enter
-                                | Key::Tab
-                                | Key::ArrowLeft
-                                | Key::ArrowRight
-                                | Key::ArrowUp
-                                | Key::ArrowDown
-                                | Key::Backspace
-                                | Key::Delete,
-                            ..
-                        }
-                    )
-                });
                 save = None;
             }
+            let modifiers = i
+                .events
+                .iter()
+                .find_map(|event| match event {
+                    eg::Event::Key {
+                        key: Key::Enter | Key::Tab,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some(*modifiers),
+                    _ => None,
+                })
+                .unwrap_or(i.modifiers);
             (
                 !composing && i.key_pressed(Key::Escape),
-                !composing && !i.modifiers.alt && i.key_pressed(Key::Enter),
+                !composing && !modifiers.alt && i.key_pressed(Key::Enter),
                 !composing && i.key_pressed(Key::Tab),
-                i.modifiers.shift,
+                modifiers.shift,
+                modifiers.command || modifiers.ctrl,
                 save,
             )
         });
@@ -155,6 +174,9 @@ impl App {
                 .desired_rows(1)
                 .frame(false),
         );
+        if edit.composing {
+            properties::forms::hold_ime_focus(&response);
+        }
         if escape {
             ctx.memory_mut(|m| m.surrender_focus(id));
             ctx.request_discard("finish canvas editing");
@@ -171,9 +193,17 @@ impl App {
             ctx.request_discard("finish canvas editing");
             if let Some(as_new) = save {
                 self.save(as_new);
+            } else if cell && enter && fill {
+                let mut draft = self.view.inline.take().unwrap();
+                if !self.exec(Command::SetRangeText {
+                    range: self.selection.range().unwrap(),
+                    text: draft.text.clone(),
+                }) {
+                    draft.initial = true;
+                    self.view.inline = Some(draft);
+                }
             } else if self.commit_text() && cell && (tab || enter) {
-                let d = if shift { -1 } else { 1 };
-                self.navigate(if tab { pt(d, 0) } else { pt(0, d) }, false, false);
+                self.advance(tab, shift);
             }
         }
     }

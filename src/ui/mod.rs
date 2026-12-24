@@ -1,9 +1,12 @@
 mod actions;
+mod catalog;
+use catalog::{Catalog, LibraryAction};
 mod bar;
 mod clipboard;
 mod files;
 mod keys;
 mod menus;
+mod navigation;
 mod state;
 mod widgets;
 use state::*;
@@ -120,7 +123,7 @@ fn close_requested(input: &eg::InputState) -> bool {
             matches!(
                 event,
                 eg::Event::Key {
-                    key: eg::Key::Q | eg::Key::W,
+                    key: eg::Key::Q | eg::Key::W | eg::Key::F4,
                     modifiers,
                     pressed: true,
                     repeat: false,
@@ -178,7 +181,7 @@ impl App {
         if self.prefs.left {
             eg::SidePanel::left("left")
                 .resizable(true)
-                .default_width(if compact { 191. } else { 224. })
+                .default_width(if compact { 196. } else { 240. })
                 .width_range(180.0..=350.0)
                 .frame(white.inner_margin(eg::Margin::symmetric(12, 10)))
                 .show(ctx, |ui| self.library(ui));
@@ -187,10 +190,17 @@ impl App {
         if self.prefs.right {
             eg::SidePanel::right("right")
                 .resizable(true)
-                .default_width(if compact { 218. } else { 256. })
+                .default_width(if compact { 226. } else { 274. })
                 .width_range(208.0..=420.0)
                 .frame(white.inner_margin(eg::Margin::symmetric(14, 12)))
-                .show(ctx, |ui| self.properties(ui));
+                .show(ctx, |ui| {
+                    if ui.rect_contains_pointer(ui.max_rect())
+                        && ctx.input(|i| i.pointer.any_pressed())
+                    {
+                        self.focus = Focus::Right;
+                    }
+                    self.properties(ui)
+                });
         }
         eg::CentralPanel::default()
             .frame(white)
@@ -207,8 +217,16 @@ impl App {
                     .is_some_and(|x| x.eq_ignore_ascii_case("ncad"))
                 {
                     self.request(Next::Open(path));
+                } else if path
+                    .extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("ncadlib"))
+                {
+                    match parts::Library::read(&path) {
+                        Ok(lib) => self.modal(Dialog::Library(LibraryAction::Import(lib))),
+                        Err(e) => self.warn(e),
+                    }
                 } else {
-                    self.warn("開ける図面は .ncad 形式です");
+                    self.warn("図面は .ncad、部品集は .ncadlib 形式です");
                 }
             }
         }

@@ -1,0 +1,506 @@
+//! The catalog outlives workspaces. Only a validated, atomically persisted
+//! replacement becomes visible to the palette and the inspector.
+use super::*;
+use netcad::parts::{Library as Collection, Part};
+use std::sync::Arc;
+use widgets::*;
+
+pub(super) struct Catalog {
+    pub all: Arc<Collection>,
+    standard: usize,
+    revision: Option<String>,
+}
+impl Default for Catalog {
+    fn default() -> Self {
+        let all = Collection::standard().expect("validated bundled library");
+        Self {
+            standard: all.parts.len(),
+            all: Arc::new(all),
+            revision: None,
+        }
+    }
+}
+impl Catalog {
+    pub fn icons(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.all.parts[..self.standard].iter().filter_map(|part| {
+            let s = part.drawing.shapes.first()?;
+            (s.kind == Kind::Icon && !s.icon.is_empty()).then_some((s.icon.as_str(), part.name()))
+        })
+    }
+    pub fn custom(&self, id: Id) -> bool {
+        self.all.parts[self.standard..].iter().any(|p| p.id() == id)
+    }
+    pub fn source(&self, p: &Part) -> String {
+        if self.custom(p.id()) {
+            format!(
+                "マイ部品 · {}",
+                p.id().simple().to_string().get(..6).unwrap()
+            )
+        } else {
+            "標準".into()
+        }
+    }
+    pub fn load(&mut self, local: &Local) -> Result<()> {
+        let Some(path) = local.parts_path() else {
+            return Ok(());
+        };
+        if path.try_exists()? {
+            let bytes = storage::bounded_read(&path, MAX_DOCUMENT)?;
+            let lib = Collection::decode(&bytes)?;
+            self.all = Arc::new(self.all.merged(&lib)?);
+            self.revision = Some(storage::hash(&bytes));
+        }
+        Ok(())
+    }
+    pub fn save(&mut self, local: &Local, next: Collection) -> Result<()> {
+        next.validate()?;
+        ensure!(
+            next.parts.get(..self.standard) == Some(&self.all.parts[..self.standard]),
+            "標準部品は変更できません"
+        );
+        let custom: Vec<_> = next.parts[self.standard..].iter().map(Part::id).collect();
+        let lib = next.subset(&custom)?;
+        let path = local.parts_path().ok_or_else(|| {
+            Error::invalid("部品の保存先がありません。設定フォルダーを確認してください")
+        })?;
+        let lease = storage::Lease::acquire(&path)?;
+        self.revision = Some(lease.save_library(&lib, self.revision.as_deref())?);
+        self.all = Arc::new(next);
+        Ok(())
+    }
+}
+
+pub(super) enum LibraryAction {
+    Register {
+        part: Box<Part>,
+        aliases: String,
+        query: String,
+        update: bool,
+    },
+    Import(Collection),
+    Export {
+        ids: Vec<Id>,
+        query: String,
+    },
+    Remove(Id),
+    Insert {
+        parent: Id,
+        chosen: Option<Id>,
+        query: String,
+    },
+}
+impl LibraryAction {
+    pub fn title(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::Register { update: true, .. } => ("マイ部品を編集", "更新"),
+            Self::Register { .. } => ("部品として登録", "登録"),
+            Self::Import(_) => ("部品集をインポート", "取り込む"),
+            Self::Export { .. } => ("部品集をエクスポート", "書き出す…"),
+            Self::Remove(_) => ("マイ部品から削除", "削除"),
+            Self::Insert { .. } => ("内部に部品を追加", "追加"),
+        }
+    }
+}
+
+pub(super) fn preview(ui: &mut Ui, part: &Part, max_height: f32) {
+    let doc = part.document();
+    let scene = render::render(&part.drawing, &doc);
+    let b = scene.bounds;
+    let width = ui.available_width().min(460.);
+    let zoom = ((width - 20.) / b.w.max(1.))
+        .min((max_height - 18.) / b.h.max(1.))
+        .clamp(0.001, 1.);
+    let (area, _) = ui.allocate_exact_size(
+        vec2(width, (b.h * zoom + 18.).clamp(62., max_height)),
+        eg::Sense::hover(),
+    );
+    let painter = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
+    painter.rect(area, 5., PAPER, (1., LINE), eg::StrokeKind::Inside);
+    let zone = eg::Rect::from_center_size(area.center(), vec2(b.w, b.h) * zoom);
+    let map = canvas::Map::new(zone, vec2(b.x, b.y), zoom);
+    let mut images = canvas::paint::Images::default();
+    for primitive in scene.items.iter().flat_map(|item| &item.parts) {
+        canvas::paint::primitive(&painter, map, primitive, Some((&mut images, &doc)));
+    }
+}
+
+fn choices(ui: &mut Ui, catalog: &Catalog, query: &mut String, selected: &mut Vec<Id>, one: bool) {
+    ui.add(
+        eg::TextEdit::singleline(query)
+            .hint_text("名前・分類・略称で検索")
+            .desired_width(f32::INFINITY),
+    );
+    eg::ScrollArea::vertical()
+        .id_salt("parts-choices")
+        .max_height(165.)
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            let mut visible: Vec<_> = catalog
+                .all
+                .parts
+                .iter()
+                .filter(|p| p.matches(query))
+                .collect();
+            if !one && !selected.is_empty() {
+                visible.sort_by_key(|p| !selected.contains(&p.id()));
+            }
+            for p in visible {
+                let label = format!(
+                    "{}    ·    {}    ·    {}",
+                    p.name(),
+                    p.category,
+                    catalog.source(p)
+                );
+                let active = selected.contains(&p.id());
+                let response = ui
+                    .push_id(p.id(), |ui| {
+                        if one {
+                            ui.selectable_label(active, label)
+                        } else {
+                            ui.checkbox(&mut active.clone(), label)
+                        }
+                    })
+                    .inner;
+                if response.clicked() {
+                    if one {
+                        selected.clear();
+                    }
+                    if active && !one {
+                        selected.retain(|&id| id != p.id());
+                    } else {
+                        selected.push(p.id());
+                    }
+                }
+            }
+        });
+}
+
+fn review(ui: &mut Ui, lib: &Collection) {
+    let assets: usize = lib.parts.iter().map(|p| p.assets.len()).sum();
+    let presets: usize = lib.parts.iter().map(|p| p.presets.len()).sum();
+    ui.label(emphasis(&format!(
+        "{} 部品  ·  {} 素材  ·  {} 定義",
+        lib.parts.len(),
+        assets,
+        presets
+    )));
+    ui.label(subtle(
+        "追加候補も含まれます。IP アドレス、パス、備考、SVG は下の部品名を開いて確認できます。",
+    ));
+    for p in &lib.parts {
+        eg::CollapsingHeader::new(format!("{}    ·    {}", p.name(), p.category))
+            .id_salt(p.id())
+            .show(ui, |ui| {
+                preview(ui, p, 140.);
+                let names: Vec<_> = p
+                    .additions
+                    .iter()
+                    .filter_map(|id| lib.get(*id))
+                    .map(Part::name)
+                    .collect();
+                if !names.is_empty() {
+                    ui.label(format!("追加候補　{}", names.join("、")));
+                }
+                for a in &p.assets {
+                    ui.label(format!("SVG　{}", a.name));
+                }
+                let d = &p.drawing;
+                let attrs = d
+                    .shapes
+                    .iter()
+                    .map(|x| (&x.name, &x.attrs))
+                    .chain(d.links.iter().map(|x| (&x.name, &x.attrs)))
+                    .chain(d.breakouts.iter().map(|x| (&x.name, &x.attrs)))
+                    .chain(p.presets.iter().map(|x| (&x.name, &x.attrs)));
+                for (name, values) in attrs {
+                    ui.label(name);
+                    for (k, v) in values {
+                        ui.label(subtle(&format!("{k}　{v}")));
+                    }
+                }
+                ui.collapsing("すべての値を確認", |ui| {
+                    if let Ok(text) = serde_json::to_string_pretty(p) {
+                        eg::ScrollArea::vertical().max_height(200.).show(ui, |ui| {
+                            ui.monospace(text);
+                        });
+                    }
+                });
+            });
+    }
+}
+
+impl App {
+    pub fn place_part(&mut self, id: Id, at: Point, parent: Option<Id>) {
+        let Some(p) = self.catalog.all.get(id).cloned() else {
+            self.warn("部品が見つかりません");
+            return;
+        };
+        // A first, oversized assembly can extend far beyond a blank canvas.
+        // Once work has started, never reset the user's zoom on insertion.
+        let fit = self.sheet().empty()
+            && self.view.map.is_some_and(|map| {
+                let size = map.rect(p.bounds().into()).size();
+                size.x > map.zone.width() || size.y > map.zone.height()
+            });
+        let first = self.sheet().shapes.len();
+        if self.exec(Command::PlacePart {
+            part: Box::new(p),
+            at: parent.is_none().then_some(at),
+            parent,
+        }) {
+            let ids = self.sheet().shapes[first..]
+                .iter()
+                .filter(|s| s.parent == parent)
+                .map(|s| s.id)
+                .collect();
+            self.objects(ids, None);
+            self.prefs.used(Tool::Part(id));
+            self.use_tool(Tool::Select);
+            if fit {
+                self.view.fit = true;
+            } else if parent.is_some() {
+                self.focus_selection();
+            }
+        }
+    }
+    pub fn register_selection(&mut self) {
+        if !self.commit_text() {
+            return;
+        }
+        let ids = self.selection.ids();
+        let source = ids.first().and_then(|id| self.sheet().shape(*id).ok());
+        let name = source
+            .map(|s| s.name.as_str())
+            .filter(|name| !name.trim().is_empty() && !name.contains(['\r', '\n']))
+            .unwrap_or("新しい部品");
+        match Part::capture(
+            self.edit().doc(),
+            self.sheet().id,
+            ids,
+            name,
+            "ユーザー定義",
+        ) {
+            Ok(mut part) => {
+                if let Some(p) = source
+                    .and_then(|s| s.part)
+                    .and_then(|id| self.catalog.all.get(id))
+                {
+                    part.additions = p.additions.clone();
+                    part.category = p.category.clone();
+                }
+                for child in &mut part.drawing.shapes {
+                    child.part = child.part.filter(|id| self.catalog.all.get(*id).is_some());
+                }
+                self.edit_part(part, false);
+            }
+            Err(e) => self.warn(e),
+        }
+    }
+    pub fn edit_part(&mut self, mut part: Part, update: bool) {
+        if !update && self.catalog.all.get(part.id()).is_some() {
+            part.drawing.id = Id::new_v4();
+            part.drawing.name.push_str(" のコピー");
+        }
+        let aliases = part.aliases.join(" ");
+        self.modal(Dialog::Library(LibraryAction::Register {
+            part: Box::new(part),
+            aliases,
+            query: String::new(),
+            update,
+        }));
+    }
+    pub fn import_parts(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("NetCAD 部品集", &["ncadlib"])
+            .pick_file()
+        {
+            match Collection::read(&path) {
+                Ok(lib) => self.modal(Dialog::Library(LibraryAction::Import(lib))),
+                Err(e) => self.warn(e),
+            }
+        }
+    }
+    pub fn export_parts(&mut self, selected: Option<Id>) {
+        let ids = selected.map_or_else(
+            || {
+                self.catalog.all.parts[self.catalog.standard..]
+                    .iter()
+                    .map(Part::id)
+                    .collect()
+            },
+            |id| vec![id],
+        );
+        self.modal(Dialog::Library(LibraryAction::Export {
+            ids,
+            query: String::new(),
+        }));
+    }
+    pub fn parts_menu(&mut self, ui: &mut Ui) {
+        if !self.selection.ids().is_empty() && menu(ui, "部品として登録…", "") {
+            self.register_selection();
+        }
+        if menu(ui, "部品集をインポート…", "") {
+            self.import_parts();
+        }
+        if menu(ui, "部品集をエクスポート…", "") {
+            self.export_parts(None);
+        }
+    }
+    pub fn library_dialog(&self, ui: &mut Ui, action: &mut LibraryAction, first: bool) -> bool {
+        match action {
+            LibraryAction::Register {
+                part,
+                aliases,
+                query,
+                ..
+            } => {
+                preview(ui, part, 115.);
+                super::dialogs::field(ui, "部品名", &mut part.drawing.name, first);
+                super::dialogs::field(ui, "分類", &mut part.category, false);
+                super::dialogs::field(ui, "検索用の別名", aliases, false)
+                    .on_hover_text("空白で区切って入力");
+                ui.add_space(5.);
+                ui.label(emphasis(&format!(
+                    "＋ 追加に表示する部品（任意）  {}",
+                    part.additions.len()
+                )));
+                choices(ui, &self.catalog, query, &mut part.additions, false);
+                ui.add_space(7.);
+                ui.label(subtle(
+                    "選択した構成を保存します。元の図面と配置済みの部品は変わりません。",
+                ));
+                !part.name().trim().is_empty() && !part.category.trim().is_empty()
+            }
+            LibraryAction::Import(lib) => {
+                review(ui, lib);
+                !lib.parts.is_empty()
+            }
+            LibraryAction::Export { ids, query } => {
+                ui.label(emphasis("書き出す部品を選択"));
+                choices(ui, &self.catalog, query, ids, false);
+                ui.separator();
+                match self.catalog.all.subset(ids) {
+                    Ok(lib) => {
+                        review(ui, &lib);
+                        !ids.is_empty()
+                    }
+                    Err(e) => {
+                        ui.colored_label(DANGER, e.to_string());
+                        false
+                    }
+                }
+            }
+            LibraryAction::Remove(id) => {
+                if let Some(p) = self.catalog.all.get(*id) {
+                    ui.label(format!("「{}」を削除します。追加候補からも外れます。配置済みの図面は変わりません。",p.name()));
+                }
+                self.catalog.custom(*id)
+            }
+            LibraryAction::Insert {
+                parent,
+                chosen,
+                query,
+            } => {
+                if let Ok(owner) = self.sheet().shape(*parent) {
+                    ui.label(emphasis(&format!("追加先　{}", owner.name)));
+                }
+                let mut selected: Vec<_> = chosen.iter().copied().collect();
+                choices(ui, &self.catalog, query, &mut selected, true);
+                *chosen = selected.first().copied();
+                if let Some(p) = chosen.and_then(|id| self.catalog.all.get(id)) {
+                    preview(ui, p, 170.);
+                }
+                chosen.is_some()
+            }
+        }
+    }
+    pub fn apply_library(&mut self, action: &LibraryAction) -> Result<()> {
+        let mut next = (*self.catalog.all).clone();
+        let message = match action {
+            LibraryAction::Register {
+                part,
+                aliases,
+                update,
+                ..
+            } => {
+                let mut p = (**part).clone();
+                p.aliases = aliases.split_whitespace().map(str::to_owned).collect();
+                p.category = p.category.trim().to_owned();
+                p.drawing.name = p.drawing.name.trim().to_owned();
+                if *update {
+                    ensure!(self.catalog.custom(p.id()), "マイ部品を選択してください");
+                    *next.parts.iter_mut().find(|q| q.id() == part.id()).unwrap() = p;
+                    "マイ部品を更新しました".to_owned()
+                } else {
+                    next.parts.push(p);
+                    "マイ部品に登録しました".to_owned()
+                }
+            }
+            LibraryAction::Import(lib) => {
+                let before = next.parts.len();
+                next = next.merged(lib)?;
+                let n = next.parts.len() - before;
+                if n == 0 {
+                    self.notify("すべて登録済みです");
+                    return Ok(());
+                }
+                format!("{n} 件の部品を取り込みました")
+            }
+            LibraryAction::Remove(id) => {
+                ensure!(self.catalog.custom(*id), "標準部品は削除できません");
+                next.parts.retain(|p| p.id() != *id);
+                for p in &mut next.parts[self.catalog.standard..] {
+                    p.additions.retain(|k| k != id);
+                    for s in &mut p.drawing.shapes {
+                        if s.part == Some(*id) {
+                            s.part = None;
+                        }
+                    }
+                }
+                "マイ部品から削除しました".to_owned()
+            }
+            LibraryAction::Export { ids, .. } => {
+                let lib = next.subset(ids)?;
+                if let Some(mut path) = rfd::FileDialog::new()
+                    .add_filter("NetCAD 部品集", &["ncadlib"])
+                    .set_file_name("部品集.ncadlib")
+                    .save_file()
+                {
+                    if path.extension().is_none() {
+                        path.set_extension("ncadlib");
+                    }
+                    let lease = storage::Lease::acquire(&path)?;
+                    ensure!(
+                        self.local.parts_path().as_deref() != Some(lease.path()),
+                        "マイ部品の保存先とは別の場所を選択してください"
+                    );
+                    lease.save_library(&lib, storage::revision(lease.path())?.as_deref())?;
+                    self.notify(format!("{} 件の部品を書き出しました", lib.parts.len()));
+                }
+                return Ok(());
+            }
+            LibraryAction::Insert { parent, chosen, .. } => {
+                if let Some(id) = chosen {
+                    self.place_part(*id, Point::default(), Some(*parent));
+                }
+                return Ok(());
+            }
+        };
+        self.catalog.save(&self.local, next)?;
+        self.view.preview = None;
+        if let LibraryAction::Remove(id) = action {
+            let key = format!("part/{id}");
+            self.prefs.favorites.retain(|s| s != &key);
+            self.prefs.recent.retain(|s| s != &key);
+            if self.tool == Tool::Part(*id) {
+                self.cancel();
+            }
+        }
+        self.prefs.left = true;
+        self.lib.panel = Panel::Parts;
+        self.lib.parts = Parts::Mine;
+        self.lib.query.clear();
+        self.notify(message);
+        Ok(())
+    }
+}

@@ -40,6 +40,9 @@ impl Sheet {
         }
         for s in &mut self.shapes {
             swap(&mut s.id)?;
+            if let Some(parent) = &mut s.parent {
+                swap(parent)?;
+            }
             for p in &mut s.ports {
                 swap(&mut p.id)?;
             }
@@ -111,7 +114,8 @@ impl Sheet {
             Selection::Cells { range } => *range,
             Selection::Objects { ids } => {
                 self.require_ids(ids, false)?;
-                ids.iter()
+                self.with_contents(ids)
+                    .iter()
                     .filter_map(|id| self.object_rect(*id))
                     .reduce(Rect::union)
                     .ok_or_else(|| Error::invalid("選択対象がありません"))?
@@ -123,7 +127,7 @@ impl Sheet {
     pub fn copy(&self, selection: &Selection) -> Result<Fragment> {
         let area = self.selection_rect(selection)?;
         let with_cells = selection.range().is_some();
-        let selected = selection.ids();
+        let selected = self.with_contents(selection.ids());
         let mut out = Sheet::new("複製");
         if with_cells {
             ensure!(
@@ -182,7 +186,9 @@ impl Sheet {
             .iter()
             .filter(|b| {
                 b.ends().all(|leg| internal(&leg.end))
-                    && (if with_cells {
+                    && (if b.ends().all(|leg| leg.end.owner().is_some()) {
+                        true
+                    } else if with_cells {
                         b.ends()
                             .all(|leg| leg.route.points.iter().all(|p| area.covers(*p)))
                     } else {
@@ -201,7 +207,9 @@ impl Sheet {
                 ids.insert(s.id);
             }
             if ids.contains(&s.id) {
-                out.shapes.push(s.clone());
+                let mut shape = s.clone();
+                shape.parent = shape.parent.filter(|id| ids.contains(id));
+                out.shapes.push(shape);
             }
         }
         out.order = self

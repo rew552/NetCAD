@@ -5,16 +5,21 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "NetCAD 0.1.0
+const USAGE: &str = concat!(
+    "NetCAD ",
+    env!("CARGO_PKG_VERSION"),
+    "
   netcad [図面.ncad]
-  netcad-cli new|sample 図面.ncad
-  netcad-cli inspect 図面.ncad [--summary]
-  netcad-cli search 図面.ncad 検索語
+  netcad-cli new 図面.ncad
+  netcad-cli sample 図面.ncad [--infrastructure]
+  netcad-cli inspect 図面.ncad|部品集.ncadlib [--summary]
+  netcad-cli search 図面.ncad|部品集.ncadlib 検索語
   netcad-cli apply 図面.ncad --revision SHA256 コマンド.json|-
   netcad-cli export 図面.ncad 出力.xlsx|出力.svg|出力.png [--sheet 番号]
   netcad-cli schema
   netcad-cli mcp --root 作業フォルダー
-シート番号は1から。XLSXは全シート。新規作成・出力先には未使用の名前を指定してください。";
+シート番号は1から。XLSXは全シート。新規作成・出力先には未使用の名前を指定してください。"
+);
 
 pub fn run(args: Vec<OsString>) -> ExitCode {
     let stdout = io::stdout();
@@ -48,7 +53,11 @@ fn dispatch(args: &[OsString], out: &mut impl Write) -> Result<Option<Value>> {
             mcp::serve(path(2), io::stdin().lock(), out)?;
             return Ok(None);
         }
-        ("new" | "sample", 2) => create(path(1), args[0] == "sample")?,
+        ("new", 2) => create(path(1), Document::default())?,
+        ("sample", 2) => create(path(1), sample::example()?)?,
+        ("sample", 3) if args[2] == "--infrastructure" => {
+            create(path(1), sample::infrastructure()?)?
+        }
         ("inspect", 2) => inspect(path(1), false)?,
         ("inspect", 3) if args[2] == "--summary" => inspect(path(1), true)?,
         ("search", 3) => find(path(1), arg(2)?)?,

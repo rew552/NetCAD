@@ -101,10 +101,11 @@ fn draw(out: &mut String, p: &Primitive, doc: &Document, num: usize) -> Result<(
             } else {
                 "normal"
             };
-            let deco = if s.underline == Some(true) {
-                "underline"
-            } else {
-                "none"
+            let deco = match (s.underline == Some(true), s.strike == Some(true)) {
+                (true, true) => "underline line-through",
+                (true, false) => "underline",
+                (false, true) => "line-through",
+                (false, false) => "none",
             };
             let font = xml(s.font.as_deref().unwrap_or(FONT));
             let size = s.size.unwrap_or(14);

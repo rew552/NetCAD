@@ -15,6 +15,77 @@ struct Finish {
     draft: Option<(eg::Id, Draft)>,
 }
 
+pub(in crate::ui) fn composing(ctx: &Context) -> bool {
+    ctx.memory(|m| m.focused())
+        .and_then(|id| ctx.data(|d| d.get_temp::<Draft>(id)))
+        .is_some_and(|d| d.composing)
+}
+
+/// The key that accepts an IME candidate can precede its Commit by
+/// several frames. Do not move focus, insert a newline or edit the sheet.
+pub(in crate::ui) fn ime_input(ctx: &Context, id: eg::Id, composing: &mut bool) -> bool {
+    let mut guard = *composing;
+    ctx.input_mut(|i| {
+        for event in &i.events {
+            match event {
+                eg::Event::Ime(eg::ImeEvent::Preedit(text)) => {
+                    guard = true;
+                    *composing = !text.is_empty();
+                }
+                eg::Event::Ime(eg::ImeEvent::Commit(_) | eg::ImeEvent::Disabled) => {
+                    guard = true;
+                    *composing = false;
+                }
+                _ => {}
+            }
+        }
+        if guard {
+            i.events.retain(|ev| {
+                !matches!(
+                    ev,
+                    eg::Event::Key {
+                        key: Key::Escape
+                            | Key::Enter
+                            | Key::Tab
+                            | Key::ArrowLeft
+                            | Key::ArrowRight
+                            | Key::ArrowUp
+                            | Key::ArrowDown
+                            | Key::Backspace
+                            | Key::Delete,
+                        ..
+                    }
+                )
+            });
+        }
+    });
+    if guard {
+        ctx.memory_mut(|m| {
+            m.move_focus(eg::FocusDirection::None);
+            if m.had_focus_last_frame(id) && m.focused().is_none() {
+                m.request_focus(id);
+            }
+        });
+    }
+    guard
+}
+
+/// egui routes Escape and Tab before TextEdit sees the current frame.
+/// Let the IME use them until a Commit or an empty Preedit arrives.
+pub(in crate::ui) fn hold_ime_focus(response: &eg::Response) {
+    response.ctx.memory_mut(|m| {
+        m.set_focus_lock_filter(
+            response.id,
+            eg::EventFilter {
+                escape: true,
+                tab: true,
+                horizontal_arrows: true,
+                vertical_arrows: true,
+            },
+        )
+    });
+}
+
 fn finish_id() -> eg::Id {
     eg::Id::new("property-file-action")
 }
@@ -53,22 +124,29 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
             value: base.into(),
             composing: false,
         });
-    let focused = ui.memory(|m| m.has_focus(id));
+    let focused = ui.memory(|m| m.has_focus(id) || composing && m.had_focus_last_frame(id));
+    if focused {
+        ime_input(ui.ctx(), id, &mut composing);
+    }
     let mut save = None;
     let leaving = ui.input(|i| {
         if focused {
             for event in &i.events {
                 match event {
-                    eg::Event::Ime(eg::ImeEvent::Preedit(text)) => composing = !text.is_empty(),
-                    eg::Event::Ime(eg::ImeEvent::Commit(_) | eg::ImeEvent::Disabled) => {
-                        composing = false
-                    }
                     eg::Event::Key {
                         key: Key::S,
                         pressed: true,
                         modifiers,
                         ..
-                    } if modifiers.ctrl || modifiers.command => save = Some(modifiers.shift),
+                    } if !modifiers.alt && (modifiers.command || modifiers.ctrl) => {
+                        save = Some(modifiers.shift)
+                    }
+                    eg::Event::Key {
+                        key: Key::F12,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.is_none() => save = Some(true),
                     _ => {}
                 }
             }
@@ -96,6 +174,9 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
             )
         })
         .inner;
+    if composing {
+        hold_ime_focus(&response);
+    }
     let finish = (focused || response.lost_focus()) && (save.is_some() || leaving);
     if finish {
         let draft = (composing || value != base).then(|| {
@@ -257,27 +338,36 @@ pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> St
             patch.size = Some(size);
         }
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.;
         for (name, attr) in [
             ("B", current.bold),
             ("I", current.italic),
             ("U", current.underline),
+            ("S", current.strike),
         ] {
             let text = match name {
                 "B" => eg::RichText::new(name).strong(),
                 "I" => eg::RichText::new(name).italics(),
-                _ => eg::RichText::new(name).underline(),
+                "U" => eg::RichText::new(name).underline(),
+                _ => eg::RichText::new(name).strikethrough(),
             };
             let on = attr.unwrap_or(false);
             if ui
-                .add_sized([31., 26.], eg::Button::new(text).selected(on))
+                .add_sized([28., 26.], eg::Button::new(text).selected(on))
+                .on_hover_text(match name {
+                    "B" => "太字  Ctrl+B / Ctrl+2",
+                    "I" => "斜体  Ctrl+I / Ctrl+3",
+                    "U" => "下線  Ctrl+U / Ctrl+4",
+                    _ => "取り消し線  Ctrl+5",
+                })
                 .clicked()
             {
                 match name {
                     "B" => patch.bold = Some(!on),
                     "I" => patch.italic = Some(!on),
-                    _ => patch.underline = Some(!on),
+                    "U" => patch.underline = Some(!on),
+                    _ => patch.strike = Some(!on),
                 }
             }
         }

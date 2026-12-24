@@ -248,3 +248,6 @@ pub fn example() -> Result<Document> {
     e.apply(&rows)?;
     Ok(e.doc().clone())
 }
+
+mod infrastructure;
+pub use infrastructure::infrastructure;

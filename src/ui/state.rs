@@ -8,7 +8,7 @@ pub(super) enum Tool {
     Select,
     Pan,
     Draw(Kind),
-    Icon(&'static str),
+    Part(Id),
     Asset(Id),
     Link(PathMode),
     Cable,
@@ -26,12 +26,14 @@ pub(super) enum Parts {
     All,
     Recent,
     Favorites,
+    Mine,
 }
 #[derive(Clone, Debug)]
 pub(super) enum Next {
     Blank,
     Open(PathBuf),
     Sample,
+    Infrastructure,
     Recover(PathBuf),
     Quit,
 }
@@ -72,6 +74,7 @@ impl Default for PortRow {
     }
 }
 pub(super) enum Dialog {
+    Library(LibraryAction),
     Confirm { message: String, ops: Vec<Command> },
     Unsaved(Next),
     Recovery,
@@ -83,7 +86,8 @@ pub(super) enum Dialog {
     Trunk(Id, Vec<Id>),
     Bundle(Kind, Vec<Id>, String),
     Cable(CableConfig),
-    Paste,
+    Paste(PasteKind),
+    Goto(String),
     Space(Axis, i32, i32),
     Repeat(Axis, u32, i32, bool),
     Help,
@@ -98,7 +102,6 @@ pub(super) struct Inline {
     pub target: Target,
     pub text: String,
     pub initial: bool,
-    pub replace: bool,
     pub composing: bool,
 }
 #[derive(Clone)]
@@ -129,17 +132,26 @@ pub(super) struct Library {
     pub legend: Vec<Entry>,
     pub horizontal: bool,
 }
+pub(super) struct PartPreview {
+    pub id: Id,
+    pub doc: Document,
+    pub scene: render::Scene,
+    pub images: canvas::paint::Images,
+}
+
 #[derive(Default)]
 pub(super) struct View {
     pub offset: Vec2,
     pub map: Option<canvas::Map>,
     pub fit: bool,
+    pub hide_drawings: bool,
     pub jump: Option<Rect>,
     pub drag: Option<canvas::Gesture>,
     pub wire: Option<Endpoint>,
     pub inline: Option<Inline>,
     pub scene: Option<(u64, Arc<render::Scene>)>,
     pub images: canvas::paint::Images,
+    pub preview: Option<PartPreview>,
     pub hover: Option<Point>,
     pub drop: Option<Tool>,
 }
@@ -147,10 +159,18 @@ pub(super) struct View {
 pub(super) enum Repeatable {
     Format(Style),
     Border(Border),
+    Fill(Axis),
     Arrange(Layout),
     Move(Point),
     Repeat(Axis, u32, i32, bool),
     Preset(Id),
+}
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Focus {
+    #[default]
+    Canvas,
+    Left,
+    Right,
 }
 pub(super) struct App {
     pub ws: Workspace,
@@ -159,15 +179,24 @@ pub(super) struct App {
     pub view: View,
     pub tool: Tool,
     pub lib: Library,
+    pub catalog: Catalog,
     pub selection: Selection,
     pub pivot: Point,
     pub cursor: Point,
+    pub active: Point,
+    pub end_mode: bool,
+    pub extending: bool,
+    pub focus: Focus,
+    pub focus_next: bool,
+    pub show_format: bool,
+    pub keyboard_menu: bool,
+    pub paste_formats: bool,
     pub header: Option<Axis>,
     pub port: Option<Id>,
     pub clip: Option<Clip>,
     pub dialog: Option<Dialog>,
     pub notice: Option<Notice>,
-    pub last: Option<Repeatable>,
+    pub last: Option<(Repeatable, bool)>,
     pub job: Option<std::sync::mpsc::Receiver<Result<String>>>,
     pub quitting: bool,
     pub request_paste: bool,
@@ -183,9 +212,18 @@ impl Default for App {
             view: View::default(),
             tool: Tool::Select,
             lib: Library::default(),
+            catalog: Catalog::default(),
             selection: Selection::cells(rect(0, 0, 1, 1)),
             pivot: pt(0, 0),
             cursor: pt(0, 0),
+            active: pt(0, 0),
+            end_mode: false,
+            extending: false,
+            focus: Focus::Canvas,
+            focus_next: false,
+            show_format: false,
+            keyboard_menu: false,
+            paste_formats: false,
             header: None,
             port: None,
             clip: None,
@@ -218,7 +256,11 @@ impl App {
         {
             return scene.clone();
         }
-        let scene = Arc::new(render::render(self.sheet(), self.edit().doc()));
+        let mut scene = render::render(self.sheet(), self.edit().doc());
+        if self.view.hide_drawings {
+            scene.items.clear();
+        }
+        let scene = Arc::new(scene);
         self.view.scene = Some((serial, scene.clone()));
         scene
     }
@@ -240,6 +282,10 @@ impl App {
         self.dialog = Some(dialog);
         self.first_focus = true;
     }
+    pub fn remember(&mut self, action: Repeatable) {
+        self.last = Some((action, self.selection.range().is_some()));
+    }
+
     pub fn exec(&mut self, command: Command) -> bool {
         self.batch(vec![command])
     }
@@ -251,6 +297,12 @@ impl App {
         match self.ws.editor.apply(&ops) {
             Ok(()) => {
                 self.notice = None;
+                if ops
+                    .iter()
+                    .any(|op| !matches!(op, Command::SelectSheet { .. }))
+                {
+                    self.last = None;
+                }
                 self.reconcile(sheet);
                 true
             }
@@ -273,7 +325,9 @@ impl App {
                 confirm(op);
             }
             let is_cut = ops.iter().any(|op| matches!(op, Command::Cut { .. }));
+            let before = self.sheet().order.len();
             if self.batch(ops) && is_cut {
+                self.select_pasted_objects(before);
                 self.clip = None;
             }
         }
@@ -282,9 +336,10 @@ impl App {
         if self.sheet().id != before {
             self.cell(pt(0, 0), false);
             self.view.offset = Vec2::ZERO;
-            self.view.wire = None;
-            self.view.drag = None;
-            self.view.inline = None;
+            self.request_paste = false;
+            self.paste_formats = false;
+            self.show_format = false;
+            self.cancel();
         } else if let Selection::Objects { ids } = &mut self.selection {
             let s = self.ws.editor.sheet();
             ids.retain(|id| s.order.contains(id));
@@ -332,14 +387,31 @@ impl App {
         self.view.drag = None;
         self.view.inline = None;
         self.view.wire = None;
+        self.extending = false;
+        self.end_mode = false;
         self.view.drop = None;
+        self.view.preview = None;
         self.tool = Tool::Select;
+    }
+    pub fn toggle_drawings(&mut self) {
+        if !self.commit_text() {
+            return;
+        }
+        self.cancel();
+        if !self.selection.ids().is_empty() {
+            self.cell(self.active, false);
+        }
+        self.view.hide_drawings = !self.view.hide_drawings;
+        self.view.scene = None;
     }
     pub fn use_tool(&mut self, t: Tool) {
         if !self.commit_text() {
             return;
         }
         self.cancel();
+        if self.view.hide_drawings && !matches!(t, Tool::Pan | Tool::Select) {
+            self.toggle_drawings();
+        }
         self.tool = t;
     }
     pub fn cell(&mut self, at: Point, extend: bool) {
@@ -352,6 +424,7 @@ impl App {
         if !extend {
             self.pivot = at;
         }
+        self.active = self.sheet().cell_rect(self.pivot).origin();
         self.selection = Selection::cells(
             self.sheet()
                 .cell_rect(self.pivot)
@@ -359,9 +432,14 @@ impl App {
         );
     }
     pub fn objects(&mut self, ids: Vec<Id>, port: Option<Id>) {
+        self.extending = false;
         if ids.is_empty() {
             self.cell(self.cursor, false);
             return;
+        }
+        if self.view.hide_drawings {
+            self.view.hide_drawings = false;
+            self.view.scene = None;
         }
         self.port = if ids.len() == 1 { port } else { None };
         self.header = None;
@@ -390,7 +468,11 @@ impl App {
     }
     pub fn target(&self) -> Option<Target> {
         if let Some(r) = self.selection.range() {
-            Some(Target::Cell(r.origin()))
+            Some(Target::Cell(if r.contains(self.active) {
+                self.active
+            } else {
+                r.origin()
+            }))
         } else {
             let id = self.single()?;
             Some(
@@ -469,4 +551,11 @@ pub(super) fn confirm(op: &mut Command) {
         | Cut { confirm, .. } => *confirm = true,
         _ => {}
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PasteKind {
+    All,
+    Text,
+    Formats,
 }

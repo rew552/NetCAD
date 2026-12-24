@@ -1,15 +1,15 @@
 use super::*;
-use actions::{ICONS, kind_name};
+use actions::kind_name;
 use canvas::{Map, paint};
 use eg::{Align2, FontId, Stroke, StrokeKind};
 use widgets::*;
 
 impl Tool {
-    /// Only stock tools have stable, application-wide keys.
+    /// Keep only the tool type and the stable component UUID in view settings.
     fn library_key(self) -> Option<String> {
         Some(match self {
             Tool::Draw(k) => format!("shape/{k:?}"),
-            Tool::Icon(k) => format!("icon/{k}"),
+            Tool::Part(id) => format!("part/{id}"),
             Tool::Link(mode) => format!("link/{mode:?}"),
             Tool::Cable => "breakout".into(),
             _ => return None,
@@ -32,16 +32,6 @@ fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
     let edge = Stroke::new(1.35_f32, color);
     let fill = Color::from_rgb(230, 242, 246);
     match tool {
-        Tool::Icon(key) => {
-            let map = Map::new(r, Vec2::ZERO, 1.);
-            for part in render::symbol(
-                key,
-                render::frame(0., 0., r.width(), r.height()),
-                &hex(color),
-            ) {
-                paint::primitive(p, map, &part, None);
-            }
-        }
         Tool::Draw(Kind::Device) => glyph(p, Mark::Device, c, 28., color),
         Tool::Draw(Kind::Legend) => glyph(p, Mark::Legend, c, 24., color),
         Tool::Draw(Kind::Text) => glyph(p, Mark::Text, c, 23., color),
@@ -169,19 +159,29 @@ impl App {
             if is_style {
                 "定義を検索"
             } else {
-                "部品を検索"
+                "部品名・略称で検索"
             },
         );
+        if self.focus_next && self.focus == Focus::Left {
+            search.request_focus();
+            self.focus_next = false;
+        }
+        if search.has_focus() {
+            self.focus = Focus::Left;
+        }
         if !is_style {
             if search.changed() {
                 self.lib.parts = Parts::All;
             }
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 3.;
+                ui.spacing_mut().item_spacing.x = 0.;
+                ui.spacing_mut().button_padding.x = 4.;
+                let compact = ui.available_width() < 185.;
                 for (kind, name) in [
                     (Parts::All, "すべて"),
+                    (Parts::Mine, if compact { "自作" } else { "マイ部品" }),
                     (Parts::Recent, "最近"),
-                    (Parts::Favorites, "お気に入り"),
+                    (Parts::Favorites, if compact { "★" } else { "お気に入り" }),
                 ] {
                     if ui
                         .selectable_label(
@@ -193,6 +193,34 @@ impl App {
                         self.lib.parts = kind;
                         self.lib.query.clear();
                     }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.menu_button("部品集", |ui| self.parts_menu(ui))
+                    .response
+                    .on_hover_text("部品の登録、インポート、エクスポート");
+                if !self.selection.ids().is_empty() {
+                    if ui
+                        .small_button("＋ 登録")
+                        .on_hover_text("選択した機器と内部の構成を部品として登録")
+                        .clicked()
+                    {
+                        self.register_selection();
+                    }
+                } else if self.sheet().empty() {
+                    if ui
+                        .link("作例を開く")
+                        .on_hover_text("仮想基盤・ストレージ・物理配線など 9 シート")
+                        .clicked()
+                    {
+                        self.request(Next::Infrastructure);
+                    }
+                } else if ui
+                    .link("取り込む…")
+                    .on_hover_text("部品集をインポート")
+                    .clicked()
+                {
+                    self.import_parts();
                 }
             });
         }
@@ -219,116 +247,119 @@ impl App {
         let matches: Vec<_> = tools
             .iter()
             .copied()
-            .filter(|(tool, name)| {
-                name.to_lowercase().contains(&query)
-                    || label.to_lowercase().contains(&query)
-                    || matches!(tool,Tool::Icon(k) if k.contains(&query))
+            .filter(|(_, name)| {
+                name.to_lowercase().contains(&query) || label.to_lowercase().contains(&query)
             })
             .collect();
         if matches.is_empty() {
             return;
         }
-        section(ui, label, true, |ui| {
-            let n = if ui.available_width() >= 252. { 4 } else { 3 };
-            let w = (ui.available_width() - 4. * (n - 1) as f32) / n as f32;
-            ui.spacing_mut().item_spacing = vec2(4., 4.);
-            for row in matches.chunks(n) {
-                ui.horizontal(|ui| {
-                    for &(tool, name) in row {
-                        let (area, response) =
-                            ui.allocate_exact_size(vec2(w, 58.), eg::Sense::click_and_drag());
-                        let active = self.tool == tool;
-                        let p = ui.painter();
-                        let bg = if active {
-                            ACTIVE
-                        } else if response.hovered() {
-                            Color::from_rgb(237, 244, 248)
-                        } else {
-                            Color::WHITE
-                        };
-                        p.rect(
-                            area,
-                            6.,
-                            bg,
-                            if active {
-                                Stroke::new(1.0_f32, ACCENT)
+        section(
+            ui,
+            label,
+            label != "基本図形" || !query.is_empty(),
+            |ui| {
+                let n = if ui.available_width() >= 252. { 4 } else { 3 };
+                let w = (ui.available_width() - 4. * (n - 1) as f32) / n as f32;
+                ui.spacing_mut().item_spacing = vec2(4., 4.);
+                for row in matches.chunks(n) {
+                    ui.horizontal(|ui| {
+                        for &(tool, name) in row {
+                            let (area, response) =
+                                ui.allocate_exact_size(vec2(w, 58.), eg::Sense::click_and_drag());
+                            let active = self.tool == tool;
+                            let p = ui.painter();
+                            let bg = if active {
+                                ACTIVE
+                            } else if response.hovered() {
+                                Color::from_rgb(237, 244, 248)
                             } else {
-                                Stroke::NONE
-                            },
-                            StrokeKind::Inside,
-                        );
-                        swatch(
-                            p,
-                            tool,
-                            eg::Rect::from_center_size(
-                                area.center_top() + vec2(0., 19.),
-                                Vec2::splat(31.),
-                            ),
-                            if active {
-                                ACCENT
-                            } else {
-                                Color::from_rgb(45, 82, 110)
-                            },
-                        );
-                        let short = match name {
-                            "ストレージ" => "ストレージ",
-                            "チーミング" => "Team",
-                            "仮想マシン" => "仮想機器",
-                            _ => name,
-                        };
-                        let size = (w / (short.chars().count() as f32 + 0.25)).clamp(10., 11.7);
-                        p.text(
-                            area.center_bottom() - vec2(0., 13.),
-                            Align2::CENTER_CENTER,
-                            short,
-                            FontId::proportional(size),
-                            if active { ACCENT } else { INK },
-                        );
-                        if let Some(key) = tool.library_key() {
-                            let saved = self.prefs.favorites.contains(&key);
-                            if saved {
-                                p.circle_filled(area.right_top() + vec2(-7., 7.), 2.7, AMBER);
-                            }
-                            response.context_menu(|ui| {
-                                if menu(
-                                    ui,
-                                    if saved {
-                                        "お気に入りから外す"
-                                    } else {
-                                        "お気に入りに追加"
-                                    },
-                                    "",
-                                ) {
-                                    if saved {
-                                        self.prefs.favorites.retain(|k| *k != key);
-                                    } else {
-                                        self.prefs.favorites.push(key);
-                                    }
+                                Color::WHITE
+                            };
+                            p.rect(
+                                area,
+                                6.,
+                                bg,
+                                if active {
+                                    Stroke::new(1.0_f32, ACCENT)
+                                } else {
+                                    Stroke::NONE
+                                },
+                                StrokeKind::Inside,
+                            );
+                            swatch(
+                                p,
+                                tool,
+                                eg::Rect::from_center_size(
+                                    area.center_top() + vec2(0., 19.),
+                                    Vec2::splat(31.),
+                                ),
+                                if active {
+                                    ACCENT
+                                } else {
+                                    Color::from_rgb(45, 82, 110)
+                                },
+                            );
+                            let short = match name {
+                                "ストレージ" => "ストレージ",
+                                "チーミング" => "Team",
+                                "仮想マシン" => "仮想機器",
+                                _ => name,
+                            };
+                            let size = (w / (short.chars().count() as f32 + 0.25)).clamp(10., 11.7);
+                            p.text(
+                                area.center_bottom() - vec2(0., 13.),
+                                Align2::CENTER_CENTER,
+                                short,
+                                FontId::proportional(size),
+                                if active { ACCENT } else { INK },
+                            );
+                            if let Some(key) = tool.library_key() {
+                                let saved = self.prefs.favorites.contains(&key);
+                                if saved {
+                                    p.circle_filled(area.right_top() + vec2(-7., 7.), 2.7, AMBER);
                                 }
-                            });
-                        }
-                        if response.clicked() {
-                            if tool == Tool::Draw(Kind::Legend) {
-                                self.legend_dialog(None, false);
-                            } else if tool == Tool::Cable {
-                                self.modal(Dialog::Cable(self.lib.cable.clone()));
-                            } else {
-                                self.use_tool(tool);
+                                response.context_menu(|ui| {
+                                    if menu(
+                                        ui,
+                                        if saved {
+                                            "お気に入りから外す"
+                                        } else {
+                                            "お気に入りに追加"
+                                        },
+                                        "",
+                                    ) {
+                                        if saved {
+                                            self.prefs.favorites.retain(|k| *k != key);
+                                        } else {
+                                            self.prefs.favorites.push(key);
+                                        }
+                                    }
+                                });
                             }
+                            if response.clicked() {
+                                if tool == Tool::Draw(Kind::Legend) {
+                                    self.legend_dialog(None, false);
+                                } else if tool == Tool::Cable {
+                                    self.modal(Dialog::Cable(self.lib.cable.clone()));
+                                } else {
+                                    self.use_tool(tool);
+                                }
+                            }
+                            if response.drag_started_by(eg::PointerButton::Primary)
+                                && !matches!(tool, Tool::Draw(Kind::Legend))
+                            {
+                                self.use_tool(tool);
+                                self.view.drop = Some(tool);
+                            }
+                            response.on_hover_text(format!(
+                                "{name}  クリックして配置\n右クリックでお気に入りを変更"
+                            ));
                         }
-                        if response.drag_started_by(eg::PointerButton::Primary)
-                            && !matches!(tool, Tool::Draw(Kind::Legend))
-                        {
-                            self.use_tool(tool);
-                            self.view.drop = Some(tool);
-                        }
-                        response.on_hover_text(format!(
-                            "{name}  クリックして配置\n右クリックでお気に入りを変更"
-                        ));
-                    }
-                });
-            }
-        });
+                    });
+                }
+            },
+        );
     }
     fn parts(&mut self, ui: &mut Ui) {
         if self.prefs.mode == Mode::Table
@@ -375,59 +406,110 @@ impl App {
             Kind::Region,
         ]
         .map(|k| (Tool::Draw(k), kind_name(k)));
-        let icons: Vec<_> = ICONS.iter().map(|&(k, n)| (Tool::Icon(k), n)).collect();
-        if self.lib.parts != Parts::All {
-            let (keys, title, empty) = if self.lib.parts == Parts::Favorites {
-                (
-                    &self.prefs.favorites,
-                    "お気に入り",
-                    "部品を右クリックしてお気に入りに追加できます。",
-                )
+        let all = self.catalog.all.clone();
+        let query = self.lib.query.trim().to_owned();
+        if matches!(self.lib.parts, Parts::Favorites | Parts::Recent) {
+            let favorites = self.lib.parts == Parts::Favorites;
+            let keys = if favorites {
+                &self.prefs.favorites
             } else {
-                (
-                    &self.prefs.recent,
-                    "最近使った部品",
-                    "配置した部品がここに表示されます。",
-                )
+                &self.prefs.recent
             };
-            let catalog = special.iter().chain(&common).chain(&icons);
             let items: Vec<_> = keys
                 .iter()
                 .filter_map(|key| {
-                    catalog
-                        .clone()
-                        .find(|(tool, _)| tool.library_key().as_ref() == Some(key))
+                    special
+                        .iter()
+                        .chain(&common)
+                        .find(|(t, _)| t.library_key().as_ref() == Some(key))
                         .copied()
                 })
                 .collect();
-            if items.is_empty() {
-                ui.label(subtle(empty));
-            } else {
-                self.tiles(ui, title, &items);
+            let parts: Vec<_> = keys
+                .iter()
+                .filter_map(|key| {
+                    key.strip_prefix("part/")
+                        .and_then(|s| Id::parse_str(s).ok())
+                })
+                .filter_map(|id| all.get(id))
+                .collect();
+            if items.is_empty() && parts.is_empty() {
+                ui.label(subtle(if favorites {
+                    "部品の星をクリックするとここに表示されます。"
+                } else {
+                    "配置した部品がここに表示されます。"
+                }));
+            }
+            for p in parts {
+                self.part_row(ui, p);
+            }
+            self.tiles(ui, "作図ツール", &items);
+            return;
+        }
+        if self.lib.parts == Parts::Mine {
+            let mut any = false;
+            for p in all.parts.iter().filter(|p| p.matches(&query)) {
+                if !self.catalog.custom(p.id()) {
+                    continue;
+                }
+                self.part_row(ui, p);
+                any = true;
+            }
+            if !any {
+                ui.label(subtle(
+                    "図面の機器を選び「部品として登録」で再利用できます。",
+                ));
+                if ui.button("部品集をインポート…").clicked() {
+                    self.import_parts();
+                }
             }
             return;
         }
-        if network {
-            self.tiles(ui, "機器と配線", &special);
-            if self.lib.query.is_empty() {
-                self.preset_section(
-                    ui,
-                    if self.prefs.mode == Mode::Logical {
-                        Category::Network
-                    } else {
-                        Category::Physical
-                    },
-                    true,
-                );
+        self.tiles(ui, "機器と配線", &special);
+        if !network && query.is_empty() {
+            self.tiles(ui, "基本図形", &common);
+        }
+        let mut categories: Vec<(&str, Vec<&parts::Part>)> = vec![];
+        for p in &all.parts {
+            if !query.is_empty() && !p.matches(&query) {
+                continue;
+            }
+            if let Some((_, items)) = categories.iter_mut().find(|(cat, _)| *cat == p.category) {
+                items.push(p);
+            } else {
+                categories.push((&p.category, vec![p]));
             }
         }
-        self.tiles(ui, "基本図形", &common);
-        self.tiles(ui, "ネットワーク", &icons[..5]);
-        if !network {
-            self.tiles(ui, "機器と配線", &special);
+        if !query.is_empty() {
+            let count: usize = categories.iter().map(|(_, ps)| ps.len()).sum();
+            ui.label(subtle(&format!("部品  {count} 件")));
         }
-        self.tiles(ui, "サーバーと端末", &icons[5..10]);
-        self.tiles(ui, "設備", &icons[10..]);
+        for (index, (name, items)) in categories.into_iter().enumerate() {
+            let open = !query.is_empty() || index == 0;
+            let id = ui.make_persistent_id(("catalog", name, !query.is_empty()));
+            eg::CollapsingHeader::new(emphasis(&format!("{name}   {}", items.len())))
+                .id_salt(id)
+                .default_open(open)
+                .show_unindented(ui, |ui| {
+                    for p in items {
+                        self.part_row(ui, p);
+                    }
+                });
+        }
+        if network || !query.is_empty() {
+            self.tiles(ui, "基本図形", &common);
+        }
+        if network && query.is_empty() {
+            self.preset_section(
+                ui,
+                if self.prefs.mode == Mode::Logical {
+                    Category::Network
+                } else {
+                    Category::Physical
+                },
+                true,
+            );
+        }
         ui.separator();
         let doc = self.edit().snapshot();
         for asset in &doc.assets {
@@ -587,7 +669,12 @@ impl App {
 impl App {
     fn object_list(&mut self, ui: &mut Ui) {
         let response = search_box(ui, &mut self.lib.find, "シート内を検索");
-        if self.lib.focus_search {
+        if response.has_focus() {
+            self.focus = Focus::Left;
+        }
+        if self.lib.focus_search || self.focus_next && self.focus == Focus::Left {
+            self.focus = Focus::Left;
+            self.focus_next = false;
             response.request_focus();
             self.lib.focus_search = false;
         }
@@ -640,7 +727,14 @@ impl App {
             values.join("  ")
         };
         for s in &sheet.shapes {
+            let path = properties::structure::path_name(sheet, s);
             let mut info = detail(s.preset, &s.attrs);
+            if let Some(parent) = s.parent.and_then(|id| sheet.shape(id).ok()) {
+                info = format!(
+                    "{}  {info}",
+                    properties::structure::path_name(sheet, parent)
+                );
+            }
             for entry in &s.entries {
                 info.push_str("  ");
                 info.push_str(&doc.entry_info(entry).0);
@@ -662,7 +756,7 @@ impl App {
                     &p.name,
                     format!(
                         "{}  {}  {}",
-                        s.name,
+                        path,
                         actions::side_name(p.side),
                         p.transceiver
                     ),
@@ -675,7 +769,19 @@ impl App {
                 info.push_str("  ");
                 info.push_str(&detail(Some(*id), &Attributes::new()));
             }
-            add("リンク", Some(l.id), None, l.route.points[0], &l.name, info);
+            let ends = format!(
+                "{} → {}",
+                properties::links::endpoint_label(sheet, &l.start),
+                properties::links::endpoint_label(sheet, &l.end)
+            );
+            add(
+                l.relation.title(),
+                Some(l.id),
+                None,
+                l.route.points[0],
+                &l.name,
+                format!("{ends}  {info}"),
+            );
         }
         for b in &sheet.breakouts {
             add(
@@ -684,7 +790,14 @@ impl App {
                 None,
                 b.junction,
                 &b.name,
-                detail(b.preset, &b.attrs),
+                format!(
+                    "{}  {}",
+                    b.ends()
+                        .map(|leg| properties::links::endpoint_label(sheet, &leg.end))
+                        .collect::<Vec<_>>()
+                        .join("  /  "),
+                    detail(b.preset, &b.attrs)
+                ),
             );
         }
         if !query.is_empty() {
@@ -736,5 +849,160 @@ impl App {
                     }
                 }
             });
+    }
+}
+
+impl App {
+    fn part_row(&mut self, ui: &mut Ui, part: &parts::Part) {
+        let id = part.id();
+        let tool = Tool::Part(id);
+        let key = tool.library_key().unwrap();
+        let active = self.tool == tool;
+        let saved = self.prefs.favorites.contains(&key);
+        let custom = self.catalog.custom(id);
+        let (rect, _) = ui.allocate_exact_size(
+            vec2(ui.available_width(), if custom { 44. } else { 32. }),
+            eg::Sense::hover(),
+        );
+        let (main, star) = rect.split_left_right_at_x(rect.right() - 24.);
+        let response = ui.interact(
+            main,
+            ui.id().with(("place", id)),
+            eg::Sense::click_and_drag(),
+        );
+        let mark = ui.interact(star, ui.id().with(("star", id)), eg::Sense::click());
+        let p = ui.painter();
+        let hover = response.hovered() || mark.hovered();
+        if active || hover {
+            p.rect_filled(rect, 5., if active { ACTIVE } else { PAPER });
+        }
+        let shape = &part.drawing.shapes[0];
+        let color = if active {
+            ACCENT
+        } else {
+            shape
+                .style
+                .stroke
+                .as_deref()
+                .filter(|s| *s != "none")
+                .map(rgb)
+                .unwrap_or(MUTED)
+        };
+        let icon = eg::Rect::from_center_size(main.left_center() + vec2(16., 0.), Vec2::splat(24.));
+        if !shape.icon.is_empty() {
+            let map = Map::new(icon, Vec2::ZERO, 1.);
+            for item in render::symbol(&shape.icon, render::frame(0., 0., 24., 24.), &hex(color)) {
+                paint::primitive(p, map, &item, None);
+            }
+        } else {
+            swatch(p, Tool::Draw(shape.kind), icon, color);
+        }
+        let x = main.left() + 35.;
+        let name = part.name();
+        let mut job = eg::text::LayoutJob::simple_singleline(
+            name.into(),
+            FontId::proportional(12.5),
+            if active { ACCENT } else { INK },
+        );
+        job.wrap.max_width = (main.right() - x).max(24.);
+        job.wrap.max_rows = 1;
+        let text = p.layout_job(job);
+        p.galley(
+            pos2(
+                x,
+                main.center().y - text.size().y / 2. - if custom { 8. } else { 0. },
+            ),
+            text,
+            INK,
+        );
+        if custom {
+            p.text(
+                pos2(x, main.center().y + 10.),
+                Align2::LEFT_CENTER,
+                self.catalog.source(part),
+                FontId::proportional(10.5),
+                ACCENT,
+            );
+        }
+        if !hover && !saved && !shape.ports.is_empty() {
+            p.text(
+                star.center(),
+                Align2::CENTER_CENTER,
+                format!("{}P", shape.ports.len()),
+                FontId::proportional(10.5),
+                MUTED,
+            );
+        }
+        if hover || saved {
+            p.text(
+                star.center(),
+                Align2::CENTER_CENTER,
+                if saved { "★" } else { "☆" },
+                FontId::proportional(15.),
+                if saved { AMBER } else { MUTED },
+            );
+        }
+        let favorite = if saved {
+            "お気に入りから外す"
+        } else {
+            "お気に入りに追加"
+        };
+        let mut toggle = mark.on_hover_text(favorite).clicked();
+        response.context_menu(|ui| {
+            toggle |= menu(ui, favorite, "");
+            ui.separator();
+            if menu(
+                ui,
+                if custom {
+                    "部品を編集…"
+                } else {
+                    "マイ部品として保存…"
+                },
+                "",
+            ) {
+                self.edit_part(part.clone(), custom);
+            }
+            if menu(ui, "部品集に書き出す…", "") {
+                self.export_parts(Some(id));
+            }
+            if custom && menu(ui, "マイ部品から削除…", "") {
+                self.modal(Dialog::Library(LibraryAction::Remove(id)));
+            }
+        });
+        if toggle {
+            if saved {
+                self.prefs.favorites.retain(|k| *k != key);
+            } else {
+                self.prefs.favorites.push(key);
+            }
+        }
+        if response.clicked() {
+            self.use_tool(tool);
+        }
+        if response.drag_started_by(eg::PointerButton::Primary) {
+            self.use_tool(tool);
+            self.view.drop = Some(tool);
+        }
+        response.on_hover_ui(|ui| {
+            ui.set_width(268.);
+            ui.label(emphasis(name));
+            ui.label(subtle(&format!(
+                "{}    ·    {}",
+                part.category,
+                self.catalog.source(part)
+            )));
+            catalog::preview(ui, part, 154.);
+            let d = &part.drawing;
+            let ports: usize = d.shapes.iter().map(|s| s.ports.len()).sum();
+            let r = part.bounds();
+            ui.label(subtle(&format!(
+                "{} × {} セル    {} ポート    追加候補 {}",
+                r.w,
+                r.h,
+                ports,
+                part.additions.len()
+            )));
+            ui.label(subtle("クリックまたはドラッグで配置"));
+        });
     }
 }

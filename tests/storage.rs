@@ -21,7 +21,7 @@ fn disk_round_trip_is_stable_even_after_atomic_replacement() {
     let mut lease = Lease::acquire(&path).unwrap();
     let revision = lease.save(edit.doc(), None).unwrap();
     let first = fs::read(&path).unwrap();
-    assert!(String::from_utf8_lossy(&first).starts_with("{\n  \"schemaVersion\": 1,"));
+    assert!(String::from_utf8_lossy(&first).starts_with("{\n  \"schemaVersion\": 2,"));
     let (reopened, rev) = read(&path).unwrap();
     assert_eq!(reopened, *edit.doc());
     assert_eq!(revision, rev);
@@ -55,7 +55,7 @@ fn protect_external_edits_and_bad_inputs() {
         "conflict"
     );
     assert_eq!(fs::read(&path).unwrap(), bytes);
-    future["schemaVersion"] = 1.into();
+    future["schemaVersion"] = SCHEMA_VERSION.into();
     future["sheets"][0]["unknownField"] = true.into();
     assert!(decode(&serde_json::to_vec(&future).unwrap()).is_err());
     assert!(decode(b"{").is_err());

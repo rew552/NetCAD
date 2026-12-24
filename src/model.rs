@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 pub use uuid::Uuid as Id;
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 pub const COLS: i32 = 16384;
 pub const ROWS: i32 = 1_048_576;
 pub const MAX_CELLS: usize = 250_000;
@@ -152,6 +152,17 @@ values!(
 );
 values!(Category, Network, Physical, Format);
 values!(PathMode, Orthogonal, Straight);
+// A logical association and the physical cable carrying it have separate lifecycles.
+values!(Relation, Physical, Network, Storage);
+impl Relation {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Physical => "物理配線",
+            Self::Network => "論理接続",
+            Self::Storage => "ストレージ利用",
+        }
+    }
+}
 values!(
     LineDirection,
     DownRight,
@@ -223,7 +234,7 @@ macro_rules! style {
     };
 }
 // Optional fields are local overrides. Borders are four bits (top, right, bottom, left).
-style!(stroke:String,fill:String,color:String,width:u8,dashed:bool,font:String,size:u8,bold:bool,italic:bool,underline:bool,align:Align,vertical:Vertical,wrap:bool,borders:u8);
+style!(stroke:String,fill:String,color:String,width:u8,dashed:bool,font:String,size:u8,bold:bool,italic:bool,underline:bool,strike:bool,align:Align,vertical:Vertical,wrap:bool,borders:u8);
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -288,6 +299,16 @@ pub struct Preset {
 #[serde(default, deny_unknown_fields)]
 pub struct Shape {
     pub id: Id,
+    /// Ownership is explicit, independent of groups and geometric overlap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<Id>,
+    pub container: bool,
+    /// Reserved rows when a linked style or attribute overrides the local title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_rows: Option<i32>,
+    /// Optional library lookup hint. Geometry, wiring and labels are embedded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<Id>,
     pub kind: Kind,
     pub name: String,
     pub bounds: Rect,
@@ -409,6 +430,7 @@ pub struct Route {
 #[serde(default, deny_unknown_fields)]
 pub struct Link {
     pub id: Id,
+    pub relation: Relation,
     pub name: String,
     pub start: Endpoint,
     pub end: Endpoint,
@@ -579,7 +601,18 @@ impl Document {
 }
 
 values!(Axis, Column, Row);
-values!(Border, All, Outline, Inside, Top, Right, Bottom, Left, None);
+values!(
+    Border,
+    All,
+    Outline,
+    Inside,
+    Top,
+    Right,
+    Bottom,
+    Left,
+    None,
+    ClearOutline
+);
 values!(
     Layout,
     Left,

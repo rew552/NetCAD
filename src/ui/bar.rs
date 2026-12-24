@@ -10,6 +10,9 @@ impl App {
         if menu(ui, "開く…", "Ctrl+O") {
             self.open_dialog();
         }
+        if menu(ui, "インフラ構成の作例", "9 シート") {
+            self.request(Next::Infrastructure);
+        }
         if menu(ui, "サンプルを開く", "") {
             self.request(Next::Sample);
         }
@@ -20,7 +23,7 @@ impl App {
         if menu(ui, "保存", "Ctrl+S") {
             self.save(false);
         }
-        if menu(ui, "名前を付けて保存…", "Ctrl+Shift+S") {
+        if menu(ui, "名前を付けて保存…", "F12 / Ctrl+Shift+S") {
             self.save(true);
         }
         ui.separator();
@@ -33,6 +36,7 @@ impl App {
                 self.export(ui.ctx(), ext);
             }
         }
+        ui.menu_button("部品集", |ui| self.parts_menu(ui));
         if menu(ui, "SVG アイコンを追加…", "") {
             self.import_asset();
         }
@@ -40,7 +44,7 @@ impl App {
         if menu(ui, "操作ガイド", "F1") {
             self.modal(Dialog::Help);
         }
-        if menu(ui, "終了", "Ctrl+Q") {
+        if menu(ui, "終了", "Ctrl+W / Ctrl+Q") {
             self.request(Next::Quit);
         }
     }
@@ -280,7 +284,11 @@ impl App {
                 if button(ui, Mark::Search, "", "シート内を検索  Ctrl+F", false).clicked() {
                     self.search_panel(false);
                 }
-                if ui.small_button(" ? ").on_hover_text("操作ガイド").clicked() {
+                if ui
+                    .small_button(" ? ")
+                    .on_hover_text("操作ガイド   F1")
+                    .clicked()
+                {
                     self.modal(Dialog::Help);
                 }
             });
@@ -289,11 +297,39 @@ impl App {
     pub fn footer(&mut self, ui: &mut Ui) {
         ui.horizontal_centered(|ui| {
             ui.add_space(7.);
-            if ui.button("＋").on_hover_text("シートを追加").clicked() {
+            if ui
+                .button("＋")
+                .on_hover_text("シートを追加  Shift+F11")
+                .clicked()
+            {
                 self.add_sheet();
             }
-            let width = (ui.available_width() - 425.).max(200.);
             let doc = self.edit().snapshot();
+            if doc.sheets.len() > 3 {
+                ui.menu_button("シート", |ui| {
+                    eg::ScrollArea::vertical().max_height(320.).show(ui, |ui| {
+                        for sheet in &doc.sheets {
+                            if ui
+                                .selectable_label(sheet.id == self.sheet().id, &sheet.name)
+                                .clicked()
+                            {
+                                ui.close();
+                                self.exec(Command::SelectSheet { id: sheet.id });
+                            }
+                        }
+                    });
+                })
+                .response
+                .on_hover_text("シート一覧   Ctrl+Page Up / Page Down で前後へ");
+            }
+            let width = (ui.available_width() - 375.).max(120.);
+            let tabs = ui.id().with("active-tab");
+            let target = (self.sheet().id, width.round() as i32, self.index());
+            let reveal = ui.data_mut(|d| {
+                let previous = d.get_temp::<(Id, i32, usize)>(tabs);
+                d.insert_temp(tabs, target);
+                previous != Some(target)
+            });
             ui.allocate_ui(vec2(width, 32.), |ui| {
                 eg::ScrollArea::horizontal()
                     .id_salt("sheets")
@@ -322,6 +358,12 @@ impl App {
                                     )
                                     .on_hover_text(&s.name);
                                 if active {
+                                    if reveal {
+                                        r.scroll_to_me_animation(
+                                            None,
+                                            eg::style::ScrollAnimation::none(),
+                                        );
+                                    }
                                     ui.painter().hline(
                                         r.rect.x_range(),
                                         r.rect.bottom() + 1.,
@@ -331,7 +373,8 @@ impl App {
                                 if r.clicked() {
                                     self.exec(Command::SelectSheet { id: s.id });
                                 }
-                                if r.double_clicked() {
+                                // The previous click can have landed in a different panel.
+                                if active && r.double_clicked() {
                                     self.modal(Dialog::Rename(s.id, s.name.clone()));
                                 }
                                 r.context_menu(|ui| {
@@ -399,6 +442,7 @@ impl App {
     }
     pub fn status(&mut self, ui: &mut Ui) {
         let s = self.sheet();
+        let mut toggle = false;
         let current = if let Some(r) = self.selection.range() {
             if r.w == 1 && r.h == 1 {
                 cell_name(r.origin())
@@ -429,6 +473,8 @@ impl App {
             divider(ui);
             let hint = if self.view.inline.is_some() {
                 "Enter で確定   Alt+Enter で改行   Esc でキャンセル"
+            } else if self.extending {
+                "選択範囲を拡張中   矢印またはクリックで拡張   F8 で終了"
             } else if self.view.wire.is_some() {
                 "終点をクリック   Esc で中止"
             } else {
@@ -437,11 +483,12 @@ impl App {
                         "ドラッグで配線   Alt+ドラッグでポートを移動   F2 で名前を編集"
                     }
                     Tool::Select if !self.selection.ids().is_empty() => {
-                        "ドラッグで移動   Ctrl+クリックで複数選択   F2 で編集"
+                        "ドラッグで移動   Ctrl / Shift+クリックで複数選択   F2 で編集"
                     }
                     Tool::Select => {
                         "文字入力で編集   ドラッグで範囲選択   Alt+ドラッグで図形を選択"
                     }
+                    Tool::Part(_) => "クリックで配置   内部部品は配置後に右側の「＋ 追加」から追加できます   Esc で中止",
                     Tool::Pan => "ドラッグで表示位置を移動   Esc で選択に戻る",
                     Tool::Link(_) => "接続元から接続先へドラッグ、または順にクリック   Esc で中止",
                     _ => "クリックで配置、ドラッグで大きさを指定   Esc で中止",
@@ -450,11 +497,14 @@ impl App {
             ui.label(subtle(hint));
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                 ui.add_space(10.);
-                ui.label(subtle(&format!(
-                    "図形 {}   配線 {}",
-                    s.shapes.len(),
-                    s.links.len() + s.breakouts.len()
-                )));
+                let label = if self.view.hide_drawings {
+                    eg::RichText::new("図形を再表示   Ctrl+6").size(12.).color(ACCENT)
+                } else {
+                    subtle(&format!("図形 {}   配線 {}", s.shapes.len(), s.links.len() + s.breakouts.len()))
+                };
+                toggle = ui.add(eg::Button::new(label).frame_when_inactive(false))
+                    .on_hover_text("図形と配線の表示を切り替え   Ctrl+6（保存・出力には影響しません）")
+                    .clicked();
                 let unresolved = s.links.iter().filter(|l| l.route.unresolved).count()
                     + s.breakouts
                         .iter()
@@ -469,5 +519,8 @@ impl App {
                 }
             });
         });
+        if toggle {
+            self.toggle_drawings();
+        }
     }
 }

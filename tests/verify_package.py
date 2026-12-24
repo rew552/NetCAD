@@ -1,5 +1,6 @@
 """Check the exact ZIP bytes and notices before handing a build to a tester."""
 import hashlib
+import json
 from pathlib import Path, PurePosixPath
 import re
 import struct
@@ -27,12 +28,24 @@ def verify(path):
                 for encoding in ("utf-8", "utf-16-le"):
                     assert marker.encode(encoding) not in data, f"Local path in {name}"
         for name in ["LICENSE", "README.txt", "samples/NetCAD.ncad", "samples/NetCAD.xlsx",
-                     "samples/Port-Test.ncad", "samples/Port-Test.xlsx", "licenses/Rust.html"]:
+                     "samples/Port-Test.ncad", "samples/Port-Test.xlsx", "licenses/Rust.html",
+                     "samples/Infrastructure.ncad", "samples/Infrastructure.xlsx",
+                     "samples/Modules.ncadlib", "samples/Standard.ncadlib"]:
             assert get(name)
-        commands = Path(__file__).resolve().parents[1] / "examples/commands.json"
-        assert get("samples/commands.json") == commands.read_bytes()
+        for stem in ["NetCAD", "Port-Test", "Infrastructure"]:
+            doc = json.loads(get(f"samples/{stem}.ncad"))
+            assert doc["schemaVersion"] == 2
+            if stem == "Infrastructure":
+                assert len(doc["sheets"]) == 9
+        standard = Path(__file__).resolve().parents[1] / "resources/standard.ncadlib"
+        assert get("samples/Standard.ncadlib") == standard.read_bytes()
+        lib = json.loads(get("samples/Modules.ncadlib"))
+        assert lib["version"] == 1 and len(lib["parts"]) >= 2
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        for name in ("commands.json", "edge-device.ncadlib"):
+            assert get("samples/" + name) == (examples / name).read_bytes()
         notices = get("THIRD_PARTY_NOTICES.txt").decode()
-        for key in ("eframe 0.33.3", "resvg 0.45.1", "Unicode", "LICENCE Version 1.0",
+        for key in ("eframe 0.33.3", "resvg 0.45.1", "chrono 0.4.46", "Unicode", "LICENCE Version 1.0",
                     "SIL OPEN FONT LICENSE", "Google Inc.", "John Slegers", "Canonical Ltd.",
                     "Bitstream", "Source Foundry", "Apache License", "Permission is hereby granted"):
             assert key in notices, key

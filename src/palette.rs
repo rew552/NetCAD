@@ -58,6 +58,8 @@ pub fn defaults() -> Vec<Preset> {
         push(Category::Physical, name, color, &[("speed", name)], false);
     }
     for (name, speed, medium, standard, color) in [
+        ("SAS A", "12 Gbit/s", "SAS", "SAS-3", "#087985"),
+        ("SAS B", "12 Gbit/s", "SAS", "SAS-3", "#8153A5"),
         ("1G BASE-T", "1GbE", "銅線", "1000BASE-T", "#475569"),
         ("1G SX", "1GbE", "MMF", "1000BASE-SX", "#A94209"),
         ("1G LX", "1GbE", "SMF", "1000BASE-LX", "#A04879"),
@@ -298,12 +300,19 @@ impl Document {
         for l in sheet.links.iter().filter(|l| include(l.id)) {
             let a = attrs(&l.attrs);
             if l.preset.is_some() || !a.is_empty() || l.trunk.is_empty() {
-                let label = if l.preset.is_none() && a.is_empty() {
+                let label = if l.relation != Relation::Physical {
+                    l.relation.title().to_string()
+                } else if l.preset.is_none() && a.is_empty() {
                     "接続".into()
                 } else {
                     String::new()
                 };
-                add(l.preset, l.style.clone(), a, label, None);
+                let style = if l.relation == Relation::Physical {
+                    l.style.clone()
+                } else {
+                    l.display_style(self)
+                };
+                add(l.preset, style, a, label, None);
             }
             for id in &l.trunk {
                 add(

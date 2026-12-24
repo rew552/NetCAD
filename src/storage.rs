@@ -193,6 +193,27 @@ impl Lease {
     }
     pub fn save(&mut self, doc: &Document, expected: Option<&str>) -> Result<String> {
         let bytes = encode(doc)?;
+        self.replace(&bytes, expected, || read(&self.path).map(|_| ()))
+    }
+
+    pub fn save_library(&self, library: &parts::Library, expected: Option<&str>) -> Result<String> {
+        ensure!(
+            self.path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("ncadlib")),
+            "部品集の拡張子は .ncadlib です"
+        );
+        self.replace(&library.encode()?, expected, || {
+            parts::Library::read(&self.path).map(|_| ())
+        })
+    }
+
+    fn replace(
+        &self,
+        bytes: &[u8],
+        expected: Option<&str>,
+        check_original: impl FnOnce() -> Result<()>,
+    ) -> Result<String> {
         let check = || -> Result<()> {
             writable(&self.path)?;
             let current = revision(&self.path)?;
@@ -206,10 +227,10 @@ impl Lease {
         };
         check()?;
         if expected.is_some() {
-            read(&self.path)?;
+            check_original()?;
         }
-        write_checked(&self.path, &bytes, check)?;
-        Ok(hash(&bytes))
+        write_checked(&self.path, bytes, check)?;
+        Ok(hash(bytes))
     }
 }
 fn write_checked(path: &Path, bytes: &[u8], check: impl FnOnce() -> Result<()>) -> Result<()> {

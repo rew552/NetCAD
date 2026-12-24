@@ -24,22 +24,6 @@ pub(super) fn side_name(side: Side) -> &'static str {
         Side::Right => "右",
     }
 }
-pub(super) const ICONS: &[(&str, &str)] = &[
-    ("switch", "スイッチ"),
-    ("router", "ルーター"),
-    ("firewall", "FW"),
-    ("lb", "負荷分散"),
-    ("ap", "AP"),
-    ("server", "サーバー"),
-    ("vm", "仮想マシン"),
-    ("storage", "ストレージ"),
-    ("cloud", "クラウド"),
-    ("pc", "端末"),
-    ("rack", "ラック"),
-    ("ups", "UPS"),
-    ("pdu", "PDU"),
-    ("patch", "パッチ盤"),
-];
 pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
     if let Some(end) = to
         && end != at
@@ -57,17 +41,21 @@ pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
         Tool::Draw(Kind::Segment) => (12, 1),
         Tool::Draw(Kind::Legend) => (1, 1),
         Tool::Draw(Kind::Text) => (4, 1),
-        Tool::Icon(_) | Tool::Asset(_) => (3, 3),
+        Tool::Asset(_) => (3, 3),
         _ => (5, 3),
     };
     rect(at.x, at.y, w, h)
 }
 impl App {
     pub fn place(&mut self, tool: Tool, at: Point, to: Option<Point>) {
+        if let Tool::Part(id) = tool {
+            self.place_part(id, at, None);
+            return;
+        }
         let r = bounds(tool, at, to);
         let drawing = match tool {
             Tool::Draw(kind) => kind,
-            Tool::Icon(_) | Tool::Asset(_) => Kind::Icon,
+            Tool::Asset(_) => Kind::Icon,
             Tool::Cable => {
                 let config = &self.lib.cable;
                 match Breakout::new(at, config.side, config.count, &config.from, &config.to) {
@@ -95,7 +83,6 @@ impl App {
         };
         let mut shape = Shape::new(drawing, label, r);
         match tool {
-            Tool::Icon(key) => shape.icon = key.into(),
             Tool::Asset(id) => shape.asset = Some(id),
             Tool::Draw(Kind::Segment) => shape.vertical = r.h > r.w,
             Tool::Draw(Kind::Line | Kind::Arrow) => {
@@ -133,9 +120,8 @@ impl App {
         };
         self.view.inline = Some(Inline {
             target,
-            text: start.clone().unwrap_or(label),
+            text: start.unwrap_or(label),
             initial: true,
-            replace: start.is_none(),
             composing: false,
         });
     }
@@ -151,13 +137,16 @@ impl App {
             true
         } else {
             input.initial = true;
-            input.replace = false;
             self.view.inline = Some(input);
             false
         }
     }
     pub fn connect(&mut self, a: Endpoint, b: Endpoint, mode: PathMode) {
+        self.connect_as(a, b, mode, Relation::Physical);
+    }
+    pub fn connect_as(&mut self, a: Endpoint, b: Endpoint, mode: PathMode, relation: Relation) {
         let mut link = Link::new(a, b);
+        link.relation = relation;
         link.mode = mode;
         link.preset = self.lib.style;
         let id = link.id;
@@ -176,7 +165,7 @@ impl App {
         }
         let ids = self.selection.ids().to_vec();
         if self.exec(Command::Move { ids, delta }) {
-            self.last = Some(Repeatable::Move(delta));
+            self.remember(Repeatable::Move(delta));
         }
     }
     pub fn remove(&mut self) {
@@ -215,24 +204,21 @@ impl App {
             }
         };
         if self.exec(op) {
-            self.last = Some(Repeatable::Format(style));
+            self.remember(Repeatable::Format(style));
         }
     }
     pub fn current_style(&self) -> Style {
         let s = self.sheet();
         let d = self.edit().doc();
-        if let Some(r) = self.selection.range() {
-            return s
-                .cell(r.origin())
-                .map(|c| c.style.clone())
-                .unwrap_or_default();
+        if let Some(Target::Cell(at)) = self.target() {
+            return s.cell(at).map(|c| c.style.clone()).unwrap_or_default();
         }
         if let Some(&id) = self.selection.ids().first() {
             if let Ok(x) = s.shape(id) {
                 return d.style(x.preset, &x.style);
             }
             if let Ok(x) = s.link(id) {
-                return d.style(x.preset, &x.style);
+                return x.display_style(d);
             }
             if let Ok(x) = s.cable(id) {
                 return d.style(x.preset, &x.style);
@@ -247,6 +233,12 @@ impl App {
             Repeatable::Move(d) => return self.move_selection(*d),
             Repeatable::Arrange(a) => Command::Arrange { ids, action: *a },
             Repeatable::Preset(id) => Command::ApplyPreset { ids, preset: *id },
+            Repeatable::Fill(axis) => {
+                let Some(range) = self.selection.range() else {
+                    return;
+                };
+                Command::Fill { range, axis: *axis }
+            }
             Repeatable::Border(mode) => {
                 let Some(range) = self.selection.range() else {
                     self.warn("セル範囲を選択してください");
@@ -263,7 +255,7 @@ impl App {
             },
         };
         if self.exec(op) {
-            self.last = Some(action);
+            self.remember(action);
         }
     }
     pub fn merge(&mut self) {
@@ -299,6 +291,7 @@ impl App {
         self.header = Some(axis);
         self.port = None;
         self.cursor = range.origin();
+        self.active = self.cursor;
         self.pivot = self.cursor;
         self.selection = Selection::cells(range);
     }

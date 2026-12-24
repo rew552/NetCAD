@@ -19,6 +19,7 @@ pub mod export;
 pub mod geometry;
 pub mod integration;
 pub mod palette;
+pub mod parts;
 pub mod render;
 pub mod routing;
 pub mod sample;

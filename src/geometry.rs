@@ -79,7 +79,10 @@ impl Shape {
     pub fn central_label(&self, preset: Option<&Preset>) -> String {
         let mut label = self.name.clone();
         if self.show_details {
-            for key in ["role", "model", "network", "vlan", "subnet", "notes"] {
+            for key in [
+                "role", "model", "network", "vlan", "subnet", "ip", "protocol", "path", "lun",
+                "notes",
+            ] {
                 if let Some(s) = self
                     .attrs
                     .get(key)
@@ -163,7 +166,10 @@ impl Shape {
                 let center_width = 6.max(label_width + icon);
                 pt(
                     (n[0].max(n[1]) * 2).max(l + r + center_width),
-                    t + b + (n[2].max(n[3]) * 2).max(2.max(label_height)),
+                    t + b
+                        + (n[2].max(n[3]) * 2)
+                            .max(2.max(label_height))
+                            .max(self.heading_rows()),
                 )
             }
             Kind::Text => pt(label_width.max(1), label_height.max(1)),
@@ -202,6 +208,7 @@ impl Shape {
         self.bounds = bounds;
     }
     pub fn fit(&mut self, preset: Option<&Preset>) {
+        self.title_rows = self.preset_rows(preset);
         if self.kind == Kind::Device {
             let required = self.required_depths(preset);
             for (d, req) in self.depths.iter_mut().zip(required) {
@@ -211,6 +218,29 @@ impl Shape {
         let min = self.min_size(preset);
         self.bounds.w = self.bounds.w.max(min.x);
         self.bounds.h = self.bounds.h.max(min.y);
+    }
+    /// For a named target (no pointer position), face the other end.
+    /// Picking the nearest infinite edge would use a side even for a
+    /// device directly above or below this one.
+    pub fn anchor_towards(&self, p: Point) -> Endpoint {
+        let r = self.bounds;
+        if self.kind == Kind::Segment || r.covers(p) {
+            return self.anchor_at(p);
+        }
+        let dx = p.x.abs_diff(p.x.clamp(r.x, r.right()));
+        let dy = p.y.abs_diff(p.y.clamp(r.y, r.bottom()));
+        let side = if dx > dy {
+            if p.x < r.x { Side::Left } else { Side::Right }
+        } else if p.y < r.y {
+            Side::Top
+        } else {
+            Side::Bottom
+        };
+        Endpoint::Anchor {
+            shape: self.id,
+            side,
+            offset: side.length(r) / 2,
+        }
     }
     pub fn anchor_at(&self, p: Point) -> Endpoint {
         let r = self.bounds;

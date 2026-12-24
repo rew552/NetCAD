@@ -227,6 +227,10 @@ impl Document {
                     s.ports.is_empty() || s.font_size(preset, 13) <= 32,
                     "2セルのポート区画には32px以下の文字サイズを指定してください"
                 );
+                ensure!(
+                    s.title_rows == s.preset_rows(preset),
+                    "見出しの高さが書式と一致しません"
+                );
                 let required = s.required_depths(preset);
                 ensure!(
                     required.iter().zip(s.depths).all(|(min, d)| if *min == 0 {
@@ -301,6 +305,7 @@ impl Document {
                     register(&mut seen, leg.id)?;
                 }
             }
+            sheet.check_ownership()?;
             check_groups(sheet, &ids, &mut seen)?;
             check_paths(sheet)?;
         }

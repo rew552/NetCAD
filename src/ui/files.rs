@@ -48,7 +48,11 @@ impl App {
         } else if !app.local.available.is_empty() {
             app.modal(Dialog::Recovery);
         }
-        if let Some(text) = warning {
+        if let Err(e) = app.catalog.load(&app.local) {
+            app.warn(format!(
+                "マイ部品を開けません。保存済みの部品集は変更しません。{e}"
+            ));
+        } else if let Some(text) = warning {
             app.warn(text);
         }
         app
@@ -83,11 +87,15 @@ impl App {
         }
     }
     pub fn proceed(&mut self, next: Next) {
-        let fit = matches!(next, Next::Sample | Next::Open(_) | Next::Recover(_));
+        let fit = matches!(
+            next,
+            Next::Sample | Next::Infrastructure | Next::Open(_) | Next::Recover(_)
+        );
         let quit = matches!(next, Next::Quit);
         let candidate = match next {
             Next::Quit | Next::Blank => Ok((Workspace::default(), None)),
             Next::Sample => Workspace::example().map(|ws| (ws, None)),
+            Next::Infrastructure => Workspace::infrastructure().map(|ws| (ws, None)),
             Next::Open(path) => Workspace::open(&path),
             Next::Recover(path) => Workspace::recovered(&path).map(|ws| {
                 (
@@ -121,7 +129,12 @@ impl App {
             fit,
             ..Default::default()
         };
-        self.tool = Tool::Select;
+        self.cancel();
+        self.focus = Focus::Canvas;
+        self.focus_next = false;
+        self.show_format = false;
+        self.request_paste = false;
+        self.paste_formats = false;
         self.clip = None;
         self.last = None;
         self.cell(pt(0, 0), false);

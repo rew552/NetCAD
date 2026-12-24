@@ -1,4 +1,4 @@
-// Independent editing exercise for the two synthetic acceptance workbooks.
+// Independent editing exercise for the synthetic acceptance workbooks.
 // The source is never opened for writing and the output may not exist.
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
@@ -14,7 +14,8 @@ static class SampleEdit
     static X.WorksheetDrawing Drawing(SpreadsheetDocument book)
     {
         var part = book.WorkbookPart;
-        var id = part.Workbook.Descendants<Sheet>().First().Id.Value;
+        var sheets = part.Workbook.Descendants<Sheet>().ToArray();
+        var id = sheets[sheets.Length == 9 ? 2 : 0].Id.Value;
         return ((WorksheetPart)part.GetPartById(id)).DrawingsPart.WorksheetDrawing;
     }
 
@@ -23,12 +24,20 @@ static class SampleEdit
         File.Copy(source, target, overwrite: false);
         string groupName;
         string movedColumn;
+        bool nested;
         using (var book = SpreadsheetDocument.Open(target, true)) {
             var drawing = Drawing(book);
             var groups = drawing.Descendants<X.GroupShape>();
-            var device = groups.Last(g => g.Elements<X.Shape>().Any(s => Name(s).StartsWith("ポート名 ")));
+            var assembly = groups.SingleOrDefault(g => Name(g).StartsWith("Modular SW-01 "));
+            nested = assembly != null;
+            var device = assembly ?? groups.Last(g => g.Elements<X.Shape>().Any(s => Name(s).StartsWith("ポート名 ")));
             groupName = Name(device);
-            var port = device.Elements<X.Shape>().First(s => Name(s).StartsWith("ポート名 "));
+            var ports = device;
+            if (nested) {
+                ports = device.Elements<X.GroupShape>().Single(s => Name(s).StartsWith("Slot 1 "));
+                ports.Elements<X.Shape>().Single(s => Name(s).StartsWith("Slot 1 ")).Descendants<A.Text>().Single().Text = "増設01";
+            }
+            var port = ports.Elements<X.Shape>().First(s => Name(s).StartsWith("ポート名 "));
             var label = device.Elements<X.Shape>().Last(s => s.Descendants<A.Text>().Any());
             if (label == port) throw new InvalidDataException("Missing equipment name");
             label.Descendants<A.Text>().First().Text = "機器変更";
@@ -41,7 +50,7 @@ static class SampleEdit
             foreach (var column in anchor.Descendants<X.ColumnId>())
                 column.Text = (int.Parse(column.Text) + 1).ToString();
             movedColumn = anchor.FromMarker.ColumnId.Text;
-            var offset = device.Descendants<A.TransformGroup>().Single().GetFirstChild<A.Offset>();
+            var offset = device.GetFirstChild<X.GroupShapeProperties>().GetFirstChild<A.TransformGroup>().GetFirstChild<A.Offset>();
             offset.X = offset.X.Value + 228600L;
             drawing.Save();
         }
@@ -53,6 +62,14 @@ static class SampleEdit
             ((X.TwoCellAnchor)changed.Parent).FromMarker.ColumnId.Text != movedColumn ||
             !root.Descendants<A.Text>().Any(t => t.Text == "凡例変更"))
             throw new InvalidDataException("The edited group or legend was not preserved");
+        if (nested) {
+            var cards = changed.Elements<X.GroupShape>().ToArray();
+            if (cards.Length != 2 || !cards[0].Descendants<A.Text>().Any(t => t.Text == "増設01") ||
+                !cards[0].Descendants<A.Text>().Any(t => t.Text == "試験01") ||
+                !cards[1].Descendants<A.Text>().Any(t => t.Text == "Slot 2"))
+                throw new InvalidDataException("Nested card and sibling edits");
+            Console.WriteLine("Nested card and port edits preserved. Sibling unchanged.");
+        }
         Console.WriteLine($"Open XML SDK moved {groupName} and edited device, port and legend text.");
     }
 }

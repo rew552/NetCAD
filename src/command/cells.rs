@@ -31,7 +31,7 @@ impl Sheet {
             let bits = match mode {
                 Border::All => 15,
                 Border::None => 0,
-                Border::Outline => edge,
+                Border::Outline | Border::ClearOutline => edge,
                 Border::Inside => 15 ^ edge,
                 Border::Top => edge & 1,
                 Border::Right => edge & 2,
@@ -40,6 +40,8 @@ impl Sheet {
             };
             c.style.borders = if mode == Border::None {
                 None
+            } else if mode == Border::ClearOutline {
+                c.style.borders.map(|b| b & !edge).filter(|b| *b != 0)
             } else {
                 Some(c.style.borders.unwrap_or(0) | bits)
             };
@@ -157,5 +159,93 @@ impl Sheet {
             }
         }
         Ok(())
+    }
+}
+
+impl Sheet {
+    /// Excel Fill Down / Fill Right copies the leading *cells* and formatting.
+    /// Whole drawing repetition is a separate command, including in table mode.
+    pub(super) fn fill(&mut self, r: Rect, axis: Axis) -> Result<()> {
+        ensure!(r.valid(), "セル範囲が不正です");
+        let (source, repeat) = if axis == Axis::Row {
+            (rect(r.x, r.y - i32::from(r.h == 1), r.w, 1), r.h)
+        } else {
+            (rect(r.x - i32::from(r.w == 1), r.y, 1, r.h), r.w)
+        };
+        ensure!(source.valid(), "上または左にコピー元のセルがありません");
+        ensure!(
+            !self
+                .merges
+                .iter()
+                .any(|m| m.intersects(r) || m.intersects(source)),
+            "結合セルを含む範囲にはコピーできません。結合を解除してください"
+        );
+        let _ = r.cells()?;
+        let row: Vec<_> = source
+            .cells()?
+            .map(|at| self.cell(at).cloned().unwrap_or_default())
+            .collect();
+        let bytes = row
+            .iter()
+            .map(|c| c.text.len() + c.style.font.as_ref().map_or(0, String::len))
+            .sum::<usize>();
+        ensure!(
+            bytes.saturating_mul(repeat as usize) <= MAX_DOCUMENT,
+            "コピー結果が保存サイズの上限を超えます"
+        );
+        self.edit_cells(r, |c| {
+            let i = if axis == Axis::Row {
+                c.at.x - r.x
+            } else {
+                c.at.y - r.y
+            };
+            let src = &row[i as usize];
+            c.text.clone_from(&src.text);
+            c.style.clone_from(&src.style);
+        })
+    }
+    pub(super) fn set_range_text(&mut self, r: Rect, value: &str) -> Result<()> {
+        validation::text(value, 32767)?;
+        let _ = r.cells()?;
+        ensure!(
+            value.len().saturating_mul(r.w as usize * r.h as usize) <= MAX_DOCUMENT,
+            "入力結果が保存サイズの上限を超えます"
+        );
+        let mut covered = std::collections::HashSet::new();
+        for m in self.merges.iter().filter(|m| m.intersects(r)) {
+            ensure!(r.encloses(*m), "結合セル全体を選択してください");
+            covered.extend(m.cells()?.skip(1));
+        }
+        self.edit_cells(r, |c| {
+            if !covered.contains(&c.at) {
+                c.text = value.to_owned();
+            }
+        })
+    }
+    pub(super) fn paste_formats(&mut self, from: Rect, cells: &[Cell], to: Point) -> Result<()> {
+        let _ = from.cells()?;
+        let target = rect(to.x, to.y, from.w, from.h);
+        ensure!(target.valid(), "書式の貼り付け先がシート外です");
+        ensure!(
+            self.merges
+                .iter()
+                .all(|m| !m.intersects(target) || target.encloses(*m)),
+            "結合セルの一部には貼り付けできません"
+        );
+        let mut styles = std::collections::HashMap::new();
+        for c in cells {
+            c.style.validate()?;
+            ensure!(
+                from.contains(c.at) && styles.insert(c.at.delta(from.origin()), &c.style).is_none(),
+                "書式のコピー元が不正です"
+            );
+        }
+        self.edit_cells(target, |c| {
+            c.style = styles
+                .get(&c.at.delta(to))
+                .copied()
+                .cloned()
+                .unwrap_or_default();
+        })
     }
 }

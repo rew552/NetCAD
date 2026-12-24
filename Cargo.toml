@@ -1,6 +1,6 @@
 [package]
 name = "netcad"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 license = "Apache-2.0"
@@ -11,10 +11,11 @@ default-run = "netcad"
 [features]
 default = ["desktop"]
 ui-test = ["desktop"]
-desktop = ["dep:eframe", "dep:rfd", "dep:objc2", "dep:objc2-app-kit"]
+desktop = ["dep:chrono", "dep:eframe", "dep:rfd", "dep:objc2", "dep:objc2-app-kit"]
 
 [dependencies]
 base64 = "0.22.1"
+chrono = { version = "=0.4.46", default-features = false, features = ["clock"], optional = true }
 eframe = { version = "=0.33.3", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"], optional = true }
 resvg = { version = "=0.45.1", default-features = false, features = ["text", "system-fonts"] }
 rfd = { version = "=0.15.4", optional = true }

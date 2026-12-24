@@ -47,6 +47,11 @@ fn text(p: &Painter, map: Map, item: &Primitive, contents: &str, angle: i16) {
         font_id: font,
         color,
         italics: s.italic.unwrap_or(false),
+        strikethrough: if s.strike.unwrap_or(false) {
+            Stroke::new(1.0_f32, color)
+        } else {
+            Stroke::NONE
+        },
         underline: if s.underline.unwrap_or(false) {
             Stroke::new(1.0_f32, color)
         } else {

@@ -114,7 +114,8 @@ def build_package(target, dest, mingw):
         tmp = Path(tempdir).resolve()
         folder = tmp / "NetCAD"
         folder.mkdir()
-        for example, subdir in [("icons", "icons"), ("draw", "normal"), ("acceptance", "ports")]:
+        for example, subdir in [("icons", "icons"), ("draw", "normal"), ("acceptance", "ports"),
+                                ("infrastructure", "infrastructure")]:
             run("cargo", "run", "--locked", "--offline", "--no-default-features",
                 "--example", example, "--", tmp / subdir)
         run("cargo", "build", *flags, "--bin", "netcad-cli", env=env)
@@ -131,10 +132,12 @@ def build_package(target, dest, mingw):
         shutil.copyfile(ROOT / "Docs/portable.txt", folder / "README.txt")
         samples = folder / "samples"
         samples.mkdir()
-        shutil.copyfile(ROOT / "examples/commands.json", samples / "commands.json")
-        for subdir in ("normal", "ports"):
+        for name in ("commands.json", "edge-device.ncadlib"):
+            shutil.copyfile(ROOT / "examples" / name, samples / name)
+        shutil.copyfile(ROOT / "resources/standard.ncadlib", samples / "Standard.ncadlib")
+        for subdir in ("normal", "ports", "infrastructure"):
             for f in sorted((tmp / subdir).iterdir()):
-                if f.suffix in (".ncad", ".xlsx"):
+                if f.suffix in (".ncad", ".xlsx", ".ncadlib"):
                     shutil.copyfile(f, samples / f.name)
         # Build and test in isolation so a failure cannot replace a good archive.
         part = tmp / archive.name

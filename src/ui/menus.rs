@@ -8,6 +8,7 @@ pub(super) const BORDERS: &[(Border, &str)] = &[
     (Border::Bottom, "下罫線"),
     (Border::Left, "左罫線"),
     (Border::Right, "右罫線"),
+    (Border::ClearOutline, "外枠を解除"),
     (Border::None, "罫線なし"),
 ];
 pub(super) const ARRANGE: &[(Layout, &str)] = &[
@@ -113,7 +114,15 @@ impl App {
     }
     pub fn border_menu(&mut self, ui: &mut Ui) {
         for &(mode, label) in BORDERS {
-            if menu(ui, label, "") {
+            if menu(
+                ui,
+                label,
+                match mode {
+                    Border::Outline => "Ctrl+Shift+&",
+                    Border::ClearOutline => "Ctrl+Shift+_",
+                    _ => "",
+                },
+            ) {
                 self.repeat(Repeatable::Border(mode));
             }
         }
@@ -181,11 +190,23 @@ impl App {
         if menu(ui, "貼り付け", "Ctrl+V") {
             self.request_clipboard(ui.ctx(), false);
         }
-        if menu(ui, "形式を選択して貼り付け…", "") {
-            self.modal(Dialog::Paste);
+        if is_cells && menu(ui, "文字のみ貼り付け", "Ctrl+Shift+V") {
+            self.request_clipboard(ui.ctx(), true);
+        }
+        if menu(ui, "形式を選択して貼り付け…", "Ctrl+Alt+V") {
+            self.modal(Dialog::Paste(PasteKind::All));
         }
         ui.separator();
         if is_cells {
+            if menu(ui, "下方向へコピー", "Ctrl+D") {
+                self.repeat(Repeatable::Fill(Axis::Row));
+            }
+            if menu(ui, "右方向へコピー", "Ctrl+R") {
+                self.repeat(Repeatable::Fill(Axis::Column));
+            }
+            if menu(ui, "ジャンプ…", "Ctrl+G") {
+                self.modal(Dialog::Goto(String::new()));
+            }
             let axis = self.header.unwrap_or(Axis::Row);
             let row = axis == Axis::Row;
             if menu(
@@ -280,6 +301,9 @@ impl App {
                     }
                 }
             });
+            if menu(ui, "部品として登録…", "") {
+                self.register_selection();
+            }
             ui.menu_button("配置・重なり順", |ui| self.arrange_menu(ui));
             if ids.len() > 1 {
                 if menu(ui, "グループ化", "Ctrl+G") {

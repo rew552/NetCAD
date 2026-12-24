@@ -6,6 +6,7 @@ mod network;
 mod space;
 pub use copy::increment;
 mod objects;
+mod structure;
 use crate::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -39,6 +40,16 @@ pub enum Command {
         confirm: bool,
     },
 
+    PlacePart {
+        part: Box<parts::Part>,
+        /// If omitted, append below the previous child.
+        at: Option<Point>,
+        parent: Option<Id>,
+    },
+    SetParent {
+        id: Id,
+        parent: Option<Id>,
+    },
     AddPorts {
         shape: Id,
         side: Side,
@@ -69,6 +80,19 @@ pub enum Command {
         via: Vec<Point>,
     },
 
+    Fill {
+        range: Rect,
+        axis: Axis,
+    },
+    SetRangeText {
+        range: Rect,
+        text: String,
+    },
+    PasteFormats {
+        from: Rect,
+        cells: Vec<Cell>,
+        to: Point,
+    },
     FormatCells {
         range: Rect,
         style: Style,
@@ -220,6 +244,8 @@ impl State {
             c,
             AddShape { .. }
                 | UpdateShape { .. }
+                | SetParent { .. }
+                | PlacePart { .. }
                 | Delete { .. }
                 | Move { .. }
                 | Resize { .. }
@@ -241,6 +267,10 @@ impl State {
                 matches!(
                     c,
                     Move { .. }
+                        | PlacePart { .. }
+                        | UpdateShape { .. }
+                        | Resize { .. }
+                        | SetParent { .. }
                         | Arrange { .. }
                         | Space { .. }
                         | Paste { .. }
@@ -299,6 +329,32 @@ impl State {
                 start,
                 count,
             } => doc.sheets[i].add_ports(*shape, *side, prefix, start, *count)?,
+            PlacePart { part, at, parent } => {
+                let data = part.prepare(doc)?;
+                let sheet = &mut doc.sheets[i];
+                let to = if let Some(owner) = parent {
+                    at.unwrap_or(sheet.next_slot(*owner)?)
+                } else {
+                    at.unwrap_or_default()
+                };
+                let first = sheet.shapes.len();
+                sheet.paste(&data, to, 0)?;
+                if let Some(owner) = parent {
+                    sheet
+                        .shapes
+                        .iter_mut()
+                        .find(|s| s.id == *owner)
+                        .unwrap()
+                        .container = true;
+                    for s in &mut sheet.shapes[first..] {
+                        if s.parent.is_none() {
+                            s.parent = Some(*owner);
+                        }
+                    }
+                    sheet.make_room(*owner)?;
+                }
+            }
+            SetParent { id, parent } => doc.sheets[i].set_parent(*id, *parent)?,
             SetPorts {
                 shape,
                 ports,
@@ -307,11 +363,15 @@ impl State {
             Resize { id, bounds } => {
                 doc.sheets[i].require_ids(&[*id], true)?;
                 ensure!(bounds.valid(), "大きさまたは位置が不正です");
+                let current = doc.sheets[i].shape(*id)?.bounds.origin();
+                if current != bounds.origin() {
+                    doc.sheets[i].translate(&[*id], bounds.origin().delta(current))?;
+                }
                 let s = doc.sheets[i]
                     .shapes
                     .iter_mut()
                     .find(|s| s.id == *id)
-                    .ok_or_else(|| Error::invalid("図形を選択してください"))?;
+                    .unwrap();
                 s.resize(
                     *bounds,
                     s.preset
@@ -359,6 +419,9 @@ impl State {
                     .clear();
             }
 
+            Fill { range, axis } => doc.sheets[i].fill(*range, *axis)?,
+            SetRangeText { range, text } => doc.sheets[i].set_range_text(*range, text)?,
+            PasteFormats { from, cells, to } => doc.sheets[i].paste_formats(*from, cells, *to)?,
             FormatCells { range, style } => {
                 style.validate()?;
                 doc.sheets[i].edit_cells(*range, |c| c.style.patch(style))?;
@@ -494,13 +557,21 @@ impl State {
                 let s = &mut doc.sheets[i];
                 let prev = s.shape(shape.id)?;
                 ensure!(
-                    !prev.locked && prev.kind == shape.kind && !shape.locked,
+                    !prev.locked
+                        && prev.kind == shape.kind
+                        && !shape.locked
+                        && prev.parent == shape.parent,
                     "図形がロック中か種類が一致しません"
                 );
                 ensure!(
                     prev.ports == shape.ports && prev.depths == shape.depths,
                     "ポートの編集操作を使用してください"
                 );
+                ensure!(shape.bounds.valid(), "大きさまたは位置が不正です");
+                let delta = shape.bounds.origin().delta(prev.bounds.origin());
+                if delta != Point::default() {
+                    s.translate(&[shape.id], delta)?;
+                }
                 *s.shapes.iter_mut().find(|x| x.id == shape.id).unwrap() = shape.clone();
             }
             Move { ids, delta } => doc.sheets[i].translate(ids, *delta)?,
@@ -558,6 +629,7 @@ impl Document {
             );
             ensure!(s.bounds.valid(), "図形がシートの範囲を超えます");
         }
+        sheet.fit_containers(previous)?;
         sheet.clamp_anchors();
         sheet.refresh(Some(previous))?;
         Ok(())

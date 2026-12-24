@@ -118,6 +118,9 @@ impl Map {
             if let Some(port) = self.port(s, pos) {
                 return Endpoint::Port { shape: s.id, port };
             }
+            if s.container && self.rect(s.content_area().into()).shrink(5.).contains(pos) {
+                continue;
+            }
             return s.anchor_at(at);
         }
         Endpoint::Free { at }
@@ -201,6 +204,9 @@ impl Map {
                 continue;
             }
             if let Ok(s) = sheet.shape(item.id) {
+                if s.container && self.rect(s.content_area().into()).shrink(4.).contains(pos) {
+                    continue;
+                }
                 match s.kind {
                     Kind::Region | Kind::Lag | Kind::Team => {
                         if r.shrink(4.).contains(pos) && pos.y > r.top() + self.step() {
@@ -355,6 +361,22 @@ impl App {
         }
         if self.dialog.is_none() {
             response.context_menu(|ui| self.context_menu(ui));
+            let id = ui.id().with("keyboard-context");
+            if std::mem::take(&mut self.keyboard_menu) {
+                eg::Popup::open_id(ui.ctx(), id);
+            }
+            if eg::Popup::is_id_open(ui.ctx(), id) {
+                let r = self
+                    .sheet()
+                    .selection_rect(&self.selection)
+                    .unwrap_or_default();
+                let at = map.point(r.origin()).clamp(zone.min, zone.max);
+                eg::Popup::new(id, ui.ctx().clone(), at, ui.layer_id())
+                    .kind(eg::PopupKind::Menu)
+                    .open_memory(None)
+                    .layout(eg::Layout::top_down_justified(eg::Align::Min))
+                    .show(|ui| self.context_menu(ui));
+            }
         }
         let scene = self.scene();
         let map = self.viewport(zone, &scene);
@@ -401,6 +423,9 @@ impl App {
                     );
                 }
             }
+        }
+        if let Some(pos) = pos {
+            self.part_preview(&p, map, pos);
         }
         self.overlay(&p, map, &scene, pos, hover);
         self.inline(ui, map);

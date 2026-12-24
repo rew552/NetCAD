@@ -10,6 +10,7 @@ const PROTOCOL: &str = "2025-11-25";
 fn list() -> Value {
     let path =
         json!({"type":"string","description":"Relative .ncad path within the configured root"});
+    let source = json!({"type":"string","description":"Relative .ncad document or .ncadlib library path within the configured root"});
     let sheet = json!({"type":"integer","minimum":1,"default":1});
     let mut tools = vec![];
     let mut add = |name: &str,
@@ -29,15 +30,15 @@ fn list() -> Value {
     );
     add(
         "netcad_inspect",
-        "Read the saved document or a short summary, including its revision.",
-        json!({"path":path,"summary":{"type":"boolean"}}),
+        "Read a saved document or component library, optionally as a summary. Use library.parts entries as place_part inputs.",
+        json!({"path":source,"summary":{"type":"boolean"}}),
         &["path"],
         true,
     );
     add(
         "netcad_search",
-        "Look up up to 1000 items by name, ID, text or attributes.",
-        json!({"path":path,"query":{"type":"string"}}),
+        "Search a document by name, ID, text or attributes, or a library by name, ID, category or aliases. Up to 1000 hits.",
+        json!({"path":source,"query":{"type":"string"}}),
         &["path", "query"],
         true,
     );
@@ -123,7 +124,7 @@ fn call(root: &Path, name: &str, args: Value) -> Result<Value> {
     let file = |key: &str| confined(root, args[key].as_str().unwrap_or_default());
     let sheet = args["sheet"].as_u64().unwrap_or(1) as usize;
     let value = match name {
-        "netcad_new" => create(&file("path")?, false)?,
+        "netcad_new" => create(&file("path")?, Document::default())?,
         "netcad_inspect" => inspect(&file("path")?, args["summary"].as_bool().unwrap_or(false))?,
         "netcad_search" => find(&file("path")?, args["query"].as_str().unwrap())?,
         "netcad_schema" => schema(),

@@ -67,7 +67,12 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                     .entries
                     .iter()
                     .any(|e| found(&e.description) || uses(e.preset, &e.attrs))
-                || by_id.is_some_and(|id| shape.members.contains(&id) || shape.asset == Some(id))
+                || by_id.is_some_and(|id| {
+                    shape.members.contains(&id)
+                        || shape.asset == Some(id)
+                        || shape.parent == Some(id)
+                        || shape.part == Some(id)
+                })
                 || found(&shape.icon)
                 || found(&format!("{:?}", shape.kind))
             {
@@ -101,6 +106,8 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                 break;
             }
             if matches(&link.name, link.id)
+                || found(link.relation.title())
+                || found(&format!("{:?}", link.relation))
                 || uses(link.preset, &link.attrs)
                 || link
                     .trunk

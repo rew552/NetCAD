@@ -12,8 +12,30 @@ impl Sheet {
         }
         Ok(())
     }
+    pub(super) fn protect_cables(&self, changes: impl Fn(&Endpoint) -> bool) -> Result<()> {
+        ensure!(
+            !self
+                .links
+                .iter()
+                .any(|l| l.locked && (changes(&l.start) || changes(&l.end)))
+                && !self
+                    .breakouts
+                    .iter()
+                    .any(|b| b.locked && b.ends().any(|leg| changes(&leg.end))),
+            "接続中の配線のロックを解除してください"
+        );
+        Ok(())
+    }
     pub(super) fn translate(&mut self, ids: &[Id], delta: Point) -> Result<()> {
         self.require_ids(ids, true)?;
+        let ids = self.with_contents(ids);
+        if delta != Point::default() {
+            self.protect_cables(|e| e.owner().is_some_and(|id| ids.contains(&id)))?;
+        }
+        ensure!(
+            ids.iter().all(|id| !self.locked(*id)),
+            "内部にロックされた部品があります"
+        );
         ensure!(
             delta.x.unsigned_abs() <= COLS as u32 && delta.y.unsigned_abs() <= ROWS as u32,
             "移動先が範囲外です"
@@ -67,9 +89,44 @@ impl Sheet {
     }
     pub(super) fn delete_objects(&mut self, ids: &[Id], confirm: bool) -> Result<()> {
         self.require_ids(ids, true)?;
-        let mut removed: HashSet<Id> = ids.iter().copied().collect();
+        let mut removed = self.with_contents(ids);
+        self.protect_cables(|e| e.owner().is_some_and(|id| removed.contains(&id)))?;
+        let cascade = self
+            .shapes
+            .iter()
+            .any(|s| s.parent.is_some_and(|id| removed.contains(&id)));
+        let mut relations = 0;
+        for link in &self.links {
+            let hits = [&link.start, &link.end]
+                .iter()
+                .filter(|e| e.owner().is_some_and(|id| removed.contains(&id)))
+                .count();
+            // Internal links follow the assembly. References have no useful free end.
+            if hits == 2 && cascade {
+                removed.insert(link.id);
+            } else if hits > 0 && link.relation != Relation::Physical && removed.insert(link.id) {
+                relations += 1;
+            }
+        }
+        if cascade {
+            for b in &self.breakouts {
+                if b.ends()
+                    .all(|leg| leg.end.owner().is_some_and(|id| removed.contains(&id)))
+                {
+                    removed.insert(b.id);
+                }
+            }
+        }
+        ensure!(
+            removed.iter().all(|id| !self.locked(*id)),
+            "ロックされた部品や配線を含んでいます"
+        );
         for s in &mut self.shapes {
             if s.kind.is_bundle() {
+                ensure!(
+                    !s.locked || !s.members.iter().any(|id| removed.contains(id)),
+                    "所属グループのロックを解除してください"
+                );
                 s.members.retain(|id| !removed.contains(id));
                 if s.members.len() < 2 {
                     removed.insert(s.id);
@@ -89,6 +146,11 @@ impl Sheet {
             )
             .filter(|e| e.owner().is_some_and(|id| removed.contains(&id)))
             .count();
+        if relations > 0 && !confirm {
+            return Err(Error::confirm(format!(
+                "論理接続・利用関係 {relations} 件を解除します。未接続になる物理端点は {connected} 個です"
+            )));
+        }
         if connected > 0 && !confirm {
             return Err(Error::confirm(format!(
                 "{connected} 個の端点が未接続になります"
@@ -227,6 +289,17 @@ impl Sheet {
             _ => {}
         }
         ensure!(ids.len() >= 2, "2個以上の図形を選択してください");
+        let selected = ids.iter().copied().collect::<HashSet<_>>();
+        let roots = ids
+            .iter()
+            .copied()
+            .filter(|id| !self.has_ancestor_in(*id, &selected))
+            .collect::<Vec<_>>();
+        let ids = roots.as_slice();
+        ensure!(
+            ids.len() >= 2,
+            "整列する機器または部品を2個以上選んでください"
+        );
         let mut bounds: Vec<_> = ids
             .iter()
             .map(|id| self.shape(*id).map(|s| s.bounds))
@@ -246,8 +319,10 @@ impl Sheet {
             ));
             cursor += len(*b);
         }
-        for s in self.shapes.iter_mut().filter(|s| contains(&s.id)) {
-            let b = &mut s.bounds;
+        for &id in ids {
+            let original = self.shape(id)?.bounds;
+            let mut target = original;
+            let b = &mut target;
             match action {
                 Left => b.x = all.x,
                 Right => b.x = all.right() - b.w,
@@ -268,6 +343,7 @@ impl Sheet {
                 }
                 _ => unreachable!(),
             }
+            self.translate(&[id], target.origin().delta(original.origin()))?;
         }
         Ok(())
     }
