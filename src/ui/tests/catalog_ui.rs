@@ -340,7 +340,7 @@ fn first_large_template_fits_and_placing_another_does_not_reset_zoom() {
     let root = app.sheet().shape(primary).unwrap();
     assert_eq!(root.bounds.origin(), pt(2, 3));
     assert_eq!(app.sheet().shapes.len(), 14);
-    assert_eq!(app.sheet().links.len(), 8);
+    assert_eq!(app.sheet().links.len(), 10);
     let map = app.view.map.unwrap();
     assert!(map.zone.contains_rect(map.rect(root.bounds.into())));
     let part = root.part.unwrap();
@@ -349,11 +349,11 @@ fn first_large_template_fits_and_placing_another_does_not_reset_zoom() {
     draw_ui(&mut app, &ctx, vec![]);
     assert_eq!(app.prefs.zoom, 1.25);
     assert_eq!(app.sheet().shapes.len(), 28);
-    assert_eq!(app.sheet().links.len(), 16);
+    assert_eq!(app.sheet().links.len(), 20);
     let second = app.single().unwrap();
     assert_ne!(primary, second);
     let copies = app.sheet().with_contents(&[second]);
-    for l in &app.sheet().links[8..] {
+    for l in &app.sheet().links[10..] {
         for end in [&l.start, &l.end] {
             assert!(copies.contains(&end.owner().unwrap()));
         }
@@ -389,6 +389,15 @@ fn retarget_lif_by_node_and_vlan_in_inspector_preserves_ownership_and_other_node
         cell_name(vlan.bounds.origin())
     );
     let before = app.edit().snapshot();
+    app.objects(vec![lif.id], None);
+    for (label, node) in [("ホーム", "Node-01"), ("現在", "Node-02")] {
+        label_position(
+            &mut app,
+            &ctx,
+            &format!("{label}　Cluster-01 / {node} / a0a-100"),
+            |p| p.x > 1080.,
+        );
+    }
     app.objects(vec![link.id], None);
     // There are two change buttons, the second belongs to the destination.
     click_label(&mut app, &ctx, "接続先変更", |p| p.x > 1100.);
@@ -450,14 +459,20 @@ fn product_templates_still_place_directly_from_global_search_and_offer_children(
         (
             "vSphere 構成",
             "分散スイッチ構成",
-            5,
-            0,
+            18,
+            8,
             "分散ポートグループ",
         ),
-        ("Hyper-V 構成", "外部スイッチ構成", 7, 5, "SET チーム"),
-        ("Hyper-V 構成", "内部スイッチ構成", 4, 2, "管理 OS 仮想 NIC"),
-        ("Hyper-V 構成", "プライベート構成", 4, 2, "仮想マシン"),
-        ("NetApp 構成", "ONTAP 2ノード構成", 14, 8, "SVM"),
+        (
+            "Hyper-V 構成",
+            "外部（管理共有＋SET）",
+            8,
+            4,
+            "外部仮想スイッチ",
+        ),
+        ("Hyper-V 構成", "内部スイッチ構成", 5, 2, "管理 OS 仮想 NIC"),
+        ("Hyper-V 構成", "プライベート構成", 6, 2, "仮想マシン"),
+        ("NetApp 構成", "ONTAP 2ノード構成", 14, 10, "SVM"),
     ] {
         let dir = tempdir().unwrap();
         let (mut app, ctx) = isolated(dir.path());
@@ -469,7 +484,9 @@ fn product_templates_still_place_directly_from_global_search_and_offer_children(
         assert_eq!(app.sheet().shapes.len(), count, "{name}");
         assert_eq!(app.sheet().links.len(), links, "{name}");
         assert!(app.dialog.is_none());
-        let root = app.single().unwrap();
+        let root = app.sheet().shapes[0].id;
+        assert!(app.selection.ids().contains(&root));
+        app.objects(vec![root], None);
         let original = app.edit().snapshot();
         click_label(&mut app, &ctx, "＋ 追加", |p| p.x > 1100.);
         click_label(&mut app, &ctx, add, |p| p.x > 300.);
@@ -487,7 +504,7 @@ fn product_templates_still_place_directly_from_global_search_and_offer_children(
 fn product_shelves_offer_direct_placement_and_resolve_the_same_portable_pack() {
     for (pack, template) in [
         ("VMware vSphere", "ESXi 内部ネットワーク"),
-        ("Microsoft Hyper-V", "外部スイッチ構成"),
+        ("Microsoft Hyper-V", "外部（管理共有＋SET）"),
         ("NetApp ONTAP", "ONTAP 2ノード構成"),
     ] {
         let dir = tempdir().unwrap();
@@ -1321,4 +1338,78 @@ fn distant_lag_has_two_real_click_targets_and_one_membership_editor() {
         app.sheet().shape(id).unwrap().members,
         vec![keep[0].id, keep[1].id]
     );
+}
+
+#[test]
+fn vds_actions_pick_the_shared_group_and_only_edit_the_selected_proxy() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.ws = Workspace::from_example("vsphere").unwrap();
+    app.prefs.mode = Mode::Logical;
+    let host = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.name == "ESXi-02")
+        .unwrap()
+        .id;
+    let pg = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.name == "dPG-基幹")
+        .unwrap()
+        .id;
+    let proxy = app
+        .sheet()
+        .children(host)
+        .find(|s| s.name == "プロキシスイッチ")
+        .unwrap()
+        .id;
+    app.objects(vec![host], None);
+    let before = app.edit().snapshot();
+    click_label(&mut app, &ctx, "VM を追加", |p| p.x > 1080.);
+    click_label(&mut app, &ctx, "dPG-基幹  /  VLAN 30", |p| p.x > 840.);
+    assert_eq!(app.sheet().links.last().unwrap().end.owner(), Some(pg));
+    assert_eq!(
+        app.sheet().shape(app.single().unwrap()).unwrap().parent,
+        Some(host)
+    );
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+    app.objects(vec![proxy], None);
+    label_position(&mut app, &ctx, "dvUplink1 の接続先", |p| p.x > 1080.);
+    let u = app
+        .sheet()
+        .children(proxy)
+        .find(|s| s.name == "dvUplink1")
+        .unwrap()
+        .id;
+    let mut new = app
+        .sheet()
+        .children(host)
+        .find(|s| s.name == "vmnic0")
+        .unwrap()
+        .clone();
+    new.id = Id::new_v4();
+    new.name = "vmnic2".into();
+    new.bounds = new.bounds.shifted(pt(0, 5));
+    assert!(app.exec(Command::AddShape { shape: new.clone() }));
+    app.objects(vec![proxy], None);
+    let before = app.edit().snapshot();
+    click_label(&mut app, &ctx, "vmnic0", |p| p.x > 1080.);
+    click_label(&mut app, &ctx, "vmnic2", |p| p.x > 850.);
+    for (l, original) in app.sheet().links.iter().zip(&before.sheets[0].links) {
+        if l.start.owner() == Some(u) {
+            assert_eq!(l.end.owner(), Some(new.id));
+        } else if !app
+            .sheet()
+            .with_contents(&[host])
+            .contains(&l.start.owner().unwrap())
+        {
+            assert_eq!(l, original);
+        }
+    }
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
 }

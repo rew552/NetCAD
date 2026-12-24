@@ -159,11 +159,11 @@
 
 対象は `resources/libraries/{VMware_vSphere,Microsoft_Hyper-V,NetApp_ONTAP}.ncadlib`、`src/sample/infrastructure.rs`、`src/ui/properties/{structure,links}.rs`、`tests/{parts,infrastructure}.rs`、`src/ui/tests/catalog_ui.rs`。
 
-- [ ] `shared_vds_host_mapping` は 2 ホストから同じ dPG を参照し、片側の vmnic 割当変更後も `assert_eq!(host_a_after, host_a_before)`。共有先の改名、片側だけの切断を照合。`cargo test --locked --test infrastructure shared_vds` でホストの外枠に直接つながる現状を検出。
-- [ ] [vDS](https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.DistributedVirtualSwitch.html) は共有構造とホスト別の uplink 割当を区別する。管理用 vCenter を通信経路に描かない。VM が同一ホスト内で通信するだけの場合、必ず外部を通る線にしない。
-- [ ] [Hyper-V](https://learn.microsoft.com/ja-jp/windows-server/virtualization/hyper-v/plan/plan-hyper-v-networking-in-windows-server) の vNIC を VM 所属にする。外部は管理 OS の共有・SET の有無を分ける。内部は VM と管理 OS、プライベートは VM のみ。各見本で物理 uplink と管理側の有無を検査する。
-- [ ] [ONTAP](https://docs.netapp.com/us-en/ontap/networking/networking_components_of_a_cluster_overview.html) の NAS LIF は SVM 所属、ホームと現在のノード・ポートを別々に示す。VLAN、ifgrp、物理ポート、NFS/SMB の共有、FC/iSCSI の利用関係を用途に応じ分ける。[SAS 棚の配線](https://docs.netapp.com/ja-jp/ontap-systems/sas3/install-cabling-rules.html) では機種・IOM・ポート番号と省略範囲を添える。
-- [ ] `cargo test --locked --test parts --test infrastructure` と GUI 試験を再実行。重複名・同梱部品の単独取込・独立した自作部品でも製品別コードを足さず同じ操作ができることを確認して独立コミット。
+- [x] `shared_vds_host_mapping` は 2 ホストから同じ dPG を参照し、片側の vmnic 割当変更後も `assert_eq!(host_a_after, host_a_before)`。共有先の改名、片側だけの切断を照合。`cargo test --locked --test infrastructure shared_vds` でホストの外枠に直接つながる現状を検出。
+- [x] [vDS](https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.DistributedVirtualSwitch.html) は共有構造とホスト別の uplink 割当を区別する。管理用 vCenter を通信経路に描かない。VM が同一ホスト内で通信するだけの場合、必ず外部を通る線にしない。
+- [x] [Hyper-V](https://learn.microsoft.com/ja-jp/windows-server/virtualization/hyper-v/plan/plan-hyper-v-networking-in-windows-server) の vNIC を VM 所属にする。外部は管理 OS の共有・SET の有無を分ける。内部は VM と管理 OS、プライベートは VM のみ。各見本で物理 uplink と管理側の有無を検査する。
+- [x] [ONTAP](https://docs.netapp.com/us-en/ontap/networking/networking_components_of_a_cluster_overview.html) の NAS LIF は SVM 所属、ホームと現在のノード・ポートを別々に示す。VLAN、ifgrp、物理ポート、NFS/SMB の共有、FC/iSCSI の利用関係を用途に応じ分ける。[SAS 棚の配線](https://docs.netapp.com/ja-jp/ontap-systems/sas3/install-cabling-rules.html) では機種・IOM・ポート番号と省略範囲を添える。
+- [x] `cargo test --locked --test parts --test infrastructure` と GUI 試験を再実行。重複名・同梱部品の単独取込・独立した自作部品でも製品別コードを足さず同じ操作ができることを確認して独立コミット。
 
 #### Task 8 — 見本の全数検査と記号の更新
 

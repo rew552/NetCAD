@@ -80,8 +80,8 @@ impl Shape {
         let mut label = self.name.clone();
         if self.show_details {
             for key in [
-                "role", "model", "network", "vlan", "subnet", "ip", "protocol", "path", "lun",
-                "notes",
+                "role", "model", "network", "vlan", "subnet", "ip", "protocol", "path", "policy",
+                "lun", "notes",
             ] {
                 if let Some(s) = self
                     .attrs

@@ -610,7 +610,13 @@ fn pasted_and_moved_assemblies_keep_the_selected_host_ready_for_f2() {
     app.ws.editor = Editor::from_document(sample::infrastructure().unwrap()).unwrap();
     app.sheet_step(1);
     assert_eq!(app.sheet().name, "仮想基盤");
-    let source = app.sheet().shapes[0].id;
+    let source = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.name == "ESXi-01")
+        .unwrap()
+        .id;
     assert!(app.sheet().children(source).count() > 1);
     let original = app.sheet().shape(source).unwrap().clone();
     app.objects(vec![source], None);
@@ -650,7 +656,13 @@ fn moving_a_wired_host_to_another_sheet_keeps_it_selected_after_confirmation() {
     app.ws.editor = Editor::from_document(sample::infrastructure().unwrap()).unwrap();
     app.sheet_step(1);
     assert_eq!(app.sheet().name, "仮想基盤");
-    let host = app.sheet().shapes[0].id;
+    let host = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.name == "ESXi-01")
+        .unwrap()
+        .id;
     let before = app.edit().snapshot();
     app.objects(vec![host], None);
     draw_ui(&mut app, &ctx, vec![Event::Cut]);

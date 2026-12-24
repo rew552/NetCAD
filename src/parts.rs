@@ -71,6 +71,14 @@ pub struct Connection {
     /// Shape in the definition, before the insertion re-keys all objects.
     pub source: Id,
     pub targets: Vec<Id>,
+    /// Local component types whose direct connections grant access to the
+    /// children of a shared assembly. Never infer participation from a name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shared_via: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<Style>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub role: String,
     pub relation: Relation,
 }
 
@@ -127,19 +135,50 @@ fn resources(s: &Sheet) -> (HashSet<Id>, HashSet<Id>) {
 }
 
 impl Connection {
-    /// Only direct or nested components of this assembly. A different host
-    /// may have a port group with the same name and VLAN number.
+    /// Only new links inherit the indicated style. Retargeting preserves edits.
+    pub fn link(&self, start: Endpoint, end: Endpoint) -> Link {
+        let mut l = Link::new(start, end);
+        l.relation = self.relation;
+        l.style = self.style.clone().unwrap_or_default();
+        if !self.role.is_empty() {
+            l.attrs.insert("role".into(), self.role.clone());
+        }
+        l
+    }
+
+    /// Search this assembly and explicitly connected shared containers only.
+    /// A guest connection alone cannot make the remote switch a member.
     pub fn candidates<'a>(&self, sheet: &'a Sheet, parent: Id) -> Vec<&'a Shape> {
         let local = sheet.with_contents(&[parent]);
         let targets: HashSet<_> = self.targets.iter().copied().collect();
+        let mut shared = HashSet::new();
+        if !self.shared_via.is_empty() {
+            let via: HashSet<_> = sheet
+                .shapes
+                .iter()
+                .filter(|s| {
+                    local.contains(&s.id) && s.part.is_some_and(|k| self.shared_via.contains(&k))
+                })
+                .map(|s| s.id)
+                .collect();
+            for l in sheet.links.iter().filter(|l| l.relation == self.relation) {
+                if let (Some(a), Some(b)) = (l.start.owner(), l.end.owner()) {
+                    for (member, owner) in [(a, b), (b, a)] {
+                        if via.contains(&member) && !local.contains(&owner) {
+                            shared.insert(owner);
+                        }
+                    }
+                }
+            }
+        }
         sheet
             .shapes
             .iter()
             .filter(|s| {
                 s.id != parent
                     && s.kind == Kind::Device
-                    && local.contains(&s.id)
                     && s.part.is_some_and(|k| targets.contains(&k))
+                    && (local.contains(&s.id) || s.parent.is_some_and(|p| shared.contains(&p)))
             })
             .collect()
     }
@@ -211,12 +250,27 @@ impl Part {
         }
     }
 
-    /// Bounds of the component itself. A manual cable may extend outside.
+    /// A return cable may pass outside all enclosures. Include route vertices
+    /// as grid intersections (zero area) so edge ports do not add a cell.
     pub fn bounds(&self) -> Rect {
         self.drawing
             .shapes
             .iter()
             .map(|s| s.bounds)
+            .chain(
+                self.drawing
+                    .links
+                    .iter()
+                    .map(|l| &l.route)
+                    .chain(
+                        self.drawing
+                            .breakouts
+                            .iter()
+                            .flat_map(Breakout::ends)
+                            .map(|b| &b.route),
+                    )
+                    .flat_map(|route| route.points.iter().map(|p| rect(p.x, p.y, 0, 0))),
+            )
             .reduce(Rect::union)
             .unwrap_or(rect(0, 0, 1, 1))
     }
@@ -251,6 +305,10 @@ impl Part {
         self.document().validate()?;
         if let Some(hint) = &self.connection {
             validation::text(&hint.action, 48)?;
+            validation::text(&hint.role, 128)?;
+            if let Some(style) = &hint.style {
+                style.validate()?;
+            }
             ensure!(
                 !hint.action.trim().is_empty() && !hint.action.contains(['\r', '\n']),
                 "追加操作の名前を入力してください"
@@ -260,7 +318,9 @@ impl Part {
                 "追加部品の接続元を確認してください"
             );
             ensure!(
-                !hint.targets.is_empty() && validation::unique(&hint.targets),
+                !hint.targets.is_empty()
+                    && validation::unique(&hint.targets)
+                    && validation::unique(&hint.shared_via),
                 "接続先候補を確認してください"
             );
         }
@@ -280,7 +340,7 @@ impl Part {
             .chain(
                 self.connection
                     .iter()
-                    .flat_map(|hint| hint.targets.iter().copied()),
+                    .flat_map(|hint| hint.targets.iter().chain(&hint.shared_via).copied()),
             )
     }
 
@@ -474,7 +534,7 @@ impl Library {
                 *id = map(*id);
             }
             if let Some(hint) = &mut p.connection {
-                for id in &mut hint.targets {
+                for id in hint.targets.iter_mut().chain(&mut hint.shared_via) {
                     *id = map(*id);
                 }
             }

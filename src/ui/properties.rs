@@ -366,6 +366,7 @@ impl App {
                             ("protocol", "方式"),
                             ("path", "パス"),
                             ("lun", "LUN"),
+                            ("policy", "公開ポリシー"),
                         ],
                     );
                     ui.checkbox(&mut edit.show_details, "図中にも表示");

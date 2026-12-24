@@ -415,7 +415,7 @@ impl Document {
             sheet.unlocked_path(target)?;
             let a = sheet.shape(new)?;
             let b = sheet.shape(target)?;
-            let mut link = if (b.bounds.x + 1..b.bounds.right()).contains(&a.bounds.center().x)
+            let link = if (b.bounds.x + 1..b.bounds.right()).contains(&a.bounds.center().x)
                 && (a.bounds.bottom() <= b.bounds.y || b.bounds.bottom() <= a.bounds.y)
             {
                 let (from, to) = if a.bounds.y < b.bounds.y {
@@ -423,7 +423,7 @@ impl Document {
                 } else {
                     (Side::Top, Side::Bottom)
                 };
-                Link::new(
+                hint.link(
                     Endpoint::Anchor {
                         shape: new,
                         side: from,
@@ -436,12 +436,11 @@ impl Document {
                     },
                 )
             } else {
-                Link::new(
+                hint.link(
                     a.anchor_towards(b.bounds.center()),
                     b.anchor_towards(a.bounds.center()),
                 )
             };
-            link.relation = hint.relation;
             sheet.upsert_link(link, true)?;
         }
         Ok(())

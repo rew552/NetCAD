@@ -93,7 +93,11 @@ pub fn link_label(doc: &Document, l: &Link) -> String {
         if let Some(v) = value("speed") {
             push(speed(v));
         }
-        if let Some(v) = value("medium") {
+        if let Some(v) = value("medium")
+            && !explicit
+                .split_whitespace()
+                .any(|word| word.eq_ignore_ascii_case(v))
+        {
             push(v.into());
         }
         let net = l

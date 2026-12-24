@@ -41,7 +41,7 @@ fn check_file(e: &Editor) {
 #[test]
 fn workbook_is_self_contained_and_has_no_provisional_paths() {
     let d = original();
-    assert_eq!(d.sheets.len(), 9);
+    assert_eq!(d.sheets.len(), sample::EXAMPLES.len());
     assert_eq!(d.sheets[0].name, "冗長ネットワーク");
     for (i, s) in d.sheets.iter().enumerate() {
         for route in s
@@ -64,13 +64,14 @@ fn workbook_is_self_contained_and_has_no_provisional_paths() {
 }
 
 #[test]
-fn local_port_groups_and_shared_resources_are_independent() {
+fn local_uplinks_and_shared_resources_are_independent() {
     let mut e = on(1);
-    let a = named(e.sheet(), "PG-業務");
+    // The two host proxies and their uplinks are local. The distributed PG is shared.
+    let a = named(e.sheet(), "dvUplink1");
     let shared = named(e.sheet(), "dPG-基幹");
     let links = e.sheet().links.clone();
-    rename(&mut e, a, "PG-新");
-    assert_ne!(named(e.sheet(), "PG-業務"), a);
+    rename(&mut e, a, "割当 A");
+    assert_ne!(named(e.sheet(), "dvUplink1"), a);
     rename(&mut e, shared, "dPG-新");
     let count = |s: &Sheet| {
         s.links
@@ -239,12 +240,23 @@ fn cloud_and_hyperv_do_not_require_physical_ports_for_logical_connections() {
                 .all(|l| l.start.owner() != Some(id) || l.end.owner() != Some(team))
         );
     }
-    assert!(
+    assert_eq!(e.sheet().shape(team).unwrap().parent, Some(ext));
+    assert_eq!(
         e.sheet()
             .links
             .iter()
-            .any(|l| l.start.owner() == Some(ext) && l.end.owner() == Some(team))
+            .filter(|l| l.end.owner() == Some(team))
+            .count(),
+        2
     );
+    for guest in e
+        .sheet()
+        .shapes
+        .iter()
+        .filter(|s| s.name.starts_with("VM-"))
+    {
+        assert!(e.sheet().children(guest.id).any(|s| s.name == "vNIC0"));
+    }
     rename(&mut e, team, "SET-01");
     check_file(&e);
 }
@@ -254,6 +266,27 @@ fn switching_a_lif_home_port_keeps_the_svm_and_storage_access() {
     let mut e = on(6);
     let lif = named(e.sheet(), "lif01");
     let svm = named(e.sheet(), "SVM-01");
+    let binding = |sheet: &Sheet, name: &str| {
+        let link = sheet
+            .links
+            .iter()
+            .find(|l| l.start.owner() == Some(lif) && l.name == name)
+            .unwrap();
+        let port = sheet.shape(link.end.owner().unwrap()).unwrap();
+        assert_eq!(port.name, "a0a-100");
+        assert_eq!(port.attrs["vlan"], "100");
+        sheet.shape(port.parent.unwrap()).unwrap().name.clone()
+    };
+    assert_eq!(binding(e.sheet(), "ホーム"), "Node-01");
+    assert_eq!(binding(e.sheet(), "現在"), "Node-02");
+    assert_eq!(
+        e.sheet()
+            .links
+            .iter()
+            .filter(|l| l.start.owner() == Some(lif))
+            .count(),
+        2
+    );
     let mut link = e
         .sheet()
         .links
@@ -273,28 +306,88 @@ fn switching_a_lif_home_port_keeps_the_svm_and_storage_access() {
     e.apply(&[UpdateLink { link }]).unwrap();
     assert_eq!(e.sheet().link(key).unwrap().end.owner(), Some(target));
     assert_eq!(e.sheet().shape(lif).unwrap().parent, Some(svm));
+    assert_eq!(binding(e.sheet(), "ホーム"), "Node-02");
+    assert_eq!(binding(e.sheet(), "現在"), "Node-02");
     assert_eq!(e.doc().sheets[7], original().sheets[7]);
     check_file(&e);
-    let mut e = on(7);
-    for protocol in ["NFS", "SMB", "iSCSI", "FC"] {
-        assert!(
-            e.sheet()
+    for (key, protocols) in [("storage", ["NFS", "SMB"]), ("san", ["iSCSI", "FC"])] {
+        let mut e = Editor::from_document(sample::example_sheet(key).unwrap()).unwrap();
+        for protocol in protocols {
+            let link = e
+                .sheet()
                 .links
                 .iter()
-                .any(|l| l.relation == Network && l.name == protocol)
+                .find(|l| l.relation == Network && l.name == protocol)
+                .unwrap();
+            let end = e.sheet().shape(link.end.owner().unwrap()).unwrap();
+            let svm = e.sheet().shape(end.parent.unwrap()).unwrap();
+            assert!(svm.name.starts_with("SVM-"));
+            assert!(end.name.contains("LIF"));
+            let use_link = e
+                .sheet()
+                .links
+                .iter()
+                .find(|l| {
+                    l.relation == Storage
+                        && l.name == "利用"
+                        && l.attrs.get("protocol").is_some_and(|v| v == protocol)
+                })
+                .unwrap();
+            let target = e.sheet().shape(use_link.end.owner().unwrap()).unwrap();
+            let volume = e.sheet().shape(target.parent.unwrap()).unwrap();
+            assert_eq!(volume.parent, Some(svm.id));
+            assert!(volume.name.starts_with("vol_"));
+            assert_eq!(
+                e.sheet()
+                    .shape(use_link.start.owner().unwrap())
+                    .unwrap()
+                    .parent,
+                e.sheet().shape(link.start.owner().unwrap()).unwrap().parent
+            );
+            if key == "san" {
+                assert!(target.name.starts_with("LUN"));
+                assert!(target.attrs["path"].starts_with("/vol/"));
+                let mapped = e
+                    .sheet()
+                    .links
+                    .iter()
+                    .find(|l| {
+                        l.relation == Storage
+                            && l.name == "割当"
+                            && l.end.owner() == Some(target.id)
+                    })
+                    .unwrap();
+                let group = e.sheet().shape(mapped.start.owner().unwrap()).unwrap();
+                assert_eq!(group.parent, Some(svm.id));
+                assert!(group.name.starts_with("igroup"));
+                assert!(group.attrs["role"].contains(if protocol == "FC" {
+                    "WWPN"
+                } else {
+                    "IQN"
+                }));
+            } else {
+                assert!(target.attrs["path"].starts_with('/'));
+                if protocol == "SMB" {
+                    assert_eq!(target.name, "Share-01");
+                } else {
+                    assert_eq!(target.attrs["path"], "/web");
+                    assert!(target.attrs.contains_key("policy"));
+                }
+            }
+        }
+        let names = e.sheet().links.clone();
+        let item = named(e.sheet(), if key == "san" { "LUN 01" } else { "Share-01" });
+        rename(&mut e, item, "変更後");
+        assert_eq!(names, e.sheet().links);
+        assert_eq!(
+            names
+                .iter()
+                .filter(|l| l.relation == Storage && l.name == "利用")
+                .count(),
+            2
         );
+        check_file(&e);
     }
-    let names = e.sheet().links.clone();
-    rename(&mut e, named(&original().sheets[7], "LUN 01"), "LUN 03");
-    assert_eq!(names, e.sheet().links);
-    assert_eq!(
-        names
-            .iter()
-            .filter(|l| l.relation == Storage && l.name == "利用")
-            .count(),
-        4
-    );
-    check_file(&e);
 }
 
 #[test]
@@ -321,7 +414,7 @@ fn sas_port_retarget_leaves_other_path_intact() {
     e.apply(&[UpdateLink { link: a }]).unwrap();
     assert_eq!(e.sheet().link(id).unwrap().start, end);
     assert_eq!(side(e.sheet()), side(&before.sheets[8]));
-    assert_eq!(side(e.sheet()).len(), 2);
+    assert_eq!(side(e.sheet()).len(), 4);
     assert_eq!(e.sheet().links[2..], before.sheets[8].links[2..]);
     check_file(&e);
     assert!(e.undo());
@@ -343,4 +436,137 @@ fn same_examples_open_alone_and_in_the_workbook() {
         assert!(storage::encode(&single).is_ok());
     }
     assert!(sample::example_sheet("invalid").is_err());
+}
+
+#[test]
+fn shared_vds_host_mapping() {
+    let mut e = on(1);
+    let dpg = named(e.sheet(), "dPG-基幹");
+    let vds = named(e.sheet(), "vDS-01");
+    let a = named(e.sheet(), "ESXi-01");
+    let b = named(e.sheet(), "ESXi-02");
+    let hosts = [a, b];
+    let members = e
+        .sheet()
+        .links
+        .iter()
+        .filter(|l| l.end.owner() == Some(dpg))
+        .collect::<Vec<_>>();
+    assert_eq!(members.len(), 2);
+    for l in &members {
+        let nic = e.sheet().shape(l.start.owner().unwrap()).unwrap();
+        assert_eq!(
+            nic.name, "vNIC0",
+            "VM NICs, not host outlines, join distributed port groups"
+        );
+        let vm = e.sheet().shape(nic.parent.unwrap()).unwrap();
+        assert!(hosts.contains(&vm.parent.unwrap()));
+        assert_eq!(l.relation, Network);
+    }
+    assert_eq!(e.sheet().shape(dpg).unwrap().parent, Some(vds));
+    assert!(e.sheet().links.iter().all(|l| l.relation == Network
+        && !hosts.contains(&l.start.owner().unwrap())
+        && !hosts.contains(&l.end.owner().unwrap())));
+    let host_links = |s: &Sheet, id| {
+        let children = s.with_contents(&[id]);
+        s.links
+            .iter()
+            .filter(|l| l.start.owner().is_some_and(|id| children.contains(&id)))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let legend = e
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.kind == Kind::Legend)
+        .unwrap();
+    for role in ["VM のポート接続", "vDS への参加", "物理 NIC の割当"] {
+        assert!(
+            legend.entries.iter().any(|e| e.description == role),
+            "{role}"
+        );
+    }
+    let host_a_before = host_links(e.sheet(), a);
+    for host in hosts {
+        let wires = host_links(e.sheet(), host);
+        let member = wires.iter().find(|l| l.end.owner() == Some(vds)).unwrap();
+        let proxy = e.sheet().shape(member.start.owner().unwrap()).unwrap();
+        assert_eq!(proxy.parent, Some(host));
+        for i in 0..2 {
+            let uplink = e
+                .sheet()
+                .children(proxy.id)
+                .find(|c| c.name == format!("dvUplink{}", i + 1))
+                .unwrap();
+            let map = wires
+                .iter()
+                .find(|l| l.start.owner() == Some(uplink.id))
+                .unwrap();
+            let pnic = e.sheet().shape(map.end.owner().unwrap()).unwrap();
+            assert_eq!(pnic.name, format!("vmnic{i}"));
+            assert_eq!(pnic.parent, Some(host));
+        }
+    }
+    let mut new = Shape::new(Kind::Device, "vmnic2", rect(70, 39, 9, 3));
+    new.parent = Some(b);
+    e.apply(&[AddShape { shape: new.clone() }]).unwrap();
+    let mut wire = host_links(e.sheet(), b)
+        .into_iter()
+        .find(|l| e.sheet().shape(l.start.owner().unwrap()).unwrap().name == "dvUplink1")
+        .unwrap();
+    let key = wire.id;
+    wire.end = new.anchor_at(new.bounds.origin());
+    e.apply(&[UpdateLink { link: wire }]).unwrap();
+    assert_eq!(e.sheet().link(key).unwrap().end.owner(), Some(new.id));
+    assert_eq!(host_links(e.sheet(), a), host_a_before);
+    check_file(&e);
+    assert!(e.undo());
+    assert!(e.undo());
+    assert_eq!(e.sheet(), &original().sheets[1]);
+}
+
+#[test]
+fn fas8700_ds224c_multipath_ha_uses_both_ends_and_separate_iom_domains() {
+    let e = on(8);
+    let s = e.sheet();
+    let mut endpoints = std::collections::HashSet::new();
+    let mut cables = std::collections::HashSet::new();
+    for l in &s.links {
+        assert_eq!(l.relation, Physical);
+        let attrs = e.doc().attributes(l.preset, &l.attrs);
+        assert_eq!(attrs["standard"], "SAS-3");
+        assert_eq!(
+            render::link_label(e.doc(), l),
+            format!("{}  12 Gbit/s", l.name)
+        );
+        assert_eq!(attrs["medium"], "SAS");
+        assert_eq!(attrs["speed"], "12 Gbit/s");
+        let mut endpoint = |ep: &Endpoint| {
+            let shape = s.shape(ep.owner().unwrap()).unwrap();
+            let port = shape
+                .ports
+                .iter()
+                .find(|p| Some(p.id) == ep.port_id())
+                .unwrap();
+            assert!(endpoints.insert(port.id));
+            let parent = shape
+                .parent
+                .map(|id| format!("{}/", s.shape(id).unwrap().name))
+                .unwrap_or_default();
+            format!("{}{}/{}", parent, shape.name, port.name)
+        };
+        cables.insert(format!("{} - {}", endpoint(&l.start), endpoint(&l.end)));
+    }
+    assert_eq!(cables.len(), 8);
+    for (a, b) in [("A", "B"), ("B", "A")] {
+        assert!(cables.contains(&format!("FAS8700-{a}/0a - DS224C-01/IOM {a}/1")));
+        assert!(cables.contains(&format!("FAS8700-{a}/0d - DS224C-03/IOM {b}/3")));
+        for n in 1..=2 {
+            assert!(cables.contains(&format!(
+                "DS224C-0{n}/IOM {a}/3 - DS224C-0{}/IOM {a}/1",
+                n + 1
+            )));
+        }
+    }
 }

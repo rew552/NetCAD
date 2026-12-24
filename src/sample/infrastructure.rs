@@ -1,7 +1,7 @@
 //! Fictional examples, assembled from the same portable definitions as the palette.
 //! These are editable diagrams, not equipment configuration or cabling rules.
 use super::*;
-use Relation::{Network, Physical, Storage};
+use Relation::{Network, Physical};
 use Side::*;
 use parts::Library;
 
@@ -147,11 +147,6 @@ impl Example {
             profile,
         )
     }
-    fn vertical(&mut self, a: Id, b: Id, kind: Relation, name: &str) -> Result<Id> {
-        let x = self.sheet().shape(a)?.bounds.w / 2;
-        let y = self.sheet().shape(b)?.bounds.w / 2;
-        self.wire(face(a, Bottom, x), face(b, Top, y), kind, name, "")
-    }
     fn legend(&mut self, x: i32, y: i32, w: i32) -> Result<()> {
         let mut shape = Shape::new(Kind::Legend, "凡例", rect(x, y, w, 1));
         shape.entries = self.e.doc().legend_candidates(self.sheet(), &[]);
@@ -162,43 +157,12 @@ impl Example {
     fn vsphere(&mut self) -> Result<()> {
         self.start(
             "仮想基盤",
-            "vSphere    ホストと共有先",
-            "標準スイッチはホストごとに管理。分散ポートグループとデータストアは 2 台で共用。",
+            "vSphere    分散スイッチとホスト別の割当",
+            "実線は各 VM の接続先と vmnic の割当。破線は vDS への参加。ホスト内の通信はプロキシスイッチが処理し、外部への転送時に uplink を利用。",
             72,
         )?;
-        let a = self.put("esxi_std", 3, 6, "ESXi-01")?;
-        let b = self.put("esxi_std", 39, 6, "ESXi-02")?;
-        let vds = self.put("vds", 3, 38, "vDS-01")?;
-        self.size(vds, 22, 7)?;
-        let pg = self.inside(vds, "dpg", 6, 42, "dPG-基幹")?;
-        self.size(pg, 16, 2)?;
-        let ds = self.put("datastore", 49, 40, "DS-01   /   NFS")?;
-        self.size(ds, 20, 3)?;
-        let sw = self.put("switch24", 14, 50, "ToR-01")?;
-        for (i, id) in [a, b].into_iter().enumerate() {
-            let nic = self.child(id, "vmnic0")?;
-            self.wire(
-                face(id, Bottom, 5),
-                face(pg, if i == 0 { Left } else { Right }, 1),
-                Network,
-                "",
-                "",
-            )?;
-            self.wire(
-                face(id, Bottom, 13),
-                face(ds, Top, if i == 0 { 5 } else { 15 }),
-                Storage,
-                "利用",
-                "",
-            )?;
-            self.cable(
-                (nic, 0),
-                (sw, if i == 0 { 0 } else { 11 }),
-                "10 GbE",
-                "10G SR",
-            )?;
-        }
-        self.legend(1, 61, 72)
+        self.put("vds_pair", 3, 6, "")?;
+        self.legend(1, 42, 72)
     }
     fn network(&mut self) -> Result<()> {
         self.start(
@@ -306,132 +270,56 @@ impl Example {
         self.legend(1, 38, 54)
     }
     fn hyperv(&mut self) -> Result<()> {
-        self.start(
-            "Hyper-V",
-            "Hyper-V    3 種類の仮想スイッチ",
-            "外部は物理 NIC、内部は管理 OS と仮想マシン、プライベートは仮想マシン間の接続を表示。",
-            70,
-        )?;
-        let host = self.put("hyperv", 3, 6, "HV-01")?;
-        self.size(host, 66, 34)?;
-        let mut switches = vec![];
-        for (i, key) in ["external", "internal", "private"].into_iter().enumerate() {
-            let x = 8 + 21 * i as i32;
-            let sw = self.inside(host, key, x, 19, "")?;
-            self.size(sw, 16, 2)?;
-            switches.push(sw);
-            let vm = self.inside(host, "guest", x + 2, 11, &format!("VM-0{}", i + 1))?;
-            self.vertical(vm, sw, Network, "vNIC")?;
-        }
-        let team = self.inside(host, "set", 10, 25, "SET")?;
-        self.vertical(switches[0], team, Network, "")?;
-        for i in 0..2 {
-            let nic = self.inside(host, "pnic", 5 + i * 12, 32, &format!("pNIC{}", i + 1))?;
-            self.wire(
-                face(team, Bottom, 3 + i * 6),
-                face(nic, Top, 5),
-                Network,
-                "",
-                "",
-            )?;
-        }
-        let mgmt = self.inside(host, "mgmt", 29, 26, "管理 OS vNIC")?;
-        self.vertical(switches[1], mgmt, Network, "")?;
-        let ext = self.inside(host, "mgmt", 32, 33, "管理 OS  /  外部")?;
-        self.wire(
-            face(switches[0], Right, 1),
-            face(ext, Left, 1),
-            Network,
-            "",
-            "",
-        )?;
-        let guest = self.inside(host, "guest", 52, 26, "VM-04")?;
-        self.vertical(switches[2], guest, Network, "vNIC")?;
-        self.legend(1, 43, 70)
-    }
-    fn ontap(&mut self) -> Result<()> {
-        self.start(
-            "ONTAP",
-            "ONTAP    LIF の所属と使用ポート",
-            "LIF は SVM に所属。破線は各 LIF が使用するノード側の VLAN ポートを示します。",
-            64,
-        )?;
-        self.put("cluster_pair", 3, 6, "")?;
-        self.legend(1, 50, 64)
-    }
-    fn storage(&mut self) -> Result<()> {
-        self.start("ストレージ利用","ストレージ    ファイル共有とブロックデバイス","青の破線は接続、紫の破線はデータの利用関係。ネットワークの接続先と格納先を別々に選択できます。",78)?;
-        for (i, (protocol, service, target)) in [
-            ("NFS", "NFS LIF", "/vol01"),
-            ("SMB", "SMB LIF", "Share-01"),
-            ("iSCSI", "iSCSI LIF", "LUN 01"),
-            ("FC", "FC LIF", "LUN 02"),
+        self.start("Hyper-V","Hyper-V    仮想スイッチの接続範囲",
+            "独立した 3 台の例。外部は管理 OS 共有と SET を使用。内部とプライベートは物理 NIC に接続しません。", 89)?;
+        for (i, (part, caption)) in [
+            ("hv_ext", "外部　／　物理ネットワークへ"),
+            ("hv_int", "内部　／　VM 同士と管理 OS"),
+            ("hv_priv", "プライベート　／　VM 同士のみ"),
         ]
         .into_iter()
         .enumerate()
         {
-            let x = 3 + 19 * i as i32;
-            self.bar(rect(x, 6, 16, 1), protocol, "#DCEDEF", "#145D6C", 14)?;
-            let key = if i == 1 { "hyperv" } else { "esxi" };
-            let host = self.put(key, x, 9, ["ESXi-01", "HV-01", "ESXi-02", "ESXi-03"][i])?;
-            self.size(host, 16, 3)?;
-            let lif = self.put("lif", x + 2, 18, service)?;
-            self.size(lif, 12, 2)?;
-            let item = self.put(["nfs", "smb", "lun", "lun"][i], x + 2, 26, target)?;
-            self.size(item, 12, 2)?;
-            self.vertical(host, lif, Network, protocol)?;
-            self.vertical(lif, item, Storage, "提供")?;
-            if i != 1 {
-                let ds = self.put(
-                    if i == 0 { "datastore" } else { "vmfs" },
-                    x + 1,
-                    34,
-                    &format!("DS-0{}", i + 1),
-                )?;
-                self.vertical(item, ds, Storage, if i == 0 { "NFS" } else { "VMFS" })?;
-                self.wire(
-                    face(host, Right, 1),
-                    face(ds, Right, 1),
-                    Storage,
-                    "利用",
-                    "",
-                )?;
-            } else {
-                self.wire(
-                    face(host, Right, 1),
-                    face(item, Right, 1),
-                    Storage,
-                    "利用",
-                    "",
-                )?;
-            }
+            let x = 3 + 29 * i as i32;
+            self.bar(rect(x, 6, 27, 2), caption, "#DDEEF4", "#153F63", 16)?;
+            self.put(part, x, 9, &format!("HV-0{}", i + 1))?;
         }
-        self.legend(1, 40, 78)
+        self.legend(1, 34, 89)
+    }
+    fn ontap(&mut self) -> Result<()> {
+        self.start("ONTAP","ONTAP    LIF のホームと現在位置",
+            "同じブロードキャストドメインの例。lif01 は Node-02 へ移行済み。SVM 所属とホームは維持。上流スイッチとクラスターネットワークは省略。", 64)?;
+        self.put("cluster_pair", 3, 6, "")?;
+        self.legend(1, 44, 64)
+    }
+    fn storage(&mut self) -> Result<()> {
+        self.start("NAS 利用","ONTAP    NFS の公開パスと SMB の共有",
+            "実線で接続先のデータ LIF、破線でマウント元・共有元を表示。fs01 は SMB サーバー名。認証、スイッチ、予備経路を省略。", 80)?;
+        self.put("ontap_nas", 3, 6, "")?;
+        self.legend(1, 36, 80)
+    }
+    fn san(&mut self) -> Result<()> {
+        self.start("SAN 利用","ONTAP    iSCSI・FC の接続と LUN マッピング",
+            "各ホストの代表パスを 1 本ずつ抜粋。接続先、igroup に登録した識別子、利用する LUN を表示。冗長経路、ゾーニングとマルチパス設定は省略。",80)?;
+        self.put("ontap_san", 3, 6, "")?;
+        self.legend(1, 41, 80)
     }
     fn sas(&mut self) -> Result<()> {
         self.start(
             "SAS とシェルフ",
-            "ストレージ    ディスクシェルフの物理配線",
-            "SAS-3 のシェルフ間接続例。A 系と B 系をそれぞれ同じ側の IOM で 3 番から 1 番へ接続。",
-            48,
+            "FAS8700 HA    DS224C 3 段と IOM12 の SAS 配線",
+            "0a は先頭棚、0d は末尾棚の反対系統へ。棚間は各 IOM の 3 → 1。速度は 1 レーン当たり。",
+            54,
         )?;
-        let c1 = self.put("controller", 5, 6, "Controller A")?;
-        let c2 = self.put("controller", 29, 6, "Controller B")?;
-        let mut previous = None;
-        for i in 0..2 {
-            let shelf = self.put("shelf", 12, 17 + i * 18, &format!("Shelf 0{}", i + 1))?;
-            let a = self.child(shelf, "IOM A")?;
-            let b = self.child(shelf, "IOM B")?;
-            if let Some((last_a, last_b)) = previous {
-                self.cable((last_a, 2), (a, 0), "SAS A", "SAS A")?;
-                self.cable((last_b, 2), (b, 0), "SAS B", "SAS B")?;
-            } else {
-                self.cable((c1, 0), (a, 0), "SAS A", "SAS A")?;
-                self.cable((c2, 0), (b, 0), "SAS B", "SAS B")?;
-            }
-            previous = Some((a, b));
-        }
-        self.legend(1, 50, 48)
+        self.bar(
+            rect(1, 4, 54, 1),
+            "SAS-3 部分のみ。クラスタ、HA インターコネクト、データ・管理ネットワーク、電源は省略。",
+            "#E9F2F6",
+            "#34556B",
+            13,
+        )?;
+        self.put("fas_stack", 4, 7, "")?;
+        self.legend(1, 69, 54)
     }
 }
 
@@ -473,7 +361,7 @@ pub const EXAMPLES: &[ExampleInfo] = &[
     ExampleInfo::new(
         "vsphere",
         "vSphere 仮想基盤",
-        "ホストごとの標準スイッチと、ホスト間で共有する分散ポートグループ。",
+        "2 台で共有する分散ポートグループと、ホスト別の物理 NIC 割当。",
         Use::Logical,
         Example::vsphere,
     ),
@@ -514,8 +402,8 @@ pub const EXAMPLES: &[ExampleInfo] = &[
     ),
     ExampleInfo::new(
         "storage",
-        "ストレージ利用",
-        "NFS・SMB・iSCSI・FC の接続先とデータの利用先。",
+        "NAS 利用",
+        "NFS と SMB の公開パス・データ LIF・利用先を区別。",
         Use::Logical,
         Example::storage,
     ),
@@ -525,6 +413,13 @@ pub const EXAMPLES: &[ExampleInfo] = &[
         "コントローラーから IOM A と IOM B へ。棚間の SAS 配線を追えます。",
         Use::Physical,
         Example::sas,
+    ),
+    ExampleInfo::new(
+        "san",
+        "SAN 利用",
+        "iSCSI・FC の接続先と igroup ごとの LUN マッピング。",
+        Use::Logical,
+        Example::san,
     ),
 ];
 

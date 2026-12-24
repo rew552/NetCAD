@@ -368,36 +368,63 @@ fn custom_svg_and_definitions_remain_embedded_even_after_id_collisions() {
 #[test]
 fn hyperv_templates_separate_external_internal_and_private_connections() {
     let lib = parts::Bundled::load().unwrap().all;
-    for (name, guests, physical, management, team, links) in [
-        ("外部スイッチ構成", 1, 2, 1, 1, 5),
-        ("内部スイッチ構成", 1, 0, 1, 0, 2),
-        ("プライベート構成", 2, 0, 0, 0, 2),
+    for (name, guests, physical, management, embedded, switch) in [
+        ("外部（管理共有＋SET）", 1, 2, 1, true, "vSwitch 外部"),
+        ("外部（管理共有）", 1, 1, 1, false, "vSwitch 外部"),
+        ("外部（VM 専用＋SET）", 1, 2, 0, true, "vSwitch 外部"),
+        ("外部（VM 専用）", 1, 1, 0, false, "vSwitch 外部"),
+        ("内部スイッチ構成", 1, 0, 1, false, "vSwitch 内部"),
+        ("プライベート構成", 2, 0, 0, false, "vSwitch Private"),
     ] {
         let template = named(&lib, name);
         assert!(template.matches("Hyper-V 構成"));
         let mut e = Editor::new();
         let host = place(&mut e, template, pt(0, 0), None);
-        let count = |prefix: &str| {
-            e.sheet()
+        let sheet = e.sheet();
+        let sw = child(sheet, host, switch);
+        let vms = sheet
+            .children(host)
+            .filter(|s| s.name.starts_with("VM-"))
+            .collect::<Vec<_>>();
+        assert_eq!(vms.len(), guests);
+        let set: Vec<_> = sheet.shapes.iter().filter(|s| s.name == "SET").collect();
+        assert_eq!(set.len(), usize::from(embedded));
+        let mut source = sw;
+        if embedded {
+            assert_eq!(
+                set[0].parent,
+                Some(sw),
+                "SET must be embedded in the switch"
+            );
+            source = set[0].id;
+        }
+        for vm in vms {
+            let nic = child(sheet, vm.id, "vNIC0");
+            network_path(sheet, nic, sw);
+            assert!(
+                sheet
+                    .links
+                    .iter()
+                    .all(|l| l.start.owner() != Some(vm.id) && l.end.owner() != Some(vm.id))
+            );
+        }
+        for (prefix, count, origin) in [("pNIC", physical, source), ("管理 OS", management, sw)] {
+            let ports = sheet
                 .children(host)
                 .filter(|s| s.name.starts_with(prefix))
-                .count()
-        };
-        assert_eq!(count("VM-"), guests);
-        assert_eq!(count("pNIC"), physical);
-        assert_eq!(count("管理 OS"), management);
-        assert_eq!(count("SET"), team);
-        assert_eq!(e.sheet().links.len(), links);
-        for l in &e.sheet().links {
-            assert!(!l.route.unresolved);
-            assert_eq!(l.relation, Relation::Network);
-            for end in [&l.start, &l.end] {
-                assert_eq!(
-                    e.sheet().shape(end.owner().unwrap()).unwrap().parent,
-                    Some(host)
-                );
+                .collect::<Vec<_>>();
+            assert_eq!(ports.len(), count);
+            for p in ports {
+                network_path(sheet, p.id, origin);
             }
         }
+        assert_eq!(sheet.links.len(), guests + physical + management);
+        assert!(
+            sheet
+                .links
+                .iter()
+                .all(|l| !l.route.unresolved && l.relation == Relation::Network)
+        );
         let copy = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
         assert_eq!(&copy, e.doc());
         assert!(export::xlsx(&copy).is_ok());
@@ -796,10 +823,20 @@ fn connection_hints_remain_portable_when_user_parts_conflict() {
     let extra = merged
         .parts
         .iter()
-        .find(|p| p.connection.is_some() && p.id() != guest.id())
+        .find(|p| p.name() == guest.name() && p.id() != guest.id())
         .unwrap();
     let hint = extra.connection.as_ref().unwrap();
-    assert_eq!(hint.targets, [named(&merged, "別拠点の PG").id()]);
+    assert_eq!(
+        hint.targets,
+        [
+            named(&merged, "別拠点の PG").id(),
+            named(&merged, "分散ポートグループ").id()
+        ]
+    );
+    assert_eq!(
+        hint.shared_via,
+        [named(&merged, "ホストプロキシスイッチ").id()]
+    );
     assert_eq!(extra.drawing.shape(hint.source).unwrap().name, "vNIC0");
     assert_eq!(merged.merged(&incoming).unwrap(), merged);
     let mut bad = pack.clone();
@@ -808,4 +845,98 @@ fn connection_hints_remain_portable_when_user_parts_conflict() {
     let mut invalid = guest.clone();
     invalid.connection.as_mut().unwrap().source = Id::new_v4();
     assert!(invalid.validate().is_err());
+}
+
+#[test]
+fn shared_vds_candidates_are_scoped_by_a_real_membership_and_survive_custom_pack_roundtrip() {
+    let lib = Library::decode(include_bytes!(
+        "../resources/libraries/VMware_vSphere.ncadlib"
+    ))
+    .unwrap();
+    let pair = named(&lib, "分散スイッチ構成");
+    let portable = lib.subset(&[pair.id()]).unwrap();
+    let lib = Library::decode(&portable.encode().unwrap()).unwrap();
+    let guest = named(&lib, "VM と仮想 NIC");
+    let hint = guest.connection.as_ref().unwrap();
+    let mut e = Editor::new();
+    for x in [1, 85] {
+        place(&mut e, pair, pt(x, 1), None);
+    }
+    let hosts = e
+        .sheet()
+        .shapes
+        .iter()
+        .filter(|s| s.name.starts_with("ESXi-"))
+        .map(|s| s.id)
+        .collect::<Vec<_>>();
+    let groups = e
+        .sheet()
+        .shapes
+        .iter()
+        .filter(|s| s.name == "dPG-基幹")
+        .map(|s| s.id)
+        .collect::<Vec<_>>();
+    assert_eq!((hosts.len(), groups.len()), (4, 2));
+    let targets = |s: &Sheet, i: usize| {
+        hint.candidates(s, hosts[i])
+            .iter()
+            .map(|s| s.id)
+            .collect::<Vec<_>>()
+    };
+    for i in 0..4 {
+        assert_eq!(targets(e.sheet(), i), [groups[i / 2]]);
+    }
+    let attach = |index| Command::PlacePartConnected {
+        part: Box::new(guest.clone()),
+        source: hint.source,
+        parent: hosts[0],
+        target: groups[index],
+    };
+    let before = e.snapshot();
+    assert!(e.apply(&[attach(1)]).is_err());
+    assert_eq!(e.snapshot(), before);
+    e.apply(&[attach(0)]).unwrap();
+    assert_eq!(e.sheet().links.last().unwrap().end.owner(), Some(groups[0]));
+    assert!(!e.sheet().links.last().unwrap().route.unresolved);
+    assert!(e.undo());
+    let vds = e.sheet().shape(groups[0]).unwrap().parent;
+    let membership = e
+        .sheet()
+        .links
+        .iter()
+        .find(|l| {
+            l.end.owner() == vds
+                && e.sheet().shape(l.start.owner().unwrap()).unwrap().parent == Some(hosts[0])
+        })
+        .unwrap()
+        .id;
+    e.apply(&[Command::Delete {
+        ids: vec![membership],
+        confirm: false,
+    }])
+    .unwrap();
+    assert!(targets(e.sheet(), 0).is_empty());
+    assert_eq!(targets(e.sheet(), 1), [groups[0]]);
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn bundled_sas_extent_includes_the_outer_cable_and_places_at_the_origin() {
+    let lib = Library::decode(include_bytes!(
+        "../resources/libraries/NetApp_ONTAP.ncadlib"
+    ))
+    .unwrap();
+    let stack = named(&lib, "FAS8700 と DS224C 3 段");
+    let extent = stack.bounds();
+    for l in &stack.drawing.links {
+        assert!(
+            l.route.points.iter().all(|&p| extent.covers(p)),
+            "{extent:?} {:?}",
+            l.route
+        );
+    }
+    let mut e = Editor::new();
+    place(&mut e, stack, pt(0, 0), None);
+    assert!(e.sheet().links.iter().all(|l| !l.route.unresolved));
 }

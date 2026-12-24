@@ -247,6 +247,7 @@ impl App {
             });
         }
         group(ui, "経路と定義", false, |ui| {
+            forms::attributes(ui, &mut edit.attrs, None, &[("role", "凡例の説明")]);
             if ui.button("自動配線に戻す").clicked() {
                 self.exec(Command::SetPath {
                     id: l.id,

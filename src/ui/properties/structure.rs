@@ -242,7 +242,7 @@ impl App {
                     && let Ok(next) = sheet.shape(target)
                 {
                     let mut link = wire.cloned().unwrap_or_else(|| {
-                        Link::new(
+                        hint.link(
                             nic.anchor_towards(next.bounds.center()),
                             next.anchor_towards(nic.bounds.center()),
                         )
@@ -451,7 +451,20 @@ impl App {
                 Relation::Network => ("論理", BLUE),
                 Relation::Storage => ("利用", Color::from_rgb(126, 65, 174)),
             };
-            rows.push((link.id, badge, color, links::endpoint_label(sheet, end)));
+            let target = if link.relation != Relation::Physical
+                && let Endpoint::Anchor { shape, .. } = end
+                && let Ok(s) = sheet.shape(*shape)
+            {
+                path_name(sheet, s)
+            } else {
+                links::endpoint_label(sheet, end)
+            };
+            let name = if link.name.trim().is_empty() {
+                target
+            } else {
+                format!("{}　{target}", link.name)
+            };
+            rows.push((link.id, badge, color, name));
         }
         for cable in &sheet.breakouts {
             if matches(&cable.input.end) {

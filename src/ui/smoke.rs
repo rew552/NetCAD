@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 51;
+const CAMPUS: usize = 55;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const WARMUP: u32 = 30;
@@ -408,7 +408,7 @@ impl eframe::App for Capture {
                         .all
                         .parts
                         .iter()
-                        .find(|p| p.name() == "外部スイッチ構成")
+                        .find(|p| p.name() == "外部（管理共有＋SET）")
                         .unwrap()
                         .id();
                     self.app.place_part(id, pt(2, 2), None);
@@ -591,6 +591,27 @@ impl eframe::App for Capture {
                     let id = shape.id;
                     assert!(self.app.exec(Command::AddShape { shape }));
                     self.app.objects(vec![id], None);
+                }
+                51..=54 => {
+                    let (key, selected) = [
+                        ("vsphere", "プロキシスイッチ"),
+                        ("ontap", "lif01"),
+                        ("storage", "Share-01"),
+                        ("san", "LUN 01"),
+                    ][self.step - 51];
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example(key).unwrap();
+                    self.app.prefs.mode = Mode::Logical;
+                    let id = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.name == selected)
+                        .unwrap()
+                        .id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
                 }
                 COMPOSITE => {
                     self.app = App::default();

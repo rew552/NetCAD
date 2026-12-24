@@ -63,10 +63,11 @@ fn main() -> Result<()> {
         &read,
         sas.id,
         &units,
-        "ディスクシェルフ 2 段と SAS 配線",
+        "DS224C シェルフ 3 段と SAS 配線",
         "構成例",
     )?;
     stack.aliases = vec!["IOM".into(), "SAS".into()];
+    library = parts::Bundled::load()?.all;
     let ids = [switch.id(), stack.id()];
     library.parts.extend([switch, stack]);
     let package = library.subset(&ids)?;

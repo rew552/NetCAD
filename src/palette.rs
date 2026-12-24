@@ -293,7 +293,10 @@ impl Document {
         for l in sheet.links.iter().filter(|l| include(l.id)) {
             let a = attrs(&l.attrs);
             if l.preset.is_some() || !a.is_empty() || l.trunk.is_empty() {
-                let label = if l.relation != Relation::Physical {
+                let label = if let Some(role) = l.attrs.get("role").filter(|v| !v.trim().is_empty())
+                {
+                    role.clone()
+                } else if l.relation != Relation::Physical {
                     l.relation.title().to_string()
                 } else if l.preset.is_none() && a.is_empty() {
                     "接続".into()

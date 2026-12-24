@@ -41,9 +41,9 @@
 
 | 製品別のファイル | 検索例 | 配置できるもの |
 |---|---|---|
-| [VMware vSphere](../resources/libraries/VMware_vSphere.ncadlib) | `vSphere 構成`、`vmk` | ホスト別の標準スイッチ構成、2 組の分散ポートグループとアップリンクを持つ vDS、VMkernel NIC、vmnic、VMFS など |
-| [Microsoft Hyper-V](../resources/libraries/Microsoft_Hyper-V.ncadlib) | `Hyper-V 構成`、`SET` | 外部・内部・プライベートの 3 構成。外部は管理 OS の仮想 NIC、SET、2 本の物理 NIC を含む |
-| [NetApp ONTAP](../resources/libraries/NetApp_ONTAP.ncadlib) | `ONTAP 構成`、`LIF` | 2 ノードのクラスター、SVM、LIF、ifgrp、VLAN、SAS コントローラーとシェルフなど |
+| [VMware vSphere](../resources/libraries/VMware_vSphere.ncadlib) | `vSphere 構成`、`vmk` | ESXi 内部ネットワークと 2 ホストの vDS 構成。VM、VMkernel NIC、vmnic、分散ポートグループ、割当先を個別に編集 |
+| [Microsoft Hyper-V](../resources/libraries/Microsoft_Hyper-V.ncadlib) | `Hyper-V 構成`、`SET` | 外部 4 構成と内部・プライベート。VM を追加するときに接続する仮想スイッチを選択 |
+| [NetApp ONTAP](../resources/libraries/NetApp_ONTAP.ncadlib) | `ONTAP 構成`、`LIF` | 2 ノードと NAS LIF、NFS・SMB、iSCSI・FC、FAS8700 と DS224C の物理配線 |
 
 「ONTAP ノード」や「SVM」を増設するときは「ONTAP クラスター」または「ONTAP 2ノード構成」を選びます。汎用の「ストレージ」では、SAS コントローラー、ボリューム、LUN、iSCSI ターゲットが追加候補に出ます。
 
@@ -53,9 +53,23 @@
 2. `VM-01` の `vNIC0` から `PG-業務`、ホストの `vmk0` から `PG-管理` に線をたどります。各 PG は `vSwitch0` に属し、下に `vmnic0` と `vmnic1` への割り当てがあります。図の例では業務が VLAN 20、管理が VLAN 10 です。
 3. ホストの見出しを選び、右の「VM を追加」から PG を選びます。VM と vNIC と接続線は一度に取り消せます。「未接続で追加」も選べます。後から変更する場合は VM を選び、右の「vNIC0 の接続先」を使います。同名の PG は所属とセル位置で見分けられます。
 
+### 共有スイッチで VM を増やす
+
+「分散スイッチ構成」を置き、ESXi-02 を選択します。右の「VM を追加」で `dPG-基幹` を選ぶと、同じ vDS に参加する 2 台から一つの dPG を参照します。VM の接続、ホストの参加、物理 NIC の割当は別の線です。プロキシスイッチを選択すると、ホストごとに dvUplink の接続先を変更できます。参加を示す線を外すと、そのホストの追加候補から共有先が外れます。既存の VM の接続を自動で切ることはありません。
+
 ![vSphere の検索結果と共有先](media/virtualization.png)
 
+### Hyper-V の接続範囲を選ぶ
+
+外部は管理 OS が仮想スイッチを共有する場合と VM 専用の場合があり、それぞれ物理 NIC 1 本の構成と、外部スイッチに SET を組み込んだ構成を選べます。内部には管理 OS の仮想 NIC、プライベートには VM の仮想 NIC だけをつなぎます。
+
 ![Hyper-V の外部スイッチ構成を一つ配置した例](media/hyperv-external.png)
+
+### ONTAP の位置と利用関係を描き分ける
+
+- 「ONTAP 2ノード構成」で `lif01` を選びます。右の「接続・利用先」に「ホーム」と「現在」が表示されます。`Node-01` と `Node-02` に同名の `a0a-100` があるので、経路と所属を併記しています。
+- 「NAS 利用」ではデータ LIF への接続と、NFS の公開パス・SMB の共有を利用する線を分けています。「SAN 利用」ではホストから LIF、igroup から LUN、ホストで使うディスクから LUN をそれぞれたどれます。冗長経路を省いた代表パスの例です。
+- 物理構成図で `DS224C` を検索します。「FAS8700 と DS224C 3 段」では、2 台のコントローラーの 0a と 0d から先頭棚と末尾棚まで確認できます。IOM A と IOM B の系統は個別の端点を持ちます。[構成の前提と出典](diagram-sources.md)も参照してください。
 
 配布物の `samples/libraries/` に共通の依存部品を含む各ファイルを収録しています。同じ製品別ファイルを取り込むと、既に含まれている部品を重複登録せず検索欄から開けます。
 
@@ -69,7 +83,7 @@
 4. モジュール名の上で F2 を押して名前を変えます。右の「所属」で本体に戻り、もう一枚を追加できます。候補にない部品は「部品集から選ぶ」、配置済みの機器は「図面の部品を取り付ける」で追加できます。
 5. 取り付けた部品で「所属」→「外す」を押すと、その位置で独立します。再び取り付けたときは追加先の子の下に並びます。ポートの接続先は別に変更できます。
 
-同じ手順で `samples/Modules.ncadlib` を取り込むと、増設カード付きスイッチと、SAS 配線を含む 2 段のディスクシェルフをまとめて置けます。`samples/Standard.ncadlib` はアプリが内蔵する標準データの控えです。初回の取り込み作業は不要です。
+同じ手順で `samples/Modules.ncadlib` を取り込むと、増設カード付きスイッチと、SAS 配線を含む 3 段の DS224Cをまとめて置けます。`samples/Standard.ncadlib` はアプリが内蔵する標準データの控えです。初回の取り込み作業は不要です。
 
 ## 自分の図から登録する
 
@@ -101,6 +115,8 @@
 | `drawing.links`、`breakouts`、`groups`、`order` | 接続と確定経路、分岐、通常グループ、描画順。`order` は配置対象の ID を重複なく含む。`cells` と `merges` は空の配列 |
 | `additions` | 追加候補にするほかの `drawing.id` の配列。省略可能。候補だけでは配置されない |
 | `connection` | 任意。`action` が親の右側に出る操作名、`source` が定義の中の接続元図形 ID、`targets` が追加先の配下から探す部品定義 ID の配列、`relation` が線の意味。例は vSphere の「VM と仮想 NIC」 |
+| `connection.shared_via` | 任意。追加先の内部で共有構造への参加を表す部品定義 ID の配列。指定した部品から同種の接続で直接結ばれた外部の親の直下だけ、`targets` に合う部品を候補に追加 |
+| `connection.style`、`connection.role` | 任意。新しい接続線の書式と凡例の説明。既存の線の接続先を変更するときは線の編集内容を保持 |
 | `presets`、`assets` | この部品が使用する書式・属性の定義と SVG 素材。参照先の欠落や未使用の同梱物はエラー |
 
 図面には実際に配置した図形・ポート・配線と必要な素材を埋め込みます。図形の `part` は候補の検索に使う参照です。該当する部品集を外しても既存の図面は編集・出力できます。部品集ファイル内の候補・内部部品への参照は、同梱されている必要があります。
