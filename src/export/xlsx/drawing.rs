@@ -1,5 +1,5 @@
 //! Editable DrawingML, in the same paint order and coordinate system as the screen.
-use super::*;
+use super::{sites::Midpoints, *};
 use crate::render::{Frame, Geometry, Item, Primitive, Scene};
 use std::collections::HashMap;
 const CELL_EMU: i64 = 228_600;
@@ -106,8 +106,8 @@ fn text(out: &mut String, contents: &str, angle: i16, s: &Style) {
 /// Assign targets before writing any connectors. Port bands are shapes within the device group.
 #[derive(Default)]
 struct Sites {
-    ports: HashMap<Id, (usize, Side)>,
-    bodies: HashMap<Id, (usize, Rect)>,
+    ports: HashMap<Id, (usize, u8)>,
+    bodies: HashMap<Id, (usize, Rect, Midpoints)>,
 }
 impl Sites {
     fn new(items: &[Item], sheet: &Sheet) -> Self {
@@ -125,18 +125,15 @@ impl Sites {
                 id += 1;
             }
             for part in &item.parts {
-                if matches!(
-                    part.geom,
-                    Geometry::Box | Geometry::Round | Geometry::Oval | Geometry::AutoShape(_)
-                ) {
+                if let Some(points) = Midpoints::new(&part.geom) {
                     if let Some(port) = part.port {
-                        if let Some(&side) = sides.get(&port) {
-                            sites.ports.insert(port, (id, side));
+                        if let Some(index) = sides.get(&port).and_then(|&side| points.get(side)) {
+                            sites.ports.insert(port, (id, index));
                         }
                     } else if let Some(&bounds) = shapes.get(&item.id)
                         && part.frame == Frame::from(bounds)
                     {
-                        sites.bodies.entry(item.id).or_insert((id, bounds));
+                        sites.bodies.entry(item.id).or_insert((id, bounds, points));
                     }
                 }
                 id += 1;
@@ -155,16 +152,10 @@ impl Sites {
             } => self
                 .bodies
                 .get(shape)
-                .filter(|(_, bounds)| *offset * 2 == side.length(*bounds))
-                .map(|(id, _)| (*id, *side)),
+                .filter(|(_, bounds, _)| *offset * 2 == side.length(*bounds))
+                .and_then(|(id, _, points)| points.get(*side).map(|idx| (*id, idx))),
         };
-        if let Some((id, side)) = site {
-            let idx = match side {
-                Side::Top => 0,
-                Side::Left => 1,
-                Side::Bottom => 2,
-                Side::Right => 3,
-            };
+        if let Some((id, idx)) = site {
             write!(out, r#"<a:{tag} id="{id}" idx="{idx}"/>"#).unwrap();
         }
     }

@@ -16,6 +16,89 @@ fn count(doc: &roxmltree::Document, tag: &str) -> usize {
 }
 
 #[test]
+fn excel_connectors_use_only_real_sites_of_the_target_geometry() {
+    let mut e = Editor::new();
+    for (index, auto) in [
+        Some(AutoShape::Heart),
+        Some(AutoShape::Triangle),
+        Some(AutoShape::Diamond),
+        Some(AutoShape::Snip1Rect),
+        Some(AutoShape::Can),
+        None,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let y = 1 + index as i32 * 14;
+        let kind = if auto.is_some() {
+            Kind::AutoShape
+        } else {
+            Kind::Ellipse
+        };
+        let mut s = Shape::new(kind, "", rect(3, y, 8, 8));
+        s.auto_shape = auto;
+        let anchor = |side| Endpoint::Anchor {
+            shape: s.id,
+            side,
+            offset: 4,
+        };
+        let right = Link::new(anchor(Side::Right), Endpoint::free(17, y + 4));
+        let bottom = Link::new(Endpoint::free(7, y + 12), anchor(Side::Bottom));
+        e.apply(&[
+            AddShape { shape: s },
+            AddLink { link: right },
+            AddLink { link: bottom },
+        ])
+        .unwrap();
+    }
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut zip, "xl/drawings/drawing1.xml");
+    let d = roxmltree::Document::parse(&xml).unwrap();
+    let sites = |tag: &str| {
+        d.descendants()
+            .filter(|e| e.has_tag_name(tag))
+            .map(|c| {
+                let owner = d
+                    .descendants()
+                    .find(|n| n.has_tag_name("cNvPr") && n.attribute("id") == c.attribute("id"))
+                    .unwrap();
+                let body = owner.parent().unwrap().parent().unwrap();
+                let kind = body
+                    .descendants()
+                    .find(|n| n.has_tag_name("prstGeom"))
+                    .unwrap()
+                    .attribute("prst")
+                    .unwrap();
+                (kind, c.attribute("idx").unwrap())
+            })
+            .collect::<Vec<_>>()
+    };
+    // Heart has no site on the right. Its connector still has coordinates.
+    assert_eq!(count(&d, "cxnSp"), 12);
+    assert_eq!(
+        sites("stCxn"),
+        [
+            ("triangle", "5"),
+            ("diamond", "3"),
+            ("snip1Rect", "0"),
+            ("can", "4"),
+            ("ellipse", "6"),
+        ]
+    );
+    assert_eq!(
+        sites("endCxn"),
+        [
+            ("heart", "1"),
+            ("triangle", "3"),
+            ("diamond", "2"),
+            ("snip1Rect", "1"),
+            ("can", "3"),
+            ("ellipse", "4")
+        ]
+    );
+}
+
+#[test]
 fn unrelated_shapes_can_go_behind_and_in_front_of_an_assembly() {
     let mut e = Editor::new();
     let mut host = Shape::new(Kind::Device, "ESXi-01", rect(2, 2, 20, 20));

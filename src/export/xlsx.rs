@@ -1,5 +1,6 @@
 //! Write a new workbook. Cells remain spreadsheet cells and diagrams remain native objects.
 mod drawing;
+mod sites;
 mod styles;
 use super::{Output, xml};
 use crate::{render::render, *};
