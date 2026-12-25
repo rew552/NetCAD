@@ -166,7 +166,28 @@ impl App {
             });
         }
         if l.route.unresolved {
-            ui.colored_label(AMBER, "暫定経路です。経由点と障害物を確認してください。");
+            let mut suggested = false;
+            for (which, end) in [("接続元", &mut edit.start), ("接続先", &mut edit.end)] {
+                let Endpoint::Free { at } = *end else {
+                    continue;
+                };
+                let mut targets = self.sheet().shapes.iter().filter_map(|s| s.edge_target(at));
+                // Keep existing free ends intact until the user explicitly
+                // chooses a unique target. Overlaps use the normal menu.
+                if let Some(target) = targets.next()
+                    && targets.next().is_none()
+                {
+                    suggested = true;
+                    ui.colored_label(AMBER, format!("{which}が未接続です。"));
+                    let name = endpoint_label(doc, self.sheet(), &target);
+                    if ui.button(format!("{name}に接続")).clicked() {
+                        *end = target;
+                    }
+                }
+            }
+            if !suggested {
+                ui.colored_label(AMBER, "暫定経路です。経由点と障害物を確認してください。");
+            }
         }
         for (label, endpoint, other) in [
             ("接続元", &mut edit.start, &l.end),

@@ -272,6 +272,33 @@ impl Shape {
             offset: side.length(r) / 2,
         }
     }
+    /// Resolve an exact grid intersection on the outline without projecting
+    /// an unrelated free endpoint onto the closest device.
+    pub fn edge_target(&self, p: Point) -> Option<Endpoint> {
+        let r = self.bounds;
+        if !self.kind.connectable()
+            || !r.covers(p)
+            || (p.x != r.x && p.x != r.right() && p.y != r.y && p.y != r.bottom())
+        {
+            return None;
+        }
+        if !self.ports.is_empty()
+            && let Some(slot) = self.port_layout().into_iter().find(|slot| slot.point == p)
+        {
+            return Some(Endpoint::Port {
+                shape: self.id,
+                port: slot.id,
+            });
+        }
+        let target = self.anchor_at(p);
+        // A thin segment accepts connections only on its actual line.
+        if let Endpoint::Anchor { side, offset, .. } = target
+            && side.point(r, offset) == p
+        {
+            return Some(target);
+        }
+        None
+    }
     pub fn anchor_at(&self, p: Point) -> Endpoint {
         let r = self.bounds;
         let mut side = *Side::ALL

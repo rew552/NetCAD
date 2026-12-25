@@ -2187,6 +2187,105 @@ fn wiring_drag_adjusts_existing_stroke_and_click_creates_a_live_branch() {
     }
 }
 
+fn switches_three_rows_apart(zoom: f32) -> (App, Context, Endpoint, Endpoint) {
+    let mut app = App::default();
+    app.prefs.mode = Mode::Logical;
+    app.prefs.zoom = zoom;
+    app.view.fit = false;
+    app.view.offset = Vec2::ZERO;
+    let ctx = Context::default();
+    install(&ctx);
+    let mut top = Shape::new(Kind::Device, "L3 SW-01", rect(7, 16, 13, 4));
+    top.container = true;
+    let bottom = Shape::new(Kind::Device, "SW-01", rect(7, 23, 13, 4));
+    let a = top.anchor_at(pt(13, 20));
+    let b = bottom.anchor_at(pt(13, 23));
+    assert!(app.batch(vec![
+        Command::AddShape { shape: top },
+        Command::AddShape { shape: bottom },
+    ]));
+    draw_ui(&mut app, &ctx, vec![]);
+    (app, ctx, a, b)
+}
+
+#[test]
+fn snapped_edge_attaches_at_n24_in_the_guide_and_on_release() {
+    for zoom in [0.65, 1., 1.2] {
+        let (mut app, ctx, a, b) = switches_three_rows_apart(zoom);
+        let (p, q) = wire_points(&app, &a, &b);
+        let m = app.view.map.unwrap();
+        // Still in the same grid cell's snap radius, outside the old 6pt hit box.
+        let just_outside = q - vec2(0., m.step() * 0.45);
+        assert_eq!(m.snap(just_outside), pt(13, 23));
+        app.use_tool(Tool::Link(PathMode::Orthogonal));
+        click(&mut app, &ctx, p);
+        draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(just_outside)]);
+        let (_, doc) = app.edit().wire_preview().unwrap();
+        let preview = doc.sheets[0].links[0].clone();
+        assert_eq!(preview.end, b, "{zoom} {:?}", preview.route);
+        assert!(!preview.route.unresolved);
+        assert_eq!(preview.route.points, [pt(13, 20), pt(13, 23)]);
+        click(&mut app, &ctx, just_outside);
+        assert_eq!(app.sheet().links[0], preview);
+        app.use_tool(Tool::Select);
+        app.objects(vec![b.owner().unwrap()], None);
+        app.move_selection(pt(0, 2));
+        assert_eq!(app.sheet().links[0].route.points.last(), Some(&pt(13, 25)));
+        app.history(false);
+        app.history(false);
+        app.use_tool(Tool::Link(PathMode::Orthogonal));
+        drag_between(&mut app, &ctx, p, just_outside);
+        assert_eq!(app.sheet().links[0].end, b);
+        let scene = app.scene();
+        assert_eq!(
+            m.target(app.sheet(), &scene, m.point(pt(12, 22))),
+            Endpoint::free(12, 22)
+        );
+    }
+}
+
+#[test]
+fn snapped_port_beats_the_frame_when_approaching_from_outside() {
+    let (mut app, _, [first, ..]) = wire_fixture();
+    let scene = app.scene();
+    let m = app.view.map.unwrap();
+    let (at, side) = app.sheet().resolve(&first).unwrap();
+    let v = match side.unwrap() {
+        Side::Top => vec2(0., -1.),
+        Side::Bottom => vec2(0., 1.),
+        Side::Left => vec2(-1., 0.),
+        Side::Right => vec2(1., 0.),
+    };
+    assert_eq!(
+        m.target(app.sheet(), &scene, m.point(at) + v * (m.step() * 0.45)),
+        first
+    );
+    assert!(matches!(
+        m.target(app.sheet(), &scene, m.point(at) + v * (m.step() * 0.55)),
+        Endpoint::Free { .. }
+    ));
+}
+
+#[test]
+fn unresolved_free_end_on_a_device_can_be_attached_without_redrawing() {
+    let (mut app, ctx, a, b) = switches_three_rows_apart(1.);
+    let mut link = Link::new(a, Endpoint::free(13, 23));
+    link.relation = Relation::Network;
+    link.attrs.insert("vlan".into(), "100".into());
+    let id = link.id;
+    assert!(app.exec(Command::AddLink { link }));
+    app.objects(vec![id], None);
+    let before = app.edit().snapshot();
+    assert!(app.sheet().link(id).unwrap().route.unresolved);
+    click_label(&mut app, &ctx, "SW-01 / 上面に接続", |p| p.x > 1100.);
+    let fixed = app.sheet().link(id).unwrap();
+    assert_eq!(fixed.end, b);
+    assert!(!fixed.route.unresolved);
+    assert_eq!(fixed.attrs["vlan"], "100");
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
 #[test]
 fn actual_wire_guide_uses_final_route_and_leaves_history_alone() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();

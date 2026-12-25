@@ -117,18 +117,24 @@ impl Map {
         exclude: Option<Id>,
     ) -> Endpoint {
         let at = self.snap(pos);
+        let intersection = self.point(at);
         for item in scene.items.iter().rev() {
-            if !self.rect(item.bounds).expand(6.).contains(pos) {
+            // Hit-test the same grid intersection as the guide. A fixed
+            // pixel halo leaves unattached ends right on top of a device.
+            if !self.rect(item.bounds).expand(0.01).contains(intersection) {
                 continue;
             }
             let Ok(s) = sheet.shape(item.id) else {
                 continue;
             };
-            if !s.kind.connectable() {
+            if !s.kind.connectable() || !s.bounds.covers(at) {
                 continue;
             }
             if let Some(port) = self.port(s, pos) {
                 return Endpoint::Port { shape: s.id, port };
+            }
+            if let Some(edge) = s.edge_target(at) {
+                return edge;
             }
             if s.container && self.rect(s.content_area().into()).shrink(5.).contains(pos) {
                 continue;
