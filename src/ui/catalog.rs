@@ -483,7 +483,7 @@ impl App {
                     .on_hover_text("空白で区切って入力");
                 ui.add_space(5.);
                 ui.label(emphasis(&format!(
-                    "＋ 追加に表示する部品（任意）  {}",
+                    "「部品を追加」の候補（任意）  {}",
                     part.additions.len()
                 )));
                 choices(ui, &self.catalog, query, &mut part.additions, false, false);

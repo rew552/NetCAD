@@ -310,92 +310,112 @@ impl App {
         if let Some(part) = definition {
             self.connection_actions(ui, sheet, s, part, &all);
         }
-        let children: Vec<_> = sheet.children(s.id).collect();
-        ui.add_space(3.);
         ui.separator();
-        ui.horizontal(|ui| {
-            ui.label(emphasis(&format!("内部部品  {}", children.len())));
-            ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
-                choice_menu(
-                    ui,
-                    eg::RichText::new("＋ 追加").color(ACCENT).strong(),
-                    |ui| {
-                        ui.set_min_width(195.);
-                        ui.label(subtle(&format!("追加先　{}", s.name)));
-                        if let Some(part) = definition {
-                            for id in &part.additions {
-                                if let Some(candidate) = all.get(*id) {
-                                    let source = if self.catalog.custom(*id) {
-                                        self.catalog.source(candidate)
-                                    } else {
-                                        String::new()
-                                    };
-                                    if ui
-                                        .add(
-                                            eg::Button::new(candidate.name()).shortcut_text(source),
-                                        )
-                                        .on_hover_ui(|ui| {
-                                            ui.set_width(238.);
-                                            catalog::preview(ui, candidate, 150.);
-                                        })
-                                        .clicked()
-                                    {
-                                        ui.close();
-                                        self.place_part(*id, Point::default(), Some(s.id));
-                                    }
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().button_padding.x = 6.;
+            choice_menu(
+                ui,
+                eg::RichText::new("部品を追加").color(ACCENT).strong(),
+                |ui| {
+                    ui.set_min_width(195.);
+                    ui.label(subtle(&format!("追加先　{}", s.name)));
+                    if let Some(part) = definition {
+                        for id in &part.additions {
+                            if let Some(candidate) = all.get(*id) {
+                                let source = if self.catalog.custom(*id) {
+                                    self.catalog.source(candidate)
+                                } else {
+                                    String::new()
+                                };
+                                if ui
+                                    .add(eg::Button::new(candidate.name()).shortcut_text(source))
+                                    .on_hover_ui(|ui| {
+                                        ui.set_width(238.);
+                                        catalog::preview(ui, candidate, 150.);
+                                    })
+                                    .clicked()
+                                {
+                                    ui.close();
+                                    self.place_part(*id, Point::default(), Some(s.id));
                                 }
                             }
                         }
-                        ui.separator();
-                        if menu(ui, "部品集から選ぶ…", "") {
-                            self.modal(Dialog::Library(LibraryAction::Insert {
-                                parent: s.id,
-                                chosen: None,
-                                query: String::new(),
-                            }));
+                    }
+                    ui.separator();
+                    if menu(ui, "部品集から選ぶ…", "") {
+                        self.modal(Dialog::Library(LibraryAction::Insert {
+                            parent: s.id,
+                            chosen: None,
+                            query: String::new(),
+                        }));
+                    }
+                    ui.menu_button("図面の部品を取り付ける", |ui| {
+                        let mut any = false;
+                        let filter = menu_filter(ui, sheet.shapes.len(), "機器名・所属・IP で検索");
+                        let mut ancestors = vec![s.id];
+                        let mut parent = s.parent;
+                        while let Some(id) = parent {
+                            ancestors.push(id);
+                            parent = sheet.shape(id).ok().and_then(|a| a.parent);
                         }
-                        ui.menu_button("図面の部品を取り付ける", |ui| {
-                            let mut any = false;
-                            let filter =
-                                menu_filter(ui, sheet.shapes.len(), "機器名・所属・IP で検索");
-                            let mut ancestors = vec![s.id];
-                            let mut parent = s.parent;
-                            while let Some(id) = parent {
-                                ancestors.push(id);
-                                parent = sheet.shape(id).ok().and_then(|a| a.parent);
-                            }
-                            eg::ScrollArea::vertical().max_height(290.).show(ui, |ui| {
-                                for child in &sheet.shapes {
-                                    if !ancestors.contains(&child.id)
-                                        && child.parent != Some(s.id)
-                                        && child.kind == Kind::Device
-                                        && !child.locked
-                                        && let Some(name) =
-                                            matching_item(self.edit().doc(), sheet, child, &filter)
-                                    {
-                                        any = true;
-                                        if menu(ui, &name, "") {
-                                            AfterEdit::apply(
-                                                ui,
-                                                Command::SetParent {
-                                                    id: child.id,
-                                                    parent: Some(s.id),
-                                                },
-                                            );
-                                        }
+                        eg::ScrollArea::vertical().max_height(290.).show(ui, |ui| {
+                            for child in &sheet.shapes {
+                                if !ancestors.contains(&child.id)
+                                    && child.parent != Some(s.id)
+                                    && child.kind == Kind::Device
+                                    && !child.locked
+                                    && let Some(name) =
+                                        matching_item(self.edit().doc(), sheet, child, &filter)
+                                {
+                                    any = true;
+                                    if menu(ui, &name, "") {
+                                        AfterEdit::apply(
+                                            ui,
+                                            Command::SetParent {
+                                                id: child.id,
+                                                parent: Some(s.id),
+                                            },
+                                        );
                                     }
                                 }
-                            });
-                            if !any {
-                                ui.label(subtle("取り付けられる機器がありません"));
                             }
                         });
-                    },
-                )
-                .on_hover_text(format!("「{}」に部品を追加", s.name));
-            });
+                        if !any {
+                            ui.label(subtle("取り付けられる機器がありません"));
+                        }
+                    });
+                },
+            )
+            .on_hover_text(format!("「{}」に部品を追加", s.name));
+            choice_menu(
+                ui,
+                eg::RichText::new("接続する").color(ACCENT).strong(),
+                |ui| {
+                    ui.label(subtle(&format!("接続元　{}", s.name)));
+                    for relation in [Relation::Network, Relation::Storage, Relation::Physical] {
+                        ui.menu_button(relation.title(), |ui| {
+                            if let Some(other) =
+                                choose_target(ui, self.edit().doc(), sheet, Some(s.id))
+                            {
+                                self.connect_as(
+                                    s.anchor_towards(other.bounds.center()),
+                                    other.anchor_towards(s.bounds.center()),
+                                    PathMode::Orthogonal,
+                                    relation,
+                                );
+                            }
+                        });
+                    }
+                },
+            );
+
+            if s.ports.is_empty() && ui.button("ポートを追加").clicked() {
+                self.modal(Dialog::Ports(s.id, vec![PortRow::default()]));
+            }
         });
+        let children: Vec<_> = sheet.children(s.id).collect();
         if !children.is_empty() {
+            ui.label(emphasis(&format!("内部部品  {}", children.len())));
             eg::ScrollArea::vertical()
                 .id_salt("children")
                 .max_height(128.)
@@ -422,33 +442,6 @@ impl App {
                     }
                 });
         }
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.label(emphasis("接続・利用先"));
-            ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
-                choice_menu(
-                    ui,
-                    eg::RichText::new("＋ 接続").color(ACCENT).strong(),
-                    |ui| {
-                        ui.label(subtle(&format!("接続元　{}", s.name)));
-                        for relation in [Relation::Network, Relation::Storage, Relation::Physical] {
-                            ui.menu_button(relation.title(), |ui| {
-                                if let Some(other) =
-                                    choose_target(ui, self.edit().doc(), sheet, Some(s.id))
-                                {
-                                    self.connect_as(
-                                        s.anchor_towards(other.bounds.center()),
-                                        other.anchor_towards(s.bounds.center()),
-                                        PathMode::Orthogonal,
-                                        relation,
-                                    );
-                                }
-                            });
-                        }
-                    },
-                );
-            });
-        });
         self.connection_list(ui, sheet, s.id, None);
     }
     pub(super) fn connection_list(&mut self, ui: &mut Ui, sheet: &Sheet, id: Id, port: Option<Id>) {
@@ -506,6 +499,9 @@ impl App {
                 ui.label(subtle("未接続"));
             }
             return;
+        }
+        if port.is_none() {
+            ui.label(emphasis("接続先"));
         }
         eg::ScrollArea::vertical()
             .id_salt("connections")

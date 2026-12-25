@@ -577,7 +577,7 @@ fn from_blank_through_port_dialog_drag_and_file_round_trip() {
         assert_eq!(app.tool, Tool::Draw(Kind::Device));
         let pos = app.view.map.unwrap().point(pt(x, 4));
         click(&mut app, &ctx, pos);
-        click_label(&mut app, &ctx, "＋  追加", |p| p.x > 1100.);
+        click_label(&mut app, &ctx, "ポートを追加", |p| p.x > 1100.);
         assert!(matches!(app.dialog, Some(Dialog::Ports(..))));
         click_label(&mut app, &ctx, "追加", |p| p.x < 1100.);
         assert!(app.dialog.is_none());

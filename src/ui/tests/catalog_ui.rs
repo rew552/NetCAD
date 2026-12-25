@@ -80,7 +80,7 @@ fn register_and_reopen_a_component_in_another_profile_then_add_two_cards() {
     let sw = app.single().unwrap();
     assert_eq!(app.sheet().shape(sw).unwrap().part, Some(custom));
     for i in 1..=2 {
-        click_label(&mut app, &ctx, "＋ 追加", |p| p.x > 1100.);
+        click_label(&mut app, &ctx, "部品を追加", |p| p.x > 1100.);
         click_label(&mut app, &ctx, "8ポート増設カード", |p| p.x > 300.);
         assert_eq!(app.sheet().children(sw).count(), i);
         let card = app.single().unwrap();
@@ -218,8 +218,8 @@ fn switch_port_directly_in_inspector_and_undo_without_touching_second_path() {
     let old = app.edit().snapshot();
     let start = label_position(&mut app, &ctx, "接続元", |p| p.x > 1050.);
     let end = label_position(&mut app, &ctx, "接続先", |p| p.x > 1050.);
-    let button = label_position(&mut app, &ctx, "ポート変更", |p| {
-        p.x > start.x && p.y > start.y && p.y < end.y
+    let button = label_position(&mut app, &ctx, "変更", |p| {
+        p.x > start.x && (p.y - start.y).abs() < 12. && p.y < end.y
     });
     // Move from the sheet tab to the properties panel before pressing the button.
     draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(button)]);
@@ -346,7 +346,7 @@ fn drop_an_independent_library_review_then_use_its_suggestion_and_persist() {
     click(&mut app, &ctx, pos);
     let parent = app.single().unwrap();
     assert_eq!(app.sheet().shapes.len(), 1);
-    click_label(&mut app, &ctx, "＋ 追加", |p| p.x > 1100.);
+    click_label(&mut app, &ctx, "部品を追加", |p| p.x > 1100.);
     click_label(&mut app, &ctx, "通信モジュール", |p| p.x > 300.);
     let selected = app.sheet().shape(app.single().unwrap()).unwrap();
     assert_eq!(selected.parent, Some(parent));
@@ -366,7 +366,7 @@ fn filter_48_ports_by_name_side_and_availability_then_retarget() {
     let target = sw.ports[47].id;
     let before = app.edit().snapshot();
     app.objects(vec![link.id], None);
-    let button = label_position(&mut app, &ctx, "ポート変更", |p| p.x > 1100.);
+    let button = label_position(&mut app, &ctx, "変更", |p| p.x > 1100.);
     draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(button)]);
     click(&mut app, &ctx, button);
     let hint = "ポート名・配置面・空きで検索";
@@ -462,7 +462,7 @@ fn retarget_lif_by_node_and_vlan_in_inspector_preserves_ownership_and_other_node
     }
     app.objects(vec![link.id], None);
     // There are two change buttons, the second belongs to the destination.
-    click_label(&mut app, &ctx, "接続先変更", |p| p.x > 1100.);
+    click_label(&mut app, &ctx, "変更", |p| p.x > 1100.);
     click_label(&mut app, &ctx, "機器名・所属・IP で検索", |_| {
         true
     });
@@ -497,7 +497,7 @@ fn connect_to_shared_storage_from_inspector_and_release_only_that_end() {
         assert!(app.exec(Command::AddShape { shape }));
     }
     app.objects(vec![hardware[0]], None);
-    click_label(&mut app, &ctx, "＋ 接続", |p| p.x > 1100.);
+    click_label(&mut app, &ctx, "接続する", |p| p.x > 1100.);
     let item = label_position(&mut app, &ctx, "ストレージ利用", |p| p.x > 850.);
     draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(item)]);
     click_label(&mut app, &ctx, "共有先    ·    C18", |p| p.x > 650.);
@@ -506,7 +506,7 @@ fn connect_to_shared_storage_from_inspector_and_release_only_that_end() {
     assert_eq!(l.route.points, [pt(8, 4), pt(8, 17)]);
     assert_eq!(app.single(), Some(l.id));
     assert!(!eg::Popup::is_any_open(&ctx));
-    click_label(&mut app, &ctx, "接続先変更", |p| p.x > 1100.);
+    click_label(&mut app, &ctx, "変更", |p| p.x > 1100.);
     click_label(&mut app, &ctx, "接続を外す", |_| true);
     assert_eq!(app.sheet().links[0].start, l.start);
     assert_eq!(app.sheet().links[0].end, Endpoint::free(8, 17));
@@ -552,7 +552,7 @@ fn product_templates_still_place_directly_from_global_search_and_offer_children(
         assert!(app.selection.ids().contains(&root));
         app.objects(vec![root], None);
         let original = app.edit().snapshot();
-        click_label(&mut app, &ctx, "＋ 追加", |p| p.x > 1100.);
+        click_label(&mut app, &ctx, "部品を追加", |p| p.x > 1100.);
         click_label(&mut app, &ctx, add, |p| p.x > 300.);
         assert_eq!(
             app.sheet().shape(app.single().unwrap()).unwrap().parent,
@@ -3134,4 +3134,31 @@ fn inventory_counts_each_wire_once_and_searches_the_bundle_it_belongs_to() {
     label_position(&mut app, &ctx, &format!("{wires} 件"), left);
     app.lib.find = name;
     label_position(&mut app, &ctx, &format!("{total} 件"), left);
+}
+
+#[test]
+fn endpoint_menu_can_switch_from_a_port_to_another_device_and_back() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    let target = Shape::new(Kind::Device, "予備機", rect(27, 12, 7, 3));
+    let target_id = target.id;
+    assert!(app.exec(Command::AddShape { shape: target }));
+    app.connect(a.clone(), b.clone(), PathMode::Orthogonal);
+    let before = app.edit().snapshot();
+    let id = app.sheet().links[0].id;
+    let right = |p: Pos2| p.x > 1120.;
+    click_label(&mut app, &ctx, "変更", right);
+    click_label(&mut app, &ctx, "別の機器", right);
+    click_label(&mut app, &ctx, "予備機    ·    AB13", |_| true);
+    let link = app.sheet().link(id).unwrap();
+    assert_eq!(link.start, a);
+    assert_eq!(link.end.owner(), Some(target_id));
+    assert_eq!(link.end.port_id(), None);
+    assert!(!eg::Popup::is_any_open(&ctx));
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+    app.objects(vec![id], None);
+    click_label(&mut app, &ctx, "変更", right);
+    click_label(&mut app, &ctx, "接続を外す", |_| true);
+    assert_eq!(app.sheet().link(id).unwrap().start, a);
+    assert_eq!(app.sheet().link(id).unwrap().end.owner(), None);
 }

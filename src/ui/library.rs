@@ -514,7 +514,18 @@ impl App {
         self.basic_shapes(ui);
         if is_wired {
             ui.separator();
-            if palette_header(ui, wiring) {
+            let title = if self.active_wiring().is_some()
+                || matches!(self.tool, Tool::Link(_)) && self.manual_network()
+            {
+                if mode == Mode::Logical {
+                    "次の論理線"
+                } else {
+                    "次の配線"
+                }
+            } else {
+                wiring
+            };
+            if palette_toggle(ui, title, ui.id().with(("expanded", wiring))) {
                 if mode == Mode::Physical
                     && ui
                         .link("ブレークアウト配線…")
@@ -1493,7 +1504,17 @@ impl App {
         let active = self.tool == tool;
         let saved = self.prefs.favorites.contains(&key);
         let custom = self.catalog.custom(id);
-        let name = part.name();
+        // The current palette already identifies its diagram. Keep the
+        // qualifier in cross-diagram search results and mixed collections.
+        let mut name = part.name();
+        if self.lib.parts == Parts::All && self.lib.query.trim().is_empty() && !custom {
+            name = match self.prefs.mode {
+                Mode::Physical => name.strip_suffix("（物理）"),
+                Mode::Logical => name.strip_suffix("（論理）"),
+                _ => None,
+            }
+            .unwrap_or(name);
+        }
         let mut job = eg::text::LayoutJob::simple_singleline(
             name.into(),
             FontId::proportional(13.),

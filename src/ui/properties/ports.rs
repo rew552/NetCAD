@@ -153,18 +153,23 @@ impl App {
         let used = used_ports(self.sheet(), s.id);
         ui.separator();
         ui.horizontal(|ui| {
-            ui.label(emphasis(&format!("ポート  {}", s.ports.len())));
-            if !s.ports.is_empty() {
-                ui.label(subtle(&format!(
-                    "空き {}",
-                    s.ports.len().saturating_sub(used.len())
-                )));
+            let free = s.ports.len().saturating_sub(used.len());
+            let label = format!("空き {free} / {}", s.ports.len());
+            ui.spacing_mut().item_spacing.x = 3.;
+            ui.spacing_mut().button_padding.x = 5.;
+            ui.add_sized(
+                [(ui.available_width() - 95.).max(65.), 26.],
+                eg::Label::new(emphasis(&label))
+                    .halign(eg::Align::Min)
+                    .truncate(),
+            )
+            .on_hover_text(format!(
+                "{} ポートのうち {free} ポートが未接続",
+                s.ports.len()
+            ));
+            if ui.button("ポートを追加").clicked() {
+                self.modal(Dialog::Ports(s.id, vec![PortRow::default()]));
             }
-            ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
-                if ui.button("＋  追加").clicked() {
-                    self.modal(Dialog::Ports(s.id, vec![PortRow::default()]));
-                }
-            });
         });
         let rows = s
             .ports
@@ -173,16 +178,26 @@ impl App {
             .collect::<std::collections::BTreeSet<_>>();
         for row in rows {
             let spec = PortRow::from_shape(s, row);
-            let label = format!(
-                "{}面  {}  × {}",
-                side_name(spec.side),
-                spec.prefix,
-                spec.count
-            );
+            let name = spec.prefix.trim();
+            let label = if name.is_empty() {
+                format!("{}面  {} ポート", side_name(spec.side), spec.count)
+            } else {
+                format!("{}面  {name} × {}", side_name(spec.side), spec.count)
+            };
             ui.push_id(row, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(subtle(&label));
-                    if ui.small_button("設定").clicked() {
+                    ui.add_sized(
+                        [(ui.available_width() - 75.).max(60.), 23.],
+                        eg::Label::new(subtle(&label))
+                            .halign(eg::Align::Min)
+                            .truncate(),
+                    )
+                    .on_hover_text(&label);
+                    if ui
+                        .small_button("一括編集")
+                        .on_hover_text("この列のポート名・数・配置面をまとめて変更")
+                        .clicked()
+                    {
                         self.modal(Dialog::EditRow(s.id, row, spec, false));
                     }
                 });
@@ -191,12 +206,24 @@ impl App {
                     for port in s.ports.iter().filter(|p| p.row == row) {
                         let occupied = used.contains(&port.id);
                         let status = if occupied { "接続済み" } else { "空き" };
-                        let button = eg::Button::new(eg::RichText::new(&port.name).size(11.5))
-                            .small()
+                        let button = eg::Button::new(eg::RichText::new(&port.name).size(12.))
+                            .min_size(vec2(23., 24.))
+                            .truncate()
                             .selected(occupied);
-                        if ui
-                            .add(button)
-                            .on_hover_text(format!("{}  ·  {status}", port.label()))
+                        ui.spacing_mut().button_padding = vec2(3., 3.);
+                        let response = ui.add(button);
+                        if occupied {
+                            ui.painter().circle_filled(
+                                response.rect.right_top() + vec2(-4., 4.),
+                                2.,
+                                ACCENT,
+                            );
+                        }
+                        if response
+                            .on_hover_text(format!(
+                                "{}  ·  {status}\n図上でドラッグして接続、Alt+ドラッグで並べ替え",
+                                port.label()
+                            ))
                             .clicked()
                         {
                             AfterEdit::inspect(ui, s.id, Some(port.id), false);
@@ -204,9 +231,6 @@ impl App {
                     }
                 });
             });
-        }
-        if !s.ports.is_empty() {
-            ui.label(subtle("ポートからドラッグで接続\nAlt+ドラッグで並べ替え"));
         }
     }
 }

@@ -61,9 +61,10 @@ impl App {
         let target = self.target();
         let selection = self.selection.clone();
         let has_lock = selection.ids().iter().any(|id| sheet.locked(*id));
-        let name = match target {
+        let link = id.and_then(|id| sheet.link(id).ok());
+        let title = match target {
             Some(Target::Cell(at)) => {
-                let range = self.selection.range().unwrap();
+                let range = selection.range().unwrap();
                 if range.w == 1 && range.h == 1 {
                     format!("セル   {}", cell_name(at))
                 } else {
@@ -76,55 +77,66 @@ impl App {
             }
             Some(Target::Object(id)) => sheet
                 .shape(id)
-                .map(|x| {
-                    if x.parent.is_some() {
-                        "内部部品"
+                .map(|s| {
+                    if s.parent.is_some() {
+                        "内部部品を編集".into()
                     } else {
-                        shape_name(x)
+                        format!("{}を編集", shape_name(s))
                     }
                 })
-                .or_else(|_| sheet.link(id).map(|l| l.relation.title()))
-                .unwrap_or("ブレークアウト")
-                .to_owned(),
-            Some(Target::Port(..)) => "ポート".into(),
+                .unwrap_or_else(|_| {
+                    if link.is_some() {
+                        "配線を編集".into()
+                    } else {
+                        "ブレークアウト".into()
+                    }
+                }),
+            Some(Target::Port(..)) => "ポートを編集".into(),
             None => format!("{} 個を選択", selection.ids().len()),
         };
-        let link = id.and_then(|id| sheet.link(id).ok());
-        ui.horizontal(|ui| {
-            let title = match target {
-                Some(Target::Port(..)) => "ポートを編集",
-                Some(Target::Cell(_)) => "セルを編集",
-                _ if link.is_some() => "配線を編集",
-                _ if id.is_some_and(|id| sheet.shape(id).is_ok_and(|s| s.kind == Kind::Device)) => {
-                    "機器を編集"
-                }
-                _ if id.is_some_and(|id| sheet.shape(id).is_ok_and(|s| s.kind.is_bundle())) => {
-                    "リンクグループを編集"
-                }
-                _ if id.is_some() => "図形を編集",
-                _ => "選択範囲を編集",
-            };
-            ui.label(eg::RichText::new(title).font(bold(15.)));
-            if link.is_some() && ui.available_width() > 103. {
-                ui.label(subtle("この 1 本のみ"));
-            }
-            ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+        ui.allocate_ui_with_layout(
+            vec2(ui.available_width(), 30.),
+            eg::Layout::right_to_left(eg::Align::Center),
+            |ui| {
                 if button(ui, Mark::Fit, "", "選択位置へ移動", false).clicked() {
                     self.focus_selection();
                 }
-            });
-        });
+                if !selection.ids().is_empty()
+                    && ui
+                        .small_button(if has_lock {
+                            "ロック解除"
+                        } else {
+                            "ロック"
+                        })
+                        .clicked()
+                {
+                    AfterEdit::apply(
+                        ui,
+                        Command::SetLocked {
+                            ids: selection.ids().to_vec(),
+                            value: !has_lock,
+                        },
+                    );
+                }
+                ui.with_layout(eg::Layout::left_to_right(eg::Align::Center), |ui| {
+                    ui.add(eg::Label::new(eg::RichText::new(&title).font(bold(15.))).truncate())
+                        .on_hover_text(&title);
+                });
+            },
+        );
         ui.separator();
-        ui.horizontal(|ui| {
-            if let Some(wire) = link {
-                ui.add_enabled_ui(!has_lock, |ui| {
+        if let Some(wire) = link {
+            ui.add_enabled_ui(!has_lock, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(subtle("種類"));
                     eg::ComboBox::from_id_salt(("relation", wire.id))
                         .selected_text(
                             eg::RichText::new(wire.relation.title())
                                 .font(bold(13.))
                                 .color(ACCENT),
                         )
-                        .width((ui.available_width() - 88.).max(109.))
+                        .width(ui.available_width() - 4.)
+                        .truncate()
                         .show_ui(ui, |ui| {
                             for &relation in Relation::ALL {
                                 if ui
@@ -137,38 +149,12 @@ impl App {
                                     self.exec(Command::UpdateLink { link: edit });
                                 }
                             }
-                        });
-                });
-            } else {
-                eg::Frame::new()
-                    .fill(ACTIVE)
-                    .corner_radius(4.)
-                    .inner_margin(eg::Margin::symmetric(7, 4))
-                    .show(ui, |ui| {
-                        ui.label(eg::RichText::new(name).color(ACCENT).font(bold(13.)));
-                    });
-            }
-            if !selection.ids().is_empty() {
-                ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
-                    if ui
-                        .small_button(if has_lock {
-                            "ロック解除"
-                        } else {
-                            "ロック"
                         })
-                        .clicked()
-                    {
-                        AfterEdit::apply(
-                            ui,
-                            Command::SetLocked {
-                                ids: selection.ids().to_vec(),
-                                value: !has_lock,
-                            },
-                        );
-                    }
+                        .response
+                        .on_hover_text("選択中の配線だけ、種類を変更します");
                 });
-            }
-        });
+            });
+        }
         let tag = (
             sheet.id,
             id,
@@ -248,7 +234,8 @@ impl App {
                         }
                         ui.separator();
                         eg::CollapsingHeader::new(emphasis("文字"))
-                            .default_open(cells)
+                            .id_salt(("font", self.prefs.mode == Mode::Table))
+                            .default_open(cells && self.prefs.mode == Mode::Table)
                             .open(show.then_some(true))
                             .show_unindented(ui, |ui| {
                                 let patch = forms::font_fields(ui, &style, cells);
@@ -263,7 +250,11 @@ impl App {
                             } else {
                                 "塗りと線"
                             },
-                            link.is_none(),
+                            link.is_none()
+                                && !cells
+                                && !id.is_some_and(|id| {
+                                    sheet.shape(id).is_ok_and(|s| s.kind == Kind::Device)
+                                }),
                             |ui| {
                                 let patch = forms::line_fields(ui, &style, link.is_none());
                                 if patch != Style::default() {
@@ -274,12 +265,14 @@ impl App {
                         if let Some(range) = selection.range() {
                             self.cell_fields(ui, range);
                         } else {
-                            if ui.button("選択内容から定義を作成…").clicked() {
-                                self.new_preset(true);
-                            }
-                            if ui.button("凡例の候補にする…").clicked() {
-                                self.legend_dialog(None, true);
-                            }
+                            group(ui, "定義と凡例", false, |ui| {
+                                if ui.button("選択内容から定義を作成…").clicked() {
+                                    self.new_preset(true);
+                                }
+                                if ui.button("凡例の候補にする…").clicked() {
+                                    self.legend_dialog(None, true);
+                                }
+                            });
                         }
                         group(ui, "複製・展開", false, |ui| {
                             ui.horizontal(|ui| {
@@ -300,31 +293,36 @@ impl App {
             });
     }
     fn cell_fields(&mut self, ui: &mut Ui, range: Rect) {
-        group(ui, "セルと表", true, |ui| {
-            ui.horizontal(|ui| {
-                let merged = self.sheet().merges.contains(&range);
-                if ui
-                    .add_enabled(
-                        range.w > 1 || range.h > 1,
-                        eg::Button::new(if merged {
-                            "結合を解除"
-                        } else {
-                            "セルを結合"
-                        }),
-                    )
-                    .clicked()
-                {
-                    self.merge();
-                }
-                ui.menu_button("罫線", |ui| self.border_menu(ui));
-            });
-            if ui.button("文字と書式を消去").clicked() {
-                self.exec(Command::ClearCells {
-                    range,
-                    formats: true,
+        group(
+            ui,
+            "セルと表",
+            self.prefs.mode == Mode::Table || range.w > 1 || range.h > 1,
+            |ui| {
+                ui.horizontal(|ui| {
+                    let merged = self.sheet().merges.contains(&range);
+                    if ui
+                        .add_enabled(
+                            range.w > 1 || range.h > 1,
+                            eg::Button::new(if merged {
+                                "結合を解除"
+                            } else {
+                                "セルを結合"
+                            }),
+                        )
+                        .clicked()
+                    {
+                        self.merge();
+                    }
+                    ui.menu_button("罫線", |ui| self.border_menu(ui));
                 });
-            }
-        });
+                if ui.button("文字と書式を消去").clicked() {
+                    self.exec(Command::ClearCells {
+                        range,
+                        formats: true,
+                    });
+                }
+            },
+        );
         group(ui, "行と列", self.header.is_some(), |ui| {
             for (axis, label) in [(Axis::Row, "行"), (Axis::Column, "列")] {
                 ui.horizontal(|ui| {
@@ -339,7 +337,20 @@ impl App {
         });
     }
     fn shape_fields(&mut self, ui: &mut Ui, s: &Shape, doc: &Document) {
+        let mut edit = s.clone();
         if s.kind == Kind::Device {
+            if !s.ports.is_empty() {
+                self.ports(ui, s);
+            }
+            if s.container {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.;
+                    ui.spacing_mut().button_padding.x = 4.;
+                    ui.label(subtle("内部の配置"));
+                    ui.selectable_value(&mut edit.heading_bottom, true, "見出しの上");
+                    ui.selectable_value(&mut edit.heading_bottom, false, "見出しの下");
+                });
+            }
             self.structure_fields(ui, s, &doc.sheets[self.index()]);
         }
         group(
@@ -362,17 +373,8 @@ impl App {
                 }
             },
         );
-        let mut edit = s.clone();
         match s.kind {
             Kind::Device => {
-                if s.container {
-                    ui.horizontal(|ui| {
-                        ui.label("内部の配置");
-                        ui.selectable_value(&mut edit.heading_bottom, true, "見出しの上");
-                        ui.selectable_value(&mut edit.heading_bottom, false, "見出しの下");
-                    });
-                }
-                self.ports(ui, s);
                 group(ui, "機器の詳細", false, |ui| {
                     let preset = s.preset.and_then(|id| doc.preset(id).ok());
                     forms::attributes(ui, &mut edit.attrs, preset, DEVICE_KEYS);
@@ -481,7 +483,13 @@ impl App {
                 }
             });
         }
-        self.definition(ui, s.preset, &mut edit.style);
+        if s.kind == Kind::Device {
+            group(ui, "書式の定義", s.preset.is_some(), |ui| {
+                self.definition(ui, s.preset, &mut edit.style)
+            });
+        } else {
+            self.definition(ui, s.preset, &mut edit.style);
+        }
         if edit != *s {
             self.exec(Command::UpdateShape { shape: edit });
         }

@@ -39,13 +39,92 @@ fn endpoint_parts(doc: &Document, sheet: &Sheet, e: &Endpoint) -> (Option<String
     let text = match e {
         Endpoint::Port { port, .. } => owner
             .port(*port)
-            .map(|p| format!("{name}  /  {}", p.name))
+            .map(|p| format!("{name} / {}", p.name))
             .unwrap_or_default(),
-        Endpoint::Anchor { side, .. } => format!("{name}  /  {}面", side_name(*side)),
+        Endpoint::Anchor { side, .. } => format!("{name} / {}面", side_name(*side)),
         Endpoint::Free { .. } | Endpoint::Tap { .. } => unreachable!(),
     };
     (parent, text)
 }
+fn endpoint_menu(
+    ui: &mut Ui,
+    doc: &Document,
+    sheet: &Sheet,
+    endpoint: &mut Endpoint,
+    other: &Endpoint,
+) {
+    ui.set_min_width(205.);
+    let owner = endpoint
+        .owner()
+        .and_then(|id| sheet.shape(id).ok())
+        .filter(|s| !s.ports.is_empty());
+    let mut pick_device = owner.is_none();
+    if owner.is_some() {
+        // Keep the chosen tab only while this endpoint menu remains open.
+        let tab = ui.make_persistent_id("endpoint-tab");
+        let frame = ui.ctx().cumulative_frame_nr();
+        pick_device = ui
+            .data(|m| m.get_temp::<(u64, bool)>(tab))
+            .is_some_and(|(last, value)| frame.saturating_sub(last) <= 1 && value);
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut pick_device, false, "この機器のポート");
+            ui.selectable_value(&mut pick_device, true, "別の機器");
+        });
+        ui.data_mut(|m| m.insert_temp(tab, (frame, pick_device)));
+        ui.separator();
+    }
+    if !pick_device && let Some(owner) = owner {
+        let used = ports::used_ports(sheet, owner.id);
+        ui.label(subtle(&owner.name));
+        let filter = structure::menu_filter(ui, owner.ports.len(), "ポート名・配置面・空きで検索");
+        eg::ScrollArea::vertical()
+            .id_salt(&filter)
+            .max_height(290.)
+            .show(ui, |ui| {
+                let mut any = false;
+                for port in &owner.ports {
+                    let same = Some(port.id) == endpoint.port_id();
+                    let status = if same {
+                        "選択中"
+                    } else if used.contains(&port.id) {
+                        "使用中"
+                    } else {
+                        "空き"
+                    };
+                    let label = format!("{}面  {}", side_name(port.side), port.name);
+                    if !filter.is_empty() {
+                        let text = format!("{label} {status}").to_lowercase();
+                        if !filter.split_whitespace().all(|q| text.contains(q)) {
+                            continue;
+                        }
+                    }
+                    any = true;
+                    if menu(ui, &label, status) {
+                        *endpoint = Endpoint::Port {
+                            shape: owner.id,
+                            port: port.id,
+                        };
+                    }
+                }
+                if !any {
+                    ui.label(subtle("一致するポートがありません"));
+                }
+            });
+    } else if let Some(target) = structure::choose_target(ui, doc, sheet, endpoint.owner())
+        && let Ok((p, _)) = sheet.resolve(other)
+    {
+        *endpoint = target.anchor_towards(p);
+    }
+    if endpoint.target_id().is_some() {
+        ui.separator();
+        if menu(ui, "接続を外す", "")
+            && let Ok((at, _)) = sheet.resolve(endpoint)
+        {
+            *endpoint = Endpoint::Free { at };
+        }
+    }
+}
+
 impl App {
     pub(super) fn link_fields(&mut self, ui: &mut Ui, l: &Link, doc: &Document) {
         let mut edit = l.clone();
@@ -94,92 +173,34 @@ impl App {
             ("接続先", &mut edit.end, &l.start),
         ] {
             ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
                 ui.label(subtle(label));
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.;
-                    let (parent, name) = endpoint_parts(doc, self.sheet(), endpoint);
-                    if let Some(parent) = parent {
-                        ui.label(subtle(&parent));
-                    }
-                    if let Some(id) = endpoint.target_id() {
-                        if ui.link(name).on_hover_text("接続先を選択").clicked() {
-                            AfterEdit::inspect(ui, id, endpoint.port_id(), true);
+                let w = (ui.available_width() - 46.).max(60.);
+                ui.allocate_ui_with_layout(
+                    vec2(w, 24.),
+                    eg::Layout::top_down(eg::Align::Min),
+                    |ui| {
+                        ui.set_width(w);
+                        ui.spacing_mut().item_spacing.y = 2.;
+                        let (parent, name) = endpoint_parts(doc, self.sheet(), endpoint);
+                        if let Some(parent) = parent {
+                            ui.label(subtle(&parent));
                         }
-                    } else {
-                        ui.label(name);
-                    }
-                });
-            });
-            ui.horizontal_wrapped(|ui| {
+                        if let Some(id) = endpoint.target_id() {
+                            if ui.link(name).on_hover_text("図で選択").clicked() {
+                                AfterEdit::inspect(ui, id, endpoint.port_id(), true);
+                            }
+                        } else {
+                            ui.label(name);
+                        }
+                    },
+                );
                 ui.spacing_mut().button_padding = vec2(6., 2.);
-                ui.spacing_mut().interact_size.y = 24.;
-                if ui.available_width() > 223. {
-                    ui.add_space(36.);
-                }
-                if let Some(owner) = endpoint.owner().and_then(|id| self.sheet().shape(id).ok())
-                    && !owner.ports.is_empty()
-                {
-                    structure::choice_menu(ui, "ポート変更", |ui| {
-                        let used = ports::used_ports(self.sheet(), owner.id);
-                        ui.label(subtle(&owner.name));
-                        let filter = structure::menu_filter(
-                            ui,
-                            owner.ports.len(),
-                            "ポート名・配置面・空きで検索",
-                        );
-                        eg::ScrollArea::vertical()
-                            .id_salt(&filter)
-                            .max_height(290.)
-                            .show(ui, |ui| {
-                                let mut any = false;
-                                for port in &owner.ports {
-                                    let same = Some(port.id) == endpoint.port_id();
-                                    let status = if same {
-                                        "選択中"
-                                    } else if used.contains(&port.id) {
-                                        "使用中"
-                                    } else {
-                                        "空き"
-                                    };
-                                    let label =
-                                        format!("{}面  {}", side_name(port.side), port.name);
-                                    if !filter.is_empty() {
-                                        let text = format!("{label} {status}").to_lowercase();
-                                        if !filter.split_whitespace().all(|q| text.contains(q)) {
-                                            continue;
-                                        }
-                                    }
-                                    any = true;
-                                    if menu(ui, &label, status) {
-                                        *endpoint = Endpoint::Port {
-                                            shape: owner.id,
-                                            port: port.id,
-                                        };
-                                    }
-                                }
-                                if !any {
-                                    ui.label(subtle("一致するポートがありません"));
-                                }
-                            });
-                    });
-                }
-                structure::choice_menu(ui, "接続先変更", |ui| {
-                    let sheet = self.sheet();
-                    if endpoint.target_id().is_some() {
-                        if menu(ui, "接続を外す", "")
-                            && let Ok((at, _)) = sheet.resolve(endpoint)
-                        {
-                            *endpoint = Endpoint::Free { at };
-                        }
-                        ui.separator();
-                    }
-                    if let Some(target) = structure::choose_target(ui, doc, sheet, endpoint.owner())
-                        && let Ok((p, _)) = sheet.resolve(other)
-                    {
-                        *endpoint = target.anchor_towards(p);
-                    }
+                ui.spacing_mut().interact_size.y = 23.;
+                structure::choice_menu(ui, "変更", |ui| {
+                    endpoint_menu(ui, doc, self.sheet(), endpoint, other);
                 })
-                .on_hover_text("機器や共有先を変更。特定のポートは「ポート変更」で選択");
+                .on_hover_text(format!("{label}のポートや機器を変更、または接続を外す"));
             });
         }
         if flow {
@@ -202,40 +223,55 @@ impl App {
             ),
         };
         group(ui, label, true, |ui| {
-            let title = preset.map_or_else(|| "定義を適用…".to_owned(), |p| doc.preset_title(p));
-            eg::ComboBox::from_id_salt("wire-preset")
-                .width(ui.available_width() - 4.)
-                .truncate()
-                .selected_text(&title)
-                .show_ui(ui, |ui| {
-                    for cat in [Category::Physical, Category::Network, Category::Format] {
-                        ui.label(subtle(super::super::library::category_name(cat)));
-                        for p in doc
-                            .presets
-                            .iter()
-                            .filter(|p| p.category == cat && !p.hidden)
-                        {
-                            if ui
-                                .selectable_label(l.preset == Some(p.id), doc.preset_title(p))
-                                .clicked()
-                                && l.preset != Some(p.id)
+            let title = preset.map_or_else(
+                || "定義を適用…".to_owned(),
+                |p| {
+                    if p.title_overridden(&edit.attrs) {
+                        "定義を変更…".to_owned()
+                    } else {
+                        doc.preset_title(p)
+                    }
+                },
+            );
+            ui.horizontal(|ui| {
+                ui.add_sized(
+                    [56., 24.],
+                    eg::Label::new(subtle("定義")).halign(eg::Align::Center),
+                );
+                eg::ComboBox::from_id_salt("wire-preset")
+                    .width(ui.available_width() - 4.)
+                    .truncate()
+                    .selected_text(title)
+                    .show_ui(ui, |ui| {
+                        let mut categories =
+                            [Category::Physical, Category::Network, Category::Format];
+                        if edit.relation == Relation::Network {
+                            categories.swap(0, 1);
+                        }
+                        for cat in categories {
+                            ui.label(subtle(super::super::library::category_name(cat)));
+                            for p in doc
+                                .presets
+                                .iter()
+                                .filter(|p| p.category == cat && !p.hidden)
                             {
-                                self.repeat(Repeatable::Preset(p.id));
+                                if ui
+                                    .selectable_label(l.preset == Some(p.id), doc.preset_title(p))
+                                    .clicked()
+                                    && l.preset != Some(p.id)
+                                {
+                                    self.repeat(Repeatable::Preset(p.id));
+                                }
                             }
                         }
-                    }
-                })
-                .response
-                .on_hover_text(title);
+                    })
+                    .response
+                    .on_hover_text(preset.map_or_else(
+                        || "選択した配線に定義を適用".to_owned(),
+                        |p| format!("適用中の定義　{}", doc.preset_title(p)),
+                    ));
+            });
             forms::attributes(ui, &mut edit.attrs, preset, keys);
-            if edit.relation == Relation::Network {
-                let attrs = doc.attributes(edit.preset, &edit.attrs);
-                let text = doc.network_labels(edit.preset, &attrs).join("  ");
-                if !text.is_empty() {
-                    ui.label(emphasis(&text));
-                }
-                ui.label(subtle("変更はこの線だけに反映されます。"));
-            }
         });
         ui.horizontal(|ui| {
             ui.label(subtle("経路"));
@@ -265,14 +301,25 @@ impl App {
         if ui.checkbox(&mut visible, description).changed() {
             edit.hide_summary = !visible;
         }
-        ui.horizontal(|ui| {
-            if ui.button("トランクを設定…").clicked() {
-                self.modal(Dialog::Trunk(l.id, l.trunk.clone()));
-            }
-            if !l.trunk.is_empty() {
-                ui.label(subtle(&format!("{} 件", l.trunk.len())));
-            }
-        });
+        let attributes = doc.attributes(edit.preset, &edit.attrs);
+        // Prioritise VLAN controls for Ethernet and untyped links. The
+        // network section remains available for any kind of physical medium.
+        let show_trunk = !l.trunk.is_empty()
+            || edit.relation == Relation::Network
+            || attributes.contains_key("vlan")
+            || (edit.relation == Relation::Physical
+                && (attributes
+                    .get("speed")
+                    .is_some_and(|v| v.to_ascii_lowercase().ends_with("gbe"))
+                    || attributes
+                        .get("standard")
+                        .is_some_and(|v| v.to_ascii_uppercase().contains("BASE-"))
+                    || PHYS_KEYS
+                        .iter()
+                        .all(|(k, _)| attributes.get(*k).is_none_or(|v| v.trim().is_empty()))));
+        if show_trunk {
+            self.trunk_button(ui, l);
+        }
         if preset.is_some()
             && keys.iter().any(|(k, _)| edit.attrs.contains_key(*k))
             && ui.link("定義の値に戻す").clicked()
@@ -289,6 +336,9 @@ impl App {
         if edit.relation != Relation::Network {
             group(ui, "ネットワーク", false, |ui| {
                 forms::attributes(ui, &mut edit.attrs, preset, NET_KEYS);
+                if !show_trunk {
+                    self.trunk_button(ui, l);
+                }
             });
         }
         if edit.relation != Relation::Physical {
@@ -322,6 +372,17 @@ impl App {
             self.exec(Command::UpdateLink { link: edit });
         }
     }
+    fn trunk_button(&mut self, ui: &mut Ui, l: &Link) {
+        ui.horizontal(|ui| {
+            if ui.button("トランクを設定…").clicked() {
+                self.modal(Dialog::Trunk(l.id, l.trunk.clone()));
+            }
+            if !l.trunk.is_empty() {
+                ui.label(subtle(&format!("{} 件", l.trunk.len())));
+            }
+        });
+    }
+
     pub(super) fn members(&mut self, ui: &mut Ui, s: &mut Shape) {
         let mut remove = false;
         let count = self

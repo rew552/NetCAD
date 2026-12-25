@@ -702,6 +702,7 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
     };
     let initial = labels(&mut app);
     assert!(initial.contains_key("管理系"));
+    assert!(initial.contains_key("次の論理線"));
     app.lib.wire_fields.insert("vlan".into(), "200".into());
     let after = labels(&mut app);
     assert!(after.contains_key("VLAN 200"), "{after:?}");
@@ -761,7 +762,7 @@ fn physical_palette_orders_speeds_and_switches_and_jumps_to_storage() {
     .iter()
     .map(|name| label_position(&mut app, &ctx, name, left))
     .collect();
-    for pair in pos.chunks_exact(2) {
+    for pair in pos.as_chunks::<2>().0 {
         assert!(pair[0].x < pair[1].x && pair[0].y == pair[1].y);
     }
     for row in pos.windows(3) {
@@ -827,4 +828,114 @@ fn custom_icons_are_beside_the_import_controls_and_not_in_the_favorites_menu() {
     label_position(&mut app, &ctx, "部品を取り込む…", left);
     label_position(&mut app, &ctx, "SVG アイコンを追加…", left);
     assert!(app.sheet().empty());
+}
+
+#[test]
+fn narrow_inspector_prioritizes_the_selected_switch_and_hides_blank_cell_options() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.prefs.mode = Mode::Physical;
+    let size = vec2(900., 600.);
+    let show = |app: &mut App| {
+        for _ in 0..5 {
+            draw_ui_size(app, &ctx, size, vec![]);
+        }
+        draw_ui_size(app, &ctx, size, vec![])
+    };
+    let right = |p: Pos2| p.x > 676. && p.y > 95. && p.y < 533.;
+    let out = show(&mut app);
+    control(&out, "セルの内容", right);
+    let labels = |out: &eg::FullOutput| {
+        out.shapes
+            .iter()
+            .filter_map(|s| {
+                if let eg::Shape::Text(t) = &s.shape
+                    && s.clip_rect.contains(t.pos + t.galley.size() * 0.5)
+                    && right(t.pos + t.galley.size() * 0.5)
+                {
+                    Some(t.galley.text().to_owned())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        !labels(&out)
+            .iter()
+            .any(|t| matches!(t.as_str(), "文字と書式を消去" | "セルを結合"))
+    );
+    app.proceed(Next::Sample);
+    let s = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| !s.ports.is_empty())
+        .unwrap();
+    let (id, last) = (s.id, s.ports.last().unwrap().name.clone());
+    app.objects(vec![id], None);
+    let out = show(&mut app);
+    for label in [
+        "空き 3 / 8",
+        "ポートを追加",
+        "部品を追加",
+        "接続する",
+        &last,
+    ] {
+        control(&out, label, right);
+    }
+    assert!(
+        labels(&out)
+            .iter()
+            .all(|t| !matches!(t.as_str(), "機器" | "内部部品  0" | "＋ 追加"))
+    );
+    assert!(size.x - app.view.map.unwrap().zone.right() <= 230.);
+}
+
+#[test]
+fn wire_inspector_has_one_action_per_end_and_no_trunk_button_on_plain_sas() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.prefs.mode = Mode::Physical;
+    app.ws = Workspace::from_example("sas").unwrap();
+    let wire = app.sheet().links[0].id;
+    app.objects(vec![wire], None);
+    let before = app.edit().snapshot();
+    for _ in 0..4 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    let labels: Vec<_> = out
+        .shapes
+        .iter()
+        .filter_map(|s| {
+            if let eg::Shape::Text(t) = &s.shape
+                && t.pos.x > 1150.
+                && s.clip_rect.contains(t.pos + t.galley.size() * 0.5)
+            {
+                Some(t.galley.text())
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(
+        labels.iter().filter(|t| **t == "変更").count(),
+        2,
+        "{labels:?}"
+    );
+    let positions: Vec<_> = out
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            eg::Shape::Text(t) if t.pos.x > 1150. && t.galley.text() == "変更" => Some(t.pos.x),
+            _ => None,
+        })
+        .collect();
+    assert!((positions[0] - positions[1]).abs() <= 1., "{positions:?}");
+    assert!(!labels.contains(&"トランクを設定…"));
+    assert!(labels.contains(&"SAS"));
+    assert_eq!(app.edit().snapshot(), before);
 }
