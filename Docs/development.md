@@ -17,13 +17,21 @@ cargo build --locked --offline --release --bins
 cargo run --locked --offline --release --bin netcad
 ```
 
-`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac上では次のコマンドで合成図面81場面を描画し、初回UI処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
+`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac上では次のコマンドで合成図面88場面を描画し、初回UI処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
 
 ```sh
 NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
 ```
 
 [画面試験](../src/ui/smoke.rs)は空白と合成例だけを使用し、実図面や他アプリの画面を読み取らない。設定していないと通常起動になる。配布物にこの試験機能は含まれない。
+
+## 基本図形の見本
+
+```sh
+NETCAD_TEST_OUTPUT=target/shapes cargo test --locked --offline --no-default-features --test export every_gallery
+```
+
+空の出力先に追加図形 181 点を並べた `gallery.ncad`、`gallery.png`、`gallery.xlsx` を生成する。輪郭の曲線処理には従来から推移的に含まれていた kurbo 0.11.3（Apache-2.0 OR MIT）を直接使う。同梱のライセンス通知で確認できる。XLSX は下記の Open XML 検査と[実機確認](windows-check.md)を分ける。
 
 ## XLSXと描画の再現
 
