@@ -507,15 +507,31 @@ impl Sheet {
         let area = self.shape(owner)?.content_area();
         let bounds = part.bounds();
         let occupied: Vec<_> = self.children(owner).collect();
+        let wired = |slot| {
+            self.links
+                .iter()
+                .any(|l| routing::hits(&l.route.points, slot))
+                || self
+                    .breakouts
+                    .iter()
+                    .flat_map(Breakout::ends)
+                    .any(|b| routing::hits(&b.route.points, slot))
+        };
         for existing in occupied.iter().filter(|s| s.part == Some(part.id())) {
-            let slot = rect(
-                existing.bounds.right() + 1,
-                existing.bounds.y,
-                bounds.w,
-                bounds.h,
-            );
-            if area.encloses(slot) && occupied.iter().all(|s| !s.bounds.intersects(slot)) {
-                return Ok(slot.origin());
+            // Leave an extra grid cell if a cable runs beside the first VM.
+            for gap in [1, 2] {
+                let slot = rect(
+                    existing.bounds.right() + gap,
+                    existing.bounds.y,
+                    bounds.w,
+                    bounds.h,
+                );
+                if area.encloses(slot)
+                    && occupied.iter().all(|s| !s.bounds.intersects(slot))
+                    && !wired(slot)
+                {
+                    return Ok(slot.origin());
+                }
             }
         }
         Ok(fallback)

@@ -795,37 +795,49 @@ fn every_bundled_connection_choice_routes_without_new_warnings() {
                     continue;
                 };
                 for target in hint.candidates(&sheet, owner.id) {
-                    e.apply(&[connected(child, owner.id, hint.source, target.id)])
-                        .unwrap();
-                    let added = e.sheet().links.last().unwrap();
-                    assert_eq!(added.end.owner(), Some(target.id));
-                    assert_eq!(added.relation, hint.relation);
-                    if target.parent == Some(owner.id) {
-                        let frame = e.sheet().shape(owner.id).unwrap().bounds;
-                        assert!(
-                            added.route.points.iter().all(|p| {
-                                frame.x < p.x
-                                    && p.x < frame.right()
-                                    && frame.y < p.y
-                                    && p.y < frame.bottom()
-                            }),
-                            "{} → {} follows the host outline: {:?}",
-                            part.name(),
-                            target.name,
-                            added.route.points
-                        );
+                    // A subsequent VM must leave room for the previous wire's exit.
+                    for step in 1..=5 {
+                        let before = e.snapshot();
+                        e.apply(&[connected(child, owner.id, hint.source, target.id)])
+                            .unwrap();
+                        let added = e.sheet().links.last().unwrap();
+                        assert_eq!(added.end.owner(), Some(target.id));
+                        assert_eq!(added.relation, hint.relation);
+                        if step == 1 && target.parent == Some(owner.id) {
+                            let frame = e.sheet().shape(owner.id).unwrap().bounds;
+                            assert!(
+                                added.route.points.iter().all(|p| {
+                                    frame.x < p.x
+                                        && p.x < frame.right()
+                                        && frame.y < p.y
+                                        && p.y < frame.bottom()
+                                }),
+                                "{} → {} follows the host outline: {:?}",
+                                part.name(),
+                                target.name,
+                                added.route.points
+                            );
+                        }
+                        for l in e.sheet().links.iter().filter(|l| l.route.unresolved) {
+                            assert!(
+                                sheet.link(l.id).is_ok_and(|old| old.route.unresolved),
+                                "{} / {} + {} → {}, addition {step}",
+                                part.name(),
+                                owner.name,
+                                child.name(),
+                                target.name
+                            );
+                        }
+                        for old in &before.sheets[0].links {
+                            let current = e.sheet().link(old.id).unwrap();
+                            assert_eq!(current.start, old.start);
+                            assert_eq!(current.end, old.end);
+                            assert_eq!(current.route.via, old.route.via);
+                        }
                     }
-                    for l in e.sheet().links.iter().filter(|l| l.route.unresolved) {
-                        assert!(
-                            sheet.link(l.id).is_ok_and(|old| old.route.unresolved),
-                            "{} / {} + {} → {}",
-                            part.name(),
-                            owner.name,
-                            child.name(),
-                            target.name
-                        );
+                    for _ in 0..5 {
+                        assert!(e.undo());
                     }
-                    assert!(e.undo());
                     assert_eq!(e.sheet(), &sheet);
                     checked += 1;
                 }
