@@ -37,6 +37,19 @@ pub(super) fn side_name(side: Side) -> &'static str {
         Side::Right => "右",
     }
 }
+
+/// Intersections are named after the cell whose top-left corner they mark.
+/// The outermost grid lines do not have another column or row beyond them.
+pub(super) fn grid_address(at: Point) -> String {
+    let suffix = match (at.x == COLS, at.y == ROWS) {
+        (false, false) => return cell_name(at),
+        (true, false) => " 右上",
+        (false, true) => " 左下",
+        (true, true) => " 右下",
+    };
+    cell_name(pt(at.x.min(COLS - 1), at.y.min(ROWS - 1))) + suffix
+}
+
 pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
     if let Some(end) = to
         && end != at

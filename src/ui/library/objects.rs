@@ -257,7 +257,7 @@ impl App {
             let at = p.text(
                 pos2(right, r.top() + 12.),
                 Align2::RIGHT_CENTER,
-                cell_name(row.at),
+                actions::grid_address(row.at),
                 small(11.),
                 MUTED,
             );

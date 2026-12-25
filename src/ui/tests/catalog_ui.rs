@@ -1680,6 +1680,9 @@ fn inserting_a_large_assembly_off_center_and_recapturing_its_guest() {
 
 #[test]
 fn guest_adapter_reports_the_other_end_even_when_it_has_no_device() {
+    assert_eq!(actions::grid_address(pt(COLS, 0)), "XFD1 右上");
+    assert_eq!(actions::grid_address(pt(0, ROWS)), "A1048576 左下");
+    assert_eq!(actions::grid_address(pt(COLS, ROWS)), "XFD1048576 右下");
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
     app.switch_mode(&ctx, Mode::Logical);
@@ -1713,8 +1716,8 @@ fn guest_adapter_reports_the_other_end_even_when_it_has_no_device() {
     let tap = app.sheet().link(id).unwrap().tap_at(pt(12, 46)).unwrap();
     app.objects(vec![vm], None);
     for (end, label) in [
-        (tap, "配線の途中 (12, 46)"),
-        (Endpoint::free(22, 46), "自由端  (22, 46)"),
+        (tap, "配線の途中  M47"),
+        (Endpoint::free(22, 46), "未接続  W47"),
     ] {
         wire.end = end;
         assert!(app.exec(Command::UpdateLink { link: wire.clone() }));
@@ -3035,6 +3038,37 @@ fn inventory_lists_devices_links_and_ports_even_without_a_search_term() {
     click_label(&mut app, &ctx, "2", |p| left(p) && p.x < 175. && p.y < 380.);
     assert_eq!(app.port, a.port_id());
     assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn inventory_follows_a_sheet_change_and_resets_only_sheet_specific_state() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.proceed(Next::Sample);
+    let original = app.edit().snapshot();
+    app.search_panel(false);
+    let left = |p: Pos2| p.x < 260. && p.y > 135.;
+    click_label(&mut app, &ctx, "配線", left);
+    let check = |app: &mut App, index: usize| {
+        let sheet = &original.sheets[index];
+        click_label(app, &ctx, &sheet.name, |p| p.y > 820.);
+        assert_eq!(app.sheet().id, sheet.id);
+        assert_eq!(app.lib.panel, Panel::Objects);
+        assert_eq!(app.lib.filter, ObjectFilter::Links);
+        assert!(app.lib.find.is_empty() && !app.lib.replacing && app.lib.expanded.is_empty());
+        let total = sheet.links.len() + sheet.breakouts.len();
+        label_position(app, &ctx, &format!("{total} 件"), left);
+    };
+    app.lib.find = "LAG".into();
+    app.lib.replacing = true;
+    app.lib.expanded.insert(original.sheets[0].shapes[0].id);
+    check(&mut app, 1);
+    check(&mut app, 2);
+    check(&mut app, 0);
+    assert_eq!(app.edit().snapshot().sheets, original.sheets);
+    app.proceed(Next::Blank);
+    assert_eq!(app.lib.panel, Panel::Parts);
 }
 
 #[test]

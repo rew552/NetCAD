@@ -121,8 +121,8 @@ impl App {
                     AMBER,
                 );
             }
+            let (r, res) = ui.allocate_exact_size(vec2(9., 14.), eg::Sense::hover());
             if self.ws.dirty() {
-                let (r, res) = ui.allocate_exact_size(vec2(9., 14.), eg::Sense::hover());
                 ui.painter().circle_filled(r.center(), 3.5, AMBER);
                 res.on_hover_text("未保存の変更があります");
             }

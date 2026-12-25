@@ -294,6 +294,23 @@ fn mixed_script_labels_do_not_jump_on_f2_or_commit() {
 }
 
 #[test]
+fn file_edits_do_not_shift_header_controls() {
+    for w in [900., 1055., 1150., 1400., 1440.] {
+        let ctx = Context::default();
+        install(&ctx);
+        let mut app = App::default();
+        let position = |app: &mut App| {
+            let out = draw_ui_size(app, &ctx, vec2(w, 900.), vec![]);
+            control(&out, "物理構成図", |p| p.y < 54.)
+        };
+        let initial = position(&mut app);
+        app.set_text("変更".into());
+        assert!(app.ws.dirty());
+        assert_eq!(position(&mut app), initial);
+    }
+}
+
+#[test]
 fn typing_and_clearing_never_shifts_the_canvas() {
     for size in [vec2(1440., 900.), vec2(900., 600.)] {
         for panel in [Panel::Objects, Panel::Parts, Panel::Definitions] {

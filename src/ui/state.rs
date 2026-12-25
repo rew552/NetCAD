@@ -454,7 +454,10 @@ impl App {
             self.lib.revealed = None;
             self.lib.query.clear();
             self.lib.replacing = false;
-            self.lib.panel = Panel::Parts;
+            self.lib.focus_search = false;
+            if self.lib.panel != Panel::Objects {
+                self.lib.panel = Panel::Parts;
+            }
             self.request_paste = false;
             self.paste_formats = false;
             self.show_format = false;

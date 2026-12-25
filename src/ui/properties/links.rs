@@ -13,7 +13,7 @@ fn endpoint_parts(doc: &Document, sheet: &Sheet, e: &Endpoint) -> (Option<String
         return (
             None,
             match e {
-                Endpoint::Free { at } => format!("自由端  ({}, {})", at.x, at.y),
+                Endpoint::Free { at } => format!("未接続  {}", actions::grid_address(*at)),
                 Endpoint::Tap { link, .. } => {
                     let name = sheet
                         .link(*link)
@@ -23,7 +23,7 @@ fn endpoint_parts(doc: &Document, sheet: &Sheet, e: &Endpoint) -> (Option<String
                         .unwrap_or("配線");
                     let at = sheet
                         .resolve(e)
-                        .map(|(p, _)| format!(" ({}, {})", p.x, p.y))
+                        .map(|(p, _)| format!("  {}", actions::grid_address(p)))
                         .unwrap_or_default();
                     format!("{name}の途中{at}")
                 }
