@@ -16,48 +16,6 @@
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["chassis","シャーシ","switch","増設","カード"],
-      "uses": ["physical"],
-      "additions": ["08afe6bf-2914-5614-b709-a59078052d49","f20a0a89-acf0-5854-ae48-9d55f8ce649c"],
-      "drawing": {
-        "id": "eeaf7f31-1f31-5d56-805b-7c7b5d81ea93", "name": "モジュール式スイッチ",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "a8d2dad1-37fd-5455-98ee-0129c1092ff4","kind": "device","name": "SW-01","bounds": {"x": 0,"y": 0,"w": 18,"h": 5},"style": {"stroke": "#226183","fill": "#F0F7FC"},"icon": "switch","container": true}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["a8d2dad1-37fd-5455-98ee-0129c1092ff4"]
-      }
-    },
-    {
-      "category": "ネットワーク", "aliases": ["linecard","モジュール","module","8port","カード","ラインカード"],
-      "uses": ["physical"],
-      "additions": [],
-      "drawing": {
-        "id": "08afe6bf-2914-5614-b709-a59078052d49", "name": "8ポート増設カード",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "7ab2cb97-3446-52d5-ae66-a41ebf673abe","kind": "device","name": "Slot 1","bounds": {"x": 0,"y": 0,"w": 16,"h": 5},"style": {"stroke": "#226183","fill": "#F0F7FC"},"depths": [0,3,0,0],"ports": [{"id": "caa17b3d-6c50-59a2-bd02-8ac64cccb5a6","name": "1","side": "bottom","row": 2},{"id": "f9b4e811-3c17-51b4-a1df-933e7f149bba","name": "2","side": "bottom","row": 2},{"id": "a18a955a-0aad-5a83-8497-e593dc49d35c","name": "3","side": "bottom","row": 2},{"id": "2e0d98a6-f7bf-551a-8df5-bb1f673e864a","name": "4","side": "bottom","row": 2},{"id": "9189e78d-6454-53a8-a5b1-e687298c09aa","name": "5","side": "bottom","row": 2},{"id": "6dbac57d-cfb3-54c4-8388-77e56dc0fa77","name": "6","side": "bottom","row": 2},{"id": "1b392af0-8080-5312-a22c-921b290e977a","name": "7","side": "bottom","row": 2},{"id": "a241c073-8f62-583a-b68b-79470f275c04","name": "8","side": "bottom","row": 2}]}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["7ab2cb97-3446-52d5-ae66-a41ebf673abe"]
-      }
-    },
-    {
-      "category": "ネットワーク", "aliases": ["uplink","SFP","QSFP","光","4ポート"],
-      "uses": ["physical"],
-      "additions": [],
-      "drawing": {
-        "id": "f20a0a89-acf0-5854-ae48-9d55f8ce649c", "name": "アップリンクカード",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "b65867a4-7280-579c-8e36-99b75250ee99","kind": "device","name": "Uplink","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#226183","fill": "#F0F7FC"},"depths": [3,0,0,0],"ports": [{"id": "05070b71-b0ed-5dc8-bf00-28b6b5601e67","name": "SFP1","side": "top","row": 1},{"id": "e8275229-7864-57dd-b90e-fdbeb3fbc1a8","name": "SFP2","side": "top","row": 1},{"id": "92cb207c-15b3-586d-9f14-b7f7a5c01443","name": "SFP3","side": "top","row": 1},{"id": "4aae40ac-01f7-5d28-8881-063dfd57e8af","name": "SFP4","side": "top","row": 1}]}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["b65867a4-7280-579c-8e36-99b75250ee99"]
-      }
-    },
-    {
       "category": "ネットワーク", "aliases": ["switch24","switch","24port","L2","L3"],
       "uses": ["physical"],
       "additions": [],
@@ -83,6 +41,34 @@
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["d53c9fcb-6a7f-5ab1-ae05-1c36ad4fb3e2"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["poe","電源供給","AP","無線","LAN","Wi-Fi","アクセススイッチ"],
+      "uses": ["physical"],
+      "additions": [],
+      "drawing": {
+        "id": "25ee183d-1928-5c0a-a12f-a3e875f904f2", "name": "PoE スイッチ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "9297f6d8-b21c-5601-b5ba-6f8acf79196d","kind": "device","name": "PoE SW-01","bounds": {"x": 0,"y": 0,"w": 16,"h": 8},"style": {"stroke": "#226183","fill": "#F0F7FC"},"icon": "switch","depths": [3,3,0,0],"ports": [{"id": "3f0f98ce-c972-5ca9-b266-e0f871b25ccb","name": "UP1","side": "top","row": 1},{"id": "145ad98b-7d23-5f0f-a959-436dbb6409d8","name": "UP2","side": "top","row": 1},{"id": "caf65fd9-6eae-5c79-a88c-1511582b1a1a","name": "1","side": "bottom","row": 2},{"id": "22d358a7-bc82-589d-a748-50be0182147f","name": "2","side": "bottom","row": 2},{"id": "618ebb46-1416-51fc-8235-8e2c9e70b45a","name": "3","side": "bottom","row": 2},{"id": "5b39fc1e-5e92-58cb-a931-1cfac5603671","name": "4","side": "bottom","row": 2},{"id": "f9eb4fbc-8768-59aa-8aaa-b4302d74dda6","name": "5","side": "bottom","row": 2},{"id": "6ba46d76-fa1f-5708-9b0e-16abac421340","name": "6","side": "bottom","row": 2},{"id": "daba04c4-7fcb-5075-96f8-dd7859a45be0","name": "7","side": "bottom","row": 2},{"id": "e7cf3d42-3cf1-5c2e-b92a-2000e57601df","name": "8","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["9297f6d8-b21c-5601-b5ba-6f8acf79196d"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["chassis","シャーシ","switch","増設","カード"],
+      "uses": ["physical"],
+      "additions": ["08afe6bf-2914-5614-b709-a59078052d49","f20a0a89-acf0-5854-ae48-9d55f8ce649c"],
+      "drawing": {
+        "id": "eeaf7f31-1f31-5d56-805b-7c7b5d81ea93", "name": "モジュール式スイッチ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "a8d2dad1-37fd-5455-98ee-0129c1092ff4","kind": "device","name": "SW-01","bounds": {"x": 0,"y": 0,"w": 18,"h": 5},"style": {"stroke": "#226183","fill": "#F0F7FC"},"icon": "switch","container": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["a8d2dad1-37fd-5455-98ee-0129c1092ff4"]
       }
     },
     {
@@ -121,14 +107,115 @@
         "id": "12aa18c1-cc04-5ef1-be67-f5b30f569107", "name": "ロードバランサー",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "aca9a54d-b973-5e2c-8bb4-82e4b7d9d6f1","kind": "device","name": "LB-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 8},"style": {"stroke": "#226183","fill": "#F0F7FC"},"icon": "lb","depths": [3,3,0,0],"ports": [{"id": "a41b6733-038e-5147-b03f-b627e7ff729c","name": "VIP","side": "top","row": 1},{"id": "db2b96b8-3ab1-5d41-be16-c96c14bb3576","name": "LAN1","side": "bottom","row": 2},{"id": "4c800996-34ed-5798-8322-c277f22b6848","name": "LAN2","side": "bottom","row": 2}]}
+        {"id": "aca9a54d-b973-5e2c-8bb4-82e4b7d9d6f1","kind": "device","name": "LB-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 8},"style": {"stroke": "#226183","fill": "#F0F7FC"},"icon": "lb","depths": [3,3,0,0],"ports": [{"id": "a41b6733-038e-5147-b03f-b627e7ff729c","name": "UP1","side": "top","row": 1},{"id": "db2b96b8-3ab1-5d41-be16-c96c14bb3576","name": "LAN1","side": "bottom","row": 2},{"id": "4c800996-34ed-5798-8322-c277f22b6848","name": "LAN2","side": "bottom","row": 2}]}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["aca9a54d-b973-5e2c-8bb4-82e4b7d9d6f1"]
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["ap","Wi-Fi","無線","LAN","WLAN"],
+      "category": "ネットワーク", "aliases": ["logical_switch","switch","論理","SW-01"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "7ee36759-01ca-5a61-b253-2662b47b53a9", "name": "L2 スイッチ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "05951ec2-ebf4-582f-9154-d3205e35b42c","kind": "device","name": "SW-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "switch"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["05951ec2-ebf4-582f-9154-d3205e35b42c"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["logical_l3","switch","論理","L3 SW-01"],
+      "uses": ["logical"],
+      "additions": ["f42c3ec1-f684-50ec-9322-c9d083723981","e57b297d-9e81-5142-af84-9c6218625b06"],
+      "drawing": {
+        "id": "d1730154-64d4-50d7-984c-7c680717dfdf", "name": "L3 スイッチ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "f170f787-3c7c-53ed-aa10-952a543305b8","kind": "device","name": "L3 SW-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "switch","container": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["f170f787-3c7c-53ed-aa10-952a543305b8"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["logical_router","router","論理","ゲートウェイ"],
+      "uses": ["logical"],
+      "additions": ["e57b297d-9e81-5142-af84-9c6218625b06"],
+      "drawing": {
+        "id": "890183e1-a94c-570c-beeb-2dcaca72345b", "name": "ルーター（論理）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "98ddf081-1193-5a67-98d3-f6ec5dbeb0eb","kind": "device","name": "GW-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "router"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["98ddf081-1193-5a67-98d3-f6ec5dbeb0eb"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["logical_fw","firewall","論理","FW-01"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "3df941fa-6183-54e8-9d05-0648740fbf63", "name": "FW（論理）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "6b376b6a-f628-5d46-a8cc-81002f68a34a","kind": "device","name": "FW-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "firewall"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["6b376b6a-f628-5d46-a8cc-81002f68a34a"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["logical_lb","負荷分散","LB","VIP","仮想 IP","バックエンド","プール"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "b0b2aae1-6064-5aaf-b7cf-8f8dab5f89ea", "name": "ロードバランサー（論理）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "c24c06cb-4d98-5a44-83e4-3e6053cbe009","kind": "device","name": "LB-01","bounds": {"x": 0,"y": 0,"w": 21,"h": 8},"style": {"stroke": "#226183","fill": "#F0F7FC"},"icon": "lb","container": true},
+        {"id": "ff034a16-be1e-503a-b7f1-871983ef1ec6","kind": "device","name": "VIP","bounds": {"x": 1,"y": 3,"w": 6,"h": 4},"style": {"stroke": "#226183","fill": "#F0F7FC"},"parent": "c24c06cb-4d98-5a44-83e4-3e6053cbe009"},
+        {"id": "86b46d05-9195-5e89-a7b9-39f9a4e11273","kind": "device","name": "サーバープール","bounds": {"x": 11,"y": 3,"w": 9,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"parent": "c24c06cb-4d98-5a44-83e4-3e6053cbe009"}
+        ],
+        "links": [{"id": "1508afb9-eecb-5768-90d2-da24f9e41535","relation": "network","start": {"kind": "anchor","shape": "ff034a16-be1e-503a-b7f1-871983ef1ec6","side": "right","offset": 2},"end": {"kind": "anchor","shape": "86b46d05-9195-5e89-a7b9-39f9a4e11273","side": "left","offset": 2},"route": {"points": [{"x": 7,"y": 5},{"x": 11,"y": 5}]}}], "breakouts": [], "groups": [],
+        "order": ["c24c06cb-4d98-5a44-83e4-3e6053cbe009","ff034a16-be1e-503a-b7f1-871983ef1ec6","86b46d05-9195-5e89-a7b9-39f9a4e11273","1508afb9-eecb-5768-90d2-da24f9e41535"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["svi","svi","論理","SVI"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "f42c3ec1-f684-50ec-9322-c9d083723981", "name": "VLAN インターフェース",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "f6bbd8df-ac28-5837-895f-5768030459c6","kind": "device","name": "SVI","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["f6bbd8df-ac28-5837-895f-5768030459c6"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["vrf","ルーティング","ルータ","経路","インターフェース","SVI","VLAN","仮想ルーター"],
+      "uses": ["logical"],
+      "additions": ["f42c3ec1-f684-50ec-9322-c9d083723981"],
+      "drawing": {
+        "id": "e57b297d-9e81-5142-af84-9c6218625b06", "name": "VRF",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "b5a626a0-38b9-5620-958f-6061143dd530","kind": "device","name": "VRF 業務","bounds": {"x": 0,"y": 0,"w": 13,"h": 7},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "router","container": true},
+        {"id": "91209273-f504-516b-a0f5-b2c4ccb2aa1d","kind": "device","name": "SVI","bounds": {"x": 1,"y": 3,"w": 11,"h": 3},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"parent": "b5a626a0-38b9-5620-958f-6061143dd530","part": "f42c3ec1-f684-50ec-9322-c9d083723981","attrs": {"vlan": "20"},"show_details": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["b5a626a0-38b9-5620-958f-6061143dd530","91209273-f504-516b-a0f5-b2c4ccb2aa1d"]
+      }
+    },
+    {
+      "category": "回線・無線", "aliases": ["ap","Wi-Fi","無線","LAN","WLAN"],
       "uses": ["physical"],
       "additions": [],
       "drawing": {
@@ -142,21 +229,35 @@
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["poe","電源供給","AP","無線","LAN","Wi-Fi","アクセススイッチ"],
-      "uses": ["physical"],
+      "category": "回線・無線", "aliases": ["ssid","Wi-Fi","無線LAN","WLAN","ワイヤレス","VLAN","ネットワーク"],
+      "uses": ["logical"],
       "additions": [],
       "drawing": {
-        "id": "25ee183d-1928-5c0a-a12f-a3e875f904f2", "name": "PoE スイッチ",
+        "id": "bad2f6fc-32db-58a7-a254-3e414f56d00b", "name": "無線 LAN（SSID）",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "9297f6d8-b21c-5601-b5ba-6f8acf79196d","kind": "device","name": "PoE SW-01","bounds": {"x": 0,"y": 0,"w": 16,"h": 8},"style": {"stroke": "#226183","fill": "#F0F7FC"},"icon": "switch","depths": [3,3,0,0],"ports": [{"id": "3f0f98ce-c972-5ca9-b266-e0f871b25ccb","name": "UP1","side": "top","row": 1},{"id": "145ad98b-7d23-5f0f-a959-436dbb6409d8","name": "UP2","side": "top","row": 1},{"id": "caf65fd9-6eae-5c79-a88c-1511582b1a1a","name": "1","side": "bottom","row": 2},{"id": "22d358a7-bc82-589d-a748-50be0182147f","name": "2","side": "bottom","row": 2},{"id": "618ebb46-1416-51fc-8235-8e2c9e70b45a","name": "3","side": "bottom","row": 2},{"id": "5b39fc1e-5e92-58cb-a931-1cfac5603671","name": "4","side": "bottom","row": 2},{"id": "f9eb4fbc-8768-59aa-8aaa-b4302d74dda6","name": "5","side": "bottom","row": 2},{"id": "6ba46d76-fa1f-5708-9b0e-16abac421340","name": "6","side": "bottom","row": 2},{"id": "daba04c4-7fcb-5075-96f8-dd7859a45be0","name": "7","side": "bottom","row": 2},{"id": "e7cf3d42-3cf1-5c2e-b92a-2000e57601df","name": "8","side": "bottom","row": 2}]}
+        {"id": "a3bb214d-3c8d-5489-aa4c-0539bb04b028","kind": "segment","name": "SSID 社内","bounds": {"x": 0,"y": 0,"w": 16,"h": 3},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"attrs": {"vlan": "20"},"show_details": true}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["9297f6d8-b21c-5601-b5ba-6f8acf79196d"]
+        "order": ["a3bb214d-3c8d-5489-aa4c-0539bb04b028"]
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["wan","回線","インターネット","広域網","公衆網","ネットワーク","Internet"],
+      "category": "回線・無線", "aliases": ["onu","FTTH","光回線","光終端","PON","UNI","WAN","ONT"],
+      "uses": ["physical"],
+      "additions": [],
+      "drawing": {
+        "id": "f0a47950-9971-562c-b71b-f860ce539a8d", "name": "回線終端装置（ONU）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "706792c8-7b56-5f11-831a-0f206d089047","kind": "device","name": "ONU-01","bounds": {"x": 0,"y": 0,"w": 7,"h": 8},"style": {"stroke": "#226183","fill": "#F0F7FC"},"icon": "onu","depths": [3,3,0,0],"ports": [{"id": "e42e20fe-4610-5bf7-b745-a995ce906021","name": "光","side": "top","row": 1},{"id": "6532ea5e-747d-5625-9ff7-b80a3783d49b","name": "UNI","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["706792c8-7b56-5f11-831a-0f206d089047"]
+      }
+    },
+    {
+      "category": "回線・無線", "aliases": ["wan","回線","インターネット","広域網","公衆網","ネットワーク","Internet"],
       "uses": ["physical","logical"],
       "additions": [],
       "drawing": {
@@ -274,8 +375,8 @@
     },
     {
       "category": "サーバー", "aliases": ["server","物理","サーバ","ホスト","host"],
-      "uses": ["physical","logical"],
-      "additions": ["9733001d-18ce-5de5-b38b-3acef53f0318","f900133a-dee9-564e-986b-06765b55a016","d1b33cdc-0177-5a08-a0af-d4fc99ab8a28"],
+      "uses": ["physical"],
+      "additions": ["9733001d-18ce-5de5-b38b-3acef53f0318","57fbad54-e9b7-5ab8-bdf0-7dd8601d8e25","f900133a-dee9-564e-986b-06765b55a016","d1b33cdc-0177-5a08-a0af-d4fc99ab8a28"],
       "drawing": {
         "id": "044b209e-8cb3-52b2-9ce8-b7cc87fde1be", "name": "サーバー",
         "cells": [], "merges": [],
@@ -287,7 +388,69 @@
       }
     },
     {
-      "category": "サーバー", "aliases": ["nic","LAN","アダプタ","サーバー","ネットワークカード","Ethernet","物理NIC"],
+      "category": "サーバー", "aliases": ["server_io","サーバー","構成","ホスト","NIC","HBA","電源","PSU","server","テンプレート","二重電源","PSU-A","PSU-B"],
+      "uses": ["physical"],
+      "additions": ["9733001d-18ce-5de5-b38b-3acef53f0318","57fbad54-e9b7-5ab8-bdf0-7dd8601d8e25","f900133a-dee9-564e-986b-06765b55a016","d1b33cdc-0177-5a08-a0af-d4fc99ab8a28"],
+      "drawing": {
+        "id": "e1b0019c-1f7c-5beb-96dc-64780d8ac522", "name": "NIC・HBA 搭載サーバー",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "df3aae93-8e30-5144-85bf-71454bb7d531","kind": "device","name": "SV-01","bounds": {"x": 0,"y": 0,"w": 21,"h": 9},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "server","container": true},
+        {"id": "0efa4f3f-06e6-5a3b-8324-a9df49ce12b5","kind": "device","name": "NIC 1","bounds": {"x": 1,"y": 3,"w": 4,"h": 5},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "df3aae93-8e30-5144-85bf-71454bb7d531","part": "9733001d-18ce-5de5-b38b-3acef53f0318","depths": [0,3,0,0],"ports": [{"id": "0171b8b9-a24d-5d3e-8eaf-057c150e6df4","name": "p1","side": "bottom","row": 2},{"id": "61201c96-8ecd-5e71-9844-5c727b1c772b","name": "p2","side": "bottom","row": 2}]},
+        {"id": "b6014604-b315-5ef7-9664-610185dd0096","kind": "device","name": "FC HBA","bounds": {"x": 6,"y": 3,"w": 4,"h": 5},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "df3aae93-8e30-5144-85bf-71454bb7d531","part": "f900133a-dee9-564e-986b-06765b55a016","depths": [0,3,0,0],"ports": [{"id": "0aa882ee-d4ce-5dc5-a93a-4a53f3485a0f","name": "FC1","side": "bottom","row": 2},{"id": "d4e27b80-d442-5fef-928b-d2813a74108a","name": "FC2","side": "bottom","row": 2}]},
+        {"id": "575db61a-8b67-5786-b011-cc48d7b4b432","kind": "device","name": "PSU-A","bounds": {"x": 11,"y": 3,"w": 4,"h": 5},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "df3aae93-8e30-5144-85bf-71454bb7d531","part": "d1b33cdc-0177-5a08-a0af-d4fc99ab8a28","depths": [0,3,0,0],"ports": [{"id": "831a7dc7-3f7f-5564-8bce-92e08275bbaf","name": "AC","side": "bottom","row": 2}]},
+        {"id": "f2aeb5ae-d125-5962-85cd-75b6fb67c7e1","kind": "device","name": "PSU-B","bounds": {"x": 16,"y": 3,"w": 4,"h": 5},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "df3aae93-8e30-5144-85bf-71454bb7d531","part": "d1b33cdc-0177-5a08-a0af-d4fc99ab8a28","depths": [0,3,0,0],"ports": [{"id": "88442b9a-0ac0-55cf-8325-a7704efbd90d","name": "AC","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["df3aae93-8e30-5144-85bf-71454bb7d531","0efa4f3f-06e6-5a3b-8324-a9df49ce12b5","b6014604-b315-5ef7-9664-610185dd0096","575db61a-8b67-5786-b011-cc48d7b4b432","f2aeb5ae-d125-5962-85cd-75b6fb67c7e1"]
+      }
+    },
+    {
+      "category": "サーバー", "aliases": ["physical_host","hypervisor","NIC","物理","ハイパーバイザー","ホスト","仮想サーバー"],
+      "uses": ["physical"],
+      "additions": ["9733001d-18ce-5de5-b38b-3acef53f0318","57fbad54-e9b7-5ab8-bdf0-7dd8601d8e25","f900133a-dee9-564e-986b-06765b55a016","d1b33cdc-0177-5a08-a0af-d4fc99ab8a28"],
+      "drawing": {
+        "id": "4b815c38-0019-514c-985f-0d6395ae2ebe", "name": "仮想化ホスト（物理）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "36f93764-3af7-5299-9aeb-46f58e1e0c59","kind": "device","name": "Host-01","bounds": {"x": 0,"y": 0,"w": 11,"h": 9},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "hypervisor","container": true},
+        {"id": "8b77937c-eebb-5bc4-b99d-b6f4b644a334","kind": "device","name": "NIC 1","bounds": {"x": 1,"y": 3,"w": 4,"h": 5},"style": {"stroke": "#475A78","fill": "#F3F6FA"},"parent": "36f93764-3af7-5299-9aeb-46f58e1e0c59","part": "9733001d-18ce-5de5-b38b-3acef53f0318","depths": [0,3,0,0],"ports": [{"id": "37bb3a99-da3a-5018-b0ec-8c0a6d22d666","name": "p1","side": "bottom","row": 2},{"id": "329ee9a0-5bbc-5286-9981-f289aa9720b9","name": "p2","side": "bottom","row": 2}]},
+        {"id": "63befb0d-3969-55d4-b398-280f802685e1","kind": "device","name": "NIC 2","bounds": {"x": 6,"y": 3,"w": 4,"h": 5},"style": {"stroke": "#475A78","fill": "#F3F6FA"},"parent": "36f93764-3af7-5299-9aeb-46f58e1e0c59","part": "9733001d-18ce-5de5-b38b-3acef53f0318","depths": [0,3,0,0],"ports": [{"id": "321d26a2-ef33-56cb-a201-2866934fa00b","name": "p1","side": "bottom","row": 2},{"id": "32f1579a-f276-5fc6-9e3f-57b36c0884ff","name": "p2","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["36f93764-3af7-5299-9aeb-46f58e1e0c59","8b77937c-eebb-5bc4-b99d-b6f4b644a334","63befb0d-3969-55d4-b398-280f802685e1"]
+      }
+    },
+    {
+      "category": "サーバー", "aliases": ["logical_server","server","論理","SV-01"],
+      "uses": ["logical"],
+      "additions": ["b848aecb-e2d7-55d5-b2ab-74deee5f77c1"],
+      "drawing": {
+        "id": "9f51c18b-3830-5bf0-be81-ee71762d5104", "name": "サーバー（論理）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "b41b7a8f-4404-545d-a698-6ca1aa3f4bed","kind": "device","name": "SV-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "server","container": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["b41b7a8f-4404-545d-a698-6ca1aa3f4bed"]
+      }
+    },
+    {
+      "category": "サーバー", "aliases": ["logical_nic","logical_nic","論理","NIC 1"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "b848aecb-e2d7-55d5-b2ab-74deee5f77c1", "name": "ホスト NIC",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "d608495d-5f1c-5b5d-8f3f-040f2580496c","kind": "device","name": "NIC 1","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["d608495d-5f1c-5b5d-8f3f-040f2580496c"]
+      }
+    },
+    {
+      "category": "サーバー", "aliases": ["nic","LAN","アダプタ","サーバー","ネットワークカード","Ethernet","物理NIC","2ポート","2port"],
       "uses": ["physical"],
       "additions": [],
       "drawing": {
@@ -298,6 +461,20 @@
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["6fb9249c-7a8c-5aa7-865c-b078bc3ec667"]
+      }
+    },
+    {
+      "category": "サーバー", "aliases": ["nic4","NIC","4port","LAN","アダプタ","ネットワークカード","Ethernet","物理NIC"],
+      "uses": ["physical"],
+      "additions": [],
+      "drawing": {
+        "id": "57fbad54-e9b7-5ab8-bdf0-7dd8601d8e25", "name": "4ポート NIC",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "1206f04f-ab93-5c1e-989f-8fce42c3f9f5","kind": "device","name": "NIC 1","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#475A78","fill": "#F3F6FA"},"depths": [0,3,0,0],"ports": [{"id": "31f62dad-3d92-55de-a312-760f2eb0353c","name": "p1","side": "bottom","row": 2},{"id": "31f34b5f-792a-59f9-be99-7c51574192a0","name": "p2","side": "bottom","row": 2},{"id": "cd6a9fdf-3a10-5b3a-8cb0-2be8d554c9a2","name": "p3","side": "bottom","row": 2},{"id": "c3e3f258-ef1d-5215-9f9c-b69dc245e0ad","name": "p4","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["1206f04f-ab93-5c1e-989f-8fce42c3f9f5"]
       }
     },
     {
@@ -315,8 +492,22 @@
       }
     },
     {
-      "category": "サーバー", "aliases": ["pc","ノートパソコン","client","PC"],
-      "uses": ["physical","logical"],
+      "category": "サーバー", "aliases": ["db","DB","database","SQL","データベースサーバー"],
+      "uses": ["logical"],
+      "additions": ["a3c0bab2-5143-5a2d-b247-ba0c13658ae1"],
+      "drawing": {
+        "id": "afcd0f0a-8fdf-584e-ae22-f78ad7d7369f", "name": "データベース",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "36ffacf9-c9d9-59dc-890f-55dd5e3c2dad","kind": "device","name": "DB-01","bounds": {"x": 0,"y": 0,"w": 14,"h": 3},"style": {"stroke": "#475A78","fill": "#F3F6FA"},"icon": "database"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["36ffacf9-c9d9-59dc-890f-55dd5e3c2dad"]
+      }
+    },
+    {
+      "category": "端末", "aliases": ["pc","ノートパソコン","client","PC"],
+      "uses": ["physical"],
       "additions": [],
       "drawing": {
         "id": "92213e98-ab85-59a4-a772-71b5cbfad0fa", "name": "端末",
@@ -329,17 +520,31 @@
       }
     },
     {
-      "category": "サーバー", "aliases": ["db","DB","database","SQL","データベースサーバー"],
-      "uses": ["logical"],
-      "additions": ["a3c0bab2-5143-5a2d-b247-ba0c13658ae1"],
+      "category": "端末", "aliases": ["phone","IP電話","電話機","VoIP","SIP","内線","PoE"],
+      "uses": ["physical"],
+      "additions": [],
       "drawing": {
-        "id": "afcd0f0a-8fdf-584e-ae22-f78ad7d7369f", "name": "データベース",
+        "id": "34181e58-79c9-5d2a-ba30-aa9d41d5f28d", "name": "IP 電話",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "36ffacf9-c9d9-59dc-890f-55dd5e3c2dad","kind": "device","name": "DB-01","bounds": {"x": 0,"y": 0,"w": 14,"h": 3},"style": {"stroke": "#475A78","fill": "#F3F6FA"},"icon": "database"}
+        {"id": "ee3d390c-8451-5a32-9eb8-8d9b2f131d5d","kind": "device","name": "TEL-01","bounds": {"x": 0,"y": 0,"w": 7,"h": 5},"style": {"stroke": "#475A78","fill": "#F3F6FA"},"icon": "phone","depths": [0,3,0,0],"ports": [{"id": "b8c071cd-52c0-5196-b4db-a545a552f2fc","name": "SW","side": "bottom","row": 2},{"id": "16bf600e-69c9-522f-8f1a-1346214d6003","name": "PC","side": "bottom","row": 2}]}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["36ffacf9-c9d9-59dc-890f-55dd5e3c2dad"]
+        "order": ["ee3d390c-8451-5a32-9eb8-8d9b2f131d5d"]
+      }
+    },
+    {
+      "category": "端末", "aliases": ["logical_pc","PC","ノートパソコン","client","利用者","端末"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "859f2dd2-0e39-5191-ada0-e45a8be3b488", "name": "端末（論理）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "d7703816-6784-59ee-ae71-06125fb7de71","kind": "device","name": "PC-01","bounds": {"x": 0,"y": 0,"w": 9,"h": 3},"style": {"stroke": "#475A78","fill": "#F3F6FA"},"icon": "pc"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["d7703816-6784-59ee-ae71-06125fb7de71"]
       }
     },
     {
@@ -389,21 +594,31 @@
       }
     },
     {
-      "category": "サーバー", "aliases": ["server_io","サーバー","構成","ホスト","NIC","HBA","電源","PSU","server","テンプレート","二重電源","PSU-A","PSU-B"],
-      "uses": ["physical"],
-      "additions": ["9733001d-18ce-5de5-b38b-3acef53f0318","f900133a-dee9-564e-986b-06765b55a016","d1b33cdc-0177-5a08-a0af-d4fc99ab8a28"],
+      "category": "仮想化", "aliases": ["hypervisor","仮想サーバー","ハイパーバイザー","host","仮想基盤"],
+      "uses": ["logical"],
+      "additions": ["0bcca07c-37cf-51ae-b03a-78941727ef58","14bcf4ac-845c-5515-bf79-2772f7023855","b848aecb-e2d7-55d5-b2ab-74deee5f77c1","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
       "drawing": {
-        "id": "e1b0019c-1f7c-5beb-96dc-64780d8ac522", "name": "NIC・HBA 搭載サーバー",
+        "id": "7f69cfea-ec1b-5006-abce-89284f0ff731", "name": "仮想化ホスト",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "df3aae93-8e30-5144-85bf-71454bb7d531","kind": "device","name": "SV-01","bounds": {"x": 0,"y": 0,"w": 21,"h": 9},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "server","container": true},
-        {"id": "0efa4f3f-06e6-5a3b-8324-a9df49ce12b5","kind": "device","name": "NIC 1","bounds": {"x": 1,"y": 3,"w": 4,"h": 5},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "df3aae93-8e30-5144-85bf-71454bb7d531","part": "9733001d-18ce-5de5-b38b-3acef53f0318","depths": [0,3,0,0],"ports": [{"id": "0171b8b9-a24d-5d3e-8eaf-057c150e6df4","name": "p1","side": "bottom","row": 2},{"id": "61201c96-8ecd-5e71-9844-5c727b1c772b","name": "p2","side": "bottom","row": 2}]},
-        {"id": "b6014604-b315-5ef7-9664-610185dd0096","kind": "device","name": "FC HBA","bounds": {"x": 6,"y": 3,"w": 4,"h": 5},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "df3aae93-8e30-5144-85bf-71454bb7d531","part": "f900133a-dee9-564e-986b-06765b55a016","depths": [0,3,0,0],"ports": [{"id": "0aa882ee-d4ce-5dc5-a93a-4a53f3485a0f","name": "FC1","side": "bottom","row": 2},{"id": "d4e27b80-d442-5fef-928b-d2813a74108a","name": "FC2","side": "bottom","row": 2}]},
-        {"id": "575db61a-8b67-5786-b011-cc48d7b4b432","kind": "device","name": "PSU-A","bounds": {"x": 11,"y": 3,"w": 4,"h": 5},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "df3aae93-8e30-5144-85bf-71454bb7d531","part": "d1b33cdc-0177-5a08-a0af-d4fc99ab8a28","depths": [0,3,0,0],"ports": [{"id": "831a7dc7-3f7f-5564-8bce-92e08275bbaf","name": "AC","side": "bottom","row": 2}]},
-        {"id": "f2aeb5ae-d125-5962-85cd-75b6fb67c7e1","kind": "device","name": "PSU-B","bounds": {"x": 16,"y": 3,"w": 4,"h": 5},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "df3aae93-8e30-5144-85bf-71454bb7d531","part": "d1b33cdc-0177-5a08-a0af-d4fc99ab8a28","depths": [0,3,0,0],"ports": [{"id": "88442b9a-0ac0-55cf-8325-a7704efbd90d","name": "AC","side": "bottom","row": 2}]}
+        {"id": "b543836b-f95e-52a6-8c74-bbf2cc8c5f36","kind": "device","name": "Host-01","bounds": {"x": 0,"y": 0,"w": 19,"h": 6},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "hypervisor","container": true}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["df3aae93-8e30-5144-85bf-71454bb7d531","0efa4f3f-06e6-5a3b-8324-a9df49ce12b5","b6014604-b315-5ef7-9664-610185dd0096","575db61a-8b67-5786-b011-cc48d7b4b432","f2aeb5ae-d125-5962-85cd-75b6fb67c7e1"]
+        "order": ["b543836b-f95e-52a6-8c74-bbf2cc8c5f36"]
+      }
+    },
+    {
+      "category": "仮想化", "aliases": ["bridge","ブリッジ","bridge","vSwitch","仮想ネットワーク"],
+      "uses": ["logical"],
+      "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0","b848aecb-e2d7-55d5-b2ab-74deee5f77c1"],
+      "drawing": {
+        "id": "14bcf4ac-845c-5515-bf79-2772f7023855", "name": "仮想スイッチ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "2272adc1-f4fb-53a8-880b-c83da20dd5a7","kind": "device","name": "vSwitch-01","bounds": {"x": 0,"y": 0,"w": 16,"h": 3},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "vswitch"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["2272adc1-f4fb-53a8-880b-c83da20dd5a7"]
       }
     },
     {
@@ -435,31 +650,19 @@
       }
     },
     {
-      "category": "仮想化", "aliases": ["hypervisor","仮想サーバー","ハイパーバイザー","host","仮想基盤"],
-      "uses": ["physical","logical"],
-      "additions": ["0bcca07c-37cf-51ae-b03a-78941727ef58","14bcf4ac-845c-5515-bf79-2772f7023855","b848aecb-e2d7-55d5-b2ab-74deee5f77c1","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
-      "drawing": {
-        "id": "7f69cfea-ec1b-5006-abce-89284f0ff731", "name": "仮想化ホスト",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "b543836b-f95e-52a6-8c74-bbf2cc8c5f36","kind": "device","name": "Host-01","bounds": {"x": 0,"y": 0,"w": 19,"h": 6},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "hypervisor","container": true}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["b543836b-f95e-52a6-8c74-bbf2cc8c5f36"]
-      }
-    },
-    {
-      "category": "仮想化", "aliases": ["bridge","ブリッジ","bridge","vSwitch","仮想ネットワーク"],
+      "category": "仮想化", "aliases": ["vm_adapter","仮想マシン","ホスト"],
       "uses": ["logical"],
-      "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0","9733001d-18ce-5de5-b38b-3acef53f0318"],
+      "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0"],
+      "connection": {"action": "VM を追加","source": "bae3d017-d3ef-52cf-8bdf-8aac5ede1db6","relation": "network","targets": ["14bcf4ac-845c-5515-bf79-2772f7023855"],"role": "ゲスト接続","style": {"stroke": "#245C93","dashed": false,"width": 2}},
       "drawing": {
-        "id": "14bcf4ac-845c-5515-bf79-2772f7023855", "name": "仮想スイッチ",
+        "id": "0bcca07c-37cf-51ae-b03a-78941727ef58", "name": "VM と vNIC",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "2272adc1-f4fb-53a8-880b-c83da20dd5a7","kind": "device","name": "vSwitch-01","bounds": {"x": 0,"y": 0,"w": 16,"h": 3},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "vswitch"}
+        {"id": "1c82998e-39a6-5752-bd2c-2286a879955d","kind": "device","name": "VM-01","bounds": {"x": 0,"y": 0,"w": 14,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"icon": "vm","container": true},
+        {"id": "bae3d017-d3ef-52cf-8bdf-8aac5ede1db6","kind": "device","name": "vNIC 1","bounds": {"x": 2,"y": 3,"w": 10,"h": 2},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "1c82998e-39a6-5752-bd2c-2286a879955d","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["2272adc1-f4fb-53a8-880b-c83da20dd5a7"]
+        "order": ["1c82998e-39a6-5752-bd2c-2286a879955d","bae3d017-d3ef-52cf-8bdf-8aac5ede1db6"]
       }
     },
     {
@@ -487,9 +690,25 @@
       }
     },
     {
+      "category": "ストレージ", "aliases": ["ip_storage","ストレージ","NAS","storage","共有","コントローラー","iSCSI","NFS","SMB","管理"],
+      "uses": ["physical"],
+      "additions": ["67155af5-ece7-5777-8d4b-b8f2b30bf222","9733001d-18ce-5de5-b38b-3acef53f0318","57fbad54-e9b7-5ab8-bdf0-7dd8601d8e25","d1b33cdc-0177-5a08-a0af-d4fc99ab8a28"],
+      "drawing": {
+        "id": "bdaf7969-f0e2-5b9a-abfc-abb8ab705ea1", "name": "IP ストレージ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "16d757f7-c7aa-54d6-85b1-9664086b7c23","kind": "device","name": "Storage-01","bounds": {"x": 0,"y": 0,"w": 15,"h": 9},"style": {"stroke": "#745092","fill": "#F7F1FC"},"icon": "storage","container": true},
+        {"id": "440ebf0b-22cb-56d3-895f-bb60d53c51bf","kind": "device","name": "CTL-A","bounds": {"x": 1,"y": 3,"w": 6,"h": 5},"style": {"stroke": "#745092","fill": "#F7F1FC"},"parent": "16d757f7-c7aa-54d6-85b1-9664086b7c23","depths": [0,3,0,0],"ports": [{"id": "2318d48c-d14d-5626-a170-2301edea14de","name": "LAN1","side": "bottom","row": 2},{"id": "e7661e28-8fad-5f4e-9b88-b95e892a46c8","name": "LAN2","side": "bottom","row": 2},{"id": "28723971-5f08-5974-b3a6-2d9f5a25f0d6","name": "MGMT","side": "bottom","row": 2}]},
+        {"id": "19de7cc8-5114-5b75-a424-9f01aa2f484f","kind": "device","name": "CTL-B","bounds": {"x": 8,"y": 3,"w": 6,"h": 5},"style": {"stroke": "#745092","fill": "#F7F1FC"},"parent": "16d757f7-c7aa-54d6-85b1-9664086b7c23","depths": [0,3,0,0],"ports": [{"id": "11bbe1a6-b13f-5722-8f9d-0b0679174989","name": "LAN1","side": "bottom","row": 2},{"id": "2efb4ebf-b31a-507c-9ea1-73f985bef413","name": "LAN2","side": "bottom","row": 2},{"id": "3725b65c-acac-5a59-84e5-ec0f6b5e6a82","name": "MGMT","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["16d757f7-c7aa-54d6-85b1-9664086b7c23","440ebf0b-22cb-56d3-895f-bb60d53c51bf","19de7cc8-5114-5b75-a424-9f01aa2f484f"]
+      }
+    },
+    {
       "category": "ストレージ", "aliases": ["storage","SAN","NAS","ディスク","アレイ"],
-      "uses": ["physical","logical"],
-      "additions": ["67155af5-ece7-5777-8d4b-b8f2b30bf222","a3c0bab2-5143-5a2d-b247-ba0c13658ae1","867bf041-e7e3-57e0-873d-0803552c285d","9a7624b5-0ba4-5903-ab7f-21b76d62e5da"],
+      "uses": ["logical"],
+      "additions": ["a3c0bab2-5143-5a2d-b247-ba0c13658ae1","867bf041-e7e3-57e0-873d-0803552c285d","9a7624b5-0ba4-5903-ab7f-21b76d62e5da"],
       "drawing": {
         "id": "9e125cc8-3650-58d9-8386-e0c93fb06bd4", "name": "ストレージ",
         "cells": [], "merges": [],
@@ -571,6 +790,20 @@
       }
     },
     {
+      "category": "ストレージ", "aliases": ["array","SAN","Fibre","Channel","ディスクアレイ","ブロック","MPIO"],
+      "uses": ["physical"],
+      "additions": ["d1b33cdc-0177-5a08-a0af-d4fc99ab8a28"],
+      "drawing": {
+        "id": "3ab3f72f-b8e7-587b-8094-7e54b7b515ef", "name": "FC ストレージ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "e8d59cc6-ce31-5eed-b44e-e75a2ccc17fe","kind": "device","name": "Array-01","bounds": {"x": 0,"y": 0,"w": 32,"h": 4},"style": {"stroke": "#745092","fill": "#F7F1FC"},"icon": "storage","depths": [0,0,3,3],"ports": [{"id": "ab0441cb-bc2d-581a-a8ca-3e721a9b5898","name": "A1","side": "left","row": 3},{"id": "e0bdd042-7eec-5da7-8d06-f96db8a8adf5","name": "A2","side": "left","row": 3},{"id": "49300bf2-5e32-5e71-b4ef-589639a3d77b","name": "B1","side": "right","row": 4},{"id": "ee0ddee2-66dd-594d-84fa-6361591b8c85","name": "B2","side": "right","row": 4}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["e8d59cc6-ce31-5eed-b44e-e75a2ccc17fe"]
+      }
+    },
+    {
       "category": "ストレージ", "aliases": ["fc","SAN","Fibre","Channel","ストレージ"],
       "uses": ["physical"],
       "additions": [],
@@ -585,6 +818,20 @@
       }
     },
     {
+      "category": "ストレージ", "aliases": ["logical_fc","switch","論理","Fabric A"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "da89d7f5-bf30-57ba-9f32-16d3e31da435", "name": "FC ファブリック",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "20551d87-3c87-529b-99aa-2afbad6ea539","kind": "device","name": "Fabric A","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "switch"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["20551d87-3c87-529b-99aa-2afbad6ea539"]
+      }
+    },
+    {
       "category": "ストレージ", "aliases": ["iscsi","SAN","IP","ストレージ"],
       "uses": ["logical"],
       "additions": ["867bf041-e7e3-57e0-873d-0803552c285d"],
@@ -596,20 +843,6 @@
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["d8e97fd9-0f95-5928-a20f-0b5b3239ac36"]
-      }
-    },
-    {
-      "category": "ストレージ", "aliases": ["array","SAN","Fibre","Channel","ディスクアレイ","ブロック","MPIO"],
-      "uses": ["physical"],
-      "additions": ["a3c0bab2-5143-5a2d-b247-ba0c13658ae1","867bf041-e7e3-57e0-873d-0803552c285d"],
-      "drawing": {
-        "id": "3ab3f72f-b8e7-587b-8094-7e54b7b515ef", "name": "FC ストレージ",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "e8d59cc6-ce31-5eed-b44e-e75a2ccc17fe","kind": "device","name": "Array-01","bounds": {"x": 0,"y": 0,"w": 32,"h": 4},"style": {"stroke": "#745092","fill": "#F7F1FC"},"icon": "storage","depths": [0,0,3,3],"ports": [{"id": "ab0441cb-bc2d-581a-a8ca-3e721a9b5898","name": "A1","side": "left","row": 3},{"id": "e0bdd042-7eec-5da7-8d06-f96db8a8adf5","name": "A2","side": "left","row": 3},{"id": "49300bf2-5e32-5e71-b4ef-589639a3d77b","name": "B1","side": "right","row": 4},{"id": "ee0ddee2-66dd-594d-84fa-6361591b8c85","name": "B2","side": "right","row": 4}]}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["e8d59cc6-ce31-5eed-b44e-e75a2ccc17fe"]
       }
     },
     {
@@ -664,9 +897,67 @@
       }
     },
     {
+      "category": "ディスクシェルフ・SAS", "aliases": ["shelf","SAS","NetApp","DS224C","DS212C","DS460C","IOM","シェルフ","ディスク","エンクロージャ","構成","テンプレート"],
+      "uses": ["physical"],
+      "additions": ["9affd6a8-68d3-56ce-a243-df19e11c99e9","ef65ae8f-af90-583a-9b70-e1f7f59b4afd"],
+      "drawing": {
+        "id": "49a79752-6796-5573-81aa-a536de765258", "name": "ディスクシェルフ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","kind": "device","name": "Shelf 01","bounds": {"x": 0,"y": 0,"w": 11,"h": 12},"style": {"stroke": "#6A5479","fill": "#F8F4FA"},"icon": "shelf","container": true},
+        {"id": "fd59bbb5-9565-53dc-a4cd-563728b9fe67","kind": "device","name": "IOM A","bounds": {"x": 1,"y": 3,"w": 4,"h": 8},"style": {"stroke": "#136A77","fill": "#EAF7F7"},"depths": [3,3,0,0],"ports": [{"id": "af615888-8a54-5c6d-bb1c-7f93b96a54c9","name": "1","side": "top","row": 1},{"id": "d915ca93-5fc7-5704-bdfa-29e6f8a3a38b","name": "2","side": "top","row": 1},{"id": "22f7bbc2-3d20-5bfe-93ad-827a7fb68a16","name": "3","side": "bottom","row": 2},{"id": "5e1ca8ae-f150-5b06-8774-3794f0d4bbc6","name": "4","side": "bottom","row": 2}],"parent": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","part": "9affd6a8-68d3-56ce-a243-df19e11c99e9"},
+        {"id": "e6989bf8-9db7-5e96-b72c-3433393d335a","kind": "device","name": "IOM B","bounds": {"x": 6,"y": 3,"w": 4,"h": 8},"style": {"stroke": "#8056A1","fill": "#F6F0FD"},"depths": [3,3,0,0],"ports": [{"id": "087fb296-fb95-55ca-9d50-ece8b849a388","name": "1","side": "top","row": 1},{"id": "74b103a4-3258-53ec-a4a2-268871a91598","name": "2","side": "top","row": 1},{"id": "115994de-4ae4-5d2f-97c7-46fc31b30d5b","name": "3","side": "bottom","row": 2},{"id": "83c70153-c747-5a38-a58a-32900030d5b0","name": "4","side": "bottom","row": 2}],"parent": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","part": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","fd59bbb5-9565-53dc-a4cd-563728b9fe67","e6989bf8-9db7-5e96-b72c-3433393d335a"]
+      }
+    },
+    {
+      "category": "ディスクシェルフ・SAS", "aliases": ["controller","NetApp","SAS","ポート","HBA","ストレージ"],
+      "uses": ["physical"],
+      "additions": [],
+      "drawing": {
+        "id": "67155af5-ece7-5777-8d4b-b8f2b30bf222", "name": "SAS コントローラー",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "77b4c531-bd3f-5aee-9b1e-4b3b4cf13927","kind": "device","name": "Controller A","bounds": {"x": 0,"y": 0,"w": 14,"h": 5},"style": {"stroke": "#6A5479","fill": "#F8F4FA"},"icon": "server","depths": [0,3,0,0],"ports": [{"id": "79b4ac7c-bf67-5ee8-8863-7c99a382db27","name": "0a","side": "bottom","row": 2},{"id": "f581b548-3a26-514d-83cc-ae7a6cf4faa3","name": "0b","side": "bottom","row": 2},{"id": "4bb817aa-ebfa-5550-9199-526274543bec","name": "0c","side": "bottom","row": 2},{"id": "86a765bc-0d80-5bc8-b63f-c452c8e0f66b","name": "0d","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["77b4c531-bd3f-5aee-9b1e-4b3b4cf13927"]
+      }
+    },
+    {
+      "category": "ディスクシェルフ・SAS", "aliases": ["iomA","SAS","NetApp","IOM12","IOM12B","入出力モジュール","シェルフ"],
+      "uses": ["physical"],
+      "additions": [],
+      "drawing": {
+        "id": "9affd6a8-68d3-56ce-a243-df19e11c99e9", "name": "IOM A",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "f701aeea-3657-54fb-9679-52c554452a0e","kind": "device","name": "IOM A","bounds": {"x": 0,"y": 0,"w": 4,"h": 8},"style": {"stroke": "#136A77","fill": "#EAF7F7"},"depths": [3,3,0,0],"ports": [{"id": "fc99037e-9524-5952-8b3e-66e248a4f8e7","name": "1","side": "top","row": 1},{"id": "9c93865e-4e26-5b2c-b0b4-b2b1a6c996a1","name": "2","side": "top","row": 1},{"id": "be29d814-3f9e-547f-9bf9-c31b79cb9d86","name": "3","side": "bottom","row": 2},{"id": "b22eaeaa-e6c2-5285-acf6-f055e0d13442","name": "4","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["f701aeea-3657-54fb-9679-52c554452a0e"]
+      }
+    },
+    {
+      "category": "ディスクシェルフ・SAS", "aliases": ["iomB","SAS","NetApp","IOM12","IOM12B","入出力モジュール","シェルフ"],
+      "uses": ["physical"],
+      "additions": [],
+      "drawing": {
+        "id": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd", "name": "IOM B",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "8d31197c-d180-59eb-9741-4b1bc269846a","kind": "device","name": "IOM B","bounds": {"x": 0,"y": 0,"w": 4,"h": 8},"style": {"stroke": "#8056A1","fill": "#F6F0FD"},"depths": [3,3,0,0],"ports": [{"id": "35925e45-630b-53c8-a59b-f8bdb4f155d7","name": "1","side": "top","row": 1},{"id": "e6fc3ea5-3170-593c-8b78-f0da4a4ea2e6","name": "2","side": "top","row": 1},{"id": "abc1901f-4c1b-53eb-9133-3825435fb6f6","name": "3","side": "bottom","row": 2},{"id": "0ea03a2d-9560-5938-9dd4-18764352dd46","name": "4","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["8d31197c-d180-59eb-9741-4b1bc269846a"]
+      }
+    },
+    {
       "category": "バックアップ", "aliases": ["backuphost","データ保護","バックアップ管理","バックアップサーバ"],
       "uses": ["logical"],
-      "additions": ["9733001d-18ce-5de5-b38b-3acef53f0318","f900133a-dee9-564e-986b-06765b55a016"],
+      "additions": ["b848aecb-e2d7-55d5-b2ab-74deee5f77c1"],
       "drawing": {
         "id": "574a11ee-c0c0-5982-ac42-8156a9eeb277", "name": "バックアップサーバー",
         "cells": [], "merges": [],
@@ -731,7 +1022,7 @@
     {
       "category": "クラウド", "aliases": ["subnet","ネットワーク","セグメント"],
       "uses": ["logical"],
-      "additions": ["1bc2fe9e-4fc1-507d-baf2-09c75c4461ac","66f10c44-1861-5eca-99a3-cb4a0f47836a","12aa18c1-cc04-5ef1-be67-f5b30f569107"],
+      "additions": ["1bc2fe9e-4fc1-507d-baf2-09c75c4461ac","66f10c44-1861-5eca-99a3-cb4a0f47836a","b0b2aae1-6064-5aaf-b7cf-8f8dab5f89ea"],
       "drawing": {
         "id": "d6fea830-366d-595d-b77f-cb4f32646092", "name": "サブネット",
         "cells": [], "merges": [],
@@ -812,23 +1103,9 @@
       }
     },
     {
-      "category": "ラック・電源", "aliases": ["psu","電源","冗長","Power","AC"],
-      "uses": ["physical"],
-      "additions": [],
-      "drawing": {
-        "id": "d1b33cdc-0177-5a08-a0af-d4fc99ab8a28", "name": "電源ユニット",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "111bb9a5-cfbc-59c1-a810-9522819940b4","kind": "device","name": "PSU","bounds": {"x": 0,"y": 0,"w": 4,"h": 5},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"depths": [0,3,0,0],"ports": [{"id": "f393d86b-0b2e-520d-8ee5-24a34c7b44a4","name": "AC","side": "bottom","row": 2}]}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["111bb9a5-cfbc-59c1-a810-9522819940b4"]
-      }
-    },
-    {
       "category": "ラック・電源", "aliases": ["rack","筐体","42U"],
       "uses": ["physical"],
-      "additions": ["044b209e-8cb3-52b2-9ce8-b7cc87fde1be","e1b0019c-1f7c-5beb-96dc-64780d8ac522","db976e73-83bd-5a18-9db3-7cd307bc2f2e","90d3a5f9-5f4b-5456-801f-034d768f37b5","db298179-5c7a-5589-8f8e-76c839ebf33b","e97623fa-2f0e-51a0-b16f-7c2be9dc2561"],
+      "additions": ["044b209e-8cb3-52b2-9ce8-b7cc87fde1be","e1b0019c-1f7c-5beb-96dc-64780d8ac522","4b815c38-0019-514c-985f-0d6395ae2ebe","db976e73-83bd-5a18-9db3-7cd307bc2f2e","bdaf7969-f0e2-5b9a-abfc-abb8ab705ea1","90d3a5f9-5f4b-5456-801f-034d768f37b5","db298179-5c7a-5589-8f8e-76c839ebf33b","e97623fa-2f0e-51a0-b16f-7c2be9dc2561"],
       "drawing": {
         "id": "e49d5c87-0207-5371-af15-4620e2965f32", "name": "ラック",
         "cells": [], "merges": [],
@@ -851,6 +1128,20 @@
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["2c8bf928-6654-54c2-be93-13dbafdd7454"]
+      }
+    },
+    {
+      "category": "ラック・電源", "aliases": ["psu","電源","冗長","Power","AC"],
+      "uses": ["physical"],
+      "additions": [],
+      "drawing": {
+        "id": "d1b33cdc-0177-5a08-a0af-d4fc99ab8a28", "name": "電源ユニット",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "111bb9a5-cfbc-59c1-a810-9522819940b4","kind": "device","name": "PSU","bounds": {"x": 0,"y": 0,"w": 4,"h": 5},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"depths": [0,3,0,0],"ports": [{"id": "f393d86b-0b2e-520d-8ee5-24a34c7b44a4","name": "AC","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["111bb9a5-cfbc-59c1-a810-9522819940b4"]
       }
     },
     {
@@ -907,495 +1198,381 @@
       }
     },
     {
-      "category": "ディスクシェルフ・SAS", "aliases": ["controller","NetApp","SAS","ポート","HBA","ストレージ"],
+      "category": "増設カード", "aliases": ["linecard","モジュール","module","8port","カード","ラインカード"],
       "uses": ["physical"],
       "additions": [],
       "drawing": {
-        "id": "67155af5-ece7-5777-8d4b-b8f2b30bf222", "name": "SAS コントローラー",
+        "id": "08afe6bf-2914-5614-b709-a59078052d49", "name": "8ポート増設カード",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "77b4c531-bd3f-5aee-9b1e-4b3b4cf13927","kind": "device","name": "Controller A","bounds": {"x": 0,"y": 0,"w": 14,"h": 5},"style": {"stroke": "#6A5479","fill": "#F8F4FA"},"icon": "server","depths": [0,3,0,0],"ports": [{"id": "79b4ac7c-bf67-5ee8-8863-7c99a382db27","name": "0a","side": "bottom","row": 2},{"id": "f581b548-3a26-514d-83cc-ae7a6cf4faa3","name": "0b","side": "bottom","row": 2},{"id": "4bb817aa-ebfa-5550-9199-526274543bec","name": "0c","side": "bottom","row": 2},{"id": "86a765bc-0d80-5bc8-b63f-c452c8e0f66b","name": "0d","side": "bottom","row": 2}]}
+        {"id": "7ab2cb97-3446-52d5-ae66-a41ebf673abe","kind": "device","name": "Slot 1","bounds": {"x": 0,"y": 0,"w": 16,"h": 5},"style": {"stroke": "#226183","fill": "#F0F7FC"},"depths": [0,3,0,0],"ports": [{"id": "caa17b3d-6c50-59a2-bd02-8ac64cccb5a6","name": "1","side": "bottom","row": 2},{"id": "f9b4e811-3c17-51b4-a1df-933e7f149bba","name": "2","side": "bottom","row": 2},{"id": "a18a955a-0aad-5a83-8497-e593dc49d35c","name": "3","side": "bottom","row": 2},{"id": "2e0d98a6-f7bf-551a-8df5-bb1f673e864a","name": "4","side": "bottom","row": 2},{"id": "9189e78d-6454-53a8-a5b1-e687298c09aa","name": "5","side": "bottom","row": 2},{"id": "6dbac57d-cfb3-54c4-8388-77e56dc0fa77","name": "6","side": "bottom","row": 2},{"id": "1b392af0-8080-5312-a22c-921b290e977a","name": "7","side": "bottom","row": 2},{"id": "a241c073-8f62-583a-b68b-79470f275c04","name": "8","side": "bottom","row": 2}]}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["77b4c531-bd3f-5aee-9b1e-4b3b4cf13927"]
+        "order": ["7ab2cb97-3446-52d5-ae66-a41ebf673abe"]
       }
     },
     {
-      "category": "ディスクシェルフ・SAS", "aliases": ["iomA","SAS","NetApp","IOM12","IOM12B","入出力モジュール","シェルフ"],
+      "category": "増設カード", "aliases": ["uplink","SFP","QSFP","光","4ポート"],
       "uses": ["physical"],
       "additions": [],
       "drawing": {
-        "id": "9affd6a8-68d3-56ce-a243-df19e11c99e9", "name": "IOM A",
+        "id": "f20a0a89-acf0-5854-ae48-9d55f8ce649c", "name": "アップリンクカード",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "f701aeea-3657-54fb-9679-52c554452a0e","kind": "device","name": "IOM A","bounds": {"x": 0,"y": 0,"w": 4,"h": 8},"style": {"stroke": "#136A77","fill": "#EAF7F7"},"depths": [3,3,0,0],"ports": [{"id": "fc99037e-9524-5952-8b3e-66e248a4f8e7","name": "1","side": "top","row": 1},{"id": "9c93865e-4e26-5b2c-b0b4-b2b1a6c996a1","name": "2","side": "top","row": 1},{"id": "be29d814-3f9e-547f-9bf9-c31b79cb9d86","name": "3","side": "bottom","row": 2},{"id": "b22eaeaa-e6c2-5285-acf6-f055e0d13442","name": "4","side": "bottom","row": 2}]}
+        {"id": "b65867a4-7280-579c-8e36-99b75250ee99","kind": "device","name": "Uplink","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#226183","fill": "#F0F7FC"},"depths": [3,0,0,0],"ports": [{"id": "05070b71-b0ed-5dc8-bf00-28b6b5601e67","name": "SFP1","side": "top","row": 1},{"id": "e8275229-7864-57dd-b90e-fdbeb3fbc1a8","name": "SFP2","side": "top","row": 1},{"id": "92cb207c-15b3-586d-9f14-b7f7a5c01443","name": "SFP3","side": "top","row": 1},{"id": "4aae40ac-01f7-5d28-8881-063dfd57e8af","name": "SFP4","side": "top","row": 1}]}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["f701aeea-3657-54fb-9679-52c554452a0e"]
+        "order": ["b65867a4-7280-579c-8e36-99b75250ee99"]
       }
     },
     {
-      "category": "ディスクシェルフ・SAS", "aliases": ["iomB","SAS","NetApp","IOM12","IOM12B","入出力モジュール","シェルフ"],
-      "uses": ["physical"],
-      "additions": [],
-      "drawing": {
-        "id": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd", "name": "IOM B",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "8d31197c-d180-59eb-9741-4b1bc269846a","kind": "device","name": "IOM B","bounds": {"x": 0,"y": 0,"w": 4,"h": 8},"style": {"stroke": "#8056A1","fill": "#F6F0FD"},"depths": [3,3,0,0],"ports": [{"id": "35925e45-630b-53c8-a59b-f8bdb4f155d7","name": "1","side": "top","row": 1},{"id": "e6fc3ea5-3170-593c-8b78-f0da4a4ea2e6","name": "2","side": "top","row": 1},{"id": "abc1901f-4c1b-53eb-9133-3825435fb6f6","name": "3","side": "bottom","row": 2},{"id": "0ea03a2d-9560-5938-9dd4-18764352dd46","name": "4","side": "bottom","row": 2}]}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["8d31197c-d180-59eb-9741-4b1bc269846a"]
-      }
-    },
-    {
-      "category": "ディスクシェルフ・SAS", "aliases": ["shelf","SAS","NetApp","DS224C","DS212C","DS460C","IOM","シェルフ","ディスク","エンクロージャ","構成","テンプレート"],
-      "uses": ["physical"],
-      "additions": ["9affd6a8-68d3-56ce-a243-df19e11c99e9","ef65ae8f-af90-583a-9b70-e1f7f59b4afd"],
-      "drawing": {
-        "id": "49a79752-6796-5573-81aa-a536de765258", "name": "ディスクシェルフ",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","kind": "device","name": "Shelf 01","bounds": {"x": 0,"y": 0,"w": 11,"h": 12},"style": {"stroke": "#6A5479","fill": "#F8F4FA"},"icon": "shelf","container": true},
-        {"id": "fd59bbb5-9565-53dc-a4cd-563728b9fe67","kind": "device","name": "IOM A","bounds": {"x": 1,"y": 3,"w": 4,"h": 8},"style": {"stroke": "#136A77","fill": "#EAF7F7"},"depths": [3,3,0,0],"ports": [{"id": "af615888-8a54-5c6d-bb1c-7f93b96a54c9","name": "1","side": "top","row": 1},{"id": "d915ca93-5fc7-5704-bdfa-29e6f8a3a38b","name": "2","side": "top","row": 1},{"id": "22f7bbc2-3d20-5bfe-93ad-827a7fb68a16","name": "3","side": "bottom","row": 2},{"id": "5e1ca8ae-f150-5b06-8774-3794f0d4bbc6","name": "4","side": "bottom","row": 2}],"parent": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","part": "9affd6a8-68d3-56ce-a243-df19e11c99e9"},
-        {"id": "e6989bf8-9db7-5e96-b72c-3433393d335a","kind": "device","name": "IOM B","bounds": {"x": 6,"y": 3,"w": 4,"h": 8},"style": {"stroke": "#8056A1","fill": "#F6F0FD"},"depths": [3,3,0,0],"ports": [{"id": "087fb296-fb95-55ca-9d50-ece8b849a388","name": "1","side": "top","row": 1},{"id": "74b103a4-3258-53ec-a4a2-268871a91598","name": "2","side": "top","row": 1},{"id": "115994de-4ae4-5d2f-97c7-46fc31b30d5b","name": "3","side": "bottom","row": 2},{"id": "83c70153-c747-5a38-a58a-32900030d5b0","name": "4","side": "bottom","row": 2}],"parent": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","part": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","fd59bbb5-9565-53dc-a4cd-563728b9fe67","e6989bf8-9db7-5e96-b72c-3433393d335a"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-switch","switch"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "ff3f9638-67cd-5b43-8806-315b174af122", "name": "スイッチ",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "b273370a-6036-52db-bed6-258a3cdecf16","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "switch"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["b273370a-6036-52db-bed6-258a3cdecf16"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-router","router"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "0103e4c3-508c-59f7-958c-0306df2c15d2", "name": "ルーター",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "49e04cc1-beef-562e-8dcc-f07fd58a190b","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "router"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["49e04cc1-beef-562e-8dcc-f07fd58a190b"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-firewall","firewall"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "bb90515b-cc87-5d7d-901d-64b68bb91c87", "name": "FW",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "f87d2d6e-cabb-5d8b-aac3-da8c5dd479e4","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "firewall"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["f87d2d6e-cabb-5d8b-aac3-da8c5dd479e4"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-lb","lb"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "ba80c360-c307-5aa4-ae8c-94583cd9026d", "name": "負荷分散",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "6e1e3552-cc60-556e-bd91-1351a0403e3f","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "lb"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["6e1e3552-cc60-556e-bd91-1351a0403e3f"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-ap","ap"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "a0f9dfcf-98d8-55e6-9ba4-8de759ad941a", "name": "AP",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "9ee88918-2076-568c-920b-0ae4be03e4b8","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "ap"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["9ee88918-2076-568c-920b-0ae4be03e4b8"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-server","server"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "6d74c72d-4954-5dd8-8ee3-b500e63b51ec", "name": "サーバー",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "72c29d85-d4bf-5f18-b90e-5413acfeaf5b","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 16,"h": 4},"icon": "server"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["72c29d85-d4bf-5f18-b90e-5413acfeaf5b"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-vm","vm"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "ec89617e-10c0-529b-a451-d6a5e1d09357", "name": "仮想マシン",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "e71f8c78-8a7d-56d5-a4dc-d639bfd044d4","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "vm"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["e71f8c78-8a7d-56d5-a4dc-d639bfd044d4"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-storage","storage"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "cde13ead-33ea-5005-8d84-e36504a83b17", "name": "ストレージ",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "40688a6c-18a2-555f-b368-a40618616483","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "storage"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["40688a6c-18a2-555f-b368-a40618616483"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-cloud","cloud"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "29413c06-b32e-5183-bd09-da82bab54cf3", "name": "クラウド",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "1049e097-e3aa-599b-af06-2aadaae09278","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "cloud"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["1049e097-e3aa-599b-af06-2aadaae09278"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-pc","pc"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "6ad2c316-c636-5844-93cd-ba0fa423f822", "name": "端末",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "405dd438-57b9-5b7d-a457-8370b4c523d2","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "pc"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["405dd438-57b9-5b7d-a457-8370b4c523d2"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-rack","rack"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "dc9d1d3f-6dcc-5452-b52d-491bd970441c", "name": "ラック",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "fdd42d05-d197-5a1c-81e2-9220449fe5ea","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "rack"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["fdd42d05-d197-5a1c-81e2-9220449fe5ea"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-ups","ups"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "a42671f0-7f64-5dc7-a5b6-04a315dd86ff", "name": "UPS",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "573178a5-4062-59c9-bea2-c426e7b406fc","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "ups"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["573178a5-4062-59c9-bea2-c426e7b406fc"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-pdu","pdu"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "1e85823e-1d41-5743-937a-28d1050d3edb", "name": "PDU",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "b42de516-ba04-5d32-9ffa-87548bca1d23","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "pdu"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["b42de516-ba04-5d32-9ffa-87548bca1d23"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-patch","patch"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "311a42d3-fefd-5e87-85e2-1ff4ec905629", "name": "パッチ盤",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "f21ed736-df28-56d5-8a77-bc2194c9a6c2","kind": "icon","name": "","bounds": {"x": 0,"y": 0,"w": 3,"h": 3},"icon": "patch"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["f21ed736-df28-56d5-8a77-bc2194c9a6c2"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-vswitch","vswitch","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "27772081-3306-5557-800f-50ba3fd78e3b", "name": "仮想スイッチ",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "9ad817c2-28a3-5fc7-a60d-0fd47ab7b012","kind": "icon","name": "仮想スイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185D72"},"icon": "vswitch"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["9ad817c2-28a3-5fc7-a60d-0fd47ab7b012"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-hypervisor","hypervisor","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "460788ed-5461-5a33-87c2-603d3c51667b", "name": "仮想化ホスト",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "b1b4207e-73a4-5d66-9ef2-a7902159fdb1","kind": "icon","name": "仮想化ホスト","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#22578B"},"icon": "hypervisor"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["b1b4207e-73a4-5d66-9ef2-a7902159fdb1"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-shelf","shelf","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "4f48c618-845c-5f71-8cf5-83cbffd5e108", "name": "ディスクシェルフ",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "c1cb0b1a-db9c-59c4-bedd-05a859fc8987","kind": "icon","name": "ディスクシェルフ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#614881"},"icon": "shelf"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["c1cb0b1a-db9c-59c4-bedd-05a859fc8987"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-database","database","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "cd9b9db6-a7b6-5a00-8727-64e253ae1cb8", "name": "データベース",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "fe8c0ba5-53c6-5d26-a75b-35446e48eb51","kind": "icon","name": "データベース","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#614881"},"icon": "database"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["fe8c0ba5-53c6-5d26-a75b-35446e48eb51"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-volume","volume","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "d67657f8-5c30-508f-94b7-64b88171dec4", "name": "ボリューム",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "976ee638-8f0c-5d6e-bc7d-e46704387109","kind": "icon","name": "ボリューム","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#614881"},"icon": "volume"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["976ee638-8f0c-5d6e-bc7d-e46704387109"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-lun","lun","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "7d78179b-5870-51e4-8030-8647b0ef5122", "name": "LUN",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "2ae9d1e9-1f24-5451-8924-d54cde9404a3","kind": "icon","name": "LUN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#614881"},"icon": "lun"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["2ae9d1e9-1f24-5451-8924-d54cde9404a3"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-datastore","datastore","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "9209b027-721a-5a7e-a71a-5b13f0524368", "name": "データストア",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "aa6df5ce-3887-56bf-a2b9-ca6ae3a64c7f","kind": "icon","name": "データストア","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#614881"},"icon": "datastore"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["aa6df5ce-3887-56bf-a2b9-ca6ae3a64c7f"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-share","share","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "8d63f187-ab54-5c5f-b758-ac885b33f1c3", "name": "共有フォルダー",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "ff2b6479-97d2-53ef-8674-0f3b6ba5df70","kind": "icon","name": "共有フォルダー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#386997"},"icon": "share"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["ff2b6479-97d2-53ef-8674-0f3b6ba5df70"]
-      }
-    },
-    {
-      "category": "アイコン", "aliases": ["icon-users","users","アイコン"],
+      "category": "利用者・拠点", "aliases": ["icon-users","users","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
         "id": "ed819dea-f604-5652-9c0c-171ec2b043e5", "name": "利用者",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "8fabec3e-31b1-5ad9-9ffc-e2480aecd3fb","kind": "icon","name": "利用者","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#145572"},"icon": "users"}
+        {"id": "8fabec3e-31b1-5ad9-9ffc-e2480aecd3fb","kind": "icon","name": "利用者","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "users"}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["8fabec3e-31b1-5ad9-9ffc-e2480aecd3fb"]
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["logical_switch","switch","論理","SW-01"],
-      "uses": ["logical"],
+      "category": "利用者・拠点", "aliases": ["icon-pc","pc","アイコン"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
-        "id": "7ee36759-01ca-5a61-b253-2662b47b53a9", "name": "L2 スイッチ",
+        "id": "6ad2c316-c636-5844-93cd-ba0fa423f822", "name": "端末",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "05951ec2-ebf4-582f-9154-d3205e35b42c","kind": "device","name": "SW-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "switch"}
+        {"id": "405dd438-57b9-5b7d-a457-8370b4c523d2","kind": "icon","name": "端末","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "pc","style": {"stroke": "#254E76"}}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["05951ec2-ebf4-582f-9154-d3205e35b42c"]
+        "order": ["405dd438-57b9-5b7d-a457-8370b4c523d2"]
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["logical_l3","switch","論理","L3 SW-01"],
-      "uses": ["logical"],
-      "additions": ["f42c3ec1-f684-50ec-9322-c9d083723981"],
-      "drawing": {
-        "id": "d1730154-64d4-50d7-984c-7c680717dfdf", "name": "L3 スイッチ",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "f170f787-3c7c-53ed-aa10-952a543305b8","kind": "device","name": "L3 SW-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "switch","container": true}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["f170f787-3c7c-53ed-aa10-952a543305b8"]
-      }
-    },
-    {
-      "category": "ネットワーク", "aliases": ["logical_router","router","論理","ゲートウェイ"],
-      "uses": ["logical"],
+      "category": "利用者・拠点", "aliases": ["icon-phone","phone","VoIP","IP電話","アイコン"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
-        "id": "890183e1-a94c-570c-beeb-2dcaca72345b", "name": "ルーター（論理）",
+        "id": "8653264f-a263-526c-a5f1-0ac55a321732", "name": "IP 電話",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "98ddf081-1193-5a67-98d3-f6ec5dbeb0eb","kind": "device","name": "GW-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "router"}
+        {"id": "2ebed633-5380-55f4-b8e2-7d2cd90084d1","kind": "icon","name": "IP 電話","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "phone","style": {"stroke": "#254E76"}}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["98ddf081-1193-5a67-98d3-f6ec5dbeb0eb"]
+        "order": ["2ebed633-5380-55f4-b8e2-7d2cd90084d1"]
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["logical_fw","firewall","論理","FW-01"],
-      "uses": ["logical"],
+      "category": "利用者・拠点", "aliases": ["icon-cloud","cloud","アイコン"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
-        "id": "3df941fa-6183-54e8-9d05-0648740fbf63", "name": "FW（論理）",
+        "id": "29413c06-b32e-5183-bd09-da82bab54cf3", "name": "クラウド",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "6b376b6a-f628-5d46-a8cc-81002f68a34a","kind": "device","name": "FW-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "firewall"}
+        {"id": "1049e097-e3aa-599b-af06-2aadaae09278","kind": "icon","name": "クラウド","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "cloud","style": {"stroke": "#254E76"}}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["6b376b6a-f628-5d46-a8cc-81002f68a34a"]
+        "order": ["1049e097-e3aa-599b-af06-2aadaae09278"]
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["logical_fc","switch","論理","Fabric A"],
-      "uses": ["logical"],
+      "category": "ネットワーク", "aliases": ["icon-switch","switch","アイコン"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
-        "id": "da89d7f5-bf30-57ba-9f32-16d3e31da435", "name": "FC ファブリック",
+        "id": "ff3f9638-67cd-5b43-8806-315b174af122", "name": "スイッチ",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "20551d87-3c87-529b-99aa-2afbad6ea539","kind": "device","name": "Fabric A","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "switch"}
+        {"id": "b273370a-6036-52db-bed6-258a3cdecf16","kind": "icon","name": "スイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "switch","style": {"stroke": "#145572"}}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["20551d87-3c87-529b-99aa-2afbad6ea539"]
+        "order": ["b273370a-6036-52db-bed6-258a3cdecf16"]
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["logical_nic","logical_nic","論理","NIC 1"],
-      "uses": ["logical"],
+      "category": "ネットワーク", "aliases": ["icon-router","router","アイコン"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
-        "id": "b848aecb-e2d7-55d5-b2ab-74deee5f77c1", "name": "ホスト NIC",
+        "id": "0103e4c3-508c-59f7-958c-0306df2c15d2", "name": "ルーター",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "d608495d-5f1c-5b5d-8f3f-040f2580496c","kind": "device","name": "NIC 1","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"}}
+        {"id": "49e04cc1-beef-562e-8dcc-f07fd58a190b","kind": "icon","name": "ルーター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "router","style": {"stroke": "#145572"}}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["d608495d-5f1c-5b5d-8f3f-040f2580496c"]
+        "order": ["49e04cc1-beef-562e-8dcc-f07fd58a190b"]
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["logical_server","server","論理","SV-01"],
-      "uses": ["logical"],
-      "additions": ["b848aecb-e2d7-55d5-b2ab-74deee5f77c1"],
-      "drawing": {
-        "id": "9f51c18b-3830-5bf0-be81-ee71762d5104", "name": "サーバー（論理）",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "b41b7a8f-4404-545d-a698-6ca1aa3f4bed","kind": "device","name": "SV-01","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "server","container": true}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["b41b7a8f-4404-545d-a698-6ca1aa3f4bed"]
-      }
-    },
-    {
-      "category": "ネットワーク", "aliases": ["svi","svi","論理","SVI"],
-      "uses": ["logical"],
+      "category": "ネットワーク", "aliases": ["icon-firewall","firewall","アイコン"],
+      "uses": ["rough"],
       "additions": [],
       "drawing": {
-        "id": "f42c3ec1-f684-50ec-9322-c9d083723981", "name": "VLAN インターフェース",
+        "id": "bb90515b-cc87-5d7d-901d-64b68bb91c87", "name": "ファイアウォール",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "f6bbd8df-ac28-5837-895f-5768030459c6","kind": "device","name": "SVI","bounds": {"x": 0,"y": 0,"w": 13,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"}}
+        {"id": "f87d2d6e-cabb-5d8b-aac3-da8c5dd479e4","kind": "icon","name": "ファイアウォール","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "firewall","style": {"stroke": "#145572"}}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["f6bbd8df-ac28-5837-895f-5768030459c6"]
+        "order": ["f87d2d6e-cabb-5d8b-aac3-da8c5dd479e4"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-lb","lb","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "ba80c360-c307-5aa4-ae8c-94583cd9026d", "name": "負荷分散",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "6e1e3552-cc60-556e-bd91-1351a0403e3f","kind": "icon","name": "負荷分散","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "lb","style": {"stroke": "#145572"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["6e1e3552-cc60-556e-bd91-1351a0403e3f"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-ap","ap","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "a0f9dfcf-98d8-55e6-9ba4-8de759ad941a", "name": "無線 AP",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "9ee88918-2076-568c-920b-0ae4be03e4b8","kind": "icon","name": "無線 AP","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "ap","style": {"stroke": "#145572"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["9ee88918-2076-568c-920b-0ae4be03e4b8"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-onu","onu","光回線","FTTH","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "4bde9a3d-2b9b-5422-a5e9-10297645baa7", "name": "回線終端装置",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "446778d8-b75f-581f-b780-399c847e2413","kind": "icon","name": "回線終端装置","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "onu","style": {"stroke": "#145572"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["446778d8-b75f-581f-b780-399c847e2413"]
+      }
+    },
+    {
+      "category": "サーバー・仮想化", "aliases": ["icon-server","server","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "6d74c72d-4954-5dd8-8ee3-b500e63b51ec", "name": "サーバー",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "72c29d85-d4bf-5f18-b90e-5413acfeaf5b","kind": "icon","name": "サーバー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "server","style": {"stroke": "#24578A"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["72c29d85-d4bf-5f18-b90e-5413acfeaf5b"]
+      }
+    },
+    {
+      "category": "サーバー・仮想化", "aliases": ["icon-hypervisor","hypervisor","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "460788ed-5461-5a33-87c2-603d3c51667b", "name": "仮想化ホスト",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "b1b4207e-73a4-5d66-9ef2-a7902159fdb1","kind": "icon","name": "仮想化ホスト","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "hypervisor"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["b1b4207e-73a4-5d66-9ef2-a7902159fdb1"]
+      }
+    },
+    {
+      "category": "サーバー・仮想化", "aliases": ["icon-vswitch","vswitch","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "27772081-3306-5557-800f-50ba3fd78e3b", "name": "仮想スイッチ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "9ad817c2-28a3-5fc7-a60d-0fd47ab7b012","kind": "icon","name": "仮想スイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "vswitch"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["9ad817c2-28a3-5fc7-a60d-0fd47ab7b012"]
+      }
+    },
+    {
+      "category": "サーバー・仮想化", "aliases": ["icon-vm","vm","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "ec89617e-10c0-529b-a451-d6a5e1d09357", "name": "仮想マシン",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "e71f8c78-8a7d-56d5-a4dc-d639bfd044d4","kind": "icon","name": "仮想マシン","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "vm","style": {"stroke": "#126A72"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["e71f8c78-8a7d-56d5-a4dc-d639bfd044d4"]
+      }
+    },
+    {
+      "category": "サーバー・仮想化", "aliases": ["icon-database","database","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "cd9b9db6-a7b6-5a00-8727-64e253ae1cb8", "name": "データベース",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "fe8c0ba5-53c6-5d26-a75b-35446e48eb51","kind": "icon","name": "データベース","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#704A88"},"icon": "database"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["fe8c0ba5-53c6-5d26-a75b-35446e48eb51"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-storage","storage","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "cde13ead-33ea-5005-8d84-e36504a83b17", "name": "ストレージ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "40688a6c-18a2-555f-b368-a40618616483","kind": "icon","name": "ストレージ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "storage","style": {"stroke": "#704A88"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["40688a6c-18a2-555f-b368-a40618616483"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-shelf","shelf","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "4f48c618-845c-5f71-8cf5-83cbffd5e108", "name": "ディスクシェルフ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "c1cb0b1a-db9c-59c4-bedd-05a859fc8987","kind": "icon","name": "ディスクシェルフ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#704A88"},"icon": "shelf"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["c1cb0b1a-db9c-59c4-bedd-05a859fc8987"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-volume","volume","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "d67657f8-5c30-508f-94b7-64b88171dec4", "name": "ボリューム",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "976ee638-8f0c-5d6e-bc7d-e46704387109","kind": "icon","name": "ボリューム","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#704A88"},"icon": "volume"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["976ee638-8f0c-5d6e-bc7d-e46704387109"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-lun","lun","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "7d78179b-5870-51e4-8030-8647b0ef5122", "name": "LUN",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "2ae9d1e9-1f24-5451-8924-d54cde9404a3","kind": "icon","name": "LUN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#704A88"},"icon": "lun"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["2ae9d1e9-1f24-5451-8924-d54cde9404a3"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-datastore","datastore","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "9209b027-721a-5a7e-a71a-5b13f0524368", "name": "データストア",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "aa6df5ce-3887-56bf-a2b9-ca6ae3a64c7f","kind": "icon","name": "データストア","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#704A88"},"icon": "datastore"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["aa6df5ce-3887-56bf-a2b9-ca6ae3a64c7f"]
+      }
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-share","share","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "8d63f187-ab54-5c5f-b758-ac885b33f1c3", "name": "共有フォルダー",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "ff2b6479-97d2-53ef-8674-0f3b6ba5df70","kind": "icon","name": "共有フォルダー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#704A88"},"icon": "share"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["ff2b6479-97d2-53ef-8674-0f3b6ba5df70"]
+      }
+    },
+    {
+      "category": "ラック・電源", "aliases": ["icon-rack","rack","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "dc9d1d3f-6dcc-5452-b52d-491bd970441c", "name": "ラック",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "fdd42d05-d197-5a1c-81e2-9220449fe5ea","kind": "icon","name": "ラック","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "rack","style": {"stroke": "#596477"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["fdd42d05-d197-5a1c-81e2-9220449fe5ea"]
+      }
+    },
+    {
+      "category": "ラック・電源", "aliases": ["icon-patch","patch","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "311a42d3-fefd-5e87-85e2-1ff4ec905629", "name": "パッチパネル",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "f21ed736-df28-56d5-8a77-bc2194c9a6c2","kind": "icon","name": "パッチパネル","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "patch","style": {"stroke": "#596477"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["f21ed736-df28-56d5-8a77-bc2194c9a6c2"]
+      }
+    },
+    {
+      "category": "ラック・電源", "aliases": ["icon-pdu","pdu","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "1e85823e-1d41-5743-937a-28d1050d3edb", "name": "PDU",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "b42de516-ba04-5d32-9ffa-87548bca1d23","kind": "icon","name": "PDU","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "pdu","style": {"stroke": "#596477"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["b42de516-ba04-5d32-9ffa-87548bca1d23"]
+      }
+    },
+    {
+      "category": "ラック・電源", "aliases": ["icon-ups","ups","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "a42671f0-7f64-5dc7-a5b6-04a315dd86ff", "name": "UPS",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "573178a5-4062-59c9-bea2-c426e7b406fc","kind": "icon","name": "UPS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "ups","style": {"stroke": "#596477"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["573178a5-4062-59c9-bea2-c426e7b406fc"]
       }
     },
     {
@@ -1407,9 +1584,9 @@
         "cells": [], "merges": [],
         "shapes": [
         {"id": "275959ea-fff4-58a1-b308-1b7aa8763d20","kind": "device","name": "ToR-A","bounds": {"x": 4,"y": 0,"w": 16,"h": 8},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"icon": "switch","part": "db976e73-83bd-5a18-9db3-7cd307bc2f2e","depths": [0,6,0,0],"ports": [{"id": "3957d3c8-0633-5346-8d9e-06f34f9831eb","name": "Ethernet1/1","side": "bottom","row": 2},{"id": "61b65d5f-541c-5072-8867-b9dbcd50ab13","name": "Ethernet1/2","side": "bottom","row": 2}]},
-        {"id": "dfddaeb7-cd7e-57ba-9324-7d20140e5833","kind": "device","name": "Host-01","bounds": {"x": 4,"y": 22,"w": 16,"h": 6},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"icon": "hypervisor","part": "7f69cfea-ec1b-5006-abce-89284f0ff731","depths": [3,0,0,0],"ports": [{"id": "051f6b26-2e7b-59c3-9669-1b2bf212ddd5","name": "NIC0","side": "top","row": 1},{"id": "c3442583-d4dc-596e-a9cd-7c25b48721a5","name": "NIC1","side": "top","row": 1}]},
+        {"id": "dfddaeb7-cd7e-57ba-9324-7d20140e5833","kind": "device","name": "Host-01","bounds": {"x": 4,"y": 22,"w": 16,"h": 6},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"icon": "hypervisor","part": "4b815c38-0019-514c-985f-0d6395ae2ebe","depths": [3,0,0,0],"ports": [{"id": "051f6b26-2e7b-59c3-9669-1b2bf212ddd5","name": "NIC0","side": "top","row": 1},{"id": "c3442583-d4dc-596e-a9cd-7c25b48721a5","name": "NIC1","side": "top","row": 1}]},
         {"id": "cd67bb61-c442-5e6b-a2b0-6c9f00132d31","kind": "device","name": "ToR-B","bounds": {"x": 30,"y": 0,"w": 16,"h": 8},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"icon": "switch","part": "db976e73-83bd-5a18-9db3-7cd307bc2f2e","depths": [0,6,0,0],"ports": [{"id": "f45eeb9c-9d5d-55de-a202-159cbd720c3d","name": "Ethernet1/1","side": "bottom","row": 2},{"id": "d476ab19-6d60-54ee-9d15-a60e30e4ae71","name": "Ethernet1/2","side": "bottom","row": 2}]},
-        {"id": "94b02896-7988-5bca-b736-02d1aa397946","kind": "device","name": "Host-02","bounds": {"x": 30,"y": 22,"w": 16,"h": 6},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"icon": "hypervisor","part": "7f69cfea-ec1b-5006-abce-89284f0ff731","depths": [3,0,0,0],"ports": [{"id": "a026a983-a1ea-5481-aa12-e88f52f89869","name": "NIC0","side": "top","row": 1},{"id": "217e838d-230a-5bd4-9af7-9a24e1e09c7e","name": "NIC1","side": "top","row": 1}]}
+        {"id": "94b02896-7988-5bca-b736-02d1aa397946","kind": "device","name": "Host-02","bounds": {"x": 30,"y": 22,"w": 16,"h": 6},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"icon": "hypervisor","part": "4b815c38-0019-514c-985f-0d6395ae2ebe","depths": [3,0,0,0],"ports": [{"id": "a026a983-a1ea-5481-aa12-e88f52f89869","name": "NIC0","side": "top","row": 1},{"id": "217e838d-230a-5bd4-9af7-9a24e1e09c7e","name": "NIC1","side": "top","row": 1}]}
         ],
         "links": [
           {"id": "fbb561a7-1880-5eaf-8b46-10fe19cedef0","name": "","relation": "physical","start": {"kind": "port","shape": "dfddaeb7-cd7e-57ba-9324-7d20140e5833","port": "051f6b26-2e7b-59c3-9669-1b2bf212ddd5"},"end": {"kind": "port","shape": "275959ea-fff4-58a1-b308-1b7aa8763d20","port": "3957d3c8-0633-5346-8d9e-06f34f9831eb"},"route": {"points": [{"x": 5,"y": 22},{"x": 5,"y": 8}]},"attrs": {"medium": "DAC","speed": "10GbE","role": "サーバー接続"},"style": {"stroke": "#12665F","dashed": false,"width": 2}},
@@ -1466,22 +1643,6 @@
           {"id": "e2633975-95ef-5ef1-881a-676d5ac1f265","name": "利用","relation": "storage","start": {"kind": "anchor","shape": "2beffb9e-3198-5837-a975-2932be1f39c0","side": "bottom","offset": 12},"end": {"kind": "anchor","shape": "8549c562-ce9d-5a17-b022-4156e2d8f1a4","side": "top","offset": 10},"route": {"points": [{"x": 24,"y": 5},{"x": 24,"y": 27}]},"attrs": {"role": "LUN の利用"},"style": {"stroke": "#695193","dashed": true,"width": 2}}
         ], "breakouts": [], "groups": [],
         "order": ["e2633975-95ef-5ef1-881a-676d5ac1f265","8880c126-e516-5720-9275-f1d4bb3af125","e7eb6275-f96b-53d3-a652-fac503c340b8","d4cc6ef3-be3d-5159-88fd-ff42d7a41f19","6bcd9b56-01f5-5aed-93d4-bdfefe473a32","2beffb9e-3198-5837-a975-2932be1f39c0","71c38043-8339-5114-9c9d-731d5c64fb40","8549c562-ce9d-5a17-b022-4156e2d8f1a4","9bb4e422-3eeb-55ad-9c5b-f57899054650","0cbdf18c-eff4-5b5a-8b5f-df74cf1f94c3"]
-      }
-    },
-    {
-      "category": "仮想化", "aliases": ["vm_adapter","仮想マシン","ホスト"],
-      "uses": ["logical"],
-      "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0"],
-      "connection": {"action": "VM を追加","source": "bae3d017-d3ef-52cf-8bdf-8aac5ede1db6","relation": "network","targets": ["14bcf4ac-845c-5515-bf79-2772f7023855"],"role": "ゲスト接続","style": {"stroke": "#245C93","dashed": false,"width": 2}},
-      "drawing": {
-        "id": "0bcca07c-37cf-51ae-b03a-78941727ef58", "name": "VM と vNIC",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "1c82998e-39a6-5752-bd2c-2286a879955d","kind": "device","name": "VM-01","bounds": {"x": 0,"y": 0,"w": 14,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"icon": "vm","container": true},
-        {"id": "bae3d017-d3ef-52cf-8bdf-8aac5ede1db6","kind": "device","name": "vNIC 1","bounds": {"x": 2,"y": 3,"w": 10,"h": 2},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "1c82998e-39a6-5752-bd2c-2286a879955d","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["1c82998e-39a6-5752-bd2c-2286a879955d","bae3d017-d3ef-52cf-8bdf-8aac5ede1db6"]
       }
     },
     {

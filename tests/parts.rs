@@ -140,6 +140,101 @@ fn server_card_template_and_individual_modules_have_matching_compact_dimensions(
 }
 
 #[test]
+fn generic_diagrams_have_matching_ports_embedded_parts_and_addition_choices() {
+    use parts::DiagramUse::{Logical, Physical};
+    let lib = Library::standard().unwrap();
+    for p in &lib.parts {
+        if p.uses.contains(&Logical) {
+            assert!(
+                p.drawing.shapes.iter().all(|s| s.ports.is_empty()),
+                "{}",
+                p.name()
+            );
+        }
+        if p.uses.contains(&Physical) {
+            assert!(
+                p.drawing
+                    .shapes
+                    .iter()
+                    .flat_map(|s| &s.ports)
+                    .all(|port| port.name != "VIP"),
+                "{}",
+                p.name()
+            );
+        }
+        for id in p
+            .additions
+            .iter()
+            .copied()
+            .chain(p.drawing.shapes.iter().filter_map(|s| s.part))
+        {
+            let referenced = lib.get(id).unwrap();
+            for mode in &p.uses {
+                assert!(
+                    referenced.uses.contains(mode),
+                    "{} ({mode:?}) -> {}",
+                    p.name(),
+                    referenced.name()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn common_physical_and_logical_devices_have_editable_interfaces() {
+    let lib = Library::standard().unwrap();
+    for (name, ports) in [
+        ("4ポート NIC", &["p1", "p2", "p3", "p4"][..]),
+        ("回線終端装置（ONU）", &["光", "UNI"][..]),
+        ("IP 電話", &["SW", "PC"][..]),
+        ("仮想化ホスト（物理）", &["p1", "p2", "p1", "p2"][..]),
+        (
+            "IP ストレージ",
+            &["LAN1", "LAN2", "MGMT", "LAN1", "LAN2", "MGMT"][..],
+        ),
+    ] {
+        let part = named(&lib, name);
+        let mut e = Editor::new();
+        let root = place(&mut e, part, pt(1, 1), None);
+        let shapes = &e.sheet().shapes;
+        assert_eq!(
+            shapes
+                .iter()
+                .flat_map(|s| &s.ports)
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>(),
+            ports
+        );
+        for child in &shapes[1..] {
+            assert_eq!(child.parent, Some(root));
+            assert!(shapes[0].content_area().encloses(child.bounds));
+        }
+        assert!(e.undo() && e.sheet().empty());
+    }
+    let lb = named(&lib, "ロードバランサー（論理）");
+    let mut e = Editor::new();
+    let root = place(&mut e, lb, pt(2, 2), None);
+    assert_eq!(e.sheet().children(root).count(), 2);
+    let link = &e.sheet().links[0];
+    assert_eq!(link.relation, Relation::Network);
+    assert_eq!(link.start.target_id(), Some(child(e.sheet(), root, "VIP")));
+    assert_eq!(
+        link.end.target_id(),
+        Some(child(e.sheet(), root, "サーバープール"))
+    );
+    assert_eq!(
+        named(&lib, "無線 LAN（SSID）").drawing.shapes[0].kind,
+        Kind::Segment
+    );
+    let vrf = named(&lib, "VRF");
+    assert_eq!(
+        lib.get(vrf.additions[0]).unwrap().name(),
+        "VLAN インターフェース"
+    );
+}
+
+#[test]
 fn all_bundled_parts_can_be_placed_and_saved_independently() {
     let lib = parts::Bundled::load().unwrap().all;
     assert_eq!(lib, Library::decode(&lib.encode().unwrap()).unwrap());

@@ -27,3 +27,10 @@
 
 - draw.io の[折れ点と線分の調整](https://www.drawio.com/docs/manual/connectors/waypoints-connectors/)と[線同士の接続](https://www.drawio.com/docs/manual/connectors/connectors-join/)を参考にしました。NetCAD では配線中のドラッグで経路を動かし、線上のクリックで接続する操作にまとめました。
 - Excel の[図形の種類と位置・寸法](https://learn.microsoft.com/en-us/office/vba/api/excel.shapes.addshape)、[Office の図形の分類](https://learn.microsoft.com/en-us/office/vba/api/office.msoautoshapetype)、[DrawingML の図形名](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.shapetypevalues?view=openxml-3.0.1)を参照しました。画面と SVG・PNG には [NetCAD の輪郭](../src/autoshape/catalog.rs)を使い、XLSX では対応する図形名を指定します。
+
+## 機器とラフ図の記号
+
+- [NetApp の ESXi ネットワーク図](https://docs.netapp.com/us-en/ontap-select-9171/concept_nw_vsphere_vswitch_config.html)と [Microsoft の仮想 NIC の説明](https://learn.microsoft.com/ja-jp/windows-hardware/drivers/network/overview-of-hyper-v-extensible-switch-network-adapters)を参考に、仮想スイッチは VM 側の窓と双方向の矢印を組み合わせました。ラフの記号は実際のポート数や外部への接続を指定しません。
+- [NetApp のストレージ階層と ESXi の図](https://docs.netapp.com/us-en/ontap-select-9101/concept_stor_concepts_chars.html)を参考に、物理筐体はベイ、データストアは格納領域と VM、ボリュームは区画のある円筒で描き分けました。記号は NetCAD 独自の図形です。ベンダーの素材は収録していません。
+- [Intel の 4 ポート NIC](https://www.intel.com/content/www/us/en/products/sku/184824/intel-ethernet-network-adapter-i350t4-for-ocp-3-0/specifications.html)、[NTT 東日本の回線終端装置の説明](https://flets.com/navigation/column/optical-line-not-connected/)、[Cisco の IP 電話の接続図](https://www.cisco.com/c/en/us/td/docs/voice_ip_comm/cuipph/MPP/8800/english/adminguide/p881_b_8800-mpp-ag.pdf#page=44)を参考に、配線で区別する端点を独立させました。IP 電話はスイッチと PC を接続できる機種の例です。
+- [Microsoft の負荷分散構成](https://learn.microsoft.com/ja-jp/azure/load-balancer/components)にあるフロントエンドとバックエンド、[Cisco の VRF とインターフェース](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9600/software/release/17-15/configuration_guide/rtng/b_1715_rtng_9600_cg/configuring_vrf_lite.pdf#page=15)、[Meraki の SSID と VLAN](https://documentation.meraki.com/Wireless/Design_and_Configure/Configuration_Guides/Client_Addressing_and_Bridging/VLAN_Tagging)を参考に、編集できる論理部品を用意しました。初期値の VLAN 20 は一例です。

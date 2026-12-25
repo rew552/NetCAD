@@ -980,25 +980,44 @@ fn distant_bundle_exports_as_one_editable_group_with_two_marks() {
 
 #[test]
 fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
+    let lib = parts::Library::standard().unwrap();
+    let mut symbols = vec![];
+    for part in lib
+        .parts
+        .iter()
+        .filter(|p| !p.is_template() && p.uses.contains(&parts::DiagramUse::Rough))
+    {
+        let icon = &part.drawing.shapes[0];
+        assert_eq!(icon.kind, Kind::Icon);
+        assert_eq!((icon.bounds.w, icon.bounds.h), (6, 5), "{}", part.name());
+        assert_eq!(icon.name, part.name());
+        symbols.push(icon.icon.as_str());
+    }
+    for key in [
+        "switch",
+        "vswitch",
+        "lb",
+        "server",
+        "hypervisor",
+        "pc",
+        "vm",
+        "storage",
+        "shelf",
+        "database",
+        "volume",
+        "lun",
+        "datastore",
+        "share",
+        "users",
+        "onu",
+        "phone",
+        "ap",
+    ] {
+        assert!(symbols.contains(&key), "missing {key}");
+    }
     for size in [16., 24., 32., 64.] {
         let mut seen = std::collections::HashSet::new();
-        for key in [
-            "switch",
-            "vswitch",
-            "lb",
-            "server",
-            "hypervisor",
-            "pc",
-            "vm",
-            "storage",
-            "shelf",
-            "database",
-            "volume",
-            "lun",
-            "datastore",
-            "share",
-            "users",
-        ] {
+        for &key in &symbols {
             let parts = symbol(key, frame(0., 0., size, size), "#111111");
             assert!(!parts.is_empty());
             let mut outline = vec![];

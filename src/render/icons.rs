@@ -31,16 +31,41 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
     let body = |x, y, w, h| box_part(Geometry::Box, x, y, w, h, &light, color);
     let ellipse = |x, y, w, h| box_part(Geometry::Oval, x, y, w, h, &light, color);
     match key {
+        "onu" => {
+            out.extend([
+                line(1., 16., 6., 16.),
+                body(6., 5., 20., 22.),
+                port(9., 9., 3., 3.),
+                port(14., 9., 3., 3.),
+                line(9., 21., 16., 21.),
+                port(19., 16., 5., 6.),
+                line(24., 19., 31., 19.),
+            ]);
+        }
+        "phone" => {
+            out.extend([
+                box_part(Geometry::Round, 5., 4., 25., 24., &light, color),
+                box_part(Geometry::Round, 2., 2., 8., 28., "#FFFFFF", color),
+                line(2., 10., 10., 10.),
+                line(2., 22., 10., 22.),
+                body(14., 7., 12., 5.),
+            ]);
+            for y in [15., 19., 23.] {
+                for x in [14., 19., 24.] {
+                    out.push(port(x, y, 2., 2.));
+                }
+            }
+        }
         "switch" => {
-            out.push(box_part(Geometry::Round, 1., 7., 30., 18., &light, color));
+            out.push(box_part(Geometry::Round, 1., 5., 30., 22., &light, color));
             for i in 0..5 {
-                out.push(port(4. + i as f32 * 5., 16., 4., 4.));
+                out.push(port(4. + i as f32 * 5., 19., 4., 4.));
             }
             out.extend([
-                line(5., 12., 13., 12.),
-                line(11., 10., 13., 12.),
-                line(19., 12., 27., 12.),
-                line(19., 12., 21., 10.),
+                line(6., 10., 26., 10.),
+                line(22., 7., 26., 10.),
+                line(6., 14., 26., 14.),
+                line(6., 14., 10., 17.),
             ]);
         }
         "router" => {
@@ -68,18 +93,21 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
             }
         }
         "vswitch" => {
-            // Upper ports join a virtual bus. A separate physical uplink
-            // differentiates this from the one-to-many load balancer.
-            for x in [6., 16., 26.] {
-                out.extend([ellipse(x - 3., 1., 6., 6.), line(x, 7., x, 12.)]);
+            // Guest windows above a switching plane. Internal switches do
+            // not require an external uplink, so do not imply one here.
+            for x in [3., 19.] {
+                out.extend([
+                    body(x, 2., 10., 9.),
+                    line(x, 5., x + 10., 5.),
+                    line(x + 5., 11., x + 5., 16.),
+                ]);
             }
             out.extend([
-                box_part(Geometry::Round, 1., 12., 30., 9., &light, color),
-                line(6., 16.5, 26., 16.5),
-                line(6., 16.5, 9., 14.),
-                line(26., 16.5, 23., 19.),
-                line(16., 21., 16., 25.),
-                body(11., 25., 10., 6.),
+                box_part(Geometry::Round, 1., 16., 30., 14., &light, color),
+                line(6., 21., 26., 21.),
+                line(22., 18., 26., 21.),
+                line(6., 25., 26., 25.),
+                line(6., 25., 10., 28.),
             ]);
         }
         "hypervisor" => {
@@ -115,19 +143,29 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
             out.extend([port(1., 11., 2., 9.), port(29., 11., 2., 9.)]);
         }
         "database" => {
-            out.push(ellipse(5., 21., 22., 8.));
-            out.push(box_part(Geometry::Box, 5., 7., 22., 18., &light, "none"));
+            for y in [23., 15., 7.] {
+                out.extend([
+                    ellipse(5., y, 22., 7.),
+                    box_part(Geometry::Box, 5., y - 4.5, 22., 8., &light, "none"),
+                ]);
+            }
             out.extend([
-                line(5., 7., 5., 25.),
-                line(27., 7., 27., 25.),
-                ellipse(5., 3., 22., 8.),
+                line(5., 6., 5., 27.),
+                line(27., 6., 27., 27.),
+                ellipse(5., 2., 22., 7.),
             ]);
         }
         "volume" => {
-            for i in [0., 4., 8.] {
-                out.push(body(10. - i, 3. + i, 20., 17.));
-            }
-            out.push(line(6., 16., 18., 16.));
+            out.extend([
+                ellipse(2., 16., 28., 12.),
+                box_part(Geometry::Box, 2., 10., 28., 12., &light, "none"),
+                line(2., 10., 2., 22.),
+                line(30., 10., 30., 22.),
+                ellipse(2., 4., 28., 12.),
+                line(16., 10., 16., 4.),
+                line(16., 10., 27., 13.5),
+                line(27., 13.5, 27., 25.5),
+            ]);
         }
         "lun" => {
             out.push(ellipse(3., 3., 26., 26.));
@@ -140,17 +178,16 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
             ]);
         }
         "datastore" => {
+            // Wide storage cylinder with the same guest-window motif as VM.
             out.extend([
-                line(7., 9., 7., 13.),
-                line(25., 9., 25., 13.),
-                line(7., 13., 25., 13.),
-                line(16., 13., 16., 17.),
-                body(2., 3., 10., 6.),
-                body(20., 3., 10., 6.),
-                body(4., 17., 24., 12.),
-                line(4., 23., 28., 23.),
-                port(7., 19., 4., 2.),
-                port(7., 25., 4., 2.),
+                ellipse(2., 18., 23., 9.),
+                box_part(Geometry::Box, 2., 6.5, 23., 16., &light, "none"),
+                line(2., 6.5, 2., 22.5),
+                line(25., 6.5, 25., 22.5),
+                ellipse(2., 2., 23., 9.),
+                box_part(Geometry::Box, 12., 15., 15., 12., "#FFFFFF", color),
+                box_part(Geometry::Box, 16., 19., 15., 12., "#FFFFFF", color),
+                line(16., 23., 31., 23.),
             ]);
         }
         "share" => {
@@ -182,9 +219,22 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
             ]);
         }
         "ap" => {
-            out.push(ellipse(4., 4., 24., 24.));
-            out.push(ellipse(9., 9., 14., 14.));
-            out.push(box_part(Geometry::Oval, 14., 14., 4., 4., color, "none"));
+            for sign in [-1., 1.] {
+                for r in [7., 13.] {
+                    let x = 16. + sign * r;
+                    let edge = x - sign * r * 0.32;
+                    out.extend([
+                        line(edge, 12. - r * 0.72, x, 12. - r * 0.3),
+                        line(x, 12. - r * 0.3, x, 12. + r * 0.3),
+                        line(x, 12. + r * 0.3, edge, 12. + r * 0.72),
+                    ]);
+                }
+            }
+            out.extend([
+                box_part(Geometry::Oval, 13.5, 9.5, 5., 5., color, "none"),
+                line(16., 14., 16., 24.),
+                box_part(Geometry::Round, 5., 24., 22., 6., &light, color),
+            ]);
         }
         "pc" => {
             out.extend([
@@ -204,12 +254,17 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
         }
         "lb" => {
             out.extend([
-                body(11., 2., 10., 8.),
-                line(16., 10., 16., 16.),
-                line(5., 16., 27., 16.),
+                ellipse(12., 1., 8., 8.),
+                line(5., 12., 27., 12.),
+                line(16., 9., 16., 12.),
             ]);
             for x in [1., 12., 23.] {
-                out.extend([line(x + 4., 16., x + 4., 22.), body(x, 22., 8., 7.)]);
+                out.extend([
+                    line(x + 4., 12., x + 4., 20.),
+                    line(x + 1., 17., x + 4., 20.),
+                    line(x + 7., 17., x + 4., 20.),
+                    body(x, 23., 8., 7.),
+                ]);
             }
         }
         "ups" => {

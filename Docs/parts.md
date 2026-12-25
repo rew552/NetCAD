@@ -58,7 +58,7 @@
 | [Microsoft Hyper-V](../resources/libraries/Microsoft_Hyper-V.ncadlib) | `Hyper-V 構成`、`SET` | 外部 4 構成と内部・プライベート。VM を追加するときに接続する仮想スイッチを選択 |
 | [NetApp ONTAP](../resources/libraries/NetApp_ONTAP.ncadlib) | `ONTAP 構成`、`LIF` | 2 ノードと NAS LIF、NFS・SMB、iSCSI・FC、FAS8700 と DS224C の物理配線 |
 
-「ONTAP ノード」や「SVM」を増設するときは「ONTAP クラスター」または「ONTAP 2ノード構成」を選びます。汎用の「ストレージ」では、SAS コントローラー、ボリューム、LUN、iSCSI ターゲットが追加候補に出ます。
+「ONTAP ノード」や「SVM」を増設するときは「ONTAP クラスター」または「ONTAP 2ノード構成」を選びます。汎用の「ストレージ」ではボリューム、LUN、iSCSI ターゲットが追加候補に出ます。物理構成図の「IP ストレージ」にはコントローラー A・B それぞれの LAN と管理ポートがあります。SAS コントローラーの増設もこちらから行えます。
 
 ### ESXi の内部を描く
 
