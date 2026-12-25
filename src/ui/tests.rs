@@ -1120,6 +1120,122 @@ fn property_buttons_do_not_discard_ime_preedit() {
 }
 
 #[test]
+fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
+    for action in ["新規", "保存", "閉じる"] {
+        let mut app = App::default();
+        let ctx = Context::default();
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("編集中.ncad");
+        app.ws.save_as(&file, None).unwrap();
+        enter_property_text(&mut app, &ctx, "本社");
+        let open = label_position(&mut app, &ctx, "開く", |p| p.y < 55.);
+        click_label(&mut app, &ctx, "▼", |p| {
+            p.y < 55. && (0.0..57.).contains(&(p.x - open.x))
+        });
+        label_position(&mut app, &ctx, "作例を見る", |_| true);
+        assert!(!app.ws.dirty());
+        if action == "閉じる" {
+            close_window(&mut app, &ctx);
+        } else {
+            click_label(&mut app, &ctx, action, |p| p.y < 55.);
+        }
+        assert!(!app.quitting);
+        assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "本社");
+        if action == "保存" {
+            assert_eq!(
+                storage::read(&file).unwrap().0.sheets[0]
+                    .cell(pt(0, 0))
+                    .unwrap()
+                    .text,
+                "本社"
+            );
+        } else {
+            assert!(matches!(app.dialog, Some(Dialog::Unsaved(_))));
+        }
+    }
+}
+
+#[test]
+fn hiding_drawings_commits_the_selected_wires_properties() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.prefs.mode = Mode::Logical;
+    app.connect(
+        Endpoint::free(3, 3),
+        Endpoint::free(13, 3),
+        PathMode::Orthogonal,
+    );
+    let pos = label_position(&mut app, &ctx, "VLAN ID", |p| p.x > 1100.);
+    click(&mut app, &ctx, pos + vec2(67., 0.));
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("123".into())]);
+    click_label(&mut app, &ctx, "図形 0   配線 1", |p| p.y > 820.);
+    assert!(app.view.hide_drawings);
+    assert_eq!(app.sheet().links[0].attrs["vlan"], "123");
+}
+
+#[test]
+fn sheet_context_menu_never_copies_a_stale_cell_or_drops_a_draft() {
+    use eg::{Event::Ime, ImeEvent::*};
+    for ime in [false, true] {
+        let mut app = App::default();
+        let ctx = Context::default();
+        if ime {
+            enter_property_text(&mut app, &ctx, "本社");
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Ime(Enabled), Ime(Preedit("かいせん".into()))],
+            );
+        } else {
+            enter_property_text(&mut app, &ctx, &"x".repeat(32768));
+        }
+        let duplicate = |app: &mut App| {
+            let pos = label_position(app, &ctx, "Sheet1", |p| p.y > 790.);
+            for pressed in [true, false] {
+                draw_ui(
+                    app,
+                    &ctx,
+                    vec![
+                        eg::Event::PointerMoved(pos),
+                        eg::Event::PointerButton {
+                            pos,
+                            button: eg::PointerButton::Secondary,
+                            pressed,
+                            modifiers: Default::default(),
+                        },
+                    ],
+                );
+            }
+            click_label(app, &ctx, "複製", |p| p.y > 630.);
+        };
+        duplicate(&mut app);
+        assert_eq!(app.edit().doc().sheets.len(), 1);
+        assert!(ctx.wants_keyboard_input());
+        let value = if ime {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Ime(Commit("回線".into())), Ime(Disabled)],
+            );
+            "本社回線".to_string()
+        } else {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![pressed(eg::Key::Backspace, eg::Modifiers::NONE)],
+            );
+            "x".repeat(32767)
+        };
+        duplicate(&mut app);
+        assert_eq!(app.edit().doc().sheets.len(), 2);
+        for sheet in &app.edit().doc().sheets {
+            assert_eq!(sheet.cell(pt(0, 0)).unwrap().text, value);
+        }
+    }
+}
+
+#[test]
 fn preedit_in_a_property_blocks_close_until_commit_and_drop_offers_to_save() {
     use eg::{Event::Ime, ImeEvent::*};
     let mut app = App::default();

@@ -15,15 +15,21 @@ pub(in crate::ui) enum AfterEdit {
     Open,
     Request(Next),
     Export(&'static str),
-    SelectSheet(Id),
+    Sheet(Box<Command>),
+    RenameSheet(Id, String),
     AddSheet,
     ToggleInspector,
+    ToggleDrawings,
     Mode(Mode),
     History(bool),
     Legend,
 }
 
 impl AfterEdit {
+    pub(in crate::ui) fn sheet(ui: &Ui, command: Command) {
+        Self::Sheet(Box::new(command)).queue(ui);
+    }
+
     pub(in crate::ui) fn queue(self, ui: &Ui) {
         ui.data_mut(|d| d.get_temp_mut_or_default::<Finish>(finish_id()).action = Some(self));
     }
@@ -150,9 +156,11 @@ impl App {
                 AfterEdit::Open => self.open_dialog(),
                 AfterEdit::Request(next) => self.request(next),
                 AfterEdit::Export(ext) => self.export(ctx, ext),
-                AfterEdit::SelectSheet(id) => {
-                    self.exec(Command::SelectSheet { id });
+                AfterEdit::Sheet(command) => {
+                    self.exec(*command);
                 }
+                AfterEdit::RenameSheet(id, name) => self.modal(Dialog::Rename(id, name)),
+                AfterEdit::ToggleDrawings => self.toggle_drawings(),
                 AfterEdit::AddSheet => self.add_sheet(),
                 AfterEdit::ToggleInspector => self.prefs.right ^= true,
                 AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
@@ -188,10 +196,12 @@ fn choice_field(
             composing: false,
         });
     let paused = id.with("resume-after-preview");
-    if ui.data(|d| d.get_temp::<bool>(paused) == Some(true))
-        && !hold_editor(ui.ctx())
-        && ui.memory(|m| m.allows_interaction(ui.layer_id()))
-    {
+    let suspended = ui.data(|d| d.get_temp::<bool>(paused) == Some(true));
+    let leaving = ui.input(|i| close_requested(i) || !i.raw.dropped_files.is_empty())
+        || (suspended || ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id)))
+            && ui.data(|d| d.get_temp::<Finish>(finish_id()).is_some());
+    let hold = hold_editor(ui.ctx()) && !leaving;
+    if suspended && !hold && (leaving || ui.memory(|m| m.allows_interaction(ui.layer_id()))) {
         ui.data_mut(|d| d.remove::<bool>(paused));
         ui.memory_mut(|m| m.request_focus(id));
     }
@@ -200,7 +210,7 @@ fn choice_field(
         ime_input(ui.ctx(), id, &mut composing);
     }
     let mut save = None;
-    let leaving = ui.input(|i| {
+    ui.input(|i| {
         if focused {
             for event in &i.events {
                 match event {
@@ -222,7 +232,6 @@ fn choice_field(
                 }
             }
         }
-        close_requested(i) || !i.raw.dropped_files.is_empty()
     });
     let preedit = if composing {
         eg::text_edit::TextEditState::load(ui.ctx(), id)
@@ -276,7 +285,7 @@ fn choice_field(
     if composing {
         hold_ime_focus(&response, preedit);
     }
-    if hold_editor(ui.ctx()) {
+    if hold && save.is_none() {
         if response.lost_focus() || response.has_focus() {
             ui.data_mut(|data| {
                 data.insert_temp(id, Draft { value, composing });
@@ -285,8 +294,8 @@ fn choice_field(
         }
         return None;
     }
-    let finish = (focused || response.lost_focus())
-        && (save.is_some() || leaving || ui.data(|d| d.get_temp::<Finish>(finish_id()).is_some()));
+    let finish = (focused || response.lost_focus() || suspended) && (save.is_some() || leaving)
+        || response.lost_focus() && eg::Popup::is_any_open(ui.ctx());
     if finish {
         let draft = (composing || value != base).then(|| {
             (

@@ -478,7 +478,7 @@ impl App {
                                 .clicked()
                             {
                                 ui.close();
-                                AfterEdit::SelectSheet(sheet.id).queue(ui);
+                                AfterEdit::sheet(ui, Command::SelectSheet { id: sheet.id });
                             }
                         }
                     });
@@ -537,36 +537,45 @@ impl App {
                                     );
                                 }
                                 if r.clicked() {
-                                    AfterEdit::SelectSheet(s.id).queue(ui);
+                                    AfterEdit::sheet(ui, Command::SelectSheet { id: s.id });
                                 }
                                 // The previous click can have landed in a different panel.
                                 if active && r.double_clicked() {
-                                    self.modal(Dialog::Rename(s.id, s.name.clone()));
+                                    AfterEdit::RenameSheet(s.id, s.name.clone()).queue(ui);
                                 }
                                 r.context_menu(|ui| {
                                     if menu(ui, "名前を変更", "") {
-                                        self.modal(Dialog::Rename(s.id, s.name.clone()));
+                                        AfterEdit::RenameSheet(s.id, s.name.clone()).queue(ui);
                                     }
                                     if menu(ui, "複製", "") {
-                                        self.exec(Command::DuplicateSheet { id: s.id });
+                                        AfterEdit::sheet(ui, Command::DuplicateSheet { id: s.id });
                                     }
                                     if i > 0 && menu(ui, "左へ移動", "") {
-                                        self.exec(Command::ReorderSheet {
-                                            id: s.id,
-                                            index: i - 1,
-                                        });
+                                        AfterEdit::sheet(
+                                            ui,
+                                            Command::ReorderSheet {
+                                                id: s.id,
+                                                index: i - 1,
+                                            },
+                                        );
                                     }
                                     if i + 1 < doc.sheets.len() && menu(ui, "右へ移動", "") {
-                                        self.exec(Command::ReorderSheet {
-                                            id: s.id,
-                                            index: i + 1,
-                                        });
+                                        AfterEdit::sheet(
+                                            ui,
+                                            Command::ReorderSheet {
+                                                id: s.id,
+                                                index: i + 1,
+                                            },
+                                        );
                                     }
                                     if menu(ui, "削除", "") {
-                                        self.exec(Command::DeleteSheet {
-                                            id: s.id,
-                                            confirm: false,
-                                        });
+                                        AfterEdit::sheet(
+                                            ui,
+                                            Command::DeleteSheet {
+                                                id: s.id,
+                                                confirm: false,
+                                            },
+                                        );
                                     }
                                 });
                             }
@@ -716,7 +725,7 @@ impl App {
             });
         });
         if toggle {
-            self.toggle_drawings();
+            AfterEdit::ToggleDrawings.queue(ui);
         }
     }
 }
