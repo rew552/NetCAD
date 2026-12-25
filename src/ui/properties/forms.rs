@@ -13,6 +13,7 @@ struct Draft {
 pub(in crate::ui) enum AfterEdit {
     Save(bool),
     Open,
+    Recovery,
     Request(Next),
     Export(&'static str),
     Sheet(Box<Command>),
@@ -154,6 +155,11 @@ impl App {
                     self.save(as_new);
                 }
                 AfterEdit::Open => self.open_dialog(),
+                AfterEdit::Recovery => {
+                    if self.commit_text() {
+                        self.modal(Dialog::Recovery);
+                    }
+                }
                 AfterEdit::Request(next) => self.request(next),
                 AfterEdit::Export(ext) => self.export(ctx, ext),
                 AfterEdit::Sheet(command) => {

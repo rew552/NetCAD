@@ -118,6 +118,7 @@ fn reversing_a_bent_wire_preserves_the_actual_path_and_taps() {
         (pt(19, 14), vec![]),
         (pt(19, 14), vec![pt(6, 4), pt(6, 2), pt(19, 2)]),
         (pt(3, 4), vec![pt(13, 4), pt(13, 12), pt(3, 12)]),
+        (pt(3, 4), vec![pt(13, 12)]),
     ] {
         let mut e = Editor::new();
         let mut wire = Link::new(Endpoint::free(3, 4), Endpoint::Free { at: end });
@@ -137,8 +138,11 @@ fn reversing_a_bent_wire_preserves_the_actual_path_and_taps() {
         wire.route.via.reverse();
         wire.route.points.reverse();
         let expected = wire.route.clone();
-        // CLI clients may omit the calculated points.
-        wire.route.points.clear();
+        // Only the reversed points distinguish a loop with a single
+        // waypoint. Other reversals work even if a client omits the path.
+        if wire.route.via.len() != 1 {
+            wire.route.points.clear();
+        }
         e.apply(&[UpdateLink { link: wire }]).unwrap();
         assert_eq!(e.sheet().link(id).unwrap().route, expected);
         assert_eq!(e.sheet().links[1].route, branch);

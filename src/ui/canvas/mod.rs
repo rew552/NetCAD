@@ -460,7 +460,12 @@ impl App {
                     self.view.offset -= scroll / map.zoom;
                 }
             }
-            if self.view.inline.is_none() && self.view.drop.is_none() {
+            // A click dismissing the examples menu must not change the
+            // selection while the inspector is holding its original draft.
+            if self.view.inline.is_none()
+                && self.view.drop.is_none()
+                && !properties::forms::hold_editor(ui.ctx())
+            {
                 self.pointer(ui, &response, map, &scene, pos);
             }
             if let Some(pos) = self.view.primary.end

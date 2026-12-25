@@ -254,7 +254,7 @@ impl App {
                         .clicked()
                     {
                         ui.close();
-                        self.modal(Dialog::Recovery);
+                        AfterEdit::Recovery.queue(ui);
                     }
                 });
                 let hold = !composing

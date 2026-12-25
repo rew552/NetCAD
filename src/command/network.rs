@@ -161,10 +161,15 @@ impl Sheet {
                 .ok_or_else(|| Error::invalid("リンクが見つかりません"))?;
             ensure!(!old.locked && !link.locked, "リンクがロックされています");
             let reverse_via = old.route.via.iter().rev().eq(&link.route.via);
-            // A closed wire can only signal reversal through its waypoints.
+            // A closed wire can have identical ends and just one waypoint.
+            // Accept an exact reversal as a signal, never as a new route.
+            let reversed_loop = reverse_via
+                && (old.route.via != link.route.via
+                    || old.route.points != link.route.points
+                        && old.route.points.iter().rev().eq(&link.route.points));
             let reversed = old.start == link.end
                 && old.end == link.start
-                && (old.start != old.end || (reverse_via && old.route.via != link.route.via));
+                && (old.start != old.end || reversed_loop);
             if reversed && old.mode == link.mode && reverse_via {
                 // Swapping the ends is not a request for a different elbow.
                 // Only the editor's previously resolved route is trusted.

@@ -1121,11 +1121,17 @@ fn property_buttons_do_not_discard_ime_preedit() {
 
 #[test]
 fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
-    for action in ["新規", "保存", "閉じる"] {
+    for action in ["新規", "保存", "閉じる", "自動復旧データ…", "別セル"] {
         let mut app = App::default();
         let ctx = Context::default();
         let dir = tempdir().unwrap();
         let file = dir.path().join("編集中.ncad");
+        if action == "自動復旧データ…" {
+            let mut recovery = storage::Recovery::create(dir.path()).unwrap();
+            recovery.write(&Document::default()).unwrap();
+            drop(recovery);
+            (app.local, app.prefs) = Local::init(dir.path().to_owned()).unwrap();
+        }
         app.ws.save_as(&file, None).unwrap();
         enter_property_text(&mut app, &ctx, "本社");
         let open = label_position(&mut app, &ctx, "開く", |p| p.y < 55.);
@@ -1136,12 +1142,25 @@ fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
         assert!(!app.ws.dirty());
         if action == "閉じる" {
             close_window(&mut app, &ctx);
+        } else if action == "別セル" {
+            let pos = app.view.map.unwrap().point(pt(11, 12));
+            click(&mut app, &ctx, pos);
+            assert_eq!(app.cursor, pt(0, 0));
+            click_label(&mut app, &ctx, "保存", |p| p.y < 55.);
+        } else if action == "自動復旧データ…" {
+            click_label(&mut app, &ctx, action, |p| p.y > 33.);
+            assert!(matches!(app.dialog, Some(Dialog::Recovery)));
+            click_label(&mut app, &ctx, "開く", |p| p.y > 200.);
+            assert!(matches!(
+                app.dialog,
+                Some(Dialog::Unsaved(Next::Recover(_)))
+            ));
         } else {
             click_label(&mut app, &ctx, action, |p| p.y < 55.);
         }
         assert!(!app.quitting);
         assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "本社");
-        if action == "保存" {
+        if matches!(action, "保存" | "別セル") {
             assert_eq!(
                 storage::read(&file).unwrap().0.sheets[0]
                     .cell(pt(0, 0))
