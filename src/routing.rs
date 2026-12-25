@@ -304,15 +304,22 @@ impl Map {
             .iter()
             .map(|&side| (side, side))
             .chain([(x, y.opposite()), (y, x.opposite())])
-            .map(|(first, last)| {
-                // For an odd span both middle grid points are equally central.
-                // Pick the nearer one so opposite approaches can stay separate.
+            .flat_map(|(first, last)| {
+                // On odd spans choose the nearer centre. Even spans share
+                // one centre, so try its neighbour on the incoming side too.
                 let high = if last.horizontal() {
                     a.x > b.x
                 } else {
                     a.y > b.y
                 };
-                (first, last, (last.length(to.bounds) + i32::from(high)) / 2)
+                let length = last.length(to.bounds);
+                let mid = (length + i32::from(high)) / 2;
+                let adjacent = (length >= 4 && length % 2 == 0).then_some((
+                    first,
+                    last,
+                    mid + if high { 1 } else { -1 },
+                ));
+                std::iter::once((first, last, mid)).chain(adjacent)
             });
         // Project both edges of the new component onto the facing side of a
         // wide switch. More adapters can then avoid a crowded central lane.

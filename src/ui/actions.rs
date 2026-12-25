@@ -61,31 +61,33 @@ pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
             (at.y - end.y).abs().max(1),
         );
     }
+    // A fixed-width drop should leave the centre of each long edge on the
+    // grid. The explicit drag above always wins, including odd widths.
     let (w, h) = match tool {
         Tool::Draw(Kind::Device) => (6, 2),
         Tool::Draw(Kind::Region) => (12, 8),
         Tool::Draw(Kind::Segment) => (12, 1),
         Tool::Draw(Kind::Legend) => (1, 1),
         Tool::Draw(Kind::Text) => (4, 1),
-        Tool::Asset(_) => (3, 3),
+        Tool::Asset(_) => (4, 4),
         Tool::AutoShape(shape) => match shape {
             AutoShape::LeftBrace
             | AutoShape::RightBrace
             | AutoShape::LeftBracket
-            | AutoShape::RightBracket => (1, 5),
-            AutoShape::UpArrow | AutoShape::DownArrow | AutoShape::UpDownArrow => (3, 5),
+            | AutoShape::RightBracket => (2, 5),
+            AutoShape::UpArrow | AutoShape::DownArrow | AutoShape::UpDownArrow => (4, 5),
             _ if matches!(
                 shape.group(),
                 "数式記号" | "ボタンと目印" | "記号とイラスト"
             ) =>
             {
-                (3, 3)
+                (4, 4)
             }
-            _ if shape.group() == "吹き出し" => (7, 4),
+            _ if shape.group() == "吹き出し" => (8, 4),
             _ if shape.office().starts_with("star") => (4, 4),
-            _ => (5, 3),
+            _ => (6, 3),
         },
-        _ => (5, 3),
+        _ => (6, 3),
     };
     rect(at.x, at.y, w, h)
 }

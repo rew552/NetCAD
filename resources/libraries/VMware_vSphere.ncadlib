@@ -90,7 +90,7 @@
         "id": "1177c599-52b2-5219-a853-35f5b89459d5", "name": "標準 vSwitch",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "04ea8370-cfeb-5089-a8c2-f0b1208876ac","kind": "device","name": "vSwitch0","bounds": {"x": 0,"y": 0,"w": 15,"h": 4},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "vswitch","container": true}
+        {"id": "04ea8370-cfeb-5089-a8c2-f0b1208876ac","kind": "device","name": "vSwitch0","bounds": {"x": 0,"y": 0,"w": 16,"h": 4},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "vswitch","container": true}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["04ea8370-cfeb-5089-a8c2-f0b1208876ac"]
@@ -104,7 +104,7 @@
         "id": "cede69e2-bd58-5077-ad7e-f75e8df1ab16", "name": "ポートグループ",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "200dd48b-6341-5190-9b14-514c30a36cd7","kind": "device","name": "PG-業務","bounds": {"x": 0,"y": 0,"w": 11,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
+        {"id": "200dd48b-6341-5190-9b14-514c30a36cd7","kind": "device","name": "PG-業務","bounds": {"x": 0,"y": 0,"w": 12,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["200dd48b-6341-5190-9b14-514c30a36cd7"]
@@ -160,7 +160,7 @@
         "id": "794d7d01-709e-5b0f-898b-86b99e7d5d89", "name": "分散ポートグループ",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "b8b71b84-1176-5e3c-a5bb-40de1d4a96ab","kind": "device","name": "dPG-業務","bounds": {"x": 0,"y": 0,"w": 13,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
+        {"id": "b8b71b84-1176-5e3c-a5bb-40de1d4a96ab","kind": "device","name": "dPG-業務","bounds": {"x": 0,"y": 0,"w": 14,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["b8b71b84-1176-5e3c-a5bb-40de1d4a96ab"]
@@ -216,7 +216,7 @@
         "id": "32286d0e-d861-58f5-a617-f6e9aaf331d0", "name": "仮想 NIC",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "6197315d-4638-5374-952b-59527af93052","kind": "device","name": "vNIC0","bounds": {"x": 0,"y": 0,"w": 9,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
+        {"id": "6197315d-4638-5374-952b-59527af93052","kind": "device","name": "vNIC0","bounds": {"x": 0,"y": 0,"w": 10,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["6197315d-4638-5374-952b-59527af93052"]

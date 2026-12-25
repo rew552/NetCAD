@@ -2345,6 +2345,32 @@ fn new_legend_previews_only_checked_rows_and_places_in_one_undo_step() {
 }
 
 #[test]
+fn palette_default_width_centres_on_a_grid_line_but_a_drag_sets_the_exact_size() {
+    let at = pt(3, 4);
+    for tool in [
+        Kind::Rectangle,
+        Kind::RoundRect,
+        Kind::Ellipse,
+        Kind::Line,
+        Kind::Arrow,
+        Kind::Text,
+        Kind::Region,
+        Kind::Device,
+        Kind::Segment,
+    ]
+    .into_iter()
+    .map(Tool::Draw)
+    .chain(AutoShape::ALL.iter().copied().map(Tool::AutoShape))
+    .chain([Tool::Asset(Id::new_v4())])
+    {
+        let r = actions::bounds(tool, at, None);
+        assert_eq!(r.w % 2, 0, "{tool:?}");
+        assert_eq!(r, actions::bounds(tool, at, Some(at)));
+        assert_eq!(actions::bounds(tool, at, Some(pt(10, 7))), rect(3, 4, 7, 3));
+    }
+}
+
+#[test]
 fn shape_gallery_and_search_create_sized_editable_objects_and_remember_the_preset() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
@@ -2819,7 +2845,7 @@ fn quick_drag_from_gallery_places_once_and_closes_overlay() {
         assert_eq!(app.sheet().shapes.len(), 1, "{frames} frames");
         let s = &app.sheet().shapes[0];
         assert_eq!(s.kind, Kind::Rectangle);
-        assert_eq!(s.bounds.origin(), pt(22, 12), "{frames} frames");
+        assert_eq!(s.bounds, rect(22, 12, 6, 3), "{frames} frames");
         assert!(app.view.drop.is_none() && app.view.drag.is_none());
         assert!(!eg::Popup::is_id_open(&ctx, eg::Id::new("shape-gallery")));
     }

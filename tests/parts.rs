@@ -136,7 +136,7 @@ fn server_card_template_and_individual_modules_have_matching_compact_dimensions(
         assert_eq!(s.bounds.w, s.min_size(None).x);
         assert!(root.content_area().encloses(s.bounds));
     }
-    assert_eq!(p.bounds().w, 21);
+    assert_eq!(p.bounds().w, 22);
 }
 
 #[test]
@@ -302,6 +302,7 @@ fn all_bundled_parts_can_be_placed_and_saved_independently() {
         48
     );
     for p in &lib.parts {
+        assert_eq!(p.bounds().w % 2, 0, "default width of {}", p.name());
         let mut e = Editor::new();
         let id = place(&mut e, p, pt(2, 3), None);
         assert_eq!(
@@ -1142,9 +1143,10 @@ fn adjacent_guests_reach_the_same_switch_in_separate_lanes() {
         assert_eq!(e.sheet().link(first.id).unwrap(), &first);
         let left = &first.route.points;
         let right = &e.sheet().links.last().unwrap().route.points;
-        assert_eq!(
-            (left.len(), right.len()),
-            (3, 3),
+        // With centred even-width adapters a straight run is possible.
+        // Off-centre pairs can still need one bend, never a detour.
+        assert!(
+            [left, right].iter().all(|p| (2..=3).contains(&p.len())),
             "{name}: {left:?} / {right:?}"
         );
         assert!(
