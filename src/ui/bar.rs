@@ -678,9 +678,18 @@ impl App {
                     Tool::Select if self.port.is_some() => {
                         "ドラッグで配線   Alt+ドラッグでポートを移動   F2 で名前を編集"
                     }
-                    Tool::Select if !self.selection.ids().is_empty() => {
-                        "ドラッグで移動   Ctrl / Shift+クリックで複数選択   F2 で編集"
+                    Tool::Select if matches!(self.view.drag, Some(canvas::Gesture::Move(_))) => {
+                        match ui.input(|i| (i.modifiers.ctrl || i.modifiers.command, i.modifiers.shift)) {
+                            (true, true) => "縦横に固定してコピー   Esc で中止",
+                            (true, false) => "離してコピー   Shift で縦横に固定   Esc で中止",
+                            (false, true) => "縦横に固定して移動   Ctrl でコピー   Esc で中止",
+                            (false, false) => "離して移動   Ctrl でコピー   Shift で縦横に固定",
+                        }
                     }
+                    Tool::Select if self.single().is_some_and(|id| s.link(id).is_ok() || s.cable(id).is_ok()) =>
+                        "Ctrl+ドラッグで線をコピー   端点をドラッグして接続",
+                    Tool::Select if !self.selection.ids().is_empty() =>
+                        "Ctrl+ドラッグでコピー   Shift で縦横に固定   F2 で編集",
                     Tool::Select => {
                         "文字入力で編集   ドラッグで範囲選択   Alt+ドラッグで図形を選択"
                     }

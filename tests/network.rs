@@ -31,6 +31,162 @@ fn check_orthogonal(ps: &[Point]) {
 }
 
 #[test]
+fn explicit_wire_copy_keeps_path_and_style_but_only_reconnects_included_targets() {
+    let mut e = Editor::new();
+    let a = dev("SW-01", 5, 2);
+    let b = dev("SW-02", 16, 23);
+    e.apply(&[
+        add(&a),
+        add(&b),
+        row(a.id, Side::Bottom, 2),
+        row(b.id, Side::Top, 2),
+    ])
+    .unwrap();
+    let mut wire = Link::new(
+        port(e.sheet().shape(a.id).unwrap(), 1),
+        port(e.sheet().shape(b.id).unwrap(), 0),
+    );
+    wire.name = "ストレージ系".into();
+    wire.relation = Relation::Network;
+    wire.preset = Some(
+        e.doc()
+            .presets
+            .iter()
+            .find(|p| p.name == "管理系")
+            .unwrap()
+            .id,
+    );
+    wire.attrs.insert("vlan".into(), "100".into());
+    wire.arrow = true;
+    wire.route.via = vec![pt(8, 15), pt(17, 15)];
+    e.apply(&[link(&wire)]).unwrap();
+    let original = e.sheet().link(wire.id).unwrap().clone();
+    let before = e.snapshot();
+    for include_source in [false, true] {
+        let ids = if include_source {
+            vec![a.id, wire.id]
+        } else {
+            vec![wire.id]
+        };
+        let data = e.sheet().copy(&Selection::objects(ids)).unwrap();
+        let delta = pt(32, 1);
+        let to = data.area.origin().shifted(delta);
+        e.apply(&[Paste {
+            data: Box::new(data),
+            to,
+        }])
+        .unwrap();
+        assert_eq!(e.sheet().link(wire.id).unwrap(), &original);
+        let copy = &e.sheet().links[1];
+        assert_ne!(copy.id, wire.id);
+        let mut expected = original.clone();
+        expected.id = copy.id;
+        for p in expected
+            .route
+            .points
+            .iter_mut()
+            .chain(&mut expected.route.via)
+        {
+            *p = p.shifted(delta);
+        }
+        expected.start = if include_source {
+            port(&e.sheet().shapes[2], 1)
+        } else {
+            Endpoint::Free {
+                at: expected.route.points[0],
+            }
+        };
+        expected.end = Endpoint::Free {
+            at: *expected.route.points.last().unwrap(),
+        };
+        assert_eq!(copy, &expected);
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+    // Copying just the device or a cell area must never pull in a dangling cable.
+    for selection in [
+        Selection::objects(vec![a.id]),
+        Selection::cells(rect(0, 0, 13, 18)),
+    ] {
+        assert!(e.sheet().copy(&selection).unwrap().content.links.is_empty());
+    }
+}
+
+#[test]
+fn moving_a_cut_wire_only_disconnects_outside_targets_after_confirmation() {
+    let mut e = Editor::new();
+    let s = dev("SW-01", 1, 1);
+    e.apply(&[add(&s), row(s.id, Side::Bottom, 2)]).unwrap();
+    let l = Link::new(
+        port(e.sheet().shape(s.id).unwrap(), 0),
+        Endpoint::free(2, 20),
+    );
+    e.apply(&[link(&l)]).unwrap();
+    let before = e.snapshot();
+    let source = e.sheet().id;
+    let cut = |confirm| Cut {
+        source,
+        selection: Selection::objects(vec![l.id]),
+        to: pt(12, 7),
+        confirm,
+    };
+    assert_eq!(
+        e.apply(&[cut(false)]).unwrap_err().code,
+        "confirmation_required"
+    );
+    assert_eq!(before, e.snapshot());
+    e.apply(&[cut(true)]).unwrap();
+    assert_eq!(e.sheet().link(l.id).unwrap().start, Endpoint::free(12, 7));
+    assert!(e.undo());
+    assert_eq!(before, e.snapshot());
+}
+
+#[test]
+fn copying_breakouts_and_branches_keeps_selected_taps_and_detaches_the_rest() {
+    let mut e = Editor::new();
+    let parent = Link::new(Endpoint::free(2, 4), Endpoint::free(32, 4));
+    e.apply(&[link(&parent)]).unwrap();
+    let mut fan = Breakout::new(pt(10, 12), Side::Bottom, 2, "100G", "25G").unwrap();
+    fan.input.end = e.sheet().links[0].tap_at(pt(10, 4)).unwrap();
+    let child = Link::new(
+        e.sheet().links[0].tap_at(pt(26, 4)).unwrap(),
+        Endpoint::free(26, 18),
+    );
+    fan.outputs[1].end = Endpoint::free(16, 17);
+    let id = fan.id;
+    e.apply(&[link(&child), AddBreakout { cable: fan }])
+        .unwrap();
+    for include_parent in [false, true] {
+        let ids = if include_parent {
+            vec![parent.id, child.id, id]
+        } else {
+            vec![child.id, id]
+        };
+        let selection = Selection::objects(ids);
+        let to = e
+            .sheet()
+            .selection_rect(&selection)
+            .unwrap()
+            .origin()
+            .shifted(pt(40, 5));
+        e.apply(&[Copy { selection, to }]).unwrap();
+        let new = &e.sheet().breakouts[1];
+        assert_eq!(new.junction, pt(50, 17));
+        assert_ne!(new.input.id, e.sheet().breakouts[0].input.id);
+        let branch = e.sheet().links.last().unwrap();
+        for (end, x) in [(&new.input.end, 50), (&branch.start, 66)] {
+            assert_eq!(e.sheet().resolve(end).unwrap().0, pt(x, 9));
+            assert_eq!(
+                end.tap_link(),
+                include_parent.then(|| e.sheet().links[2].id)
+            );
+        }
+        e.doc().validate().unwrap();
+        assert!(e.undo());
+    }
+}
+
+#[test]
 fn adding_chassis_ports_reroutes_crossing_wires_but_keeps_open_lanes() {
     let mut e = Editor::new();
     let mut sw = Shape::new(Kind::Device, "SW", rect(5, 2, 18, 13));
@@ -1412,6 +1568,66 @@ fn example_trunk_clear_keeps_the_logical_path_and_removes_the_derived_title() {
     assert!(render::link_label(&d, &trunk).contains("トランク"));
     trunk.trunk.clear();
     assert!(!render::link_label(&d, &trunk).contains("トランク"));
+}
+
+#[test]
+fn storage_labels_between_adjacent_ports_and_lag_stay_on_their_own_cables() {
+    let mut e = Editor::new();
+    let a = dev("SW-01", 2, 1);
+    let b = dev("SW-02", 2, 15);
+    e.apply(&[
+        add(&a),
+        add(&b),
+        row(a.id, Side::Bottom, 8),
+        row(b.id, Side::Top, 8),
+    ])
+    .unwrap();
+    let storage = e
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "ストレージ系")
+        .unwrap()
+        .id;
+    let mut group = Shape::new(Kind::Lag, "LAG 1", rect(3, 9, 4, 2));
+    for i in 0..5 {
+        let mut l = Link::new(
+            port(e.sheet().shape(a.id).unwrap(), i),
+            port(e.sheet().shape(b.id).unwrap(), i),
+        );
+        if i < 3 {
+            group.members.push(l.id);
+        } else {
+            l.relation = Relation::Network;
+            l.preset = Some(storage);
+        }
+        e.apply(&[link(&l)]).unwrap();
+    }
+    e.apply(&[add(&group)]).unwrap();
+    let scene = render::render(e.sheet(), e.doc());
+    let mut labels = vec![];
+    for l in &e.sheet().links[3..] {
+        let item = scene.items.iter().find(|i| i.id == l.id).unwrap();
+        assert_eq!(link_text(&scene, l.id), "ストレージ系");
+        assert!(
+            item.parts
+                .iter()
+                .all(|p| p.name != "引き出し線" && p.name != "対応記号")
+        );
+        let r = item
+            .parts
+            .iter()
+            .find(|p| p.name == "配線ラベル")
+            .unwrap()
+            .frame;
+        let x = l.route.points[0].x as f32 * PITCH;
+        assert_eq!(r.mid().0, x);
+        assert!(r.x > x - 2. * PITCH && r.right() < x + 2. * PITCH);
+        assert!(r.y > 6. * PITCH && r.bottom() < 15. * PITCH);
+        assert!(marks(&e, group.id).0.iter().all(|frame| !frame.overlaps(r)));
+        labels.push(r);
+    }
+    assert!(!labels[0].overlaps(labels[1]));
 }
 
 #[test]

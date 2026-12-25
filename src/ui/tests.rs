@@ -1641,7 +1641,7 @@ fn selected_wire_highlight_does_not_cross_over_text() {
 }
 #[test]
 fn quit_shortcuts_confirm_focused_changes_and_save_preferences_on_clean_exit() {
-    for key in [eg::Key::Q, eg::Key::W] {
+    for key in [eg::Key::Q, eg::Key::W, eg::Key::F4] {
         let mut app = App::default();
         let dir = tempdir().unwrap();
         (app.local, app.prefs) = Local::init(dir.path().to_owned()).unwrap();

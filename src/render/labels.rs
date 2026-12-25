@@ -234,7 +234,7 @@ impl Layout {
 
     // A white text background may cover the selected span, never an adjacent
     // conductor or a bend. Look beyond the midpoint before using a leader.
-    fn inline(&self, spans: &[Span], dims: Frame) -> Option<Frame> {
+    fn on_line(&self, spans: &[Span], dims: Frame) -> Option<Frame> {
         for span in spans {
             let length = span.length();
             let reach = if span.a.0 == span.b.0 { dims.h } else { dims.w };
@@ -248,6 +248,9 @@ impl Layout {
                 }
             }
         }
+        None
+    }
+    fn beside(&self, spans: &[Span], dims: Frame) -> Option<Frame> {
         // On parallel vertical wires keep the text next to its wire. A
         // leader would obscure the route and resemble another connection.
         for span in spans
@@ -281,7 +284,10 @@ impl Layout {
 
     fn callout(&mut self, item: &mut Item, spans: &[Span], title: &str, key: &str, face: &Style) {
         let mark = label(11, true);
-        let badge = self.inline(spans, measure(key, 11));
+        let dims = measure(key, 11);
+        let badge = self
+            .on_line(spans, dims)
+            .or_else(|| self.beside(spans, dims));
         let mut at = badge.map_or_else(|| spans[0].at(0.5), Frame::mid);
         if badge.is_none() {
             // A short line can still carry a leader. Avoid attaching it at a junction.
@@ -358,10 +364,24 @@ impl Layout {
 }
 
 fn measure(text: &str, size: u8) -> Frame {
+    use unicode_width::UnicodeWidthChar;
+    // Full-width captions occupy one em per character. The general-purpose
+    // estimate reserves extra space for Latin fonts, enough to unnecessarily
+    // push a six-character name off a standard two-cell port pitch.
+    let width = text
+        .lines()
+        .map(|line| {
+            if line.chars().all(|c| c.width() == Some(2)) {
+                line.chars().count() as f32 * f32::from(size) + 8.
+            } else {
+                text_width(line, size) + 12.
+            }
+        })
+        .fold(0., f32::max);
     frame(
         0.,
         0.,
-        text_width(text, size) + 12.,
+        width,
         (f32::from(size) * 1.4 * text.lines().count().max(1) as f32).ceil() + 2.,
     )
 }
@@ -415,13 +435,27 @@ pub(super) fn place(
         let spans = segments(l);
         let mut face = label(13, false).with(&l.display_style(doc));
         face.wrap = Some(false);
-        let dims = measure(&title, face.size.unwrap_or(13));
-        if (dims.w <= 372. || l.trunk.is_empty())
-            && let Some(r) = layout.inline(&spans, dims)
-        {
-            layout.note(item, r, "配線ラベル", &title, &face);
-        } else {
-            layout.callout(item, &spans, &title, &format!("[{}]", i + 1), &face);
+        let size = face.size.unwrap_or(13);
+        let dims = measure(&title, size);
+        if dims.w <= 372. || l.trunk.is_empty() {
+            if let Some(r) = layout.on_line(&spans, dims) {
+                layout.note(item, r, "配線ラベル", &title, &face);
+                continue;
+            }
+            // Keep the purpose and VLAN (or speed and medium) together
+            // without splitting a value or changing the saved name.
+            if !title.contains('\n') && !l.name.contains("  ") && title.matches("  ").count() == 1 {
+                let stacked = title.replace("  ", "\n");
+                if let Some(r) = layout.on_line(&spans, measure(&stacked, size)) {
+                    layout.note(item, r, "配線ラベル", &stacked, &face);
+                    continue;
+                }
+            }
+            if let Some(r) = layout.beside(&spans, dims) {
+                layout.note(item, r, "配線ラベル", &title, &face);
+                continue;
+            }
         }
+        layout.callout(item, &spans, &title, &format!("[{}]", i + 1), &face);
     }
 }

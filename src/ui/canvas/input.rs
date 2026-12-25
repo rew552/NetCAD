@@ -1,5 +1,34 @@
 use super::*;
 use eg::{CursorIcon, PointerButton};
+
+// A button release and a modifier key-up may arrive in one redraw.
+fn pointer_modifiers(i: &eg::InputState) -> eg::Modifiers {
+    i.events
+        .iter()
+        .rev()
+        .find_map(|event| match event {
+            eg::Event::PointerButton {
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers,
+                ..
+            } => Some(*modifiers),
+            _ => None,
+        })
+        .unwrap_or(i.modifiers)
+}
+
+pub(super) fn drag_delta(at: Point, to: Point, mods: eg::Modifiers) -> Point {
+    let d = to.delta(at);
+    if !mods.shift {
+        d
+    } else if d.x.abs() >= d.y.abs() {
+        pt(d.x, 0)
+    } else {
+        pt(0, d.y)
+    }
+}
+
 impl App {
     fn fill_at(&self, m: Map, p: Pos2) -> Option<Rect> {
         let r = self.selection.range()?;
@@ -27,6 +56,8 @@ impl App {
         // A rapid drag can begin and end within the same redraw. Treat a
         // corner handle, a port, and the drawing tools consistently.
         let pos = release.map_or(pos, |(_, end)| end);
+        let mods = ui.input(pointer_modifiers);
+        let copy = mods.ctrl || mods.command;
         let drag_start = if r.drag_started() && !r.drag_started_by(PointerButton::Secondary) {
             Some(release.map_or_else(
                 || ui.input(|i| i.pointer.press_origin().unwrap_or(pos)),
@@ -76,6 +107,11 @@ impl App {
                         } else {
                             CursorIcon::ResizeNwSe
                         }
+                    }
+                    Hit::Object(_) | Hit::Segment(..) | Hit::Bend(..) | Hit::Junction(_)
+                        if copy =>
+                    {
+                        CursorIcon::Copy
                     }
                     Hit::Object(_) => CursorIcon::Move,
                     Hit::Segment(_, _) | Hit::Bend(_, _) | Hit::Junction(_) => CursorIcon::Grab,
@@ -129,22 +165,6 @@ impl App {
             match self.tool {
                 Tool::Pan => {}
                 Tool::Select => {
-                    // Keys may already be up when this frame processes the click.
-                    let mods = ui.input(|i| {
-                        i.events
-                            .iter()
-                            .rev()
-                            .find_map(|event| match event {
-                                eg::Event::PointerButton {
-                                    button: PointerButton::Primary,
-                                    pressed: false,
-                                    modifiers,
-                                    ..
-                                } => Some(*modifiers),
-                                _ => None,
-                            })
-                            .unwrap_or(i.modifiers)
-                    });
                     let before = self.target();
                     if let Some(id) = hit.id() {
                         let port = if let Hit::Port(_, p) = hit {
@@ -180,12 +200,19 @@ impl App {
             } else if let Some((axis, n)) = self.header_at(m, start) {
                 Gesture::Header(axis, n)
             } else {
-                self.start_drag(m, scene, start, ui.input(|i| i.modifiers))
+                self.start_drag(m, scene, start, mods)
             };
             self.view.drag = Some(drag);
         }
         if let Some(op) = self.view.drag.clone() {
             match op {
+                Gesture::Move(_) => {
+                    ui.ctx().set_cursor_icon(if copy {
+                        CursorIcon::Copy
+                    } else {
+                        CursorIcon::Move
+                    });
+                }
                 Gesture::Range => self.cell(m.cell(pos), true),
                 Gesture::Header(axis, start) => self.header(
                     axis,
@@ -204,7 +231,7 @@ impl App {
             }
             if r.drag_stopped() || ui.input(|i| i.pointer.any_released()) {
                 self.view.drag = None;
-                self.finish_drag(op, m, scene, pos);
+                self.finish_drag(op, m, scene, pos, mods);
             }
         }
     }
@@ -215,7 +242,14 @@ impl App {
         {
             return Gesture::Fill(r);
         }
-        let hit = self.hit(m, scene, start);
+        let hit = match self.hit(m, scene, start) {
+            Hit::Segment(id, _) | Hit::Bend(id, _) | Hit::Junction(id)
+                if mods.command || mods.ctrl =>
+            {
+                Hit::Object(id)
+            }
+            hit => hit,
+        };
         let at = m.snap(start);
         match self.tool {
             Tool::Link(mode) => {
@@ -246,7 +280,10 @@ impl App {
                     Gesture::Wire(Endpoint::Port { shape: id, port }, PathMode::Orthogonal)
                 }
                 Hit::Object(id) => {
-                    if let Ok(s) = self.sheet().shape(id)
+                    if !mods.ctrl
+                        && !mods.command
+                        && !mods.shift
+                        && let Ok(s) = self.sheet().shape(id)
                         && s.kind.connectable()
                         && !matches!(s.kind, Kind::Line | Kind::Arrow)
                     {
@@ -258,7 +295,7 @@ impl App {
                         }
                     }
                     if !self.selection.ids().contains(&id) {
-                        self.select_object(id, None, mods.command || mods.ctrl || mods.shift);
+                        self.select_object(id, None, false);
                     }
                     if self.single() == Some(id)
                         && let Ok(s) = self.sheet().shape(id)
@@ -278,7 +315,14 @@ impl App {
             tool => Gesture::Draw(tool, at),
         }
     }
-    fn finish_drag(&mut self, drag: Gesture, m: Map, scene: &Scene, pos: Pos2) {
+    fn finish_drag(
+        &mut self,
+        drag: Gesture,
+        m: Map,
+        scene: &Scene,
+        pos: Pos2,
+        mods: eg::Modifiers,
+    ) {
         let to = m.snap(pos);
         match drag {
             Gesture::Blocked | Gesture::Range | Gesture::Header(..) | Gesture::Pan { .. } => {}
@@ -303,7 +347,14 @@ impl App {
                 let port_drag = self.tool == Tool::Select && start.port_id().is_some();
                 self.connect_gesture(start, m.target(self.sheet(), scene, pos), mode, port_drag)
             }
-            Gesture::Move(at) => self.move_selection(to.delta(at)),
+            Gesture::Move(at) => {
+                let delta = drag_delta(at, to, mods);
+                if mods.ctrl || mods.command {
+                    self.drag_copy(delta)
+                } else {
+                    self.move_selection(delta)
+                }
+            }
             Gesture::Marquee(start) => {
                 let r = eg::Rect::from_two_pos(start, pos);
                 let ids = scene

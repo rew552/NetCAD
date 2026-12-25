@@ -574,10 +574,23 @@ impl App {
                 }
             }
             Some(Gesture::Move(a)) => {
-                let d = pointer - m.point(*a);
+                let mods = p.ctx().input(|i| i.modifiers);
+                let delta = input::drag_delta(*a, to, mods);
+                let d = m.point(a.shifted(delta)) - m.point(*a);
                 for id in self.selection.ids() {
-                    if let Some(r) = s.object_rect(*id) {
-                        shadow(m.rect(r.into()).translate(d));
+                    let path = |r: &Route| {
+                        for pair in r.points.windows(2) {
+                            line(p, m.point(pair[0]) + d, m.point(pair[1]) + d, stroke, true);
+                        }
+                    };
+                    if let Ok(l) = s.link(*id) {
+                        path(&l.route);
+                    } else if let Ok(cable) = s.cable(*id) {
+                        for leg in cable.ends() {
+                            path(&leg.route);
+                        }
+                    } else if let Ok(shape) = s.shape(*id) {
+                        shadow(m.rect(shape.bounds.into()).translate(d));
                     }
                 }
             }

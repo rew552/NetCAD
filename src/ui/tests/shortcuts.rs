@@ -17,6 +17,163 @@ fn blank() -> (App, Context) {
     (app, ctx)
 }
 
+fn mouse(pos: Pos2, pressed: bool, modifiers: M) -> Event {
+    Event::PointerButton {
+        pos,
+        button: eg::PointerButton::Primary,
+        pressed,
+        modifiers,
+    }
+}
+
+#[test]
+fn control_drag_copies_shift_constrains_and_regular_drag_moves_only_the_target() {
+    for (mods, delta, expected, copy) in [
+        (M::CTRL, pt(11, 4), pt(11, 4), true),
+        (M::CTRL | M::SHIFT, pt(11, 4), pt(11, 0), true),
+        (M::MAC_CMD | M::COMMAND | M::SHIFT, pt(3, 9), pt(0, 9), true),
+        (M::SHIFT, pt(3, 9), pt(0, 9), false),
+        (M::NONE, pt(11, 4), pt(11, 4), false),
+    ] {
+        let (mut app, ctx) = blank();
+        let other = Shape::new(Kind::Device, "SW-02", rect(17, 15, 6, 3));
+        let item = Shape::new(Kind::Device, "SW-01", rect(2, 2, 6, 3));
+        assert!(app.batch(vec![
+            Command::AddShape {
+                shape: other.clone()
+            },
+            Command::AddShape {
+                shape: item.clone()
+            },
+        ]));
+        app.objects(vec![other.id], None);
+        app.copy(&ctx, false);
+        let stored = app.clip.as_ref().unwrap().text.clone();
+        let before = app.edit().snapshot();
+        draw_ui(&mut app, &ctx, vec![]);
+        let m = app.view.map.unwrap();
+        let start = m.point(pt(5, 3));
+        let end = m.point(pt(5, 3).shifted(delta));
+        // Even a quick drag can arrive with the modifiers already released by redraw time.
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                Event::PointerMoved(start),
+                mouse(start, true, mods),
+                Event::PointerMoved(end),
+                mouse(end, false, mods),
+                Event::PointerMoved(start),
+            ],
+        );
+        assert_eq!(app.sheet().shapes.len(), 2 + usize::from(copy), "{mods:?}");
+        assert_eq!(app.sheet().shape(other.id).unwrap(), &other);
+        let selected = app.sheet().shape(app.single().unwrap()).unwrap();
+        assert_eq!(selected.bounds, item.bounds.shifted(expected));
+        assert_eq!(selected.id != item.id, copy);
+        if copy {
+            assert_eq!(app.sheet().shape(item.id).unwrap(), &item);
+        }
+        assert_eq!(app.clip.as_ref().unwrap().text, stored);
+        press(&mut app, &ctx, Z, M::CTRL);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn drag_changes_modifiers_live_copies_connected_selection_and_cancels_on_escape() {
+    let (mut app, ctx) = blank();
+    let a = Shape::new(Kind::Device, "A", rect(1, 2, 6, 2));
+    let b = Shape::new(Kind::Device, "B", rect(1, 12, 6, 2));
+    let wire = Link::new(a.anchor_at(pt(3, 4)), b.anchor_at(pt(3, 12)));
+    assert!(app.batch(vec![
+        Command::AddShape { shape: a.clone() },
+        Command::AddShape { shape: b.clone() },
+        Command::AddLink { link: wire }
+    ]));
+    app.objects(vec![a.id, b.id], None);
+    let before = app.edit().snapshot();
+    draw_ui(&mut app, &ctx, vec![]);
+    let m = app.view.map.unwrap();
+    let (start, end) = (m.point(pt(4, 3)), m.point(pt(16, 6)));
+    let mods = M::CTRL | M::SHIFT;
+    for cancel in [true, false] {
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::PointerMoved(start), pointer(start, true)],
+        );
+        draw_ui(&mut app, &ctx, vec![Event::PointerMoved(end)]);
+        assert!(app.view.drag.is_some());
+        let _ = ctx.run(
+            eg::RawInput {
+                modifiers: mods,
+                ..Default::default()
+            },
+            |ctx| app.show(ctx),
+        );
+        if cancel {
+            press(&mut app, &ctx, Escape, M::NONE);
+        }
+        draw_ui(&mut app, &ctx, vec![mouse(end, false, mods)]);
+        assert!(app.view.drag.is_none());
+        if cancel {
+            assert_eq!(app.edit().snapshot(), before);
+        }
+    }
+    assert_eq!(app.sheet().shapes.len(), 4);
+    assert_eq!(app.sheet().links.len(), 2);
+    let l = &app.sheet().links[1];
+    assert_eq!(l.route.points, [pt(15, 4), pt(15, 12)]);
+    assert_eq!(
+        app.selection.ids(),
+        &[l.start.owner().unwrap(), l.end.owner().unwrap()]
+    );
+    press(&mut app, &ctx, Z, M::CTRL);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn selected_line_can_be_copied_from_the_keyboard_or_by_dragging_a_segment() {
+    let (mut app, ctx) = blank();
+    let shape = Shape::new(Kind::Device, "SW", rect(1, 1, 6, 2));
+    let wire = Link::new(shape.anchor_at(pt(4, 3)), Endpoint::free(4, 13));
+    let id = wire.id;
+    assert!(app.batch(vec![
+        Command::AddShape { shape },
+        Command::AddLink { link: wire }
+    ]));
+    app.objects(vec![id], None);
+    draw_ui(&mut app, &ctx, vec![Event::Copy]);
+    let marker = app.clip.as_ref().unwrap().text.clone();
+    app.cell(pt(10, 3), false);
+    draw_ui(&mut app, &ctx, vec![Event::Paste(marker)]);
+    let new = app.single().unwrap();
+    assert_eq!(app.sheet().link(new).unwrap().start, Endpoint::free(10, 3));
+    app.objects(vec![id], None);
+    let m = app.view.map.unwrap();
+    let (start, end) = (m.point(pt(4, 7)), m.point(pt(16, 9)));
+    let mods = M::CTRL | M::SHIFT;
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::PointerMoved(start),
+            mouse(start, true, mods),
+            Event::PointerMoved(end),
+            mouse(end, false, mods),
+        ],
+    );
+    assert_eq!(app.sheet().links.len(), 3);
+    let copy = app.sheet().link(app.single().unwrap()).unwrap();
+    assert_eq!(copy.start, Endpoint::free(16, 3));
+    assert_eq!(copy.end, Endpoint::free(16, 13));
+    assert_eq!(
+        app.sheet().link(id).unwrap().route.points,
+        [pt(4, 3), pt(4, 13)]
+    );
+}
+
 #[test]
 fn fill_down_and_right_never_copy_the_device_or_change_cells_outside_selection() {
     let (mut app, ctx) = blank();
@@ -142,12 +299,46 @@ fn goto_region_limits_and_paging_do_not_write_cells() {
     assert!(app.active.x > 10);
     press(&mut app, &ctx, PageDown, M::NONE);
     assert!(app.active.y > 15);
+    press(&mut app, &ctx, PageUp, M::ALT);
+    press(&mut app, &ctx, PageUp, M::NONE);
+    assert_eq!(app.active, pt(0, 15));
+    app.view.offset = vec2(3200., 1600.);
+    press(&mut app, &ctx, Backspace, M::CTRL);
+    let map = app.view.map.unwrap();
+    assert!(map.zone.contains_rect(map.rect(rect(0, 15, 1, 1).into())));
     press(&mut app, &ctx, G, M::CTRL);
     assert!(matches!(app.dialog, Some(Dialog::Goto(_))));
     draw_ui(&mut app, &ctx, vec![Event::Text("C4:D5".into())]);
     press(&mut app, &ctx, Enter, M::NONE);
     assert_eq!(app.selection.range(), Some(rect(2, 3, 2, 2)));
     assert_eq!(app.edit().snapshot(), before);
+}
+#[test]
+fn alternative_clipboard_keys_request_paste_and_cut_only_when_pasted() {
+    let (mut app, ctx) = blank();
+    app.set_text("管理系".to_owned());
+    let original = app.edit().snapshot();
+    for (key, mods, cut) in [(Insert, M::CTRL, false), (Delete, M::SHIFT, true)] {
+        app.cell(pt(0, 0), false);
+        press(&mut app, &ctx, key, mods);
+        let clip = app.clip.as_ref().unwrap();
+        assert_eq!(clip.cut, cut);
+        assert_eq!(app.edit().snapshot(), original);
+        let text = clip.text.clone();
+        app.cell(pt(2, 3), false);
+        let out = draw_ui(&mut app, &ctx, vec![pressed(Insert, M::SHIFT)]);
+        assert!(
+            out.viewport_output
+                .values()
+                .flat_map(|v| &v.commands)
+                .any(|c| matches!(c, eg::ViewportCommand::RequestPaste))
+        );
+        draw_ui(&mut app, &ctx, vec![Event::Paste(text)]);
+        assert_eq!(app.sheet().cell(pt(2, 3)).unwrap().text, "管理系");
+        assert_eq!(app.sheet().cell(pt(0, 0)).is_none(), cut);
+        press(&mut app, &ctx, Z, M::CTRL);
+        assert_eq!(app.edit().snapshot(), original);
+    }
 }
 #[test]
 fn modifiers_route_to_zoom_borders_formatting_and_sheets() {

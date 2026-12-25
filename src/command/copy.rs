@@ -173,21 +173,15 @@ impl Sheet {
             .filter(|s| want(s) && !s.kind.is_bundle())
             .map(|s| s.id)
             .collect();
-        // Include dependent wiring only when its targets are in this copy.
+        // An explicitly picked wire is an object in its own right. For
+        // implicit wiring (devices and cell ranges), include only whole runs.
         for i in self.link_order()? {
             let l = &self.links[i];
-            if [&l.start, &l.end]
-                .iter()
-                .any(|e| e.target_id().is_some_and(|id| !ids.contains(&id)))
-            {
-                continue;
-            }
-            if (l.start.target_id().is_some() && l.end.target_id().is_some())
-                || (if with_cells {
-                    l.route.points.iter().all(|p| area.covers(*p))
-                } else {
-                    selected.contains(&l.id)
-                })
+            let ends = [l.start.target_id(), l.end.target_id()];
+            if selected.contains(&l.id)
+                || (ends.iter().flatten().all(|id| ids.contains(id))
+                    && (ends.iter().all(Option::is_some)
+                        || with_cells && l.route.points.iter().all(|p| area.covers(*p))))
             {
                 ids.insert(l.id);
             }
@@ -203,19 +197,17 @@ impl Sheet {
             .breakouts
             .iter()
             .filter(|b| {
-                b.ends().all(|leg| internal(&leg.end))
-                    && (if b.ends().all(|leg| leg.end.target_id().is_some()) {
-                        true
-                    } else if with_cells {
-                        b.ends()
-                            .all(|leg| leg.route.points.iter().all(|p| area.covers(*p)))
-                    } else {
-                        selected.contains(&b.id)
-                    })
+                selected.contains(&b.id)
+                    || (b.ends().all(|leg| internal(&leg.end))
+                        && (b.ends().all(|leg| leg.end.target_id().is_some())
+                            || with_cells
+                                && b.ends()
+                                    .all(|leg| leg.route.points.iter().all(|p| area.covers(*p)))))
             })
             .cloned()
             .collect();
         ids.extend(out.breakouts.iter().map(|b| b.id));
+        out.detach_external_ends(&ids);
         for s in &self.shapes {
             if s.kind.is_bundle()
                 && s.members.iter().all(|id| ids.contains(id))
@@ -249,13 +241,36 @@ impl Sheet {
         }
         ensure!(
             with_cells || !out.order.is_empty(),
-            "接続先を含めて選択してください"
+            "まとめた配線も一緒に選択してください"
         );
         Ok(Fragment {
             content: out,
             area,
             with_cells,
         })
+    }
+    // Cached routes include the resolved positions of ports, anchors and
+    // taps. Freeze only the external ends of explicitly selected cables.
+    fn detach_external_ends(&mut self, ids: &HashSet<Id>) -> usize {
+        let mut count = 0;
+        let mut detach = |end: &mut Endpoint, at: Option<&Point>| {
+            if end.target_id().is_some_and(|id| !ids.contains(&id))
+                && let Some(&at) = at
+            {
+                *end = Endpoint::Free { at };
+                count += 1;
+            }
+        };
+        for l in self.links.iter_mut().filter(|l| ids.contains(&l.id)) {
+            detach(&mut l.start, l.route.points.first());
+            detach(&mut l.end, l.route.points.last());
+        }
+        for b in self.breakouts.iter_mut().filter(|b| ids.contains(&b.id)) {
+            for leg in b.ends_mut() {
+                detach(&mut leg.end, leg.route.points.first());
+            }
+        }
+        count
     }
     fn paste_cells(&mut self, data: &Fragment, delta: Point) -> Result<()> {
         if !data.with_cells {
@@ -377,6 +392,15 @@ impl Document {
         let src = self.sheet_index(source)?;
         let data = self.sheets[src].copy(sel)?;
         let sheet = &mut self.sheets[src];
+        if !data.with_cells && (src != index || to != data.area.origin()) {
+            let ids = data.content.order.iter().copied().collect();
+            let detached = sheet.detach_external_ends(&ids);
+            if detached > 0 && !confirm {
+                return Err(Error::confirm(format!(
+                    "選択外の接続先から端点を {detached} 個外して移動します。元の配線を残すにはコピーを使ってください"
+                )));
+            }
+        }
         if data.with_cells {
             sheet.clear_cells(data.area, true)?;
             sheet.merges.retain(|m| !data.area.encloses(*m));
