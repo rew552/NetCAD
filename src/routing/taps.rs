@@ -72,7 +72,19 @@ impl Link {
                 return Ok(if axis_aligned(a, b) {
                     (x.round(), y.round())
                 } else {
-                    (x, y)
+                    // The stored fraction is rounded to the nearest 1/SCALE.
+                    // Restore exact grid boundaries within that error only,
+                    // so an insertion at the tap shifts it on both axes.
+                    let error = total / (2. * f64::from(SCALE) * len);
+                    let stable = |v: f64, span: u32| {
+                        let tolerance = error * f64::from(span) + 4. * f64::EPSILON * v.abs();
+                        if (v - v.round()).abs() <= tolerance {
+                            v.round()
+                        } else {
+                            v
+                        }
+                    };
+                    (stable(x, a.x.abs_diff(b.x)), stable(y, a.y.abs_diff(b.y)))
                 });
             }
             remaining -= len;

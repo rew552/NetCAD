@@ -114,9 +114,13 @@ fn locked_cross_wires_stop_the_whole_move_including_indirect_followers() {
 
 #[test]
 fn reversing_a_bent_wire_preserves_the_actual_path_and_taps() {
-    for via in [vec![], vec![pt(6, 4), pt(6, 2), pt(19, 2)]] {
+    for (end, via) in [
+        (pt(19, 14), vec![]),
+        (pt(19, 14), vec![pt(6, 4), pt(6, 2), pt(19, 2)]),
+        (pt(3, 4), vec![pt(13, 4), pt(13, 12), pt(3, 12)]),
+    ] {
         let mut e = Editor::new();
-        let mut wire = Link::new(Endpoint::free(3, 4), Endpoint::free(19, 14));
+        let mut wire = Link::new(Endpoint::free(3, 4), Endpoint::Free { at: end });
         wire.arrow = true;
         wire.route.via = via;
         let id = wire.id;
@@ -143,6 +147,50 @@ fn reversing_a_bent_wire_preserves_the_actual_path_and_taps() {
         assert_eq!(e.snapshot(), before);
         assert!(e.redo());
         assert_eq!(e.snapshot(), after);
+    }
+}
+
+#[test]
+fn grid_edits_distinguish_diagonal_taps_at_and_just_before_the_inserted_cells() {
+    for axis in [Axis::Column, Axis::Row] {
+        let mut e = Editor::new();
+        let mut link = Link::new(Endpoint::free(4, 4), Endpoint::free(7, 7));
+        link.mode = PathMode::Straight;
+        e.apply(&[AddLink { link }]).unwrap();
+        let parent = &e.sheet().links[0];
+        let before = parent.tap_near(4.9998, 4.9998).unwrap();
+        let on = parent.tap_at(pt(5, 5)).unwrap();
+        e.apply(&[
+            AddLink {
+                link: Link::new(before, Endpoint::free(2, 9)),
+            },
+            AddLink {
+                link: Link::new(on, Endpoint::free(5, 12)),
+            },
+        ])
+        .unwrap();
+        let original = e.snapshot();
+        e.apply(&[Space {
+            axis,
+            at: 5,
+            count: 8,
+            confirm: false,
+        }])
+        .unwrap();
+        let sheet = e.sheet();
+        let (x, y) = if axis == Axis::Column {
+            (13, 5)
+        } else {
+            (5, 13)
+        };
+        let parent = &sheet.links[0];
+        assert_eq!(
+            sheet.links[1].start,
+            parent.tap_near(4.9998, 4.9998).unwrap()
+        );
+        assert_eq!(sheet.links[2].start, parent.tap_at(pt(x, y)).unwrap());
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), original);
     }
 }
 

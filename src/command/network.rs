@@ -160,8 +160,12 @@ impl Sheet {
                 .find(|l| l.id == link.id)
                 .ok_or_else(|| Error::invalid("リンクが見つかりません"))?;
             ensure!(!old.locked && !link.locked, "リンクがロックされています");
-            let reversed = old.start != old.end && old.start == link.end && old.end == link.start;
-            if reversed && old.mode == link.mode && old.route.via.iter().rev().eq(&link.route.via) {
+            let reverse_via = old.route.via.iter().rev().eq(&link.route.via);
+            // A closed wire can only signal reversal through its waypoints.
+            let reversed = old.start == link.end
+                && old.end == link.start
+                && (old.start != old.end || (reverse_via && old.route.via != link.route.via));
+            if reversed && old.mode == link.mode && reverse_via {
                 // Swapping the ends is not a request for a different elbow.
                 // Only the editor's previously resolved route is trusted.
                 link.route.clone_from(&old.route);
