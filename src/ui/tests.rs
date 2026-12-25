@@ -1175,6 +1175,136 @@ fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
 }
 
 #[test]
+fn save_click_does_not_drop_a_simultaneous_paste_or_ime_commit_in_the_inspector() {
+    use eg::{Event, ImeEvent::*};
+    for ime in [true, false] {
+        let mut app = App::default();
+        let ctx = Context::default();
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("拠点.ncad");
+        app.ws.save_as(&file, None).unwrap();
+        enter_property_text(&mut app, &ctx, "支店");
+        let save = label_position(&mut app, &ctx, "保存", |p| p.y < 55.);
+        let mut events = if ime {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![
+                    Event::Ime(Enabled),
+                    Event::Ime(Preedit("とうきょう".into())),
+                ],
+            );
+            vec![Event::Ime(Commit("東京".into())), Event::Ime(Disabled)]
+        } else {
+            vec![Event::Paste("東京".into())]
+        };
+        events.extend([
+            Event::PointerMoved(save),
+            pointer(save, true),
+            pointer(save, false),
+        ]);
+        draw_ui(&mut app, &ctx, events);
+        let doc = storage::read(&file).unwrap().0;
+        assert_eq!(doc.sheets[0].cell(pt(0, 0)).unwrap().text, "支店東京");
+        assert!(!app.ws.dirty());
+    }
+}
+
+#[test]
+fn save_in_the_same_frame_keeps_the_last_inline_character() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("入力中.ncad");
+    app.ws.save_as(&file, None).unwrap();
+    draw_ui(&mut app, &ctx, vec![]);
+    let save = label_position(&mut app, &ctx, "保存", |p| p.y < 55.);
+    app.begin_text(Some("本".into()));
+    draw_ui(&mut app, &ctx, vec![]);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            eg::Event::Text("社".into()),
+            eg::Event::PointerMoved(save),
+            pointer(save, true),
+            pointer(save, false),
+        ],
+    );
+    let doc = storage::read(&file).unwrap().0;
+    assert_eq!(doc.sheets[0].cell(pt(0, 0)).unwrap().text, "本社");
+    assert!(!app.ws.dirty());
+}
+
+#[test]
+fn picking_a_search_result_commits_the_previous_inspector_target() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("検索.ncad");
+    let mut link = Link::new(Endpoint::free(10, 8), Endpoint::free(20, 8));
+    link.name = "Link-99".into();
+    let id = link.id;
+    assert!(app.exec(Command::AddLink { link }));
+    app.cell(pt(0, 0), false);
+    app.ws.save_as(&file, None).unwrap();
+    app.search_panel(false);
+    enter_property_text(&mut app, &ctx, "本社");
+    click_label(&mut app, &ctx, "Link-99", |p| p.x < 270.);
+    assert_eq!(app.single(), Some(id));
+    click_label(&mut app, &ctx, "保存", |p| p.y < 55.);
+    let doc = storage::read(&file).unwrap().0;
+    assert_eq!(doc.sheets[0].cell(pt(0, 0)).unwrap().text, "本社");
+    assert_eq!(doc.sheets[0].links[0].name, "Link-99");
+}
+
+#[test]
+fn canvas_selection_waits_for_an_invalid_or_composing_field() {
+    use eg::{Event::Ime, ImeEvent::*};
+    for ime in [true, false] {
+        let mut app = App::default();
+        let ctx = Context::default();
+        if ime {
+            enter_property_text(&mut app, &ctx, "拠点");
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Ime(Enabled), Ime(Preedit("とうきょう".into()))],
+            );
+        } else {
+            enter_property_text(&mut app, &ctx, &"A".repeat(32768));
+        }
+        let cell = app.view.map.unwrap().point(pt(11, 12));
+        click(&mut app, &ctx, cell);
+        assert_eq!(app.cursor, pt(0, 0));
+        assert!(ctx.wants_keyboard_input());
+        assert!(!app.ws.dirty());
+        if ime {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Ime(Commit("東京".into())), Ime(Disabled)],
+            );
+        } else {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![pressed(eg::Key::Backspace, eg::Modifiers::NONE)],
+            );
+        }
+        click(&mut app, &ctx, cell);
+        assert_eq!(app.cursor, pt(11, 12));
+        let text = &app.sheet().cell(pt(0, 0)).unwrap().text;
+        if ime {
+            assert_eq!(text, "拠点東京");
+        } else {
+            assert_eq!(text.len(), 32767);
+        }
+    }
+}
+
+#[test]
 fn hiding_drawings_commits_the_selected_wires_properties() {
     let mut app = App::default();
     let ctx = Context::default();

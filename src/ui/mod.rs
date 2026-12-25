@@ -215,10 +215,21 @@ impl App {
                     });
                 });
         }
-        eg::CentralPanel::default()
-            .frame(white)
-            .show(ctx, |ui| self.canvas(ui));
-        if self.finish_properties(ctx, before_properties) && self.dialog.is_none() {
+        // A canvas click can change the selected cell or wire. Resolve the
+        // inspector first, while its original target is still selected.
+        let pending = self.finish_properties(ctx, before_properties);
+        let ready = pending.is_ok();
+        eg::CentralPanel::default().frame(white).show(ctx, |ui| {
+            self.canvas(ui, ready && !properties::forms::composing(ctx))
+        });
+        // The inline editor must also receive this frame's text before a
+        // save or navigation requested in the same frame can run.
+        if let Ok(Some(action)) = pending
+            && self.dialog.is_none()
+        {
+            self.after_edit(ctx, action);
+        }
+        if ready && self.dialog.is_none() {
             if closing {
                 self.request(Next::Quit);
                 ctx.request_repaint();

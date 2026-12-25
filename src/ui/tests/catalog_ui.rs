@@ -2405,6 +2405,42 @@ fn host_contents_flip_with_the_corner_handle_and_the_inspector() {
 }
 
 #[test]
+fn paste_and_field_switch_in_one_frame_edit_just_the_intended_network_field() {
+    for reverse in [false, true] {
+        for after in [true, false] {
+            let (mut app, ctx, _) = wire_fixture();
+            app.switch_mode(&ctx, Mode::Logical);
+            app.connect(
+                Endpoint::free(3, 3),
+                Endpoint::free(15, 3),
+                PathMode::Orthogonal,
+            );
+            let mut fields = ["系統", "VLAN ID"]
+                .map(|name| label_position(&mut app, &ctx, name, |p| p.x > 1100.) + vec2(67., 0.));
+            if reverse {
+                fields.reverse();
+            }
+            click(&mut app, &ctx, fields[0]);
+            let pos = fields[1];
+            let mut events = vec![
+                eg::Event::PointerMoved(pos),
+                pointer(pos, true),
+                pointer(pos, false),
+            ];
+            events.insert(if after { 3 } else { 0 }, eg::Event::Paste("200".into()));
+            draw_ui(&mut app, &ctx, events);
+            click_label(&mut app, &ctx, "新規", |p| p.y < 55.);
+            let key = if after != reverse { "vlan" } else { "network" };
+            assert_eq!(
+                app.sheet().links[0].attrs,
+                [(key.into(), "200".into())].into(),
+                "reverse={reverse}, after={after}"
+            );
+        }
+    }
+}
+
+#[test]
 fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
     let (mut app, ctx, [a, b, c, d]) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);

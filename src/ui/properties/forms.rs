@@ -18,6 +18,11 @@ pub(in crate::ui) enum AfterEdit {
     Export(&'static str),
     Sheet(Box<Command>),
     RenameSheet(Id, String),
+    SearchResult {
+        id: Option<Id>,
+        port: Option<Id>,
+        at: Point,
+    },
     AddSheet,
     ToggleInspector,
     ToggleDrawings,
@@ -129,14 +134,88 @@ pub(in crate::ui) fn hold_editor(ctx: &Context) -> bool {
         .unwrap_or(false)
 }
 
+/// egui blurs an editor on click before processing its text. If the OS
+/// delivers both in a single frame, only the old editor should see input
+/// preceding that click, regardless of the order in which fields are drawn.
+pub(in crate::ui) fn text_input(
+    ui: &mut Ui,
+    id: eg::Id,
+    add: impl FnOnce(&mut Ui) -> eg::Response,
+) -> eg::Response {
+    let split = ui.input(|i| {
+        if !i.pointer.any_click() {
+            return None;
+        }
+        let at = i
+            .events
+            .iter()
+            .position(|e| matches!(e, eg::Event::PointerButton { .. }))?;
+        i.events[..at]
+            .iter()
+            .any(|e| {
+                matches!(
+                    e,
+                    eg::Event::Text(_)
+                        | eg::Event::Paste(_)
+                        | eg::Event::Ime(_)
+                        | eg::Event::Cut
+                        | eg::Event::Key { pressed: true, .. }
+                )
+            })
+            .then_some(at)
+    });
+    let Some(at) = split else { return add(ui) };
+    let (original, focus) = ui.memory(|m| (m.had_focus_last_frame(id), m.focused()));
+    let mut other = ui.input_mut(|i| {
+        let mut tail = i.events.split_off(at);
+        if !original {
+            std::mem::swap(&mut i.events, &mut tail);
+        }
+        tail
+    });
+    let previous = original.then(|| {
+        ui.memory_mut(|m| {
+            m.request_focus(id);
+            std::mem::replace(
+                &mut m.options.input_options.surrender_focus_on,
+                eg::SurrenderFocusOn::Never,
+            )
+        })
+    });
+    let response = add(ui);
+    ui.input_mut(|i| {
+        if !original {
+            std::mem::swap(&mut i.events, &mut other);
+        }
+        i.events.append(&mut other);
+    });
+    if let Some(previous) = previous {
+        ui.memory_mut(|m| {
+            m.options.input_options.surrender_focus_on = previous;
+            if let Some(next) = focus.filter(|next| *next != id) {
+                m.request_focus(next);
+            } else if !response.hovered() {
+                m.surrender_focus(id);
+            }
+        });
+    }
+    response
+}
+
 fn finish_id() -> eg::Id {
     eg::Id::new("property-file-action")
 }
 
 impl App {
-    pub(in crate::ui) fn finish_properties(&mut self, ctx: &Context, before: u64) -> bool {
+    pub(in crate::ui) fn finish_properties(
+        &mut self,
+        ctx: &Context,
+        before: u64,
+    ) -> std::result::Result<Option<AfterEdit>, ()> {
         let finish = ctx.data_mut(|d| d.remove_temp::<Finish>(finish_id()));
-        let Some(finish) = finish else { return true };
+        let Some(finish) = finish else {
+            return Ok(None);
+        };
         if let Some((id, draft)) = finish.draft
             && (draft.composing || self.edit().serial() == before)
         {
@@ -145,37 +224,47 @@ impl App {
             }
             ctx.data_mut(|d| d.insert_temp(id, draft));
             ctx.memory_mut(|m| m.request_focus(id));
-            return false;
+            return Err(());
         }
-        if let Some(action) = finish.action
-            && self.dialog.is_none()
-        {
-            match action {
-                AfterEdit::Save(as_new) => {
-                    self.save(as_new);
-                }
-                AfterEdit::Open => self.open_dialog(),
-                AfterEdit::Recovery => {
-                    if self.commit_text() {
-                        self.modal(Dialog::Recovery);
-                    }
-                }
-                AfterEdit::Request(next) => self.request(next),
-                AfterEdit::Export(ext) => self.export(ctx, ext),
-                AfterEdit::Sheet(command) => {
-                    self.exec(*command);
-                }
-                AfterEdit::RenameSheet(id, name) => self.modal(Dialog::Rename(id, name)),
-                AfterEdit::ToggleDrawings => self.toggle_drawings(),
-                AfterEdit::AddSheet => self.add_sheet(),
-                AfterEdit::ToggleInspector => self.prefs.right ^= true,
-                AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
-                AfterEdit::History(redo) => self.history(redo),
-                AfterEdit::Legend => self.legend_dialog(None, false),
+        Ok(finish.action)
+    }
+
+    pub(in crate::ui) fn after_edit(&mut self, ctx: &Context, action: AfterEdit) {
+        match action {
+            AfterEdit::Save(as_new) => {
+                self.save(as_new);
             }
-            ctx.request_repaint();
+            AfterEdit::Open => self.open_dialog(),
+            AfterEdit::Recovery => {
+                if self.commit_text() {
+                    self.modal(Dialog::Recovery);
+                }
+            }
+            AfterEdit::Request(next) => self.request(next),
+            AfterEdit::Export(ext) => self.export(ctx, ext),
+            AfterEdit::Sheet(command) => {
+                self.exec(*command);
+            }
+            AfterEdit::RenameSheet(id, name) => self.modal(Dialog::Rename(id, name)),
+            AfterEdit::SearchResult { id, port, at } => {
+                self.use_tool(Tool::Select);
+                if self.view.inline.is_none() {
+                    if let Some(id) = id {
+                        self.objects(vec![id], port);
+                    } else {
+                        self.cell(at, false);
+                    }
+                    self.focus_selection();
+                }
+            }
+            AfterEdit::ToggleDrawings => self.toggle_drawings(),
+            AfterEdit::AddSheet => self.add_sheet(),
+            AfterEdit::ToggleInspector => self.prefs.right ^= true,
+            AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
+            AfterEdit::History(redo) => self.history(redo),
+            AfterEdit::Legend => self.legend_dialog(None, false),
         }
-        true
+        ctx.request_repaint();
     }
 }
 
@@ -263,12 +352,14 @@ fn choice_field(
             } else {
                 12. + 30. + ui.spacing().item_spacing.x
             };
-            let response = ui.add(
-                widget
-                    .id(id)
-                    .desired_width((ui.available_width() - room).max(36.))
-                    .margin(eg::Margin::symmetric(6, 5)),
-            );
+            let response = text_input(ui, id, |ui| {
+                ui.add(
+                    widget
+                        .id(id)
+                        .desired_width((ui.available_width() - room).max(36.))
+                        .margin(eg::Margin::symmetric(6, 5)),
+                )
+            });
             if !choices.is_empty() {
                 let r = button(ui, Mark::Down, "", &format!("{label}の候補"), false);
                 eg::Popup::menu(&r).show(|ui| {
@@ -300,8 +391,9 @@ fn choice_field(
         }
         return None;
     }
+    let escape = !composing && ui.input(|i| i.key_pressed(Key::Escape));
     let finish = (focused || response.lost_focus() || suspended) && (save.is_some() || leaving)
-        || response.lost_focus() && eg::Popup::is_any_open(ui.ctx());
+        || response.lost_focus() && !escape;
     if finish {
         let draft = (composing || value != base).then(|| {
             (
@@ -323,7 +415,6 @@ fn choice_field(
     if composing && (response.lost_focus() || finish) {
         response.request_focus();
     }
-    let escape = !composing && ui.input(|i| i.key_pressed(Key::Escape));
     if !composing && (finish || response.lost_focus() || (response.has_focus() && escape)) {
         ui.data_mut(|data| data.remove::<Draft>(id));
         response.surrender_focus();

@@ -1616,13 +1616,12 @@ impl App {
                         .on_hover_text(format!("{kind}  {name}\n{info}\n{}", cell_name(*at)))
                         .clicked()
                     {
-                        self.use_tool(Tool::Select);
-                        if let Some(id) = id {
-                            self.objects(vec![*id], *port);
-                        } else {
-                            self.cell(*at, false);
+                        properties::forms::AfterEdit::SearchResult {
+                            id: *id,
+                            port: *port,
+                            at: *at,
                         }
-                        self.focus_selection();
+                        .queue(ui);
                     }
                 }
             });

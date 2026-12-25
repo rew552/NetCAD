@@ -436,7 +436,7 @@ impl App {
         self.view.map = Some(map);
         map
     }
-    pub fn canvas(&mut self, ui: &mut Ui) {
+    pub fn canvas(&mut self, ui: &mut Ui, accept_input: bool) {
         let (whole, response) =
             ui.allocate_exact_size(ui.available_size(), eg::Sense::click_and_drag());
         let zone = eg::Rect::from_min_max(whole.min + vec2(LEFT, TOP), whole.max);
@@ -450,6 +450,7 @@ impl App {
             .filter(|p| zone.contains(*p) && response.hovered())
             .map(|p| map.cell(p));
         if let Some(pos) = pointer
+            && accept_input
             && self.dialog.is_none()
         {
             if response.hovered() && self.view.inline.is_none() {
@@ -478,7 +479,7 @@ impl App {
         if self.view.drag.is_some() && ui.input(|i| !i.pointer.any_down()) {
             self.view.drag = None;
         }
-        if self.dialog.is_none() {
+        if accept_input && self.dialog.is_none() {
             response.context_menu(|ui| self.context_menu(ui));
             let id = ui.id().with("keyboard-context");
             if std::mem::take(&mut self.keyboard_menu) {

@@ -211,19 +211,21 @@ impl App {
         } else {
             None
         };
-        let response = ui.put(
-            area,
-            widget
-                .id(id)
-                .font(font)
-                .margin(eg::Margin::symmetric(3, 1))
-                .horizontal_align(align)
-                .vertical_align(eg::Align::Center)
-                .min_size(area.size())
-                .desired_width(w)
-                .desired_rows(1)
-                .frame(false),
-        );
+        let response = properties::forms::text_input(ui, id, |ui| {
+            ui.put(
+                area,
+                widget
+                    .id(id)
+                    .font(font)
+                    .margin(eg::Margin::symmetric(3, 1))
+                    .horizontal_align(align)
+                    .vertical_align(eg::Align::Center)
+                    .min_size(area.size())
+                    .desired_width(w)
+                    .desired_rows(1)
+                    .frame(false),
+            )
+        });
         if edit.composing {
             properties::forms::hold_ime_focus(&response, preedit);
         }
