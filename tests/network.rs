@@ -1513,6 +1513,35 @@ fn bundle_labels_keep_the_identifying_line_inside_the_visible_frame() {
 }
 
 #[test]
+fn moving_a_bundle_label_with_an_annotation_only_pins_it_if_the_wires_stay() {
+    let (mut e, id) = bundled_lines(&[(pt(8, 3), pt(8, 21)), (pt(10, 3), pt(10, 21))], "LAG-01");
+    let text = Shape::new(Kind::Text, "A", rect(13, 9, 2, 1));
+    e.apply(&[add(&text)]).unwrap();
+    let before = e.snapshot();
+    let delta = pt(0, 5);
+    for with_wires in [false, true] {
+        let mut ids = vec![id, text.id];
+        if with_wires {
+            ids.extend(&e.sheet().shape(id).unwrap().members);
+        }
+        e.apply(&[Move { ids, delta }]).unwrap();
+        assert_eq!(e.sheet().shape(id).unwrap().manual_bundle, !with_wires);
+        for key in [id, text.id] {
+            let old = before.sheets[0].shape(key).unwrap();
+            assert_eq!(
+                e.sheet().shape(key).unwrap().bounds,
+                old.bounds.shifted(delta)
+            );
+        }
+        if !with_wires {
+            assert_eq!(e.sheet().links, before.sheets[0].links);
+        }
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
 fn bundle_marks_follow_members() {
     let vertical = |x| (pt(x, 3), pt(x, 15));
     let horizontal = |y| (pt(3, y), pt(20, y));
@@ -1843,6 +1872,7 @@ fn legend_distinguishes_relations_even_when_one_preset_masks_their_default_style
     for (y, relation, role) in [
         (2, Relation::Network, "経路"),
         (6, Relation::Storage, "利用関係"),
+        (10, Relation::Physical, "配線"),
     ] {
         let mut l = Link::new(Endpoint::free(1, y), Endpoint::free(25, y));
         l.preset = Some(p.id);
@@ -1855,11 +1885,11 @@ fn legend_distinguishes_relations_even_when_one_preset_masks_their_default_style
         rows.iter()
             .map(|e| e.description.as_str())
             .collect::<Vec<_>>(),
-        ["経路", "利用関係"]
+        ["経路", "利用関係", "配線"]
     );
     rows[0].description = "編集済み".into();
     e.doc().append_legend(&mut rows, e.sheet(), &[]);
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 3);
     p.style = Style::default();
     e.apply(&[UpdatePreset {
         preset: p,
@@ -1875,6 +1905,9 @@ fn legend_distinguishes_relations_even_when_one_preset_masks_their_default_style
         Some("#7D4598")
     );
     assert_eq!(rows[0].description, "編集済み");
+    for (row, wire) in rows.iter().zip(&e.sheet().links) {
+        assert_eq!(e.doc().entry_info(row).1, wire.display_style(e.doc()));
+    }
 }
 
 #[test]

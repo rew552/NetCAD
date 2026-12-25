@@ -20,12 +20,8 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
     let uses = |id: Option<Id>, local: &Attributes| {
         attrs(local)
             || id.and_then(|id| doc.preset(id).ok()).is_some_and(|p| {
-                let masked = p.title_follows_vlan()
-                    && local
-                        .get("vlan")
-                        .is_some_and(|v| Some(v) != p.attrs.get("vlan"));
                 by_id == Some(p.id)
-                    || !masked && found(&p.name)
+                    || !p.title_overridden(local) && found(&p.name)
                     || p.attrs
                         .iter()
                         .any(|(k, v)| !local.contains_key(k) && (found(k) || found(v)))

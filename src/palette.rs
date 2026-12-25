@@ -147,8 +147,16 @@ impl Preset {
         }
     }
 
-    pub(crate) fn title_follows_vlan(&self) -> bool {
+    fn title_follows_vlan(&self) -> bool {
         self.vlan_title() == Some(self.vlan())
+    }
+
+    /// An ID-only title is not a second name for a locally overridden LAN.
+    pub fn title_overridden(&self, local: &Attributes) -> bool {
+        self.title_follows_vlan()
+            && local
+                .get("vlan")
+                .is_some_and(|v| Some(v) != self.attrs.get("vlan"))
     }
 
     /// Use the same title for the edit preview, the confirmation and the saved preset.
@@ -431,22 +439,26 @@ impl Document {
         entries
     }
     pub fn append_legend(&self, entries: &mut Vec<Entry>, sheet: &Sheet, selection: &[Id]) {
+        // A LAN or a trunk supplies a network swatch, not a new kind of
+        // wire. Prefer the logical sample if both kinds use this definition.
+        let logical: HashSet<_> = sheet
+            .links
+            .iter()
+            .filter(|l| l.relation == Relation::Network)
+            .filter_map(|l| l.preset)
+            .collect();
         let key = |e: &Entry| {
             let style = self.entry_style(e);
-            // A LAN or a trunk can already supply the same network swatch.
-            // Storage usage has its own meaning even when the colors match.
-            let sample = match &e.sample {
-                Some(LegendSample::Link {
-                    relation: Relation::Network,
-                }) if style.fill.is_none()
-                    && e.preset
-                        .and_then(|id| self.preset(id).ok())
-                        .is_some_and(|p| p.category == Category::Network) =>
-                {
-                    None
-                }
-                other => other.clone(),
-            };
+            let sample = e.sample.clone().or_else(|| {
+                let id = e.preset?;
+                style.fill.is_none().then_some(LegendSample::Link {
+                    relation: if logical.contains(&id) {
+                        Relation::Network
+                    } else {
+                        Relation::Physical
+                    },
+                })
+            });
             (
                 e.preset,
                 style,
@@ -525,7 +537,7 @@ impl Document {
                 } else {
                     String::new()
                 };
-                let sample = (l.relation != Relation::Physical).then_some(LegendSample::Link {
+                let sample = Some(LegendSample::Link {
                     relation: l.relation,
                 });
                 add(l.preset, l.style.clone(), a, label, sample);

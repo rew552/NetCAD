@@ -752,6 +752,33 @@ fn connected(part: &Part, parent: Id, source: Id, target: Id) -> Command {
 }
 
 #[test]
+fn adding_a_second_guest_never_allocates_the_next_ip_address() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let mut e = Editor::new();
+    let host = place(&mut e, named(&lib, "ESXi 内部ネットワーク"), pt(1, 2), None);
+    let mut guest = named(&lib, "VM と仮想 NIC").clone();
+    for address in [
+        "192.0.2.10",
+        "2001:db8::10",
+        "192.0.2.10/24",
+        "2001:db8::10/64",
+    ] {
+        let root = guest
+            .drawing
+            .shapes
+            .iter_mut()
+            .find(|s| s.parent.is_none())
+            .unwrap();
+        root.name = address.into();
+        root.fit(None);
+        for _ in 0..2 {
+            let id = place(&mut e, &guest, pt(0, 0), Some(host));
+            assert_eq!(e.sheet().shape(id).unwrap().name, address);
+        }
+    }
+}
+
+#[test]
 fn every_bundled_connection_choice_routes_without_new_warnings() {
     let lib = parts::Bundled::load().unwrap().all;
     let mut checked = 0;

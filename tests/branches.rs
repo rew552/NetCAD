@@ -113,6 +113,58 @@ fn locked_cross_wires_stop_the_whole_move_including_indirect_followers() {
 }
 
 #[test]
+fn moving_a_parallel_run_keeps_taps_on_that_run_not_the_nearest_one() {
+    let mut e = Editor::new();
+    let mut wire = Link::new(Endpoint::free(2, 2), Endpoint::free(20, 45));
+    let path = |y| vec![pt(18, 2), pt(18, 10), pt(2, 10), pt(2, y), pt(20, y)];
+    let id = wire.id;
+    wire.route.via = path(15);
+    e.apply(&[AddLink { link: wire }]).unwrap();
+    for (y, dest) in [(2, 0), (15, 38)] {
+        let tap = e.sheet().link(id).unwrap().tap_at(pt(9, y)).unwrap();
+        e.apply(&[AddLink {
+            link: Link::new(tap, Endpoint::free(9, dest)),
+        }])
+        .unwrap();
+    }
+    e.apply(&[SetPath {
+        id,
+        mode: PathMode::Orthogonal,
+        via: path(30),
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().links[1].route.points[0], pt(9, 2));
+    assert_eq!(e.sheet().links[2].route.points[0], pt(9, 30));
+}
+
+#[test]
+fn widening_a_closed_wire_keeps_its_tap_on_the_moved_edge() {
+    let mut e = Editor::new();
+    let mut wire = Link::new(Endpoint::free(3, 4), Endpoint::free(3, 4));
+    let id = wire.id;
+    let path = |x| vec![pt(x, 4), pt(x, 12), pt(3, 12)];
+    wire.route.via = path(13);
+    e.apply(&[AddLink { link: wire }]).unwrap();
+    let tap = e.sheet().link(id).unwrap().tap_at(pt(13, 6)).unwrap();
+    let branch = Link::new(tap, Endpoint::free(25, 6));
+    let child = branch.id;
+    e.apply(&[AddLink { link: branch }]).unwrap();
+    let before = e.snapshot();
+    e.apply(&[SetPath {
+        id,
+        mode: PathMode::Orthogonal,
+        via: path(21),
+    }])
+    .unwrap();
+    assert_eq!(
+        e.sheet().link(child).unwrap().route.points,
+        [pt(21, 6), pt(25, 6)]
+    );
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
 fn reversing_a_bent_wire_preserves_the_actual_path_and_taps() {
     for (end, via) in [
         (pt(19, 14), vec![]),

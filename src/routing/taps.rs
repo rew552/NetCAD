@@ -103,7 +103,7 @@ fn projected_position(old: &[Point], new: &[Point], position: u32) -> Option<u32
     }
     let mut remaining = segments(old).map(|(a, b)| length(a, b)).sum::<f64>() * f64::from(position)
         / f64::from(SCALE);
-    let (a, b) = segments(old).find(|&(a, b)| {
+    let (index, (a, b)) = segments(old).enumerate().find(|&(_, (a, b))| {
         let d = length(a, b);
         if remaining <= d && d > 0. {
             true
@@ -122,15 +122,20 @@ fn projected_position(old: &[Point], new: &[Point], position: u32) -> Option<u32
     let at = along(a) + direction * remaining.round() as i32;
     let mut total = 0.;
     let mut closest = None;
-    for (p, q) in segments(new) {
+    // A parallel run can move farther than another run of the same wire.
+    // Prefer its original position in the sequence while the turns match.
+    let heading = |(a, b): (Point, Point)| ((b.x - a.x).signum(), (b.y - a.y).signum());
+    let same_turns =
+        old.len() == new.len() && segments(old).map(heading).eq(segments(new).map(heading));
+    for (i, (p, q)) in segments(new).enumerate() {
         let (low, high) = span(along(p), along(q));
         if across(p) == across(q)
             && (along(q) - along(p)).signum() == direction
             && (low..=high).contains(&at)
         {
-            let distance = across(p).abs_diff(across(a));
-            if closest.is_none_or(|(best, _)| distance < best) {
-                closest = Some((distance, total + f64::from(along(p).abs_diff(at))));
+            let rank = (same_turns && i != index, across(p).abs_diff(across(a)));
+            if closest.is_none_or(|(best, _)| rank < best) {
+                closest = Some((rank, total + f64::from(along(p).abs_diff(at))));
             }
         }
         total += length(p, q);
@@ -176,8 +181,9 @@ impl Sheet {
     }
 
     pub(super) fn follow_segment(&mut self, id: Id, old: &[Point], new: &[Point]) {
-        if old.len() < 2 || new.len() < 2 || old.first() == new.last() && old.last() == new.first()
-        {
+        // A closed path keeps both endpoints even when a single edge moves.
+        // Only a full reversal has already had its tap positions reversed.
+        if old.len() < 2 || new.len() < 2 || old.iter().rev().eq(new) {
             return;
         }
         let delta = new[0].delta(old[0]);

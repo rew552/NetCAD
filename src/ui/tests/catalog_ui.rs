@@ -2877,6 +2877,11 @@ fn common_lan_uses_the_current_vlan_and_keeps_a_user_title() {
     lan.attrs.insert("vlan".into(), "300".into());
     lan.name = "拠点間".into();
     assert_eq!(lan.central_label(Some(definition)), "拠点間  VLAN 300");
+    app.lib.panel = Panel::Objects;
+    for (query, count) in [("VLAN 100", "0 件"), ("VLAN 200", "1 件")] {
+        app.lib.find = query.into();
+        label_position(&mut app, &ctx, count, |p| p.x < 275.);
+    }
 }
 
 #[test]

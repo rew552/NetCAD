@@ -1496,6 +1496,7 @@ impl App {
                 .collect::<Vec<_>>();
             if let Some(id) = preset
                 && let Ok(p) = doc.preset(id)
+                && !p.title_overridden(attrs)
             {
                 values.insert(0, doc.preset_title(p));
             }

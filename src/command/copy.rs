@@ -74,6 +74,16 @@ impl Sheet {
 }
 use std::collections::HashSet;
 pub fn increment(name: &str, step: u32) -> String {
+    // A guest's display name may be an address. Neither adding a sibling
+    // nor repeating a selection should allocate an IP or change its prefix.
+    let label = name.trim();
+    let address = label
+        .split_once('/')
+        .filter(|(_, prefix)| prefix.parse::<u8>().is_ok())
+        .map_or(label, |(ip, _)| ip);
+    if address.parse::<std::net::IpAddr>().is_ok() {
+        return name.to_owned();
+    }
     let prefix = name.trim_end_matches(|c: char| c.is_ascii_digit());
     let suffix = &name[prefix.len()..];
     let Some(n) = suffix
@@ -293,7 +303,7 @@ impl Sheet {
         let ids = src.remap_ids()?;
         for s in &mut src.shapes {
             s.bounds = s.bounds.shifted(delta);
-            if step > 0 && s.name.parse::<std::net::IpAddr>().is_err() {
+            if step > 0 {
                 s.name = increment(&s.name, step);
             }
         }

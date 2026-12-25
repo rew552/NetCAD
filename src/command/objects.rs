@@ -40,14 +40,6 @@ impl Sheet {
             delta.x.unsigned_abs() <= COLS as u32 && delta.y.unsigned_abs() <= ROWS as u32,
             "移動先が範囲外です"
         );
-        for s in &mut self.shapes {
-            if ids.contains(&s.id) {
-                if s.kind.is_bundle() && ids.len() == 1 && delta != Point::default() {
-                    s.manual_bundle = true;
-                }
-                s.bounds = s.bounds.shifted(delta);
-            }
-        }
         let shift = |e: &mut Endpoint| {
             if let Endpoint::Free { at } = e {
                 *at = at.shifted(delta);
@@ -82,6 +74,19 @@ impl Sheet {
                     *p = p.shifted(delta);
                 }
                 l.route.points.clear();
+            }
+        }
+        for s in &mut self.shapes {
+            if ids.contains(&s.id) {
+                // Moving a mark with an annotation pins it. Moving the
+                // underlying cables as well keeps automatic placement.
+                if s.kind.is_bundle()
+                    && delta != Point::default()
+                    && !s.members.iter().any(|id| moved.contains(id))
+                {
+                    s.manual_bundle = true;
+                }
+                s.bounds = s.bounds.shifted(delta);
             }
         }
         for b in &mut self.breakouts {
