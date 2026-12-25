@@ -1175,39 +1175,103 @@ fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
 }
 
 #[test]
-fn save_click_does_not_drop_a_simultaneous_paste_or_ime_commit_in_the_inspector() {
+fn a_save_click_keeps_the_complete_ime_commit_in_either_editor() {
     use eg::{Event, ImeEvent::*};
-    for ime in [true, false] {
-        let mut app = App::default();
-        let ctx = Context::default();
-        let dir = tempdir().unwrap();
-        let file = dir.path().join("拠点.ncad");
-        app.ws.save_as(&file, None).unwrap();
-        enter_property_text(&mut app, &ctx, "支店");
-        let save = label_position(&mut app, &ctx, "保存", |p| p.y < 55.);
-        let mut events = if ime {
-            draw_ui(
-                &mut app,
-                &ctx,
-                vec![
-                    Event::Ime(Enabled),
-                    Event::Ime(Preedit("とうきょう".into())),
-                ],
+    for inline in [false, true] {
+        for order in 0..=4 {
+            let mut app = App::default();
+            let ctx = Context::default();
+            let dir = tempdir().unwrap();
+            let file = dir.path().join("拠点.ncad");
+            app.ws.save_as(&file, None).unwrap();
+            if inline {
+                install(&ctx);
+                draw_ui(&mut app, &ctx, vec![]);
+                app.begin_text(Some("支店".into()));
+                draw_ui(&mut app, &ctx, vec![]);
+            } else {
+                enter_property_text(&mut app, &ctx, "支店");
+            }
+            let save = label_position(&mut app, &ctx, "保存", |p| p.y < 55.);
+            if order != 0 {
+                draw_ui(
+                    &mut app,
+                    &ctx,
+                    vec![
+                        Event::Ime(Enabled),
+                        Event::Ime(Preedit("とうきょう".into())),
+                    ],
+                );
+            }
+            let (down, up) = (pointer(save, true), pointer(save, false));
+            let clear = Event::Ime(Preedit(String::new()));
+            let commit = Event::Ime(Commit("東京".into()));
+            let end = Event::Ime(Disabled);
+            let mut events = vec![Event::PointerMoved(save)];
+            events.extend(match order {
+                0 => vec![Event::Paste("東京".into()), down, up],
+                1 => vec![clear, commit, end, down, up],
+                2 => vec![down, clear, commit, end, up],
+                3 => vec![clear, down, commit, end, up],
+                _ => vec![down, up, clear, commit, end],
+            });
+            draw_ui(&mut app, &ctx, events);
+            let doc = storage::read(&file).unwrap().0;
+            assert_eq!(
+                doc.sheets[0].cell(pt(0, 0)).unwrap().text,
+                "支店東京",
+                "inline={inline} order={order}"
             );
-            vec![Event::Ime(Commit("東京".into())), Event::Ime(Disabled)]
-        } else {
-            vec![Event::Paste("東京".into())]
-        };
-        events.extend([
-            Event::PointerMoved(save),
-            pointer(save, true),
-            pointer(save, false),
-        ]);
-        draw_ui(&mut app, &ctx, events);
-        let doc = storage::read(&file).unwrap().0;
-        assert_eq!(doc.sheets[0].cell(pt(0, 0)).unwrap().text, "支店東京");
-        assert!(!app.ws.dirty());
+            assert!(!app.ws.dirty());
+        }
     }
+}
+
+#[test]
+fn switching_from_the_inspector_to_search_does_not_paste_twice() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    app.search_panel(false);
+    enter_property_text(&mut app, &ctx, "拠点");
+    let pos = label_position(&mut app, &ctx, "シート内を検索", |p| p.x < 270.);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            eg::Event::Paste("東京".into()),
+            eg::Event::PointerMoved(pos),
+            pointer(pos, true),
+            pointer(pos, false),
+            eg::Event::Text("回線".into()),
+        ],
+    );
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "拠点東京");
+    assert_eq!(app.lib.find, "回線");
+}
+
+#[test]
+fn clicking_again_in_one_field_keeps_text_on_both_sides_of_the_click() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, "A");
+    let pos = label_position(&mut app, &ctx, "セルの内容", |p| p.x > 1100.) + vec2(60., 26.);
+    // Let the original focus click fall outside the double-click interval.
+    for _ in 0..40 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            eg::Event::Text("B".into()),
+            eg::Event::PointerMoved(pos),
+            pointer(pos, true),
+            pointer(pos, false),
+            eg::Event::Text("C".into()),
+        ],
+    );
+    click_label(&mut app, &ctx, "新規", |p| p.y < 55.);
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "ABC");
 }
 
 #[test]

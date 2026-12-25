@@ -166,6 +166,9 @@ pub(in crate::ui) fn text_input(
     });
     let Some(at) = split else { return add(ui) };
     let (original, focus) = ui.memory(|m| (m.had_focus_last_frame(id), m.focused()));
+    if original && ui.ctx().interaction_snapshot(|s| s.clicked == Some(id)) {
+        return add(ui);
+    }
     let mut other = ui.input_mut(|i| {
         let mut tail = i.events.split_off(at);
         if !original {

@@ -3,6 +3,7 @@ use super::*;
 use actions::kind_name;
 use canvas::{Map, paint};
 use eg::{Align2, FontId, Stroke, StrokeKind};
+use properties::forms::text_input;
 use widgets::*;
 
 impl Tool {
@@ -144,15 +145,18 @@ fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Respons
                     "定義名・値で検索" if available < 110. => "定義を検索",
                     _ => placeholder,
                 };
-                let text = ui
-                    .add(
+                let id = ui.make_persistent_id(("search", placeholder));
+                let text = text_input(ui, id, |ui| {
+                    ui.add(
                         eg::TextEdit::singleline(query)
+                            .id(id)
                             .desired_width(available.max(50.))
                             .margin(eg::Margin::symmetric(1, 2))
                             .frame(false)
                             .hint_text(hint),
                     )
-                    .on_hover_text(placeholder);
+                })
+                .on_hover_text(placeholder);
                 if !query.is_empty() && ui.add(eg::Button::new("×").frame(false).small()).clicked()
                 {
                     query.clear();
@@ -1042,13 +1046,16 @@ impl App {
             )
             .on_hover_text(&name);
             ui.label(subtle("VLAN ID"));
-            let response = ui.add(
-                eg::TextEdit::singleline(&mut value)
-                    .id_salt(("drawing-vlan", id))
-                    .desired_width((ui.available_width() - 14.).max(40.))
-                    .margin(eg::Margin::symmetric(6, 5))
-                    .hint_text("任意"),
-            );
+            let field = ui.make_persistent_id(("drawing-vlan", id));
+            let response = text_input(ui, field, |ui| {
+                ui.add(
+                    eg::TextEdit::singleline(&mut value)
+                        .id(field)
+                        .desired_width((ui.available_width() - 14.).max(40.))
+                        .margin(eg::Margin::symmetric(6, 5))
+                        .hint_text("任意"),
+                )
+            });
             if response.changed() {
                 if value == default
                     && (id.is_some() || self.lib.wire_fields.contains_key("network"))
@@ -1444,11 +1451,15 @@ impl App {
         }
         ui.checkbox(&mut self.lib.replacing, "選択範囲を置換");
         if self.lib.replacing {
-            ui.add(
-                eg::TextEdit::singleline(&mut self.lib.replace)
-                    .desired_width(f32::INFINITY)
-                    .hint_text("置換後の文字列"),
-            );
+            let id = ui.make_persistent_id("replace");
+            text_input(ui, id, |ui| {
+                ui.add(
+                    eg::TextEdit::singleline(&mut self.lib.replace)
+                        .id(id)
+                        .desired_width(f32::INFINITY)
+                        .hint_text("置換後の文字列"),
+                )
+            });
             if ui
                 .add_enabled(!self.lib.find.is_empty(), eg::Button::new("選択範囲で置換"))
                 .clicked()

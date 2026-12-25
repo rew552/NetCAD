@@ -162,6 +162,14 @@ impl App {
             ctx.send_viewport_cmd(eg::ViewportCommand::Title(title));
         }
         self.view.primary.update(ctx);
+        // A click can trigger the IME to commit, even after mouse-up in
+        // this frame. Deliver the whole composition to its original editor.
+        if ctx.input(|i| i.pointer.any_click())
+            && (self.view.inline.as_ref().is_some_and(|e| e.composing)
+                || properties::forms::composing(ctx))
+        {
+            ctx.input_mut(|i| i.events.sort_by_key(|e| !matches!(e, eg::Event::Ime(_))));
+        }
         self.keys(ctx);
         let white = eg::Frame::NONE.fill(Color::WHITE);
         let soft = eg::Frame::NONE.fill(PAPER);

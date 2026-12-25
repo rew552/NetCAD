@@ -2441,6 +2441,47 @@ fn paste_and_field_switch_in_one_frame_edit_just_the_intended_network_field() {
 }
 
 #[test]
+fn switching_to_vlan_during_an_ime_commit_finishes_the_network_name_only() {
+    use eg::{Event, ImeEvent::*};
+    let (mut app, ctx, _) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    app.connect(
+        Endpoint::free(3, 3),
+        Endpoint::free(15, 3),
+        PathMode::Orthogonal,
+    );
+    let [name, vlan] = ["系統", "VLAN ID"]
+        .map(|field| label_position(&mut app, &ctx, field, |p| p.x > 1100.) + vec2(67., 0.));
+    click(&mut app, &ctx, name);
+    draw_ui(&mut app, &ctx, vec![Event::Text("支店".into())]);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::Ime(Enabled),
+            Event::Ime(Preedit("とうきょう".into())),
+        ],
+    );
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::PointerMoved(vlan),
+            pointer(vlan, true),
+            Event::Ime(Preedit(String::new())),
+            Event::Ime(Commit("東京".into())),
+            Event::Ime(Disabled),
+            pointer(vlan, false),
+        ],
+    );
+    click_label(&mut app, &ctx, "新規", |p| p.y < 55.);
+    assert_eq!(
+        app.sheet().links[0].attrs,
+        [("network".into(), "支店東京".into())].into()
+    );
+}
+
+#[test]
 fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
     let (mut app, ctx, [a, b, c, d]) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);
