@@ -800,6 +800,21 @@ fn every_bundled_connection_choice_routes_without_new_warnings() {
                     let added = e.sheet().links.last().unwrap();
                     assert_eq!(added.end.owner(), Some(target.id));
                     assert_eq!(added.relation, hint.relation);
+                    if target.parent == Some(owner.id) {
+                        let frame = e.sheet().shape(owner.id).unwrap().bounds;
+                        assert!(
+                            added.route.points.iter().all(|p| {
+                                frame.x < p.x
+                                    && p.x < frame.right()
+                                    && frame.y < p.y
+                                    && p.y < frame.bottom()
+                            }),
+                            "{} → {} follows the host outline: {:?}",
+                            part.name(),
+                            target.name,
+                            added.route.points
+                        );
+                    }
                     for l in e.sheet().links.iter().filter(|l| l.route.unresolved) {
                         assert!(
                             sheet.link(l.id).is_ok_and(|old| old.route.unresolved),

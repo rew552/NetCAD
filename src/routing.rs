@@ -254,29 +254,61 @@ impl Map {
         })
     }
 
-    // An adapter may sit immediately below its parent's title. If the
-    // preferred exit is blocked, route around the assembly on a clear side.
-    fn alternate_anchors(&self, sheet: &Sheet, link: &Link) -> Option<(Endpoint, Endpoint, Route)> {
+    // An adapter can sit just below a title. A detour along the host's
+    // outline can look like part of its frame instead of a separate link.
+    fn alternate_anchors(
+        &self,
+        sheet: &Sheet,
+        link: &Link,
+        initial: &Route,
+    ) -> Option<(Endpoint, Endpoint, Route)> {
         let from = sheet.shape(link.start.owner()?).ok()?;
         let to = sheet.shape(link.end.owner()?).ok()?;
+        let frame = sheet
+            .drawing_parents()
+            .ok()?
+            .get(&link.id)
+            .and_then(|id| sheet.shape(*id).ok())
+            .map(|s| s.bounds);
+        let outside = |route: &Route| {
+            frame.is_some_and(|r| {
+                route
+                    .points
+                    .iter()
+                    .any(|p| p.x <= r.x || p.x >= r.right() || p.y <= r.y || p.y >= r.bottom())
+            })
+        };
+        if !initial.unresolved && !outside(initial) {
+            return None;
+        }
+        // Also try the two one-turn paths between perpendicular faces.
+        let a = from.bounds.center();
+        let b = to.bounds.center();
+        let x = if a.x < b.x { Side::Right } else { Side::Left };
+        let y = if a.y < b.y { Side::Bottom } else { Side::Top };
         Side::ALL
             .iter()
-            .filter_map(|&side| {
-                let anchor = |s: &Shape| Endpoint::Anchor {
+            .map(|&side| (side, side))
+            .chain([(x, y.opposite()), (y, x.opposite())])
+            .filter_map(|(first, last)| {
+                let anchor = |s: &Shape, side: Side| Endpoint::Anchor {
                     shape: s.id,
                     side,
                     offset: side.length(s.bounds) / 2,
                 };
-                let start = anchor(from);
-                let end = anchor(to);
+                let start = anchor(from, first);
+                let end = anchor(to, last);
                 let a = sheet.resolve(&start).ok()?;
                 let b = sheet.resolve(&end).ok()?;
                 let route = self.route(link.id, a, b, link.mode, &link.route).ok()?;
-                (!route.unresolved && route.leaves_outward(a.1, b.1)).then_some((start, end, route))
+                (!route.unresolved
+                    && route.leaves_outward(a.1, b.1)
+                    && (initial.unresolved || !outside(&route)))
+                .then_some((start, end, route))
             })
             .min_by_key(|(_, _, route)| {
                 let length: i32 = segments(&route.points).map(|(a, b)| dist(a, b)).sum();
-                (route.points.len(), length)
+                (outside(route), route.points.len(), length)
             })
     }
 
@@ -570,8 +602,8 @@ impl Sheet {
                 // Only the new connection made by PlacePartConnected is free
                 // to change sides. Never move a user's existing anchors.
                 if Some(id) == auto_link
-                    && route.unresolved
-                    && let Some((start, end, alternate)) = map.alternate_anchors(self, l)
+                    && (route.unresolved || route.points.len() > 3)
+                    && let Some((start, end, alternate)) = map.alternate_anchors(self, l, &route)
                 {
                     self.links[i].start = start;
                     self.links[i].end = end;
