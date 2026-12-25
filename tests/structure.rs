@@ -463,3 +463,21 @@ fn internal_branches_follow_copy_part_capture_and_delete_with_their_enclosure() 
     assert!(e.undo());
     assert!(e.sheet().link(branch).is_ok());
 }
+
+#[test]
+fn short_flip_on_a_populated_host_keeps_the_handle_and_can_be_reversed_in_place() {
+    let (mut e, id, a, _) = chassis();
+    let old = e.sheet().shape(id).unwrap().clone();
+    let child = e.sheet().shape(a).unwrap().clone();
+    let at = pt(old.bounds.right(), old.bounds.y - 1);
+    let next = e.sheet().resize_container(&old, at, None);
+    assert!(next.heading_bottom);
+    assert_eq!(next.resize_handle(), at);
+    assert_eq!(next.bounds.h, old.bounds.h);
+    e.apply(&[UpdateShape { shape: next }]).unwrap();
+    let current = e.sheet().shape(id).unwrap();
+    let restored = e.sheet().resize_container(current, old.bounds.end(), None);
+    assert_eq!(restored, old);
+    e.apply(&[UpdateShape { shape: restored }]).unwrap();
+    assert_eq!(e.sheet().shape(a).unwrap(), &child);
+}

@@ -2584,3 +2584,45 @@ fn vlan_only_definition_has_no_stale_system_name_while_editing_the_number() {
     assert_eq!(app.wiring_title().as_deref(), Some("論理線  VLAN 未指定"));
     label_position(&mut app, &ctx, "VLAN 未指定", |p| p.x < 270.);
 }
+
+#[test]
+fn near_the_first_visible_row_esxi_can_be_flipped_back_without_scrolling() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Logical);
+    let part = app
+        .catalog
+        .all
+        .parts
+        .iter()
+        .find(|p| p.name() == "ESXi 内部ネットワーク")
+        .unwrap()
+        .id();
+    app.place_part(part, pt(2, 2), None);
+    let id = app.single().unwrap();
+    let original = app.edit().snapshot();
+    app.view.fit = false;
+    app.view.jump = None;
+    app.view.offset = Vec2::splat(netcad::geometry::PITCH);
+    app.prefs.zoom = 1.07;
+    draw_ui(&mut app, &ctx, vec![]);
+    let map = app.view.map.unwrap();
+    let below = map.point(app.sheet().shape(id).unwrap().resize_handle());
+    let top = pos2(below.x, map.zone.top() + 5.);
+    assert!(map.zone.contains(below));
+    draw_fast_drag(&mut app, &ctx, below, top, below, 1);
+    let host = app.sheet().shape(id).unwrap();
+    assert!(host.heading_bottom);
+    let viewport = app.view.map.unwrap();
+    let above = viewport.point(host.resize_handle());
+    assert!(
+        viewport.zone.shrink(5.).contains(above),
+        "{above:?} in {:?}",
+        viewport.zone
+    );
+    assert!(above.distance(top) < 4.);
+    let end = viewport.point(original.sheets[0].shape(id).unwrap().resize_handle());
+    draw_fast_drag(&mut app, &ctx, above, end, top, 1);
+    assert_eq!(app.sheet().shapes, original.sheets[0].shapes);
+    assert_eq!(app.sheet().links, original.sheets[0].links);
+}

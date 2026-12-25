@@ -320,7 +320,22 @@ impl App {
             Gesture::Handle(hit, at) => {
                 let target = m.target_excluding(self.sheet(), scene, pos, hit.id());
                 if let Some(cmd) = self.handle_command(hit, at, to, target) {
-                    self.exec(cmd);
+                    let corner = match &cmd {
+                        Command::UpdateShape { shape } if shape.container => {
+                            Some(m.point(shape.resize_handle()))
+                        }
+                        _ => None,
+                    };
+                    if self.exec(cmd)
+                        && let Some(p) = corner
+                    {
+                        // A snapped corner can be just under a column or row heading.
+                        // Scroll only enough to expose the return handle.
+                        let inside = m.zone.shrink(6.);
+                        if inside.is_positive() && m.zone.expand(m.step()).contains(p) {
+                            self.view.offset += (p - p.clamp(inside.min, inside.max)) / m.zoom;
+                        }
+                    }
                 }
             }
         }

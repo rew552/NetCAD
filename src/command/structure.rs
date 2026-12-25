@@ -83,15 +83,9 @@ impl Sheet {
         let min = s.min_size(preset);
         let mut w = min.x.max(to.x - b.x);
         let mut h = min.y;
-        if above != s.heading_bottom {
-            // At the sheet edge the pointer cannot pass the header. Keep the
-            // existing interior and move the header to the opposite side.
-            let at_limit = if above { b.y == 0 } else { b.bottom() == ROWS };
-            h = h.max(if at_limit {
-                b.h
-            } else {
-                t + heading.h + bottom + 1
-            });
+        let flip = above != s.heading_bottom;
+        if flip {
+            h = h.max(t + heading.h + bottom + 1);
         }
         for child in self.children(s.id) {
             w = w.max(child.bounds.right() + right - b.x);
@@ -102,15 +96,26 @@ impl Sheet {
             };
             h = h.max(t + body + heading.h + bottom);
         }
-        let (y, height) = if above {
-            let edge = heading.bottom() + bottom;
-            let h = h.max(edge - to.y);
-            ((edge - h).max(0), h)
+        let top = heading.y - t;
+        let base = heading.bottom() + bottom;
+        let requested = if above { base - to.y } else { to.y - top };
+        // If the children cannot fit on the new side of the pinned heading,
+        // flip inside the existing height. Keep the corner under the pointer
+        // so the return handle doesn't disappear behind the sheet headers.
+        let keep_height = flip && requested < h;
+        let height = if keep_height {
+            h.max(b.h)
         } else {
-            let start = heading.y - t;
-            let h = h.max(to.y - start);
-            (start.min(ROWS - h), h)
+            h.max(requested)
         };
+        let y = if keep_height {
+            if above { to.y } else { to.y - height }
+        } else if above {
+            base - height
+        } else {
+            top
+        };
+        let y = y.clamp(0, (ROWS - height).max(0));
         next.bounds = rect(b.x, y, w, height);
         next.heading_bottom = above;
         next
