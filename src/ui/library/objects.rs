@@ -1,4 +1,6 @@
+mod rows;
 use super::*;
+use rows::{Content, Row};
 
 impl App {
     pub(super) fn object_list(&mut self, ui: &mut Ui) {
@@ -15,19 +17,18 @@ impl App {
         let width = ui.available_width();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
-            let tab = (width - 6.) / 4.;
+            let tab = (width - 4.) / 3.;
             for (label, filter) in [
                 ("すべて", ObjectFilter::All),
                 ("機器", ObjectFilter::Devices),
                 ("配線", ObjectFilter::Links),
-                ("ポート", ObjectFilter::Ports),
             ] {
                 if toggle(ui, label, self.lib.filter == filter, tab) {
                     self.lib.filter = filter;
+                    self.lib.revealed = None;
                 }
             }
         });
-        let filter = self.lib.filter;
         if self.lib.replacing {
             let id = ui.make_persistent_id("replace");
             text_input(ui, id, |ui| {
@@ -51,165 +52,28 @@ impl App {
         }
         let doc = self.edit().snapshot();
         let sheet = &doc.sheets[self.index()];
-        let query = self.lib.find.to_lowercase();
-        let occupied: std::collections::HashSet<_> = sheet
-            .links
+        let current = self.target();
+        let searching = !self.lib.find.trim().is_empty();
+        let reveal = self.lib.revealed != current && !searching;
+        self.lib.revealed = if searching { None } else { current };
+        if reveal && let Some(mut s) = self.single().and_then(|id| sheet.shape(id).ok()) {
+            loop {
+                if !s.ports.is_empty() || sheet.children(s.id).next().is_some() {
+                    self.lib.expanded.insert(s.id);
+                }
+                let Some(parent) = s.parent.and_then(|id| sheet.shape(id).ok()) else {
+                    break;
+                };
+                s = parent;
+            }
+        }
+        let rows = rows::outline(&doc, sheet, &self.lib);
+        let count = rows
             .iter()
-            .flat_map(|l| [&l.start, &l.end])
-            .chain(
-                sheet
-                    .breakouts
-                    .iter()
-                    .flat_map(|b| b.ends().map(|leg| &leg.end)),
-            )
-            .filter_map(|end| Some((end.owner()?, end.port_id()?)))
-            .collect();
-        let mut rows = vec![];
-        let mut add = |kind: &str,
-                       id: Option<Id>,
-                       port: Option<Id>,
-                       at: Point,
-                       name: &str,
-                       detail: String| {
-            if query.is_empty()
-                || [kind, name, &detail]
-                    .iter()
-                    .any(|s| s.to_lowercase().contains(&query))
-            {
-                rows.push((kind.to_owned(), id, port, at, name.to_owned(), detail));
-            }
-        };
-        let detail = |preset: Option<Id>, attrs: &Attributes| {
-            let mut values = doc
-                .attributes(preset, attrs)
-                .into_values()
-                .collect::<Vec<_>>();
-            if let Some(id) = preset
-                && let Ok(p) = doc.preset(id)
-                && !p.title_overridden(attrs)
-            {
-                values.insert(0, doc.preset_title(p));
-            }
-            values.join("  ")
-        };
-        for s in sheet.shapes.iter().filter(|s| match filter {
-            ObjectFilter::All => true,
-            ObjectFilter::Devices => matches!(s.kind, Kind::Device | Kind::Icon),
-            ObjectFilter::Links => matches!(s.kind, Kind::Lag | Kind::Team | Kind::Segment),
-            ObjectFilter::Ports => false,
-        }) {
-            let path = properties::structure::path_name(&doc, sheet, s);
-            let mut info = detail(s.preset, &s.attrs);
-            if let Some(parent) = s.parent.and_then(|id| sheet.shape(id).ok()) {
-                info = format!(
-                    "{}  {info}",
-                    properties::structure::path_name(&doc, sheet, parent)
-                );
-            }
-            if !s.ports.is_empty() {
-                let free = s
-                    .ports
-                    .iter()
-                    .filter(|p| !occupied.contains(&(s.id, p.id)))
-                    .count();
-                info = format!("{} ポート・空き {free}  {info}", s.ports.len());
-            }
-            for entry in &s.entries {
-                info.push_str("  ");
-                info.push_str(&doc.entry_info(entry).0);
-            }
-            add(
-                actions::shape_name(s),
-                Some(s.id),
-                None,
-                s.bounds.origin(),
-                if s.kind == Kind::Segment {
-                    &path
-                } else {
-                    &s.name
-                },
-                info,
-            );
-        }
-        if matches!(filter, ObjectFilter::All | ObjectFilter::Links) {
-            for l in &sheet.links {
-                let caption = render::link_label(&doc, l);
-                let mut info = format!("{}  {}", caption, detail(l.preset, &l.attrs));
-                for id in &l.trunk {
-                    info.push_str("  ");
-                    info.push_str(&detail(Some(*id), &Attributes::new()));
-                }
-                let ends = format!(
-                    "{} → {}",
-                    properties::links::endpoint_label(&doc, sheet, &l.start),
-                    properties::links::endpoint_label(&doc, sheet, &l.end)
-                );
-                add(
-                    l.relation.title(),
-                    Some(l.id),
-                    None,
-                    l.route.points[0],
-                    if l.name.trim().is_empty() {
-                        &caption
-                    } else {
-                        &l.name
-                    },
-                    format!("{ends}  {info}"),
-                );
-            }
-            for b in &sheet.breakouts {
-                add(
-                    "分岐",
-                    Some(b.id),
-                    None,
-                    b.junction,
-                    &b.name,
-                    format!(
-                        "{}  {}",
-                        b.ends()
-                            .map(|leg| properties::links::endpoint_label(&doc, sheet, &leg.end))
-                            .collect::<Vec<_>>()
-                            .join("  /  "),
-                        detail(b.preset, &b.attrs)
-                    ),
-                );
-            }
-        }
-        // Keep cables close to the top even on a switch with hundreds of ports.
-        if matches!(filter, ObjectFilter::All | ObjectFilter::Ports) {
-            for s in sheet.shapes.iter().filter(|s| !s.ports.is_empty()) {
-                let path = properties::structure::path_name(&doc, sheet, s);
-                for (p, slot) in s.ports.iter().zip(s.port_layout()) {
-                    add(
-                        "ポート",
-                        Some(s.id),
-                        Some(p.id),
-                        slot.bounds.origin(),
-                        &p.name,
-                        format!(
-                            "{}  {}  {}  {}",
-                            if occupied.contains(&(s.id, p.id)) {
-                                "接続済み"
-                            } else {
-                                "空き"
-                            },
-                            path,
-                            actions::side_name(p.side),
-                            p.transceiver
-                        ),
-                    );
-                }
-            }
-        }
-        if filter == ObjectFilter::All && !query.is_empty() {
-            for c in &sheet.cells {
-                if !c.text.is_empty() {
-                    add("セル", None, None, c.at, &c.text, cell_name(c.at));
-                }
-            }
-        }
+            .filter(|r| if searching { r.matched } else { r.depth == 0 })
+            .count();
         ui.horizontal(|ui| {
-            ui.label(subtle(&format!("{} 件", rows.len())));
+            ui.label(subtle(&format!("{count} 件")));
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                 if ui
                     .link(if self.lib.replacing {
@@ -225,93 +89,208 @@ impl App {
             });
         });
         if rows.is_empty() {
-            ui.label(subtle(if query.is_empty() {
-                "このシートに対象はありません"
-            } else {
+            ui.label(subtle(if searching {
                 "一致する項目がありません"
+            } else {
+                "このシートに対象はありません"
             }));
             return;
         }
-        let expanded = filter == ObjectFilter::Links;
-        let height = if expanded { 62. } else { 43. };
-        eg::ScrollArea::vertical()
+        let mut area = eg::ScrollArea::vertical()
             .scroll_source(eg::scroll_area::ScrollSource {
                 drag: false,
                 ..Default::default()
             })
-            .id_salt(("objects", sheet.id, filter))
-            .auto_shrink([false, false])
-            .show_rows(ui, height, rows.len(), |ui, range| {
-                for i in range {
-                    let (kind, id, port, at, name, info) = &rows[i];
-                    let active = id.is_some() && self.single() == *id && self.port == *port;
-                    let (r, response) = ui.allocate_exact_size(
-                        vec2(ui.available_width() - 6., height),
-                        eg::Sense::click(),
-                    );
-                    let p = ui.painter_at(r);
-                    if let Some(fill) = control_fill(&response, active) {
-                        p.rect_filled(r, 4., fill);
-                    }
-                    focus_ring(&p, &response);
-                    let address = cell_name(*at);
-                    let extent = p.text(
-                        r.right_top() + vec2(-4., 11.),
-                        Align2::RIGHT_CENTER,
-                        address,
-                        FontId::proportional(11.),
-                        MUTED,
-                    );
-                    let text = |y: f32, x: f32, label: &str, color, size| {
-                        let mut job = eg::text::LayoutJob::simple_singleline(
-                            label.replace(['\r', '\n'], " "),
-                            FontId::proportional(size),
-                            color,
-                        );
-                        let margin = if y < 20. { extent.width() + 10. } else { 4. };
-                        job.wrap.max_width = (r.width() - x - margin).max(12.);
-                        job.wrap.max_rows = 1;
-                        let label = p.layout_job(job);
-                        p.galley(
-                            r.left_top() + vec2(x, y - label.size().y / 2.),
-                            label,
-                            color,
-                        );
-                    };
-                    let title = if name.is_empty() { kind } else { name };
-                    text(11., 5., title, if active { ACCENT } else { INK }, 13.);
-                    if expanded && let Some(link) = id.and_then(|id| sheet.link(id).ok()) {
-                        for (y, side, end) in [(31., "始点", &link.start), (49., "終点", &link.end)]
-                        {
-                            text(y, 5., side, MUTED, 11.);
-                            text(
-                                y,
-                                35.,
-                                &properties::links::endpoint_label(&doc, sheet, end),
-                                INK,
-                                12.,
-                            );
-                        }
-                    } else {
-                        let subtitle = if title == kind {
-                            info.clone()
-                        } else {
-                            format!("{kind}  {info}")
-                        };
-                        text(31., 5., &subtitle, MUTED, 11.5);
-                    }
-                    if response
-                        .on_hover_text(format!("{kind}  {name}\n{info}\n{}", cell_name(*at)))
-                        .clicked()
-                    {
-                        properties::forms::AfterEdit::SearchResult {
-                            id: *id,
-                            port: *port,
-                            at: *at,
-                        }
-                        .queue(ui);
+            .id_salt(("objects", sheet.id, self.lib.filter, searching))
+            .auto_shrink([false, false]);
+        if response.changed() {
+            area = area.vertical_scroll_offset(0.);
+        }
+        area.show_viewport(ui, |ui, viewport| {
+            // Cables need two endpoints, ports fit on one line. Only paint visible rows.
+            let origin = ui.max_rect().min;
+            let mut y = 0.;
+            for (i, row) in rows.iter().enumerate() {
+                let h = match row.content {
+                    Content::Component { .. } => 43.,
+                    Content::Port { .. } => 27.,
+                    Content::Cable { .. } => 65.,
+                };
+                let rect = eg::Rect::from_min_size(
+                    origin + vec2(0., y),
+                    vec2(ui.available_width() - 6., h),
+                );
+                let active = Some(row.target) == current;
+                if reveal && active && !ui.clip_rect().contains_rect(rect) {
+                    ui.scroll_to_rect_animation(rect, None, eg::style::ScrollAnimation::none());
+                }
+                if y + h >= viewport.top() && y <= viewport.bottom() {
+                    ui.push_id(i, |ui| {
+                        self.object_row(ui, rect, row, active);
+                    });
+                }
+                y += h + 2.;
+            }
+            ui.set_height(y);
+        });
+    }
+
+    fn object_row(&mut self, ui: &mut Ui, r: eg::Rect, row: &Row, active: bool) {
+        let p = ui.painter_at(r);
+        let left = r.left() + (row.depth.min(5) * 12) as f32;
+        let expand = if let Content::Component { open, .. } = row.content {
+            open
+        } else {
+            None
+        };
+        let mut body = r;
+        let name_x = match row.content {
+            Content::Component { .. } => left + 23.,
+            _ => left + 5.,
+        };
+        if expand.is_some() {
+            body.min.x = name_x;
+        }
+        let response = ui
+            .interact(body, ui.id().with("select"), eg::Sense::click())
+            .on_hover_cursor(eg::CursorIcon::PointingHand);
+        if let Some(fill) = control_fill(&response, active) {
+            p.rect_filled(r, 4., fill);
+        }
+        focus_ring(&p, &response);
+        if row.depth > 0 {
+            p.vline(left - 5., r.y_range(), (1., LINE));
+            p.hline(left - 5. ..=left + 1., r.center().y, (1., LINE));
+        }
+        if let Some(open) = expand
+            && let Target::Object(id) = row.target
+        {
+            let mut expander = r;
+            expander.max.x = name_x;
+            expander.min.x = left;
+            let toggle = ui
+                .interact(expander, ui.id().with("expand"), eg::Sense::click())
+                .on_hover_cursor(eg::CursorIcon::PointingHand);
+            let centre = pos2(left + 11., r.top() + 13.);
+            let button = eg::Rect::from_center_size(centre, vec2(16., 16.));
+            p.rect(
+                button,
+                3.,
+                if toggle.hovered() { ACTIVE } else { PAPER },
+                (1., LINE),
+                StrokeKind::Inside,
+            );
+            p.text(
+                centre,
+                Align2::CENTER_CENTER,
+                if open { "−" } else { "＋" },
+                FontId::proportional(13.),
+                ACCENT,
+            );
+            focus_ring(&p, &toggle);
+            if toggle
+                .on_hover_text(if open {
+                    "内訳を閉じる"
+                } else {
+                    "内部部品・ポートを表示"
+                })
+                .clicked()
+            {
+                if open {
+                    self.lib.expanded.remove(&id);
+                } else {
+                    self.lib.expanded.insert(id);
+                }
+            }
+        }
+        let right = r.right() - 4.;
+        let text = |x: f32, y: f32, end: f32, label: &str, color, font| {
+            let mut job = eg::text::LayoutJob::simple_singleline(
+                label.replace(['\r', '\n'], " "),
+                font,
+                color,
+            );
+            job.wrap.max_width = (end - x).max(1.);
+            job.wrap.max_rows = 1;
+            let galley = p.layout_job(job);
+            let w = galley.size().x;
+            p.galley(pos2(x, r.top() + y - galley.size().y / 2.), galley, color);
+            x + w
+        };
+        let ink = if active {
+            ACCENT
+        } else if row.matched {
+            INK
+        } else {
+            MUTED
+        };
+        let font = if active {
+            bold(13.)
+        } else {
+            FontId::proportional(13.)
+        };
+        let small = FontId::proportional;
+        if let Content::Port { peer } = &row.content {
+            let x = text(
+                name_x,
+                13.5,
+                name_x + (right - name_x) * 0.42,
+                &row.title,
+                ink,
+                font,
+            );
+            let marker = pos2(x + 11., r.center().y);
+            if peer.is_some() {
+                p.circle_filled(marker, 3., ACCENT);
+            } else {
+                p.circle_stroke(marker, 3., (1., MUTED));
+            }
+            text(
+                x + 19.,
+                13.5,
+                right,
+                peer.as_deref().unwrap_or("空き"),
+                MUTED,
+                small(12.),
+            );
+        } else {
+            let at = p.text(
+                pos2(right, r.top() + 12.),
+                Align2::RIGHT_CENTER,
+                cell_name(row.at),
+                small(11.),
+                MUTED,
+            );
+            match &row.content {
+                Content::Component { subtitle, .. } => {
+                    text(name_x, 12., at.left() - 4., &row.title, ink, font);
+                    text(name_x, 31., right, subtitle, MUTED, small(11.5));
+                }
+                Content::Cable { badge, ends } => {
+                    let offset = text(name_x, 12., right, badge, ACCENT, small(11.5));
+                    text(offset + 6., 12., at.left() - 4., &row.title, ink, font);
+                    let x = name_x + 11.;
+                    p.vline(x, r.top() + 32. ..=r.top() + 51., (1.5, ACCENT));
+                    for (y, end) in [32., 51.].into_iter().zip(ends) {
+                        p.circle(pos2(x, r.top() + y), 3., Color::WHITE, (1.5, ACCENT));
+                        text(x + 12., y, right, end, INK, small(12.));
                     }
                 }
-            });
+                Content::Port { .. } => unreachable!(),
+            }
+        }
+        if response.on_hover_text(&row.details).clicked() {
+            let (id, port) = match row.target {
+                Target::Object(id) => (Some(id), None),
+                Target::Port(id, port) => (Some(id), Some(port)),
+                Target::Cell(_) => (None, None),
+            };
+            properties::forms::AfterEdit::SearchResult {
+                id,
+                port,
+                at: row.at,
+            }
+            .queue(ui);
+        }
     }
 }

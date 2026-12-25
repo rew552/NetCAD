@@ -342,7 +342,7 @@ impl App {
         if panel != Panel::Parts {
             ui.horizontal(|ui| {
                 ui.label(emphasis(if panel == Panel::Objects {
-                    "機器・配線一覧"
+                    "コンポーネント一覧"
                 } else {
                     "定義を登録・編集"
                 }));

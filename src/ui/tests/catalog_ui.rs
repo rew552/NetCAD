@@ -1334,7 +1334,9 @@ fn definitions_and_sheet_search_have_distinct_targets() {
     assert!(app.wiring_title().unwrap().contains("10GbE"));
     escape(&mut app, &ctx);
     app.lib.query = "10G".into();
-    click_label(&mut app, &ctx, "機器・配線一覧", |p| p.y < 105.);
+    click_label(&mut app, &ctx, "コンポーネント一覧", |p| {
+        p.y < 105.
+    });
     assert!(app.lib.find.is_empty());
     let name = app.sheet().shapes[0].name.clone();
     click_label(&mut app, &ctx, &name, |p| p.x < 275.);
@@ -3010,7 +3012,7 @@ fn inventory_lists_devices_links_and_ports_even_without_a_search_term() {
     assert!(app.exec(Command::AddLink { link: line }));
     app.prefs.left = false;
     let before = app.edit().snapshot();
-    click_label(&mut app, &ctx, "機器・配線一覧", |p| {
+    click_label(&mut app, &ctx, "コンポーネント一覧", |p| {
         p.y > 50. && p.y < 95.
     });
     assert!(app.prefs.left && app.lib.find.is_empty());
@@ -3029,8 +3031,7 @@ fn inventory_lists_devices_links_and_ports_even_without_a_search_term() {
     }
     click_label(&mut app, &ctx, "25 GbE", left);
     assert_eq!(app.single(), Some(wire));
-    click_label(&mut app, &ctx, "ポート", left);
-    label_position(&mut app, &ctx, "16 件", left);
+    click_label(&mut app, &ctx, "機器", left);
     click_label(&mut app, &ctx, "2", |p| left(p) && p.x < 175. && p.y < 380.);
     assert_eq!(app.port, a.port_id());
     assert_eq!(app.edit().snapshot(), before);
@@ -3054,4 +3055,83 @@ fn inventory_keeps_keyboard_search_including_cells_and_breakouts() {
     app.lib.find = "回線予備".into();
     click_label(&mut app, &ctx, "回線予備", left);
     assert!(app.selection.range().is_some());
+}
+
+#[test]
+fn inventory_keeps_a_port_under_its_card_and_server_on_selection_and_search() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    let id = app
+        .catalog
+        .generic()
+        .iter()
+        .find(|p| p.aliases[0] == "server_io")
+        .unwrap()
+        .id();
+    app.place_part(id, pt(2, 2), None);
+    let card = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.parent.is_some() && !s.ports.is_empty())
+        .unwrap();
+    let (device, card, port, parent_name, card_name, port_name) = (
+        card.parent.unwrap(),
+        card.id,
+        card.ports[0].id,
+        app.sheet()
+            .shape(card.parent.unwrap())
+            .unwrap()
+            .name
+            .clone(),
+        card.name.clone(),
+        card.ports[0].name.clone(),
+    );
+    app.cell(pt(0, 0), false);
+    let before = app.edit().snapshot();
+    app.search_panel(false);
+    let left = |p: Pos2| p.x < 255. && p.y > 205. && p.y < 790.;
+    click_label(&mut app, &ctx, "＋", left);
+    let parent = label_position(&mut app, &ctx, &parent_name, left);
+    let child = label_position(&mut app, &ctx, &card_name, left);
+    assert!(child.x > parent.x && child.y > parent.y);
+    click_label(&mut app, &ctx, &card_name, left);
+    click_label(&mut app, &ctx, &port_name, left);
+    assert_eq!(app.target(), Some(Target::Port(card, port)));
+    click_label(&mut app, &ctx, "−", |p| left(p) && p.y < child.y - 10.);
+    assert_eq!(app.target(), Some(Target::Port(card, port)));
+    app.lib.find = format!("{parent_name} {card_name} {port_name}");
+    label_position(&mut app, &ctx, &parent_name, left);
+    label_position(&mut app, &ctx, &card_name, left);
+    click_label(&mut app, &ctx, &port_name, left);
+    app.lib.find.clear();
+    app.objects(vec![device], None);
+    draw_ui(&mut app, &ctx, vec![]);
+    app.objects(vec![card], Some(port));
+    label_position(&mut app, &ctx, &port_name, left);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn inventory_counts_each_wire_once_and_searches_the_bundle_it_belongs_to() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.prefs.mode = Mode::Physical;
+    app.proceed(Next::Sample);
+    let wires = app.sheet().links.len() + app.sheet().breakouts.len();
+    let group = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.kind == Kind::Lag)
+        .unwrap();
+    let (name, total) = (group.name.clone(), group.members.len());
+    app.search_panel(false);
+    let left = |p: Pos2| p.x < 265. && p.y > 130.;
+    click_label(&mut app, &ctx, "配線", left);
+    label_position(&mut app, &ctx, &format!("{wires} 件"), left);
+    app.lib.find = name;
+    label_position(&mut app, &ctx, &format!("{total} 件"), left);
 }

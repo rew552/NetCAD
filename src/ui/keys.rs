@@ -308,6 +308,7 @@ impl App {
         self.prefs.left = true;
         self.lib.panel = Panel::Objects;
         self.lib.filter = ObjectFilter::All;
+        self.lib.revealed = None;
         self.lib.replacing = replacing;
         self.lib.focus_search = true;
     }

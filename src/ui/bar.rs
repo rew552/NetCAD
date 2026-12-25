@@ -434,7 +434,7 @@ impl App {
                 if button(
                     ui,
                     Mark::Search,
-                    "機器・配線一覧",
+                    "コンポーネント一覧",
                     "このシートの機器・配線・ポートを一覧表示して検索  ⌘F / Ctrl+F",
                     searching,
                 )

@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 90;
+const CAMPUS: usize = 92;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -929,13 +929,24 @@ impl eframe::App for Capture {
                 }
                 86 => {
                     self.app.lib.filter = ObjectFilter::Devices;
-                    let id = self.app.sheet().shapes[0].id;
+                    let id = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| !s.ports.is_empty())
+                        .unwrap()
+                        .id;
                     self.app.objects(vec![id], None);
                 }
                 87 => {
-                    self.app.lib.filter = ObjectFilter::Ports;
+                    let id = self.app.single().unwrap();
+                    let port = self.app.sheet().shape(id).unwrap().ports[0].id;
+                    self.app.objects(vec![id], Some(port));
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
                 }
                 88 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
                     self.app = App::default();
                     self.app.prefs.mode = Mode::Rough;
                     let icons: Vec<_> = self
@@ -985,6 +996,21 @@ impl eframe::App for Capture {
                     }
                     self.app.objects(vec![id], None);
                     self.app.view.fit = true;
+                }
+                90 => {
+                    let nic = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.name == "NIC 2")
+                        .unwrap();
+                    self.app.objects(vec![nic.id], Some(nic.ports[0].id));
+                    self.app.search_panel(false);
+                    self.app.lib.filter = ObjectFilter::Devices;
+                }
+                91 => {
+                    self.app.lib.find = "NIC 2 p1".into();
                 }
                 COMPOSITE => {
                     self.app = App::default();

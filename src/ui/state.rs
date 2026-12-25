@@ -166,12 +166,13 @@ pub(super) enum ObjectFilter {
     All,
     Devices,
     Links,
-    Ports,
 }
 
 #[derive(Default)]
 pub(super) struct Library {
     pub filter: ObjectFilter,
+    pub expanded: std::collections::HashSet<Id>,
+    pub revealed: Option<Target>,
     pub panel: Panel,
     pub parts: Parts,
     pub query: String,
@@ -449,6 +450,8 @@ impl App {
             self.cell(pt(0, 0), false);
             self.view.offset = Vec2::ZERO;
             self.lib.find.clear();
+            self.lib.expanded.clear();
+            self.lib.revealed = None;
             self.lib.query.clear();
             self.lib.replacing = false;
             self.lib.panel = Panel::Parts;

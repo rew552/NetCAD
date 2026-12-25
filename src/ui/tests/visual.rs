@@ -372,7 +372,7 @@ fn drawing_from_a_selected_dac_matches_the_rack_design() {
     );
     assert_eq!(app.sheet().links[..3], original.sheets[0].links);
     let out = paint(&mut app, vec![]);
-    let pos = control(&out, "機器・配線一覧", |p| p.y < 106.);
+    let pos = control(&out, "コンポーネント一覧", |p| p.y < 106.);
     tap(&mut app, pos);
     paint(&mut app, vec![eg::Event::Text("ESXi-02".into())]);
     let out = paint(&mut app, vec![]);
@@ -800,7 +800,7 @@ fn narrow_palette_keeps_inventory_name_and_at_least_four_devices_visible() {
         draw_ui_size(&mut app, &ctx, size, vec![]);
     }
     let out = draw_ui_size(&mut app, &ctx, size, vec![]);
-    let list = control(&out, "機器・配線一覧", |p| p.y < 95.);
+    let list = control(&out, "コンポーネント一覧", |p| p.y < 95.);
     assert!(list.x > 670. && list.x < 865.);
     for name in [
         "1GbE",
