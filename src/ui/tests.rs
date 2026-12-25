@@ -1214,10 +1214,7 @@ fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
         }
         app.ws.save_as(&file, None).unwrap();
         enter_property_text(&mut app, &ctx, "本社");
-        let open = label_position(&mut app, &ctx, "開く", |p| p.y < 55.);
-        click_label(&mut app, &ctx, "▼", |p| {
-            p.y < 55. && (0.0..57.).contains(&(p.x - open.x))
-        });
+        click_label(&mut app, &ctx, "文書操作", |p| p.y < 55.);
         label_position(&mut app, &ctx, "作例を見る", |_| true);
         assert!(!app.ws.dirty());
         if action == "閉じる" {

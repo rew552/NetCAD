@@ -9,7 +9,7 @@ NetCAD は、方眼上にインフラ構成図と表を一緒に描ける日本�
 ## 最初の図を描く
 
 1. ZIP を展開し、Windows では `NetCAD/netcad.exe`、Apple シリコン搭載 Mac では `NetCAD/NetCAD.app` を起動します。Mac の読み取り専用 DMG からも実行できます。
-2. 「開く」の横の矢印 →「作例を見る」で縮小図を確認し、1 枚だけ別ウィンドウで試せます。白紙から始めるなら「物理構成図」で左に `モジュール` と入力し、「モジュール式スイッチ」を方眼にドラッグします。
+2. 「文書操作」 →「作例を見る」で縮小図を確認し、1 枚だけ別ウィンドウで試せます。白紙から始めるなら「物理構成図」で左に `モジュール` と入力し、「モジュール式スイッチ」を方眼にドラッグします。
 3. 機器を選び、右の「内部部品」→「＋ 追加」で「8ポート増設カード」を選びます。カードだけを編集するときはカード名、全体を移動するときは本体の見出しをつかみます。
 4. 左の検索を消して別のスイッチを置き、「配線を引く」の「10GbE」を選んでポートを順にクリックします。同じ速度で続けるには次の 2 ポートを選びます。ポート間のドラッグも使えます。**配線中も、線をドラッグすると経路を調整、線の途中をクリックするとその位置に接続**できます。黒丸がついた接続点は元の線に追従します。Esc で配線を終了します。線を選ぶと、右側で接続先、速度、媒体を変更できます。共有ネットワークやデータストアは機器の「＋ 接続」で指定します。
 5. F2 で名前やセルを編集します。⌘S / Ctrl+S で編集用の `.ncad` を保存し、「Excel 出力」で全シートの XLSX を作成します。F1 で操作ガイドを開けます。
@@ -22,9 +22,9 @@ NetCAD は、方眼上にインフラ構成図と表を一緒に描ける日本�
 
 **図形を追加する**　左の「基本図形」から「すべての図形」を開きます。矢印、フローチャート、吹き出しなどを選び、キャンバス上でドラッグすると大きさを決められます。図形名は左上で検索できます。
 
-**一式を置いてから調整する**　左の「構成テンプレート」を開きます。たとえば、物理構成図の「拠点の回線と LAN」には各拠点の回線終端・ルーター・スイッチとケーブル、論理構成図の「拠点間 VPN」にはトンネルと両端の LAN が入っています。[17 種の汎用構成](Docs/parts.md)を `samples/Templates.ncad` と `Templates.xlsx` で見比べられます。
+**一式を置いてから調整する**　上部の「構成テンプレート」（狭い画面では「テンプレート」）を開きます。たとえば、物理構成図の「拠点の回線と LAN」には各拠点の回線終端・ルーター・スイッチとケーブル、論理構成図の「拠点間 VPN」にはトンネルと両端の LAN が入っています。[17 種の汎用構成](Docs/parts.md)を `samples/Templates.ncad` と `Templates.xlsx` で見比べられます。
 
-**製品名から始める**　物理・論理構成図の「製品別」で [VMware vSphere](resources/libraries/VMware_vSphere.ncadlib)、[Microsoft Hyper-V](resources/libraries/Microsoft_Hyper-V.ncadlib)、[NetApp ONTAP](resources/libraries/NetApp_ONTAP.ncadlib) を開けます。事前のインポートは不要です。検索欄に `vmk`、`Hyper-V 構成`、`ONTAP` と直接入力しても、内部構成や増設候補のある部品を選べます。
+**製品名から始める**　上部の「構成テンプレート」から [VMware vSphere](resources/libraries/VMware_vSphere.ncadlib)、[Microsoft Hyper-V](resources/libraries/Microsoft_Hyper-V.ncadlib)、[NetApp ONTAP](resources/libraries/NetApp_ONTAP.ncadlib) を開けます。事前のインポートは不要です。検索欄に `vmk`、`Hyper-V 構成`、`ONTAP` と直接入力しても、内部構成や増設候補のある部品を選べます。
 
 [系統と VLAN の画面](Docs/media/management.png) ・ [凡例のプレビュー](Docs/media/legend.png) ・ [上に展開した ESXi](Docs/media/esxi-above.png) ・ [基本図形の一覧](Docs/media/shapes.png)
 

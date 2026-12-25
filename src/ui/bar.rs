@@ -2,122 +2,165 @@ use super::*;
 use actions::shape_name;
 use properties::forms::AfterEdit;
 use widgets::*;
-fn more(ui: &mut Ui, accent: bool, content: impl FnOnce(&mut Ui)) -> (eg::Response, bool) {
-    let (r, res) = ui.allocate_exact_size(vec2(24., 30.), eg::Sense::click());
-    let menu = eg::Popup::menu(&res).show(content);
-    let p = ui.painter();
-    if accent {
-        p.rect_filled(
-            r,
-            eg::CornerRadius {
-                nw: 0,
-                sw: 0,
-                ne: 5,
-                se: 5,
-            },
-            if res.is_pointer_button_down_on() {
-                Color::from_rgb(4, 73, 80)
-            } else if res.hovered() || menu.is_some() {
-                Color::from_rgb(4, 91, 95)
-            } else {
-                ACCENT
-            },
-        );
-        p.vline(
-            r.left(),
-            r.shrink(6.).y_range(),
-            (1., Color::from_white_alpha(130)),
-        );
-    } else if let Some(fill) = control_fill(&res, menu.is_some()) {
-        p.rect_filled(r, 5., fill);
+
+fn image_exports(ui: &mut Ui) {
+    for (label, ext) in [("PNG を出力…", "png"), ("SVG を出力…", "svg")] {
+        if menu(ui, label, "") {
+            AfterEdit::Export(ext).queue(ui);
+        }
     }
-    p.text(
-        r.center(),
-        eg::Align2::CENTER_CENTER,
-        "▼",
-        eg::FontId::proportional(9.),
-        if accent { Color::WHITE } else { MUTED },
-    );
-    focus_ring(p, &res);
-    (
-        res.on_hover_cursor(eg::CursorIcon::PointingHand),
-        menu.is_some(),
-    )
 }
+
 impl App {
+    fn document_menu(&mut self, ui: &mut Ui, compact: bool) {
+        // Opening the example preview must not commit or discard an edit.
+        // Suspending an active IME would lose its eventual Commit event.
+        let composing = self.view.inline.as_ref().is_some_and(|e| e.composing)
+            || properties::forms::composing(ui.ctx());
+        let response = if compact {
+            ui.add_sized([66., 30.], eg::Button::new("文書操作"))
+        } else {
+            button(
+                ui,
+                Mark::Menu,
+                "文書操作",
+                "別名保存・作例・復旧・終了",
+                false,
+            )
+        };
+        let popup = eg::Popup::menu(&response).show(|ui| {
+            ui.set_min_width(200.);
+            if menu(ui, "名前を付けて保存…", "F12") {
+                AfterEdit::Save(true).queue(ui);
+            }
+            if menu(ui, "作例を見る", "") {
+                if composing {
+                    self.warn("日本語の変換を確定または取り消してください");
+                } else {
+                    self.show_examples();
+                }
+            }
+            if ui
+                .add_enabled(
+                    !self.local.available.is_empty(),
+                    eg::Button::new("自動復旧データ…"),
+                )
+                .on_disabled_hover_text("復旧できる図面はありません")
+                .clicked()
+            {
+                ui.close();
+                AfterEdit::Recovery.queue(ui);
+            }
+            if compact {
+                ui.separator();
+                image_exports(ui);
+            }
+            ui.separator();
+            if menu(ui, "終了", "Ctrl+W / ⌘Q") {
+                AfterEdit::Request(Next::Quit).queue(ui);
+            }
+        });
+        let hold = !composing
+            && (popup.is_some()
+                || response.is_pointer_button_down_on()
+                || matches!(self.dialog, Some(Dialog::Examples(_))));
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(eg::Id::new("hold-editor"), hold));
+    }
+
     pub fn header_bar(&mut self, ui: &mut Ui) {
         let width = ui.available_width();
-        let wide = width >= 1170.;
+        let wide = width >= 1400.;
+        let compact = width < 1055.;
+        let file_icons = width >= 1150.;
         ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = if wide { 6. } else { 3. };
-            ui.add_space(10.);
+            ui.spacing_mut().item_spacing.x = if wide { 5. } else { 2. };
+            ui.add_space(9.);
             let (r, _) = ui.allocate_exact_size(Vec2::splat(27.), eg::Sense::hover());
             brand(ui.painter(), r);
             if wide {
                 ui.label(eg::RichText::new("NetCAD").font(bold(17.)).color(INK));
             }
-            divider(ui);
+            self.document_menu(ui, compact);
             let title = self.ws.name();
-            let space = if wide {
-                (width - 1155.).clamp(56., 246.)
-            } else {
-                (width - 897.).clamp(43., 145.)
-            };
+            let space = width
+                - if wide {
+                    1348.
+                } else if file_icons {
+                    1090.
+                } else if compact {
+                    848.
+                } else {
+                    994.
+                };
             let mut job = eg::text::LayoutJob::simple_singleline(
                 title.clone(),
                 eg::FontId::proportional(13.),
                 INK,
             );
-            job.wrap.max_width = (space - if self.ws.read_only() { 50. } else { 0. }).max(42.);
+            // Reserve the file controls even for a long title. Read-only
+            // status gets its own line instead of widening the name slot.
+            job.wrap.max_width = space.clamp(46., 220.);
             job.wrap.max_rows = 1;
             let text = ui.painter().layout_job(job);
             let (r, res) =
-                ui.allocate_exact_size(vec2(text.size().x.max(45.), 30.), eg::Sense::hover());
-            ui.painter()
-                .galley(r.left_center() - vec2(0., text.size().y * 0.5), text, INK);
+                ui.allocate_exact_size(vec2(text.size().x.max(46.), 32.), eg::Sense::hover());
+            let offset = if self.ws.read_only() { 7. } else { 0. };
+            ui.painter().galley(
+                r.left_center() - vec2(0., text.size().y * 0.5 + offset),
+                text,
+                INK,
+            );
             res.on_hover_text(title);
             if self.ws.read_only() {
-                ui.label(eg::RichText::new("読取専用").size(11.).color(AMBER));
+                ui.painter().text(
+                    r.left_center() + vec2(0., 8.),
+                    eg::Align2::LEFT_CENTER,
+                    "読取専用",
+                    eg::FontId::proportional(11.),
+                    AMBER,
+                );
             }
             if self.ws.dirty() {
                 let (r, res) = ui.allocate_exact_size(vec2(9., 14.), eg::Sense::hover());
                 ui.painter().circle_filled(r.center(), 3.5, AMBER);
                 res.on_hover_text("未保存の変更があります");
             }
-            ui.menu_button("…", |ui| {
-                if menu(ui, "操作ガイド", "F1") {
-                    self.modal(Dialog::Help);
-                }
-                if menu(ui, "SVG アイコンを追加…", "") {
-                    self.import_asset();
-                }
-                ui.separator();
-                if menu(ui, "終了", "Ctrl+W / ⌘Q") {
-                    AfterEdit::Request(Next::Quit).queue(ui);
-                }
-            })
-            .response
-            .on_hover_text("操作ガイド・SVG 追加・終了");
-            ui.add_space(if wide { 10. } else { 3. });
+            divider(ui);
             for (mode, label, w) in [
-                (Mode::Rough, "ラフ", 52.),
-                (Mode::Physical, "物理構成図", 86.),
-                (Mode::Logical, "論理構成図", 86.),
-                (Mode::Table, "表", 39.),
+                (Mode::Rough, "ラフ", 50.),
+                (Mode::Physical, "物理構成図", 85.),
+                (Mode::Logical, "論理構成図", 85.),
+                (Mode::Table, "表", 38.),
             ] {
                 if mode_tab(
                     ui,
                     label,
                     self.prefs.mode == mode,
-                    if wide { w } else { w - 8. },
+                    if wide { w } else { w - 9. },
                 ) {
                     AfterEdit::Mode(mode).queue(ui);
                 }
             }
             divider(ui);
+            let parts = self.prefs.left && self.lib.panel == Panel::Parts;
+            let templates = parts && matches!(self.lib.parts, Parts::Templates | Parts::Product(_));
             let definitions = self.prefs.left && self.lib.panel == Panel::Definitions;
-            let mine =
-                self.prefs.left && self.lib.panel == Panel::Parts && self.lib.parts == Parts::Mine;
+            let mine = parts && self.lib.parts == Parts::Mine;
+            let open_templates = if wide {
+                button(
+                    ui,
+                    Mark::Templates,
+                    "構成テンプレート",
+                    "汎用構成と vSphere・Hyper-V・ONTAP などの部品集",
+                    templates,
+                )
+                .clicked()
+            } else if compact {
+                toggle(ui, "テンプレート", templates, 87.)
+            } else {
+                toggle(ui, "構成テンプレート", templates, 114.)
+            };
             let open_defs = if wide {
                 button(
                     ui,
@@ -128,7 +171,7 @@ impl App {
                 )
                 .clicked()
             } else {
-                toggle(ui, "定義を登録", definitions, 75.)
+                toggle(ui, "定義を登録", definitions, 74.)
             };
             let open_mine = if wide {
                 button(
@@ -140,45 +183,36 @@ impl App {
                 )
                 .clicked()
             } else {
-                toggle(ui, "マイ部品", mine, 63.)
+                toggle(ui, "マイ部品", mine, 62.)
             };
-            if (open_defs || open_mine)
+            if (open_defs || open_mine || open_templates)
                 && !properties::forms::composing(ui.ctx())
                 && self.commit_text()
             {
                 self.prefs.left = true;
-                if definitions && open_defs || mine && open_mine {
-                    self.change_parts(Parts::All);
+                if definitions && open_defs || mine && open_mine || templates && open_templates {
                     self.close_left_view(ui.ctx());
                 } else if open_defs {
                     self.manage_presets();
                 } else {
                     self.use_tool(Tool::Select);
-                    self.change_parts(Parts::Mine);
+                    self.change_parts(if open_templates {
+                        Parts::Templates
+                    } else {
+                        Parts::Mine
+                    });
                 }
             }
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 0.;
-                ui.add_space(10.);
-                more(ui, true, |ui| {
-                    ui.set_min_width(160.);
-                    for (label, ext) in [("PNG を出力…", "png"), ("SVG を出力…", "svg")] {
-                        if menu(ui, label, ext) {
-                            AfterEdit::Export(ext).queue(ui);
-                        }
-                    }
-                })
-                .0
-                .on_hover_text("画像として出力");
-                let (area, res) = ui.allocate_exact_size(vec2(107., 30.), eg::Sense::click());
+                ui.spacing_mut().item_spacing.x = 2.;
+                ui.add_space(9.);
+                let (area, res) = ui.allocate_exact_size(
+                    vec2(if compact { 94. } else { 110. }, 30.),
+                    eg::Sense::click(),
+                );
                 ui.painter().rect_filled(
                     area,
-                    eg::CornerRadius {
-                        nw: 5,
-                        sw: 5,
-                        ne: 0,
-                        se: 0,
-                    },
+                    5.,
                     if res.is_pointer_button_down_on() {
                         Color::from_rgb(4, 73, 80)
                     } else if res.hovered() {
@@ -187,16 +221,18 @@ impl App {
                         ACCENT
                     },
                 );
-                glyph(
-                    ui.painter(),
-                    Mark::Export,
-                    area.left_center() + vec2(16., 0.),
-                    16.,
-                    Color::WHITE,
-                );
+                if !compact {
+                    glyph(
+                        ui.painter(),
+                        Mark::Export,
+                        area.left_center() + vec2(16., 0.),
+                        16.,
+                        Color::WHITE,
+                    );
+                }
                 ui.painter().text(
-                    area.left_center() + vec2(30., 0.),
-                    eg::Align2::LEFT_CENTER,
+                    area.center() + vec2(if compact { 0. } else { 10. }, 0.),
+                    eg::Align2::CENTER_CENTER,
                     if self.job.is_some() {
                         "出力中…"
                     } else {
@@ -207,82 +243,44 @@ impl App {
                 );
                 focus_ring(ui.painter(), &res);
                 if res
+                    .on_hover_cursor(eg::CursorIcon::PointingHand)
                     .on_hover_text("全シートを編集可能な XLSX に出力")
                     .clicked()
                 {
                     AfterEdit::Export("xlsx").queue(ui);
                 }
-                ui.add_space(8.);
-                more(ui, false, |ui| {
-                    if menu(ui, "名前を付けて保存…", "F12 / Ctrl+Shift+S") {
-                        AfterEdit::Save(true).queue(ui);
-                    }
-                })
-                .0
-                .on_hover_text("名前を付けて保存");
-                if button(
-                    ui,
-                    Mark::Save,
-                    if width >= 1020. { "保存" } else { "" },
-                    "保存  ⌘S / Ctrl+S",
-                    false,
-                )
-                .clicked()
-                {
-                    AfterEdit::Save(false).queue(ui);
+                if !compact {
+                    let r = if file_icons {
+                        button(ui, Mark::Image, "画像出力", "PNG または SVG で出力", false)
+                    } else {
+                        ui.add_sized([68., 30.], eg::Button::new("画像出力"))
+                    };
+                    eg::Popup::menu(&r).show(image_exports);
                 }
-                ui.add_space(5.);
-                // Suspending a live IME selection would leave its phonetic
-                // preedit in the draft and discard the eventual Commit.
-                let composing = self.view.inline.as_ref().is_some_and(|e| e.composing)
-                    || properties::forms::composing(ui.ctx());
-                let (arrow, open) = more(ui, false, |ui| {
-                    ui.set_min_width(170.);
-                    if menu(ui, "作例を見る", "") {
-                        if composing {
-                            self.warn("日本語の変換を確定または取り消してください");
-                        } else {
-                            self.show_examples();
-                        }
+                divider(ui);
+                for (icon, label, hint, action) in [
+                    (
+                        Mark::Save,
+                        "保存",
+                        "保存  ⌘S / Ctrl+S",
+                        AfterEdit::Save(false),
+                    ),
+                    (Mark::Open, "開く", "開く  ⌘O / Ctrl+O", AfterEdit::Open),
+                    (
+                        Mark::New,
+                        "新規",
+                        "新規作成  ⌘N / Ctrl+N",
+                        AfterEdit::Request(Next::Blank),
+                    ),
+                ] {
+                    let clicked = if file_icons {
+                        button(ui, icon, label, hint, false).clicked()
+                    } else {
+                        toggle(ui, label, false, 38.)
+                    };
+                    if clicked {
+                        action.queue(ui);
                     }
-                    if ui
-                        .add_enabled(
-                            !self.local.available.is_empty(),
-                            eg::Button::new("自動復旧データ…"),
-                        )
-                        .on_disabled_hover_text("復旧できる図面はありません")
-                        .clicked()
-                    {
-                        ui.close();
-                        AfterEdit::Recovery.queue(ui);
-                    }
-                });
-                let hold = !composing
-                    && (open
-                        || arrow.is_pointer_button_down_on()
-                        || matches!(self.dialog, Some(Dialog::Examples(_))));
-                ui.ctx()
-                    .data_mut(|data| data.insert_temp(eg::Id::new("hold-editor"), hold));
-                arrow.on_hover_text("作例・復旧データ");
-                if button(
-                    ui,
-                    Mark::Open,
-                    if width >= 1020. { "開く" } else { "" },
-                    "開く  ⌘O / Ctrl+O",
-                    false,
-                )
-                .clicked()
-                {
-                    AfterEdit::Open.queue(ui);
-                }
-                ui.add_space(4.);
-                let new = if width < 990. {
-                    toggle(ui, "新規", false, 40.)
-                } else {
-                    button(ui, Mark::New, "新規", "新規作成  ⌘N / Ctrl+N", false).clicked()
-                };
-                if new {
-                    AfterEdit::Request(Next::Blank).queue(ui);
                 }
             });
         });

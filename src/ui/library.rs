@@ -369,12 +369,8 @@ impl App {
                     )
                     .inner;
                 ui.menu_button("…", |ui| {
-                    for (kind, label) in [
-                        (Parts::Recent, "最近"),
-                        (Parts::Favorites, "お気に入り"),
-                        (Parts::Templates, "構成テンプレート"),
-                        (Parts::Products, "製品別"),
-                    ] {
+                    for (kind, label) in [(Parts::Recent, "最近"), (Parts::Favorites, "お気に入り")]
+                    {
                         if menu(ui, label, "") {
                             self.change_parts(kind);
                         }
@@ -385,7 +381,7 @@ impl App {
                     }
                 })
                 .response
-                .on_hover_text("最近・お気に入り・テンプレート・SVG 追加");
+                .on_hover_text("最近・お気に入り・SVG 追加");
                 response
             })
             .inner
@@ -401,32 +397,40 @@ impl App {
             self.lib.parts = Parts::All;
         }
         let normal = panel == Panel::Parts && self.lib.query.trim().is_empty();
-        if normal
-            && self.prefs.mode != Mode::Table
-            && matches!(
-                self.lib.parts,
-                Parts::All | Parts::Templates | Parts::Products
-            )
-        {
-            self.template_tabs(ui);
-        }
         if normal && self.lib.parts != Parts::All {
             let title = match self.lib.parts {
-                Parts::All => "",
+                Parts::All | Parts::Templates | Parts::Product(_) => "",
                 Parts::Recent => "最近",
                 Parts::Favorites => "お気に入り",
                 Parts::Mine => "マイ部品",
-                Parts::Templates => "構成テンプレート",
-                Parts::Products => "製品別",
             };
             ui.horizontal(|ui| {
-                if ui.link("戻る").clicked() {
-                    self.change_parts(Parts::All);
+                if ui.link("戻る").on_hover_text("作図に戻る  Esc").clicked() {
+                    self.close_left_view(ui.ctx());
                 }
-                if !matches!(self.lib.parts, Parts::Templates | Parts::Products) {
+                if !title.is_empty() {
                     ui.label(emphasis(title));
+                } else {
+                    ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+                        if ui
+                            .link("作例を見る")
+                            .on_hover_text("選んだ作例を別のウィンドウで開く")
+                            .clicked()
+                        {
+                            if properties::forms::composing(ui.ctx())
+                                || self.view.inline.as_ref().is_some_and(|e| e.composing)
+                            {
+                                self.warn("日本語の変換を確定または取り消してください");
+                            } else {
+                                self.show_examples();
+                            }
+                        }
+                    });
                 }
             });
+            if matches!(self.lib.parts, Parts::Templates | Parts::Product(_)) {
+                self.template_tabs(ui);
+            }
         } else if normal && self.prefs.mode != Mode::Table {
             ui.push_id(("parts", self.prefs.mode as u8), |ui| self.palettes(ui));
             return;
@@ -440,7 +444,7 @@ impl App {
                 "library",
                 panel as u8,
                 self.prefs.mode as u8,
-                self.lib.parts as u8,
+                self.lib.parts,
                 normal,
             ))
             .auto_shrink([false, false])
@@ -457,63 +461,41 @@ impl App {
     }
 
     fn template_tabs(&mut self, ui: &mut Ui) {
-        let w = ui.available_width();
-        let products = (w * 0.35).max(51.);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.;
-            for (part, label, width) in [
-                (Parts::Templates, "構成テンプレート", w - products - 4.),
-                (Parts::Products, "製品別", products),
-            ] {
-                let active = self.lib.parts == part;
-                let (r, res) = ui.allocate_exact_size(vec2(width, 32.), eg::Sense::click());
-                let p = ui.painter();
-                let fill = control_fill(&res, active).unwrap_or(PAPER);
-                p.rect(
-                    r,
-                    5.,
-                    fill,
-                    (1., if active { ACCENT } else { LINE }),
-                    StrokeKind::Inside,
-                );
-                let color = if active { ACCENT } else { INK };
-                let icon = width > 128. || part == Parts::Products && width > 71.;
-                if icon {
-                    glyph(
-                        p,
-                        if part == Parts::Products {
-                            Mark::Library
-                        } else {
-                            Mark::Grid
-                        },
-                        r.left_center() + vec2(14., 0.),
-                        15.,
-                        color,
-                    );
+        let mut tabs = vec![(Parts::Templates, "汎用", "汎用の構成テンプレート")];
+        for pack in &self.catalog.products {
+            let label = pack
+                .name
+                .split_once(' ')
+                .map_or(pack.name, |(_, label)| label);
+            tabs.push((Parts::Product(pack.name), label, pack.name));
+        }
+        let w = (ui.available_width() - 4.) / 2.;
+        ui.spacing_mut().item_spacing.y = 4.;
+        for row in tabs.chunks(2) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
+                for &(part, label, hint) in row {
+                    let selected = self.lib.parts == part;
+                    let r = ui
+                        .add_sized(
+                            [w, 30.],
+                            eg::Button::new(
+                                eg::RichText::new(label).size(13.).color(if selected {
+                                    ACCENT
+                                } else {
+                                    INK
+                                }),
+                            )
+                            .selected(selected)
+                            .truncate(),
+                        )
+                        .on_hover_text(hint);
+                    if r.clicked() && !selected {
+                        self.change_parts(part);
+                    }
                 }
-                let size = if width < 110. { 12. } else { 13. };
-                p.text(
-                    r.center() + vec2(if icon { 10. } else { 0. }, 0.),
-                    Align2::CENTER_CENTER,
-                    label,
-                    bold(size),
-                    color,
-                );
-                focus_ring(p, &res);
-                let help = if part == Parts::Templates {
-                    "図の種類に合った汎用構成から始めます"
-                } else {
-                    "vSphere・Hyper-V・ONTAP などの構成と内部部品"
-                };
-                if res
-                    .on_hover_cursor(eg::CursorIcon::PointingHand)
-                    .on_hover_text(help)
-                    .clicked()
-                {
-                    self.change_parts(if active { Parts::All } else { part });
-                }
-            }
-        });
+            });
+        }
     }
 
     fn palettes(&mut self, ui: &mut Ui) {
@@ -821,51 +803,37 @@ impl App {
             self.tiles(ui, "作図ツール", &items);
             return;
         }
-        if self.lib.parts == Parts::Products {
-            let mut open = false;
-            let mut templates = vec![];
-            for index in 0..self.catalog.products.len() {
-                let pack = &self.catalog.products[index];
-                let members = pack.members.clone();
-                let name = pack.name;
-                // Show the first complete example from each library before
-                // its other variants. Opening a library reveals all its parts.
-                templates.extend(
-                    members
-                        .iter()
-                        .filter_map(|id| all.get(*id))
-                        .filter(|p| {
-                            p.is_template() && p.uses.iter().any(|&u| Mode::from(u) == mode)
-                        })
-                        .enumerate(),
-                );
-                let group = eg::CollapsingHeader::new(emphasis(name))
-                    .id_salt(("product", name))
-                    .show_unindented(ui, |ui| {
-                        let mut items: Vec<_> =
-                            members.iter().filter_map(|id| all.get(*id)).collect();
-                        items.sort_by_key(|p| {
-                            (
-                                !p.uses.iter().any(|&u| Mode::from(u) == mode),
-                                !p.is_template(),
-                            )
-                        });
-                        for p in items {
-                            self.part_row(ui, p);
-                        }
-                    });
-                open |= group.body_response.is_some();
+        if let Parts::Product(name) = self.lib.parts {
+            let Some(pack) = self.catalog.products.iter().find(|p| p.name == name) else {
+                return;
+            };
+            let members: Vec<_> = pack.members.iter().filter_map(|&id| all.get(id)).collect();
+            let mut views = [
+                (Mode::Logical, "論理構成図"),
+                (Mode::Physical, "物理構成図"),
+                (Mode::Rough, "ラフ"),
+            ];
+            views.sort_by_key(|(usage, _)| *usage != mode);
+            for (usage, label) in views {
+                let mut examples = members
+                    .iter()
+                    .copied()
+                    .filter(|p| p.is_template() && p.uses.iter().any(|&u| Mode::from(u) == usage))
+                    .peekable();
+                if examples.peek().is_some() {
+                    ui.label(emphasis(label));
+                    for p in examples {
+                        self.part_row(ui, p);
+                    }
+                }
             }
-            if !open && !templates.is_empty() {
+            let mut parts: Vec<_> = members.into_iter().filter(|p| !p.is_template()).collect();
+            parts.sort_by_key(|p| !p.uses.iter().any(|&u| Mode::from(u) == mode));
+            if !parts.is_empty() {
                 ui.separator();
-                ui.label(emphasis(match mode {
-                    Mode::Logical => "論理構成図のテンプレート",
-                    Mode::Physical => "物理構成図のテンプレート",
-                    _ => "構成テンプレート",
-                }));
-                templates.sort_by_key(|(rank, _)| *rank);
-                for (_, part) in templates {
-                    self.part_row(ui, part);
+                ui.label(emphasis("単体部品"));
+                for p in parts {
+                    self.part_row(ui, p);
                 }
             }
             return;
@@ -1659,7 +1627,7 @@ impl App {
         job.wrap.break_anywhere = false;
         let text = ui.painter().layout_job(job);
         let title_height = (text.size().y + 8.).max(32.);
-        let show_source = custom || (self.lib.parts == Parts::Products && part.is_template());
+        let show_source = custom;
         let source_height = if show_source { 16. } else { 0. };
 
         let (rect, _) = ui.allocate_exact_size(

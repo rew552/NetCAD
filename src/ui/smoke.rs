@@ -520,7 +520,7 @@ impl eframe::App for Capture {
                     self.app.view.fit = true;
                 }
                 27 => {
-                    self.app.lib.parts = Parts::Products;
+                    self.app.lib.parts = Parts::Product("NetApp ONTAP");
                     ctx.set_zoom_factor(1.5);
                 }
                 28 => {
@@ -896,7 +896,7 @@ impl eframe::App for Capture {
                     shape.heading_bottom = true;
                     assert!(self.app.exec(Command::UpdateShape { shape }));
                     self.app.objects(vec![id], None);
-                    self.app.change_parts(Parts::Products);
+                    self.app.change_parts(Parts::Product("VMware vSphere"));
                     self.app.view.fit = true;
                 }
                 80 | 81 => {

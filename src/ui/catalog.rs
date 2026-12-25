@@ -310,6 +310,9 @@ impl App {
         };
         // A first, oversized assembly can extend far beyond a blank canvas.
         // Once work has started, never reset the user's zoom on insertion.
+        let from_templates = parent.is_none()
+            && p.is_template()
+            && matches!(self.lib.parts, Parts::Templates | Parts::Product(_));
         let first_assembly = self.sheet().empty() && p.drawing.shapes.len() > 1;
         let fit = self.sheet().empty()
             && self.view.map.is_some_and(|map| {
@@ -342,6 +345,9 @@ impl App {
                 .map(|s| s.id)
                 .collect();
             self.objects(ids, None);
+            if from_templates {
+                self.change_parts(Parts::All);
+            }
             self.prefs.used(Tool::Part(id));
             self.use_tool(Tool::Select);
             if fit {

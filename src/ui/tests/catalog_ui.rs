@@ -575,8 +575,10 @@ fn product_shelves_offer_direct_placement_and_resolve_the_same_portable_pack() {
         let (mut app, ctx) = isolated(dir.path());
         let before = app.edit().snapshot();
         click_label(&mut app, &ctx, "論理構成図", |p| p.y < 54.);
-        click_label(&mut app, &ctx, "製品別", |p| p.x < 270.);
-        click_label(&mut app, &ctx, pack, |p| p.x < 270.);
+        click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 55.);
+        click_label(&mut app, &ctx, pack.split_once(' ').unwrap().1, |p| {
+            p.x < 270.
+        });
         for _ in 0..12 {
             draw_ui(&mut app, &ctx, vec![]);
         }
@@ -610,7 +612,7 @@ fn generic_topology_is_one_click_undoable_with_editable_endpoints() {
     let (mut app, ctx) = isolated(dir.path());
     let empty = app.edit().snapshot();
     click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
-    click_label(&mut app, &ctx, "構成テンプレート", |p| p.x < 270.);
+    click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 55.);
     for _ in 0..14 {
         draw_ui(&mut app, &ctx, vec![]);
     }
@@ -634,11 +636,11 @@ fn generic_topology_is_one_click_undoable_with_editable_endpoints() {
     app.history(true);
     assert_eq!(app.sheet().links.len(), 5);
     let saved = app.edit().snapshot();
-    click_label(&mut app, &ctx, "構成テンプレート", |p| p.x < 270.);
+    click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 55.);
     for _ in 0..14 {
         draw_ui(&mut app, &ctx, vec![]);
     }
-    for label in ["製品別", "戻る", "構成テンプレート"] {
+    for label in ["vSphere", "汎用", "戻る"] {
         click_label(&mut app, &ctx, label, |p| p.x < 270.);
         assert_eq!(app.edit().snapshot(), saved);
     }
@@ -752,19 +754,13 @@ fn preview_preserves_workspace() {
 }
 
 fn preview_examples(app: &mut App, ctx: &Context) {
-    let open = label_position(app, ctx, "開く", |p| p.y < 55.);
-    click_label(app, ctx, "▼", |p| {
-        (p.y - open.y).abs() < 8. && p.x > open.x && p.x < open.x + 57.
-    });
+    click_label(app, ctx, "文書操作", |p| p.y < 55.);
     click_label(app, ctx, "作例を見る", |_| true);
     assert!(matches!(app.dialog, Some(Dialog::Examples(_))));
 }
 
 fn open_example_menu_during_composition(app: &mut App, ctx: &Context) {
-    let open = label_position(app, ctx, "開く", |p| p.y < 55.);
-    click_label(app, ctx, "▼", |p| {
-        (p.y - open.y).abs() < 8. && p.x > open.x && p.x < open.x + 57.
-    });
+    click_label(app, ctx, "文書操作", |p| p.y < 55.);
     click_label(app, ctx, "作例を見る", |_| true);
     assert!(app.dialog.is_none());
     for _ in 0..3 {
@@ -1389,22 +1385,19 @@ fn dragging_a_port_logically_requires_an_explicit_definition_or_a_lan() {
 fn header_names_document_operations_and_keeps_shortcuts_available() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
-    for label in ["新規", "開く", "保存", "Excel 出力"] {
-        let pos = label_position(&mut app, &ctx, label, |p| p.y < 55.);
-        if label == "新規" {
-            continue;
-        }
-        click_label(&mut app, &ctx, "▼", |p| {
-            p.y < 55. && p.x > pos.x && p.x < pos.x + 65.
-        });
-        let expected = match label {
-            "保存" => "名前を付けて保存…",
-            "開く" => "作例を見る",
-            _ => "PNG を出力…",
-        };
-        label_position(&mut app, &ctx, expected, |p| p.y > 35.);
-        if label == "Excel 出力" {
-            label_position(&mut app, &ctx, "SVG を出力…", |p| p.y > 35.);
+    for label in ["新規", "開く", "保存", "Excel 出力", "構成テンプレート"] {
+        label_position(&mut app, &ctx, label, |p| p.y < 55.);
+    }
+    for (label, commands) in [
+        (
+            "文書操作",
+            &["作例を見る", "自動復旧データ…", "名前を付けて保存…", "終了"][..],
+        ),
+        ("画像出力", &["PNG を出力…", "SVG を出力…"][..]),
+    ] {
+        click_label(&mut app, &ctx, label, |p| p.y < 55.);
+        for command in commands {
+            label_position(&mut app, &ctx, command, |p| p.y > 35.);
         }
         draw_ui(
             &mut app,
@@ -1412,7 +1405,6 @@ fn header_names_document_operations_and_keeps_shortcuts_available() {
             vec![pressed(eg::Key::Escape, Default::default())],
         );
     }
-    assert!(app.sheet().empty());
 }
 
 #[test]
@@ -2013,10 +2005,7 @@ fn template_menu_opens_the_current_diagram_after_switching_modes() {
         ("論理構成図", "拠点間 VPN"),
     ] {
         click_label(&mut app, &ctx, name, |p| p.y < 54.);
-        click_label(&mut app, &ctx, "…", |p| p.x < 270. && p.y > 75.);
-        click_label(&mut app, &ctx, "構成テンプレート", |p| {
-            p.x < 410. && p.y < 450.
-        });
+        click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 54.);
         assert!(matches!(app.lib.parts, Parts::Templates));
         label_position(&mut app, &ctx, part, |p| p.x < 270. && p.y < 350.);
     }
@@ -2028,7 +2017,7 @@ fn physical_palette_reveals_templates_and_prefers_tor_over_storage() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
     click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
-    click_label(&mut app, &ctx, "構成テンプレート", |p| p.x < 270.);
+    click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 55.);
     for _ in 0..26 {
         draw_ui(&mut app, &ctx, vec![]);
     }
@@ -2625,26 +2614,26 @@ fn network_definition_shows_a_single_name_and_previews_the_actual_combination() 
 }
 
 #[test]
-fn product_view_surfaces_relevant_complete_templates_before_opening_a_pack() {
+fn header_opens_named_packs_and_shows_the_relevant_template_first() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
-    for (mode, titles) in [
-        (
-            Mode::Logical,
-            &[
-                "ESXi 内部ネットワーク",
-                "外部（管理共有＋SET）",
-                "ONTAP 2ノード構成",
-            ][..],
-        ),
-        (Mode::Physical, &["FAS8700 と DS224C 3 段"][..]),
+    for (mode, pack, title) in [
+        (Mode::Logical, "vSphere", "ESXi 内部ネットワーク"),
+        (Mode::Logical, "Hyper-V", "外部（管理共有＋SET）"),
+        (Mode::Logical, "ONTAP", "ONTAP 2ノード構成"),
+        (Mode::Physical, "ONTAP", "FAS8700 と DS224C 3 段"),
     ] {
         app.switch_mode(&ctx, mode);
-        click_label(&mut app, &ctx, "製品別", |p| p.x < 270.);
-        for title in titles {
-            label_position(&mut app, &ctx, title, |p| p.x < 270. && p.y < 550.);
+        app.prefs.left = false;
+        click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 54.);
+        assert!(app.prefs.left);
+        for name in ["汎用", "vSphere", "Hyper-V", "ONTAP"] {
+            label_position(&mut app, &ctx, name, |p| p.x < 270. && p.y < 290.);
         }
+        click_label(&mut app, &ctx, pack, |p| p.x < 270.);
+        label_position(&mut app, &ctx, title, |p| p.x < 270. && p.y < 390.);
         assert!(app.sheet().empty());
+        assert_eq!(app.prefs.mode, mode);
     }
 }
 

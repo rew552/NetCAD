@@ -39,10 +39,22 @@ fn visual_states_at_window_sizes() {
             let out = paint(&mut app, vec![]);
             let p = control(&out, label, |p| p.y < 54.);
             let export = control(&out, "Excel 出力", |p| p.y < 54.);
-            let arrow = control(&out, "▼", |p| p.y < 54. && p.x > export.x);
+            let mine = control(&out, "マイ部品", |p| p.y < 54.);
+            control(
+                &out,
+                if w < 1055. {
+                    "テンプレート"
+                } else {
+                    "構成テンプレート"
+                },
+                |p| p.y < 54.,
+            );
+            control(&out, "文書操作", |p| p.y < 54.);
             assert!(
-                p.x + 35. < control(&out, "新規", |p| p.y < 54.).x && arrow.x + 8. <= w,
-                "{size:?} {label} {p:?} {arrow:?}"
+                p.x < mine.x
+                    && mine.x + 43. < control(&out, "新規", |p| p.y < 54.).x
+                    && export.x + 36. <= w,
+                "{size:?} {label} {p:?} {mine:?} {export:?}"
             );
             paint(&mut app, vec![eg::Event::PointerMoved(p), pointer(p, true)]);
             paint(&mut app, vec![pointer(p, false)]);
@@ -148,19 +160,22 @@ fn mixed_script_labels_use_a_consistent_face() {
 }
 
 #[test]
-fn visual_states_output_arrow_has_its_own_contrasting_button() {
+fn visual_states_export_has_a_single_high_contrast_button_and_named_siblings() {
     let mut app = App::default();
     let ctx = Context::default();
     install(&ctx);
     draw_ui(&mut app, &ctx, vec![]);
     let out = draw_ui(&mut app, &ctx, vec![]);
     let export = control(&out, "Excel 出力", |p| p.y < 54.);
-    let at = control(&out, "▼", |p| p.y < 54. && p.x > export.x);
+    let image = control(&out, "画像出力", |p| p.y < 54.);
+    let save = control(&out, "保存", |p| p.y < 54.);
+    assert!(save.x < image.x && image.x < export.x);
+    assert!(!out.shapes.iter().any(|s|matches!(&s.shape,eg::Shape::Text(t) if t.pos.y<54. && matches!(t.galley.text(), "▼" | "…" | "製品別"))));
     assert!(
         out.shapes.iter().any(
-            |s| matches!(&s.shape,eg::Shape::Rect(r) if r.rect.contains(at) && r.fill==ACCENT)
+            |s| matches!(&s.shape,eg::Shape::Rect(r) if r.rect.contains(export) && r.fill==ACCENT)
         ),
-        "white arrow on white background"
+        "primary export button must have a contrasting background"
     );
 }
 
@@ -624,8 +639,6 @@ fn palette_sections_collapse_as_units_and_header_tools_keep_the_current_diagram(
         draw_ui(app,&ctx,vec![]).shapes.iter().any(|s|matches!(&s.shape,eg::Shape::Text(t) if t.galley.text()==label&&left(t.pos)&&s.clip_rect.contains(t.pos+t.galley.size()*0.5)))
     };
     for name in [
-        "構成テンプレート",
-        "製品別",
         "基本図形",
         "配線を引く",
         "ブレークアウト配線…",
@@ -693,4 +706,44 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
     let after = labels(&mut app);
     assert!(after.contains_key("VLAN 200"), "{after:?}");
     assert_eq!(after["機器・LAN を置く"], initial["機器・LAN を置く"]);
+}
+
+#[test]
+fn long_document_titles_leave_room_for_every_header_action() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    let mut problems = Vec::new();
+    for readonly in [true, false] {
+        let dir = tempdir().unwrap();
+        let path = dir
+            .path()
+            .join("本社と支店のサーバーとWAN回線の構成図・ラック配置・検証用・更新用.ncad");
+        app.ws = Workspace::default();
+        if readonly {
+            app.ws.path = Some(path);
+        } else {
+            app.ws.save_as(&path, None).unwrap();
+            app.exec(Command::AddShape {
+                shape: Shape::new(Kind::Rectangle, "A", rect(5, 5, 8, 4)),
+            });
+        }
+        for w in [
+            900., 940., 999., 1000., 1010., 1054., 1055., 1129., 1130., 1149., 1150., 1250., 1359.,
+            1360., 1366., 1399., 1400., 1440., 1550., 1920.,
+        ] {
+            let size = vec2(w, 740.);
+            for _ in 0..2 {
+                draw_ui_size(&mut app, &ctx, size, vec![]);
+            }
+            let out = draw_ui_size(&mut app, &ctx, size, vec![]);
+            let x = |label| control(&out, label, |p| p.y < 52.).x;
+            let gap = x("新規") - x("マイ部品");
+            let right = w - x("Excel 出力");
+            if gap < if w >= 1150. { 74. } else { 46. } || right < 40. {
+                problems.push((readonly, w, gap, right));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:?}");
 }

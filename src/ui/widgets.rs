@@ -3,6 +3,9 @@ use eg::{Align2, FontId, Painter, Response, Stroke, StrokeKind};
 
 #[derive(Copy, Clone)]
 pub(super) enum Mark {
+    Menu,
+    Templates,
+    Image,
     Help,
     Left,
     Right,
@@ -72,6 +75,22 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
         p.circle_filled(q(x, y), 1.85 * unit, color);
     };
     match mark {
+        Mark::Menu => {
+            for y in [5., 10., 15.] {
+                wire(2., y, 18., y);
+            }
+        }
+        Mark::Templates => {
+            frame(1., 2., 7., 6.);
+            frame(12., 12., 7., 6.);
+            path(&[(8., 5.), (15.5, 5.), (15.5, 12.)]);
+            path(&[(4.5, 8.), (4.5, 15.), (12., 15.)]);
+        }
+        Mark::Image => {
+            frame(1.5, 3., 17., 14.);
+            dot(6., 7.5);
+            path(&[(2., 15.), (7., 11.), (10., 13.), (14., 8.), (18., 12.)]);
+        }
         Mark::New => {
             path(&[
                 (12., 1.),
