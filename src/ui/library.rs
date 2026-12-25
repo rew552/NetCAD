@@ -1038,7 +1038,7 @@ impl App {
                     .iter()
                     .filter(|p| p.category == cat && !p.hidden && preset_match(&doc, p, &query))
                 {
-                    self.preset_row(ui, Some(p), None, false);
+                    self.preset_row(ui, Some(p), None);
                 }
             });
         }
@@ -1073,6 +1073,7 @@ impl App {
             .cloned()
             .unwrap_or_default();
         let mut value = self.lib.wire_fields.get("vlan").unwrap_or(&default).clone();
+        let has_subnet = preset.is_some_and(|p| p.attrs.contains_key("subnet"));
         let name = palette::network_value(preset, &self.lib.wire_fields, "network")
             .filter(|v| !v.trim().is_empty())
             .unwrap_or(if default.is_empty() && id.is_some() {
@@ -1101,6 +1102,12 @@ impl App {
                 )
             });
             if response.changed() {
+                // A local subnet belongs to the VLAN that was picked. Do
+                // not carry that address block over to a different number.
+                self.lib.wire_fields.remove("subnet");
+                if value != default && has_subnet {
+                    self.lib.wire_fields.insert("subnet".into(), String::new());
+                }
                 if value == default
                     && (id.is_some() || self.lib.wire_fields.contains_key("network"))
                 {
@@ -1109,9 +1116,8 @@ impl App {
                     self.lib.wire_fields.insert("vlan".into(), value);
                 }
             }
-            response.on_hover_text(
-                "これから引く線に適用します。登録済みの定義と作図済みの線は変わりません。",
-            );
+            response
+                .on_hover_text("空欄にすると VLAN なしで引けます。すでに引いた線は変わりません。");
         });
     }
 
@@ -1122,21 +1128,28 @@ impl App {
         let mut variants =
             std::collections::HashMap::<Option<Id>, std::collections::BTreeSet<Attributes>>::new();
         if cat == Category::Network {
-            for link in self
+            let networks = self
                 .sheet()
                 .links
                 .iter()
                 .filter(|l| l.relation == Relation::Network)
-            {
-                let id = link.preset.filter(|id| {
+                .map(|l| (l.preset, &l.attrs))
+                .chain(
+                    self.sheet()
+                        .shapes
+                        .iter()
+                        .filter(|s| s.kind == Kind::Segment)
+                        .map(|s| (s.preset, &s.attrs)),
+                );
+            for (preset, attrs) in networks {
+                let id = preset.filter(|id| {
                     doc.preset(*id)
                         .is_ok_and(|p| p.category == Category::Network)
                 });
-                let fields: Attributes = link
-                    .attrs
+                let fields: Attributes = attrs
                     .iter()
                     .filter(|(k, v)| {
-                        matches!(k.as_str(), "network" | "vlan")
+                        matches!(k.as_str(), "network" | "vlan" | "subnet")
                             && (id.is_some() || !v.trim().is_empty())
                     })
                     .map(|(k, v)| (k.clone(), v.clone()))
@@ -1155,8 +1168,13 @@ impl App {
         let mut items = vec![];
         for fields in variants.remove(&None).unwrap_or_default() {
             let label = doc.network_labels(None, &fields).join(" ").to_lowercase();
-            let search =
-                format!("{} {label} {}", category_name(cat), label.replace(' ', "")).to_lowercase();
+            let subnet = fields.get("subnet").map_or("", String::as_str);
+            let search = format!(
+                "{} {label} {} {subnet}",
+                category_name(cat),
+                label.replace(' ', "")
+            )
+            .to_lowercase();
             if query
                 .to_lowercase()
                 .split_whitespace()
@@ -1174,14 +1192,17 @@ impl App {
                 items.push((Some(p), Attributes::new()));
             }
             if let Some(fields) = variants.remove(&Some(p.id)) {
-                let mut seen =
-                    std::collections::HashSet::from([doc.network_labels(Some(p.id), &p.attrs)]);
+                let key = |a: &Attributes| {
+                    (
+                        doc.network_labels(Some(p.id), a),
+                        a.get("subnet").cloned().unwrap_or_default(),
+                    )
+                };
+                let mut seen = std::collections::HashSet::from([key(&p.attrs)]);
                 for local in fields {
                     let mut instance = p.clone();
                     instance.attrs.extend(local.clone());
-                    if seen.insert(doc.network_labels(Some(p.id), &instance.attrs))
-                        && preset_match(&doc, &instance, query)
-                    {
+                    if seen.insert(key(&instance.attrs)) && preset_match(&doc, &instance, query) {
                         items.push((Some(p), local));
                     }
                 }
@@ -1191,8 +1212,8 @@ impl App {
             return 0;
         }
         let suggested = ["業務系", "管理系", "ストレージ系", "外部接続系"];
-        // Group by the actual system, including manually entered wires with
-        // no definition ID. Keep an unnumbered choice beside its VLANs.
+        // The number field already lets users clear a VLAN. Suppress the
+        // extra bare row, but never hide a distinct definition or subnet.
         let mut numbered = std::collections::HashMap::new();
         if cat == Category::Network {
             for (i, (p, fields)) in items.iter().enumerate() {
@@ -1201,14 +1222,24 @@ impl App {
                     && palette::network_value(*p, fields, "vlan")
                         .is_some_and(|v| !v.trim().is_empty())
                 {
-                    numbered.entry(name.trim().to_owned()).or_insert(i);
+                    numbered
+                        .entry(p.map(|p| p.id))
+                        .or_insert_with(std::collections::HashMap::new)
+                        .entry(name.trim().to_owned())
+                        .or_insert(i);
                 }
             }
         }
         let group = |p: Option<&Preset>, fields: &Attributes| {
-            palette::network_value(p, fields, "network")
-                .and_then(|name| numbered.get(name.trim()).copied())
+            let name = palette::network_value(p, fields, "network")?;
+            numbered.get(&p.map(|p| p.id))?.get(name.trim()).copied()
         };
+        items.retain(|(p, fields)| {
+            group(*p, fields).is_none()
+                || ["vlan", "subnet"].iter().any(|k| {
+                    palette::network_value(*p, fields, k).is_some_and(|s| !s.trim().is_empty())
+                })
+        });
         items.sort_by_key(|(p, fields)| {
             if p.is_some_and(|p| self.lib.registered == Some(p.id)) {
                 return (0, 0, false);
@@ -1264,13 +1295,13 @@ impl App {
                             vec2(width, 28.),
                             eg::Layout::top_down(eg::Align::Min),
                             |ui| {
-                                self.preset_row(ui, item, Some(attrs), false);
+                                self.preset_row(ui, item, Some(attrs));
                             },
                         );
                     }
                 });
             } else {
-                self.preset_row(ui, *p, Some(fields), group(*p, fields).is_some());
+                self.preset_row(ui, *p, Some(fields));
             }
         }
         items.len()
@@ -1300,19 +1331,18 @@ impl App {
         };
         Some(format!("{kind}  {}", preset_caption(doc, preset)))
     }
-    fn preset_row(
-        &mut self,
-        ui: &mut Ui,
-        preset: Option<&Preset>,
-        values: Option<&Attributes>,
-        has_variants: bool,
-    ) {
+    fn preset_row(&mut self, ui: &mut Ui, preset: Option<&Preset>, values: Option<&Attributes>) {
         let id = preset.map(|p| p.id);
         let manage = values.is_none();
         let empty = Attributes::new();
         let fields = values.unwrap_or(&empty);
         let active = !manage && self.lib.style == id && self.lib.wire_fields == *fields;
-        let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 28.), eg::Sense::click());
+        let subnet = palette::network_value(preset, fields, "subnet")
+            .unwrap_or("")
+            .trim();
+        let height = if subnet.is_empty() { 28. } else { 42. };
+        let (r, res) =
+            ui.allocate_exact_size(vec2(ui.available_width(), height), eg::Sense::click());
         // Changing the VLAN can insert a new checked row below the fold.
         // Reveal it once; don't fight a user scrolling back to other choices.
         if active && self.lib.query.is_empty() {
@@ -1339,7 +1369,7 @@ impl App {
             26.
         };
         let gap = if compact { 6. } else { 10. };
-        let a = r.left_center() + vec2(6., 0.);
+        let a = r.left_top() + vec2(6., 14.);
         let style = preset.map_or_else(
             || Relation::Network.line_style(Style::default()),
             Preset::preview_style,
@@ -1356,22 +1386,13 @@ impl App {
         let (name, detail) = if let Some(preset) = preset
             && fields.is_empty()
         {
-            let (name, mut detail) = preset_labels(doc, preset);
-            if has_variants
-                && preset.attrs.get("vlan").is_none_or(|v| v.is_empty())
-                && detail.is_empty()
-            {
-                detail = "VLAN 未指定".into();
-            }
-            (name, detail)
+            preset_labels(doc, preset)
         } else {
             let attrs = doc.attributes(id, fields);
             let mut parts = doc.network_labels(id, &attrs);
             let detail = if parts.len() > 1 {
                 parts.pop().unwrap()
-            } else if attrs.get("vlan").is_some_and(|v| v.is_empty())
-                || has_variants && !attrs.contains_key("vlan")
-            {
+            } else if attrs.get("vlan").is_some_and(|v| v.is_empty()) && parts.is_empty() {
                 "VLAN 未指定".into()
             } else {
                 String::new()
@@ -1401,6 +1422,16 @@ impl App {
         let title = p.layout_job(job);
         let end = a.x + offset + title.size().x;
         p.galley(a + vec2(offset, -title.size().y * 0.5), title, INK);
+        if !subnet.is_empty() {
+            let mut job = eg::text::LayoutJob::simple_singleline(
+                subnet.to_owned(),
+                FontId::proportional(11.),
+                MUTED,
+            );
+            job.wrap.max_width = (right - a.x - offset).max(16.);
+            job.wrap.max_rows = 1;
+            p.galley(a + vec2(offset, 10.), p.layout_job(job), MUTED);
+        }
         if active {
             p.rect_stroke(r.shrink(0.5), 4., (1., ACCENT), StrokeKind::Inside);
         }
@@ -1435,14 +1466,7 @@ impl App {
             "始点と終点を順に選んで連続配線。Esc で終了"
         };
         if res
-            .on_hover_text(format!(
-                "{}　{} {}\n{help}",
-                name,
-                detail,
-                preset
-                    .and_then(|p| p.attrs.get("subnet"))
-                    .map_or("", String::as_str)
-            ))
+            .on_hover_text(format!("{}　{} {}\n{help}", name, detail, subnet))
             .clicked()
         {
             if let Some(preset) = preset

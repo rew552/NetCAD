@@ -2318,6 +2318,21 @@ fn actual_wire_guide_uses_final_route_and_leaves_history_alone() {
     assert_eq!(app.edit().doc(), before.as_ref());
 }
 
+fn left_text(app: &mut App, ctx: &Context) -> Vec<String> {
+    draw_ui(app, ctx, vec![]);
+    draw_ui(app, ctx, vec![])
+        .shapes
+        .into_iter()
+        .filter_map(|item| {
+            let eg::Shape::Text(t) = item.shape else {
+                return None;
+            };
+            let p = t.pos + t.galley.size() * 0.5;
+            (p.x < 240. && item.clip_rect.contains(p)).then(|| t.galley.text().to_owned())
+        })
+        .collect()
+}
+
 #[test]
 fn hand_entered_networks_can_be_reused_without_a_definition_even_after_reopening() {
     for system in ["管理系", "監視専用"] {
@@ -2338,9 +2353,7 @@ fn hand_entered_networks_can_be_reused_without_a_definition_even_after_reopening
             doc.presets.retain(|p| p.category != Category::Network);
         }
         app.ws.editor = Editor::from_document(doc.clone()).unwrap();
-        if system == "管理系" {
-            label_position(&mut app, &ctx, "VLAN 未指定", |q| q.x < 270.);
-        }
+        assert!(!left_text(&mut app, &ctx).iter().any(|s| s == "VLAN 未指定"));
         click_label(&mut app, &ctx, "VLAN 137", |q| q.x < 270.);
         assert_eq!(app.edit().doc(), &doc);
         assert_eq!(
@@ -2370,6 +2383,51 @@ fn hand_entered_networks_can_be_reused_without_a_definition_even_after_reopening
 }
 
 #[test]
+fn palette_reuses_the_subnet_but_not_endpoint_notes_and_clearing_a_vlan_is_local() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let p = app
+        .edit()
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "業務系")
+        .unwrap()
+        .id;
+    let mut lan = Shape::new(Kind::Segment, "", rect(2, 24, 24, 1));
+    lan.preset = Some(p);
+    lan.show_details = true;
+    lan.attrs = [
+        ("vlan".into(), "100".into()),
+        ("subnet".into(), "192.0.2.0/24".into()),
+        ("notes".into(), "この帯だけ".into()),
+    ]
+    .into();
+    assert!(app.exec(Command::AddShape { shape: lan }));
+    let before = app.edit().snapshot();
+    click_label(&mut app, &ctx, "192.0.2.0/24", |p| p.x < 240.);
+    let link = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal, false);
+    assert_eq!(link.preset, Some(p));
+    assert_eq!(link.attrs.len(), 2);
+    assert_eq!(link.attrs["subnet"], "192.0.2.0/24");
+    assert_eq!(link.attrs["vlan"], "100");
+    let field = label_position(&mut app, &ctx, "VLAN ID", |p| p.x < 240.);
+    click(&mut app, &ctx, field + vec2(48., 0.));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            pressed(eg::Key::A, eg::Modifiers::COMMAND),
+            pressed(eg::Key::Backspace, Default::default()),
+        ],
+    );
+    let link = app.proposed_link(a, b, PathMode::Orthogonal, false);
+    assert_eq!(link.preset, Some(p));
+    assert!(link.attrs.is_empty(), "{:?}", link.attrs);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
 fn management_wire_variants_in_the_palette_reuse_each_vlan_without_editing_the_definition() {
     let (mut app, ctx, [a, b, c, d]) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);
@@ -2384,7 +2442,9 @@ fn management_wire_variants_in_the_palette_reuse_each_vlan_without_editing_the_d
     }
     app.cancel();
     let original = app.edit().snapshot();
-    label_position(&mut app, &ctx, "VLAN 未指定", |q| q.x < 280.);
+    let labels = left_text(&mut app, &ctx);
+    assert!(!labels.iter().any(|s| s == "VLAN 未指定"));
+    assert_eq!(labels.iter().filter(|s| *s == "管理系").count(), 2);
     for n in ["200", "100"] {
         click_label(&mut app, &ctx, &format!("VLAN {n}"), |q| q.x < 280.);
         assert!(
@@ -2707,6 +2767,9 @@ fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
         app.lib.wire_fields.get("vlan").map(String::as_str),
         Some("100")
     );
+    let labels = left_text(&mut app, &ctx);
+    assert!(!labels.iter().any(|s| s == "VLAN 未指定"));
+    assert_eq!(labels.iter().filter(|s| *s == "VLAN 100").count(), 1);
     for (x, y) in [(&a, &b), (&c, &d)] {
         let (p, q) = wire_points(&app, x, y);
         click(&mut app, &ctx, p);
