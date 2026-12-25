@@ -255,6 +255,16 @@ impl App {
             }
         }
         let selected = self.single();
+        let mods = p.ctx().input(|i| i.modifiers);
+        let show_connections = self.tool == Tool::Select
+            && self.view.drag.is_none()
+            && self.view.drop.is_none()
+            && self.view.inline.is_none()
+            && self.dialog.is_none();
+        let origin = pos
+            .filter(|_| show_connections)
+            .and_then(|at| self.drag_connection(m, hover, at, mods))
+            .and_then(|end| m.endpoint(s, &end));
         for item in &scene.items {
             let chosen = ids.contains(&item.id);
             let hovered = hover.id() == Some(item.id) && self.view.inline.is_none();
@@ -312,16 +322,32 @@ impl App {
                 } else {
                     p.rect_stroke(r.expand(1.), 1., (1., color), StrokeKind::Middle);
                 }
-                if shape.kind.connectable()
-                    && (!matches!(shape.kind, Kind::Line | Kind::Arrow)
-                        || matches!(self.tool, Tool::Link(_)))
-                {
-                    for side in Side::ALL {
-                        if !shape.ports.iter().any(|port| port.side == *side)
-                            && let Ok((x, y)) =
-                                render::anchor_xy(shape, *side, side.length(shape.bounds) / 2)
-                        {
-                            handle(p, m.xy(x, y), TARGET);
+                if shape.kind.connectable() {
+                    // Circles connect. Keep the square resize handle distinct,
+                    // and don't advertise covered or inactive anchors.
+                    if show_connections
+                        && hovered
+                        && origin.is_none()
+                        && !(mods.ctrl || mods.command || mods.shift)
+                    {
+                        for &side in Side::ALL {
+                            if shape.ports.iter().any(|port| port.side == side) {
+                                continue;
+                            }
+                            let Ok((x, y)) =
+                                render::anchor_xy(shape, side, side.length(shape.bounds) / 2)
+                            else {
+                                continue;
+                            };
+                            let at = m.xy(x, y);
+                            if m.zone.contains(at)
+                                && m.hit(s, scene, ids, at) == Hit::Object(item.id)
+                                && self
+                                    .drag_connection(m, Hit::Object(item.id), at, mods)
+                                    .is_some()
+                            {
+                                p.circle(at, 4., Color::WHITE, (1.5, TARGET));
+                            }
                         }
                     }
                     for port in shape.port_layout() {
@@ -360,6 +386,10 @@ impl App {
                     }
                 }
             }
+        }
+        if let Some(at) = origin {
+            p.circle(at, 5., Color::WHITE, (2., TARGET));
+            p.circle_filled(at, 2.5, TARGET);
         }
         if let Some(pos) = pos {
             self.preview(p, m, scene, pos);
@@ -742,17 +772,17 @@ impl App {
                                 m,
                                 pos,
                                 title,
-                                "ドラッグで接続先を変更　クリックで新しい線を開始".into(),
+                                "クリックで新規　ドラッグでつなぎ替え".into(),
                             );
                         } else if let Some(id) = end.tap_link() {
                             let caption = if s.locked(id) {
-                                "クリックでこの線に接続  ·  経路はロック中"
+                                "クリックで分岐　経路はロック中"
                             } else {
-                                "クリックでこの線に接続　ドラッグで経路を調整"
+                                "クリックで分岐　ドラッグで経路調整"
                             };
                             wire_caption(p, m, pos, title, caption.into());
-                        } else if title.is_some() {
-                            wire_caption(p, m, pos, title, "始点を選択   Esc で終了".into());
+                        } else if let Some(title) = title {
+                            wire_caption(p, m, pos, None, title);
                         }
                     }
                     _ => {}

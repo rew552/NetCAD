@@ -337,11 +337,11 @@ pub(super) fn focus_ring(p: &Painter, r: &Response) {
 pub(super) fn mode_tab(ui: &mut Ui, label: &str, active: bool, width: f32) -> bool {
     let (r, res) = ui.allocate_exact_size(vec2(width, ui.available_height()), eg::Sense::click());
     let p = ui.painter();
-    if let Some(fill) = control_fill(&res, false) {
-        p.rect_filled(r.shrink2(vec2(1., 7.)), 5., fill);
+    if let Some(fill) = control_fill(&res, active) {
+        p.rect_filled(r.shrink2(vec2(1., 8.)), 5., fill);
     }
     if active {
-        p.hline(r.shrink(5.).x_range(), r.bottom() - 1.5, (3., ACCENT));
+        p.hline(r.shrink(5.).x_range(), r.bottom() - 1.5, (2., ACCENT));
     }
     p.text(
         r.center(),

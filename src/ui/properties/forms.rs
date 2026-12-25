@@ -277,7 +277,7 @@ impl App {
             }
             AfterEdit::ToggleDrawings => self.toggle_drawings(),
             AfterEdit::AddSheet => self.add_sheet(),
-            AfterEdit::ToggleInspector => self.prefs.right ^= true,
+            AfterEdit::ToggleInspector => self.toggle_inspector(),
             AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
             AfterEdit::History(redo) => self.history(redo),
             AfterEdit::Legend => self.legend_dialog(None, false),

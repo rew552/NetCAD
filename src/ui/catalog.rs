@@ -150,6 +150,7 @@ pub(super) enum LibraryAction {
         parent: Id,
         chosen: Option<Id>,
         query: String,
+        show_all: bool,
     },
 }
 impl LibraryAction {
@@ -160,7 +161,7 @@ impl LibraryAction {
             Self::Import(_) => ("部品を取り込む", "取り込む"),
             Self::Export { .. } => ("マイ部品を管理", "選択した部品をファイルに保存…"),
             Self::Remove(_) => ("マイ部品から削除", "削除"),
-            Self::Insert { .. } => ("内部に部品を追加", "追加"),
+            Self::Insert { .. } => ("部品を探す", "追加"),
         }
     }
 }
@@ -169,7 +170,7 @@ pub(super) fn preview(ui: &mut Ui, part: &Part, max_height: f32) {
     let doc = part.document();
     let scene = render::render(&part.drawing, &doc);
     let b = scene.bounds;
-    let width = ui.available_width().min(460.);
+    let width = ui.available_width().min(570.);
     let zoom = ((width - 20.) / b.w.max(1.))
         .min((max_height - 18.) / b.h.max(1.))
         .clamp(0.001, 1.);
@@ -187,21 +188,24 @@ pub(super) fn preview(ui: &mut Ui, part: &Part, max_height: f32) {
     }
 }
 
-fn choices(
-    ui: &mut Ui,
-    catalog: &Catalog,
-    query: &mut String,
-    selected: &mut Vec<Id>,
-    one: bool,
-    custom_only: bool,
-) {
+fn part_search(ui: &mut Ui, query: &mut String) -> eg::Response {
     ui.add(
         eg::TextEdit::singleline(query)
             .hint_text("名前・分類・略称で検索")
             .desired_width(f32::INFINITY),
-    );
+    )
+}
+
+fn choices(
+    ui: &mut Ui,
+    catalog: &Catalog,
+    query: &str,
+    selected: &mut Vec<Id>,
+    one: bool,
+    custom_only: bool,
+) {
     eg::ScrollArea::vertical()
-        .id_salt("parts-choices")
+        .id_salt(("parts-choices", query))
         .max_height(165.)
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -211,21 +215,43 @@ fn choices(
                 .map(|(p, _)| p)
                 .filter(|p| !custom_only || catalog.custom(p.id()))
                 .collect();
-            if !one && !selected.is_empty() {
+            if visible.is_empty() {
+                ui.label(subtle("一致する部品がありません"));
+            }
+            if one && !query.trim().is_empty() {
+                // A NIC is a better result for "NIC" than a whole server
+                // whose aliases mention its NICs. Keep catalog order on ties.
+                let term = query.trim().to_lowercase();
+                visible.sort_by_cached_key(|part| {
+                    let name = part.name().to_lowercase();
+                    (
+                        name != term,
+                        !name.contains(&term),
+                        part.drawing.shapes.len() > 1,
+                    )
+                });
+            } else if !one && !selected.is_empty() {
                 visible.sort_by_key(|p| !selected.contains(&p.id()));
             }
             for p in visible {
-                let label = format!(
-                    "{}    ·    {}    ·    {}",
-                    p.name(),
-                    p.category,
-                    catalog.source(p)
-                );
+                let source = catalog.source(p);
+                let label = format!("{}    ·    {}    ·    {}", p.name(), p.category, source);
                 let active = selected.contains(&p.id());
                 let response = ui
                     .push_id(p.id(), |ui| {
                         if one {
-                            ui.selectable_label(active, label)
+                            let detail = if source.contains(&p.category) {
+                                source
+                            } else {
+                                format!("{}  ·  {source}", p.category)
+                            };
+                            ui.add_sized(
+                                [ui.available_width() - 6., 28.],
+                                eg::Button::selectable(active, p.name())
+                                    .truncate()
+                                    .right_text(subtle(&detail)),
+                            )
+                            .on_hover_text(&label)
                         } else {
                             ui.checkbox(&mut active.clone(), label)
                         }
@@ -486,6 +512,7 @@ impl App {
                     "「部品を追加」の候補（任意）  {}",
                     part.additions.len()
                 )));
+                part_search(ui, query);
                 choices(ui, &self.catalog, query, &mut part.additions, false, false);
                 ui.add_space(7.);
                 ui.label(subtle(
@@ -501,6 +528,7 @@ impl App {
                 ui.label(emphasis(
                     "渡したい部品を選択してください。追加候補も一緒に保存します。",
                 ));
+                part_search(ui, query);
                 choices(ui, &self.catalog, query, ids, false, true);
                 ui.separator();
                 match self.catalog.all.subset(ids) {
@@ -524,9 +552,24 @@ impl App {
                 parent,
                 chosen,
                 query,
+                show_all,
             } => {
                 if let Ok(owner) = self.sheet().shape(*parent) {
                     ui.label(emphasis(&format!("追加先　{}", owner.name)));
+                }
+                let search = part_search(ui, query);
+                if first {
+                    search.request_focus();
+                }
+                if search.changed() {
+                    *chosen = None;
+                    *show_all = false;
+                }
+                if query.trim().is_empty() && !*show_all {
+                    if ui.link("すべての部品を表示").clicked() {
+                        *show_all = true;
+                    }
+                    return false;
                 }
                 let mut selected: Vec<_> = chosen.iter().copied().collect();
                 choices(ui, &self.catalog, query, &mut selected, true, false);

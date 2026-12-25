@@ -302,6 +302,23 @@ impl Sheet {
         self.groups.retain(|g| !targets.contains(&g.id));
         Ok(())
     }
+    /// Alignment moves a chassis and its contents together. The menu and the
+    /// command must count the same independent shapes, excluding other items.
+    pub fn alignment_targets(&self, ids: &[Id]) -> Result<Vec<(Id, Rect)>> {
+        ensure!(ids.len() >= 2, "2個以上の図形を選択してください");
+        let selected = ids.iter().copied().collect::<HashSet<_>>();
+        let targets = ids
+            .iter()
+            .copied()
+            .filter(|id| !self.has_ancestor_in(*id, &selected))
+            .map(|id| self.shape(id).map(|s| (id, s.bounds)))
+            .collect::<Result<Vec<_>>>()?;
+        ensure!(
+            targets.len() >= 2,
+            "整列する機器または部品を2個以上選んでください"
+        );
+        Ok(targets)
+    }
     pub(super) fn arrange(&mut self, ids: &[Id], action: Layout) -> Result<()> {
         self.require_ids(ids, true)?;
         use Layout::*;
@@ -343,22 +360,8 @@ impl Sheet {
             }
             _ => {}
         }
-        ensure!(ids.len() >= 2, "2個以上の図形を選択してください");
-        let selected = ids.iter().copied().collect::<HashSet<_>>();
-        let roots = ids
-            .iter()
-            .copied()
-            .filter(|id| !self.has_ancestor_in(*id, &selected))
-            .collect::<Vec<_>>();
-        let ids = roots.as_slice();
-        ensure!(
-            ids.len() >= 2,
-            "整列する機器または部品を2個以上選んでください"
-        );
-        let mut bounds: Vec<_> = ids
-            .iter()
-            .map(|id| self.shape(*id).map(|s| s.bounds))
-            .collect::<Result<_>>()?;
+        let targets = self.alignment_targets(ids)?;
+        let mut bounds: Vec<_> = targets.iter().map(|&(_, rect)| rect).collect();
         let all = bounds.iter().copied().reduce(Rect::union).unwrap();
         let horizontal = action == DistributeX;
         let pos = |r: Rect| if horizontal { r.x } else { r.y };
@@ -370,12 +373,11 @@ impl Sheet {
         for (i, b) in bounds.iter().enumerate() {
             placed.push((
                 *b,
-                cursor + ((space as f64 * i as f64) / (ids.len() - 1) as f64).round() as i32,
+                cursor + ((space as f64 * i as f64) / (targets.len() - 1) as f64).round() as i32,
             ));
             cursor += len(*b);
         }
-        for &id in ids {
-            let original = self.shape(id)?.bounds;
+        for (id, original) in targets {
             let mut target = original;
             let b = &mut target;
             match action {

@@ -122,6 +122,7 @@ impl App {
         if key == Escape {
             if self.view.drag.is_none() && self.view.wire.is_none() && self.tool == Tool::Select {
                 self.cell(self.active, false);
+                self.view.inspect_cells = false;
                 self.clip = None;
                 self.lib.style = None;
                 self.notice = None;
@@ -195,7 +196,7 @@ impl App {
                 (_, Semicolon | Colon) if cells => self.begin_text(Some(String::new())),
                 (true, Num8) if cells => self.select_region(),
                 (false, Num1) | (true, F) => {
-                    self.prefs.right = true;
+                    self.open_inspector();
                     self.show_format = true;
                 }
                 (true, Num6 | Num7) if cells => self.repeat(Repeatable::Border(Border::Outline)),

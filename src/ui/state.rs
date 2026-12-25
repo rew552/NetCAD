@@ -252,6 +252,8 @@ impl PrimaryDrag {
 #[derive(Default)]
 pub(super) struct View {
     pub offset: Vec2,
+    pub inspect_cells: bool,
+    pub inspector_open: bool,
     pub map: Option<canvas::Map>,
     pub fit: bool,
     pub fitted: Option<(u64, Vec2, f32)>,
@@ -353,6 +355,31 @@ impl Default for App {
 }
 
 impl App {
+    pub fn open_inspector(&mut self) {
+        self.prefs.right = true;
+        self.view.inspector_open = true;
+        self.view.fitted = None;
+        self.view.inspect_cells =
+            self.prefs.mode != Mode::Table && self.selection.range().is_some();
+    }
+    pub fn toggle_inspector(&mut self) {
+        if !self.view.inspector_open {
+            self.open_inspector();
+        } else if self.view.inspect_cells {
+            self.view.inspect_cells = false;
+        } else {
+            self.prefs.right = false;
+        }
+    }
+    pub fn needs_inspector(&self) -> bool {
+        // A completed wire is selected for undo or editing. Keep the canvas
+        // width stable for the next wire until Esc or explicit inspection.
+        let auto = self.view.inspector_open || !matches!(self.tool, Tool::Link(_));
+        self.prefs.right
+            && (self.prefs.mode == Mode::Table
+                || self.view.inspect_cells
+                || (auto && !self.selection.ids().is_empty()))
+    }
     pub fn edit(&self) -> &Editor {
         &self.ws.editor
     }
@@ -461,6 +488,7 @@ impl App {
             self.request_paste = false;
             self.paste_formats = false;
             self.show_format = false;
+            self.view.inspect_cells = false;
             self.cancel();
         } else if let Selection::Objects { ids } = &mut self.selection {
             let s = self.ws.editor.sheet();
@@ -541,6 +569,7 @@ impl App {
         }
         self.cancel();
         self.prefs.mode = mode;
+        self.view.inspect_cells = false;
         self.lib = Library::default();
         self.focus = Focus::Canvas;
         self.focus_next = false;
@@ -584,6 +613,7 @@ impl App {
             self.view.scene = None;
         }
         self.port = if ids.len() == 1 { port } else { None };
+        self.view.inspect_cells = false;
         self.header = None;
         self.selection = Selection::objects(ids);
     }

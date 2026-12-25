@@ -8,9 +8,9 @@ mod ports;
 pub(super) mod structure;
 
 pub(super) const NET_KEYS: &[(&str, &str)] = &[
-    ("network", "用途"),
     ("vlan", "VLAN ID"),
     ("subnet", "サブネット"),
+    ("network", "用途"),
 ];
 pub(super) const PHYS_KEYS: &[(&str, &str)] = &[
     ("speed", "速度"),
@@ -227,73 +227,86 @@ impl App {
                         } else if !cells {
                             self.multi_fields(ui, selection.ids());
                         }
-                        let style = self.current_style();
-                        let show = std::mem::take(&mut self.show_format);
-                        if show {
-                            ui.scroll_to_cursor(Some(eg::Align::Min));
-                        }
-                        ui.separator();
-                        eg::CollapsingHeader::new(emphasis("文字"))
-                            .id_salt(("font", self.prefs.mode == Mode::Table))
-                            .default_open(cells && self.prefs.mode == Mode::Table)
-                            .open(show.then_some(true))
-                            .show_unindented(ui, |ui| {
-                                let patch = forms::font_fields(ui, &style, cells);
-                                if patch != Style::default() {
-                                    self.format(patch);
-                                }
-                            });
-                        let stroke_only = link.is_some()
-                            || id.is_some_and(|id| sheet.shape(id).is_ok_and(Shape::is_lan_line));
-                        group(
-                            ui,
-                            if stroke_only {
-                                "線種・太さ"
-                            } else {
-                                "塗りと線"
-                            },
-                            !stroke_only
-                                && !cells
-                                && !id.is_some_and(|id| {
-                                    sheet.shape(id).is_ok_and(|s| s.kind == Kind::Device)
-                                }),
-                            |ui| {
-                                let patch = forms::line_fields(ui, &style, !stroke_only);
-                                if patch != Style::default() {
-                                    self.format(patch);
-                                }
-                            },
-                        );
+                        let shape = id.and_then(|id| sheet.shape(id).ok());
+                        self.appearance(ui, cells, self.stroke_only());
                         if let Some(range) = selection.range() {
                             self.cell_fields(ui, range);
-                        } else {
+                        } else if shape.is_none() {
                             group(ui, "定義と凡例", false, |ui| {
-                                if ui.button("選択内容から定義を作成…").clicked() {
-                                    self.new_preset(true);
-                                }
-                                if ui.button("凡例の候補にする…").clicked() {
-                                    self.legend_dialog(None, true);
-                                }
+                                self.definition_actions(ui)
                             });
                         }
-                        group(ui, "複製・展開", false, |ui| {
-                            ui.horizontal(|ui| {
-                                if ui.button("右へ").clicked() {
-                                    self.repeat(Repeatable::Repeat(Axis::Column, 1, 0, false));
-                                }
-                                if ui.button("下へ").clicked() {
-                                    self.repeat(Repeatable::Repeat(Axis::Row, 1, 0, false));
-                                }
-                                if ui.button("詳細…").clicked() {
-                                    self.modal(Dialog::Repeat(Axis::Row, 1, 1, false));
-                                }
-                            });
-                        });
+                        if shape.is_none() {
+                            group(ui, "複製・展開", false, |ui| self.repeat_buttons(ui));
+                        }
                         ui.add_space(16.);
                     })
                 });
             });
     }
+    fn appearance(&mut self, ui: &mut Ui, cells: bool, stroke_only: bool) {
+        let style = self.current_style();
+        let show = std::mem::take(&mut self.show_format);
+        if show {
+            ui.scroll_to_cursor(Some(eg::Align::Min));
+        }
+        let table = cells && self.prefs.mode == Mode::Table;
+        ui.separator();
+        let title = if cells {
+            "文字"
+        } else if stroke_only {
+            "文字と線"
+        } else {
+            "文字・塗り・線"
+        };
+        eg::CollapsingHeader::new(emphasis(title))
+            .id_salt(("font", cells, table, stroke_only))
+            .default_open(table)
+            .open(show.then_some(true))
+            .show_unindented(ui, |ui| {
+                let patch = forms::font_fields(ui, &style, cells);
+                if patch != Style::default() {
+                    self.format(patch);
+                }
+                if !cells {
+                    ui.separator();
+                    let patch = forms::line_fields(ui, &style, !stroke_only);
+                    if patch != Style::default() {
+                        self.format(patch);
+                    }
+                }
+            });
+        if cells {
+            group(ui, "塗りと線", false, |ui| {
+                let patch = forms::line_fields(ui, &style, true);
+                if patch != Style::default() {
+                    self.format(patch);
+                }
+            });
+        }
+    }
+    fn repeat_buttons(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            if ui.button("右へ").clicked() {
+                self.repeat(Repeatable::Repeat(Axis::Column, 1, 0, false));
+            }
+            if ui.button("下へ").clicked() {
+                self.repeat(Repeatable::Repeat(Axis::Row, 1, 0, false));
+            }
+            if ui.button("詳細…").clicked() {
+                self.modal(Dialog::Repeat(Axis::Row, 1, 1, false));
+            }
+        });
+    }
+    fn definition_actions(&mut self, ui: &mut Ui) {
+        if ui.button("選択内容から定義を作成…").clicked() {
+            self.new_preset(true);
+        }
+        if ui.button("凡例の候補にする…").clicked() {
+            self.legend_dialog(None, true);
+        }
+    }
+
     fn cell_fields(&mut self, ui: &mut Ui, range: Rect) {
         group(
             ui,
@@ -341,6 +354,10 @@ impl App {
     fn shape_fields(&mut self, ui: &mut Ui, s: &Shape, doc: &Document) {
         let mut edit = s.clone();
         if s.kind == Kind::Device {
+            let sheet = &doc.sheets[self.index()];
+            // Keep the primary actions in the same place for a server,
+            // a switch with many ports, and an empty chassis.
+            self.device_actions(ui, s, sheet);
             if !s.ports.is_empty() {
                 self.ports(ui, s);
             }
@@ -353,17 +370,20 @@ impl App {
                     ui.selectable_value(&mut edit.heading_bottom, false, "見出しの下");
                 });
             }
-            self.structure_fields(ui, s, &doc.sheets[self.index()]);
+            self.device_contents(ui, s, sheet);
         }
         group(
             ui,
-            "位置とサイズ",
+            "位置・サイズ・重なり",
             !matches!(s.kind, Kind::Device | Kind::Segment) && !s.kind.is_bundle(),
             |ui| {
                 let mut r = s.bounds;
                 ui.label(subtle("セル単位"));
                 numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
                 numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
+                ui.menu_button("配置と重なり順", |ui| self.arrange_menu(ui));
+                ui.label(subtle("複製・展開"));
+                self.repeat_buttons(ui);
                 if r != s.bounds {
                     AfterEdit::apply(
                         ui,
@@ -378,6 +398,9 @@ impl App {
         match s.kind {
             Kind::Device => {
                 group(ui, "機器の詳細", false, |ui| {
+                    self.attach_from_sheet(ui, s, &doc.sheets[self.index()]);
+                    ui.label(subtle("アイコン"));
+                    self.icon_fields(ui, s, &mut edit, doc);
                     let preset = s.preset.and_then(|id| doc.preset(id).ok());
                     forms::attributes(ui, &mut edit.attrs, preset, DEVICE_KEYS);
                     forms::attributes(ui, &mut edit.attrs, preset, NET_KEYS);
@@ -433,85 +456,84 @@ impl App {
             }
             _ => {}
         }
-        if matches!(s.kind, Kind::Device | Kind::Icon) {
-            group(ui, "アイコン", s.kind == Kind::Icon, |ui| {
-                let current = s
-                    .asset
-                    .and_then(|id| {
-                        doc.assets
-                            .iter()
-                            .find(|a| a.id == id)
-                            .map(|a| a.name.as_str())
-                    })
-                    .or_else(|| {
-                        self.catalog
-                            .icons()
-                            .find(|(k, _)| *k == s.icon)
-                            .map(|(_, n)| n)
-                    })
-                    .unwrap_or("なし");
-                eg::ComboBox::from_id_salt("icon")
-                    .width(ui.available_width() - 4.)
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        if s.kind == Kind::Device
-                            && ui
-                                .selectable_label(s.icon.is_empty() && s.asset.is_none(), "なし")
-                                .clicked()
-                        {
-                            edit.icon.clear();
-                            edit.asset = None;
-                        }
-                        for (key, name) in self.catalog.icons() {
-                            let id = ui.make_persistent_id(("symbol", key));
-                            let row = eg::Button::selectable(
-                                s.icon == key && s.asset.is_none(),
-                                (eg::Atom::custom(id, Vec2::splat(22.)), name),
-                            )
-                            .atom_ui(ui);
-                            if let Some(r) = row.rect(id) {
-                                let color = s
-                                    .style
-                                    .stroke
-                                    .as_deref()
-                                    .filter(|c| *c != "none")
-                                    .map(rgb)
-                                    .unwrap_or(INK);
-                                part_symbol(ui.painter(), key, r, color);
-                            }
-                            if row.response.clicked() {
-                                edit.icon = key.into();
-                                edit.asset = None;
-                                edit.hide_icon = false;
-                            }
-                        }
-                        for a in &doc.assets {
-                            if ui
-                                .selectable_label(s.asset == Some(a.id), &a.name)
-                                .clicked()
-                            {
-                                edit.asset = Some(a.id);
-                                edit.icon.clear();
-                                edit.hide_icon = false;
-                            }
-                        }
-                    });
-                if s.kind == Kind::Device {
-                    ui.checkbox(&mut edit.hide_icon, "アイコンを隠す");
-                }
+        if s.kind == Kind::Icon {
+            group(ui, "アイコン", true, |ui| {
+                self.icon_fields(ui, s, &mut edit, doc)
             });
         }
-        if s.kind == Kind::Device {
-            group(ui, "書式の定義", s.preset.is_some(), |ui| {
-                self.definition(ui, s.preset, &mut edit.style)
-            });
-        } else {
+        group(ui, "定義と凡例", s.preset.is_some(), |ui| {
             self.definition(ui, s.preset, &mut edit.style);
-        }
+            self.definition_actions(ui);
+        });
         if edit != *s {
             self.exec(Command::UpdateShape { shape: edit });
         }
-        ui.menu_button("配置と重なり順", |ui| self.arrange_menu(ui));
+    }
+    fn icon_fields(&self, ui: &mut Ui, s: &Shape, edit: &mut Shape, doc: &Document) {
+        let current = s
+            .asset
+            .and_then(|id| {
+                doc.assets
+                    .iter()
+                    .find(|a| a.id == id)
+                    .map(|a| a.name.as_str())
+            })
+            .or_else(|| {
+                self.catalog
+                    .icons()
+                    .find(|(k, _)| *k == s.icon)
+                    .map(|(_, n)| n)
+            })
+            .unwrap_or("なし");
+        eg::ComboBox::from_id_salt("icon")
+            .width(ui.available_width() - 4.)
+            .selected_text(current)
+            .show_ui(ui, |ui| {
+                if s.kind == Kind::Device
+                    && ui
+                        .selectable_label(s.icon.is_empty() && s.asset.is_none(), "なし")
+                        .clicked()
+                {
+                    edit.icon.clear();
+                    edit.asset = None;
+                }
+                for (key, name) in self.catalog.icons() {
+                    let id = ui.make_persistent_id(("symbol", key));
+                    let row = eg::Button::selectable(
+                        s.icon == key && s.asset.is_none(),
+                        (eg::Atom::custom(id, Vec2::splat(22.)), name),
+                    )
+                    .atom_ui(ui);
+                    if let Some(r) = row.rect(id) {
+                        let color = s
+                            .style
+                            .stroke
+                            .as_deref()
+                            .filter(|c| *c != "none")
+                            .map(rgb)
+                            .unwrap_or(INK);
+                        part_symbol(ui.painter(), key, r, color);
+                    }
+                    if row.response.clicked() {
+                        edit.icon = key.into();
+                        edit.asset = None;
+                        edit.hide_icon = false;
+                    }
+                }
+                for a in &doc.assets {
+                    if ui
+                        .selectable_label(s.asset == Some(a.id), &a.name)
+                        .clicked()
+                    {
+                        edit.asset = Some(a.id);
+                        edit.icon.clear();
+                        edit.hide_icon = false;
+                    }
+                }
+            });
+        if s.kind == Kind::Device {
+            ui.checkbox(&mut edit.hide_icon, "アイコンを隠す");
+        }
     }
     fn definition(&mut self, ui: &mut Ui, preset: Option<Id>, style: &mut Style) {
         let doc = self.edit().snapshot();

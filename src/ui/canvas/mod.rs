@@ -409,7 +409,7 @@ impl App {
         }
         self.prefs.zoom = next;
     }
-    pub fn focus_selection(&mut self) {
+    fn selected_bounds(&self) -> Option<Rect> {
         let slot = self.single().zip(self.port).and_then(|(id, port)| {
             self.sheet()
                 .shape(id)
@@ -418,9 +418,11 @@ impl App {
                 .into_iter()
                 .find(|slot| slot.id == port)
         });
-        self.view.jump = slot
-            .map(|slot| slot.bounds)
-            .or_else(|| self.sheet().selection_rect(&self.selection).ok());
+        slot.map(|slot| slot.bounds)
+            .or_else(|| self.sheet().selection_rect(&self.selection).ok())
+    }
+    pub fn focus_selection(&mut self) {
+        self.view.jump = self.selected_bounds();
     }
     fn viewport(&mut self, zone: eg::Rect, scene: &Scene) -> Map {
         // Cocoa can clamp the requested size after the first frame. Continue
@@ -434,7 +436,10 @@ impl App {
                 self.view.fit = true;
             }
         }
-        if self.view.fit {
+        // An oversized first template opens its inspector on the next frame.
+        // Fit once, against the final width.
+        let fit = self.view.fit && self.needs_inspector() == self.view.inspector_open;
+        if fit {
             self.view.fit = false;
             if !self.sheet().empty() {
                 let frame = scene.bounds.grow(24.);
@@ -451,10 +456,33 @@ impl App {
         let size = zone.size() / self.prefs.zoom;
         if let Some(r) = self.view.jump.take() {
             let rect = Map::new(zone, self.view.offset, self.prefs.zoom).rect(r.into());
-            if !zone.contains_rect(rect) {
+            // When an insertion extends a visible device, reveal just the
+            // clipped edge. Preserve context instead of centering the part.
+            let inner = zone.shrink(10.);
+            if !zone.contains_rect(rect)
+                && zone.intersects(rect)
+                && inner.size().x >= rect.width()
+                && inner.size().y >= rect.height()
+            {
+                let shift =
+                    (rect.max - inner.max).max(Vec2::ZERO) + (rect.min - inner.min).min(Vec2::ZERO);
+                self.view.offset += shift / self.prefs.zoom;
+            } else if !zone.contains_rect(rect) {
                 let center = Frame::from(r).mid();
                 self.view.offset = (vec2(center.0, center.1) - size * 0.5).max(Vec2::ZERO);
             }
+        } else if !fit
+            && self.view.inspector_open
+            && self.view.map.is_some_and(|m| m.zone.right() > zone.right())
+            && let Some(target) = self.selected_bounds()
+        {
+            // Reveal only the part covered by the inspector. Don't recenter
+            // the diagram or change its scale just because of a selection.
+            let bounds = Map::new(zone, self.view.offset, self.prefs.zoom).rect(target.into());
+            let margin = 10.;
+            let shift =
+                (bounds.right() + margin - zone.right()).min(bounds.left() - zone.left() - margin);
+            self.view.offset.x += shift.max(0.) / self.prefs.zoom;
         }
         self.view.offset = self.view.offset.clamp(
             Vec2::ZERO,

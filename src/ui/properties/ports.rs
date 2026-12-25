@@ -152,25 +152,12 @@ impl App {
     pub(super) fn ports(&mut self, ui: &mut Ui, s: &Shape) {
         let used = used_ports(self.sheet(), s.id);
         ui.separator();
-        ui.horizontal(|ui| {
-            let free = s.ports.len().saturating_sub(used.len());
-            let label = format!("空き {free} / {}", s.ports.len());
-            ui.spacing_mut().item_spacing.x = 3.;
-            ui.spacing_mut().button_padding.x = 5.;
-            ui.add_sized(
-                [(ui.available_width() - 95.).max(65.), 26.],
-                eg::Label::new(emphasis(&label))
-                    .halign(eg::Align::Min)
-                    .truncate(),
-            )
+        let free = s.ports.len().saturating_sub(used.len());
+        ui.label(emphasis(&format!("空き {free} / {}", s.ports.len())))
             .on_hover_text(format!(
                 "{} ポートのうち {free} ポートが未接続",
                 s.ports.len()
             ));
-            if ui.button("ポートを追加").clicked() {
-                self.modal(Dialog::Ports(s.id, vec![PortRow::default()]));
-            }
-        });
         let rows = s
             .ports
             .iter()

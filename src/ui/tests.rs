@@ -573,7 +573,7 @@ fn from_blank_through_port_dialog_drag_and_file_round_trip() {
     let ctx = Context::default();
     install(&ctx);
     for x in [4, 21] {
-        click_label(&mut app, &ctx, "機器", |p| p.y < 100.);
+        click_label(&mut app, &ctx, "汎用機器", |p| p.y < 100.);
         assert_eq!(app.tool, Tool::Draw(Kind::Device));
         let pos = app.view.map.unwrap().point(pt(x, 4));
         click(&mut app, &ctx, pos);
@@ -980,7 +980,7 @@ fn invalid_or_composing_text_stays_editable_when_switching_context() {
 
 fn enter_property_text(app: &mut App, ctx: &Context, value: &str) {
     install(ctx);
-    draw_ui(app, ctx, vec![]);
+    draw_ui(app, ctx, vec![pressed(eg::Key::Num1, eg::Modifiers::CTRL)]);
     let title = label_position(app, ctx, "セルの内容", |pos| pos.x > 1100.);
     click(app, ctx, title + vec2(0., 26.));
     assert!(ctx.wants_keyboard_input());

@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 95;
+const CAMPUS: usize = 99;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -1060,6 +1060,63 @@ impl eframe::App for Capture {
                     self.app.use_tool(Tool::Draw(Kind::Segment));
                     self.app.lib.style = self.app.sheet().links[1].preset;
                 }
+                95 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    let preset = self
+                        .app
+                        .edit()
+                        .doc()
+                        .presets
+                        .iter()
+                        .find(|p| p.name == "ストレージ系")
+                        .unwrap()
+                        .id;
+                    self.app.start_connection(preset);
+                    self.app
+                        .lib
+                        .wire_fields
+                        .insert("vlan".into(), "4094".into());
+                }
+                96 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let id = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.name() == "サーバー")
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(1, 2), None);
+                    self.app.modal(Dialog::Library(LibraryAction::Insert {
+                        parent: self.app.single().unwrap(),
+                        chosen: None,
+                        query: String::new(),
+                        show_all: false,
+                    }));
+                }
+                97 | 98 => {
+                    let Some(Dialog::Library(LibraryAction::Insert { query, chosen, .. })) =
+                        &mut self.app.dialog
+                    else {
+                        panic!("missing part picker")
+                    };
+                    *query = "NIC".into();
+                    if self.step == 98 {
+                        *chosen = Some(
+                            self.app
+                                .catalog
+                                .generic()
+                                .iter()
+                                .find(|p| p.name() == "NIC")
+                                .unwrap()
+                                .id(),
+                        );
+                    }
+                }
                 COMPOSITE => {
                     self.app = App::default();
                     self.app.ws.editor =
@@ -1079,6 +1136,7 @@ impl eframe::App for Capture {
                     self.app.objects(vec![id], None);
                 }
                 CAMPUS => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
                     ctx.set_zoom_factor(1.);
                     self.campus(false);
                 }

@@ -137,6 +137,38 @@ fn close_requested(input: &eg::InputState) -> bool {
 }
 
 impl App {
+    fn sync_inspector(&mut self, ctx: &Context, panel: eg::Id, default_width: f32) {
+        let open = self.needs_inspector();
+        if open == self.view.inspector_open
+            || self.view.drag.is_some()
+            || self.view.inline.is_some()
+        {
+            return;
+        }
+        // If the panel would cover or move the clicked object, let egui
+        // finish recognizing a double-click before changing the viewport.
+        if open
+            && !self.view.fit
+            && self.view.hover.is_some()
+            && let Some(id) = self.single()
+            && let Some(map) = self.view.map
+            && let Some(r) = self.sheet().object_rect(id)
+        {
+            let width = eg::containers::panel::PanelState::load(ctx, panel)
+                .map_or(default_width, |state| state.rect.width());
+            if map.rect(r.into()).right() + 10. > map.zone.right() - width {
+                let delay = ctx.options(|o| o.input_options.max_double_click_delay) as f32
+                    - ctx.input(|i| i.pointer.time_since_last_click());
+                if delay > 0. {
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f32(delay));
+                    return;
+                }
+            }
+        }
+        self.view.inspector_open = open;
+        self.view.fitted = None;
+    }
+
     fn show(&mut self, ctx: &Context) {
         if self.quitting {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
@@ -171,6 +203,11 @@ impl App {
             ctx.input_mut(|i| i.events.sort_by_key(|e| !matches!(e, eg::Event::Ime(_))));
         }
         self.keys(ctx);
+        let width = ctx.content_rect().width();
+        let compact = width < 1170.;
+        let right = eg::Id::new(("right", compact));
+        let right_width = if compact { 226. } else { 274. };
+        self.sync_inspector(ctx, right, right_width);
         let white = eg::Frame::NONE.fill(Color::WHITE);
         let soft = eg::Frame::NONE.fill(PAPER);
         eg::TopBottomPanel::top("header")
@@ -189,8 +226,6 @@ impl App {
             .exact_height(40.)
             .frame(white)
             .show(ctx, |ui| self.footer(ui));
-        let width = ctx.content_rect().width();
-        let compact = width < 1170.;
         // Keep user-resized widths per layout. The content keeps a single
         // identity so changing width doesn't interrupt text entry or search.
         if self.prefs.left {
@@ -207,10 +242,10 @@ impl App {
                 });
         }
         let before_properties = self.edit().serial();
-        if self.prefs.right {
-            eg::SidePanel::right(eg::Id::new(("right", compact)))
+        if self.view.inspector_open {
+            eg::SidePanel::right(right)
                 .resizable(true)
-                .default_width(if compact { 226. } else { 274. })
+                .default_width(right_width)
                 .width_range(208.0..=(width * 0.25).clamp(225., 420.))
                 .frame(white.inner_margin(eg::Margin::symmetric(if compact { 10 } else { 14 }, 12)))
                 .show(ctx, |ui| {

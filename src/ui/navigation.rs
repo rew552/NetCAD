@@ -184,7 +184,7 @@ impl App {
         let zones = [
             (Focus::Canvas, true),
             (Focus::Left, self.prefs.left),
-            (Focus::Right, self.prefs.right),
+            (Focus::Right, self.needs_inspector()),
         ];
         let mut i = zones
             .iter()

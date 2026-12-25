@@ -218,8 +218,40 @@ impl App {
             false
         }
     }
+    // The toolbar and palette change how a network is drawn, not its VLAN.
+    pub fn select_drawing_tool(&mut self, tool: Tool) {
+        if matches!((self.tool, tool), (Tool::Link(_), Tool::Link(_))) {
+            if self.commit_text() {
+                self.tool = tool;
+            }
+            return;
+        }
+        let logical = |t| matches!(t, Tool::Link(_) | Tool::Draw(Kind::Segment));
+        if self.prefs.mode == Mode::Logical
+            && logical(self.tool)
+            && logical(tool)
+            && self
+                .wire_definition()
+                .is_none_or(|p| p.category == Category::Network)
+        {
+            let id = self.lib.style;
+            let fields = self.lib.wire_fields.clone();
+            self.use_tool(tool);
+            if self.tool == tool && self.view.inline.is_none() {
+                self.lib.style = id;
+                self.lib.wire_fields = fields;
+            }
+        } else {
+            self.use_tool(tool);
+        }
+    }
+
     pub fn start_connection(&mut self, id: impl Into<Option<Id>>) {
-        self.use_tool(Tool::Link(PathMode::Orthogonal));
+        let mode = match self.tool {
+            Tool::Link(mode) => mode,
+            _ => PathMode::Orthogonal,
+        };
+        self.use_tool(Tool::Link(mode));
         if self.view.inline.is_none() && matches!(self.tool, Tool::Link(_)) {
             self.lib.style = id.into();
         }

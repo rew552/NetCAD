@@ -79,6 +79,56 @@ fn visual_states_at_window_sizes() {
 }
 
 #[test]
+fn toolbar_keeps_search_in_place_and_formatting_out_of_blank_drawings() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    let item = Shape::new(Kind::Device, "SW-01", rect(1, 1, 8, 3));
+    let id = item.id;
+    app.exec(Command::AddShape { shape: item });
+    let row = |p: Pos2| (52.0..95.).contains(&p.y);
+    for w in [900., 975., 1055., 1110., 1111., 1200., 1280., 1400., 1440.] {
+        let draw = |app: &mut App| {
+            let mut out = draw_ui_size(app, &ctx, vec2(w, 660.), vec![]);
+            for _ in 0..2 {
+                out = draw_ui_size(app, &ctx, vec2(w, 660.), vec![]);
+            }
+            out
+        };
+        app.switch_mode(&ctx, Mode::Logical);
+        app.cell(pt(0, 0), false);
+        let out = draw(&mut app);
+        let search = |out: &eg::FullOutput| control(out, "コンポーネント一覧", row);
+        let at = search(&out);
+        assert!(at.x < w - 80.);
+        for name in ["接続線", "LAN（横線）"] {
+            control(&out, name, row);
+        }
+        let bold = |out: &eg::FullOutput| {
+            out.shapes.iter().any(
+                |s| matches!(&s.shape, eg::Shape::Text(t) if t.galley.text() == "B" && row(t.pos)),
+            )
+        };
+        assert!(!bold(&out));
+        app.objects(vec![id], None);
+        assert_eq!(search(&draw(&mut app)), at, "device at {w}");
+        app.cell(pt(1, 2), false);
+        app.cell(pt(4, 6), true);
+        assert_eq!(search(&draw(&mut app)), at, "range at {w}");
+        app.use_tool(Tool::Link(PathMode::Orthogonal));
+        let out = draw(&mut app);
+        assert_eq!(search(&out), at, "wiring at {w}");
+        control(&out, "直交", row);
+        control(&out, "直線", row);
+        app.switch_mode(&ctx, Mode::Table);
+        app.cell(pt(0, 0), false);
+        let out = draw(&mut app);
+        assert!(bold(&out));
+        assert_eq!(search(&out), at, "table at {w}");
+    }
+}
+
+#[test]
 fn visual_states_first_fit_survives_native_window_sizing_without_overriding_manual_zoom() {
     let ctx = Context::default();
     install(&ctx);
@@ -579,7 +629,7 @@ fn pressing_toolbar_tabs_and_wiring_rows_is_visible_before_release() {
     install(&ctx);
     let mut app = App::default();
     app.prefs.mode = Mode::Physical;
-    for (label, bar) in [("機器", true), ("ラフ", true), ("10GbE", false)] {
+    for (label, bar) in [("汎用機器", true), ("ラフ", true), ("10GbE", false)] {
         let p = label_position(&mut app, &ctx, label, |p| {
             if bar { p.y < 95. } else { p.x < 265. }
         });
@@ -774,10 +824,11 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
     };
     let initial = labels(&mut app);
     assert!(initial.contains_key("管理系"));
-    assert!(initial.contains_key("次の論理線"));
+    assert!(initial.contains_key("論理線を引く"));
     app.lib.wire_fields.insert("vlan".into(), "200".into());
     let after = labels(&mut app);
-    assert!(after.contains_key("VLAN 200"), "{after:?}");
+    assert!(after.contains_key("200"), "{after:?}");
+    assert!(!after.contains_key("VLAN 200"));
     assert_eq!(after["機器を置く"], initial["機器を置く"]);
 }
 
@@ -903,6 +954,82 @@ fn custom_icons_are_beside_the_import_controls_and_not_in_the_favorites_menu() {
 }
 
 #[test]
+fn drawings_open_the_inspector_on_selection_without_rescaling_or_hiding_the_target() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    let item = Shape::new(Kind::Device, "SV-01", rect(39, 2, 8, 3));
+    let id = item.id;
+    let bounds = item.bounds;
+    app.exec(Command::AddShape { shape: item });
+    let before = app.edit().snapshot();
+    let draw = |app: &mut App| draw_ui(app, &ctx, vec![]);
+    draw(&mut app);
+    let m = app.view.map.unwrap();
+    assert!(!app.view.inspector_open);
+    click(&mut app, &ctx, m.point(bounds.center()));
+    for _ in 0..24 {
+        draw(&mut app);
+    }
+    let narrow = app.view.map.unwrap();
+    assert_eq!(app.single(), Some(id));
+    assert!(app.view.inspector_open && narrow.zone.width() < m.zone.width());
+    assert_eq!(narrow.zoom, m.zoom);
+    assert_eq!(narrow.point(pt(0, 0)).y, m.point(pt(0, 0)).y);
+    assert!(narrow.zone.contains_rect(narrow.rect(bounds.into())));
+    click(&mut app, &ctx, narrow.zone.center());
+    draw(&mut app);
+    assert!(!app.view.inspector_open);
+    assert_eq!(app.view.map.unwrap().zone, m.zone);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Num1, eg::Modifiers::CTRL)],
+    );
+    assert!(app.view.inspector_open);
+    control(&draw(&mut app), "セルの内容", |p| p.x > 1100.);
+    app.toggle_inspector();
+    draw(&mut app);
+    assert!(!app.view.inspector_open && app.prefs.right);
+    app.switch_mode(&ctx, Mode::Table);
+    control(&draw(&mut app), "セルの内容", |p| p.x > 1100.);
+    app.switch_mode(&ctx, Mode::Logical);
+    draw(&mut app);
+    assert!(!app.view.inspector_open);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn the_second_click_near_the_right_edge_edits_the_drawing_not_the_panel() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    let item = Shape::new(Kind::Device, "SV-01", rect(38, 2, 9, 4));
+    let id = item.id;
+    app.exec(Command::AddShape { shape: item });
+    draw_ui(&mut app, &ctx, vec![]);
+    let m = app.view.map.unwrap();
+    let point = m.point(pt(43, 4));
+    click(&mut app, &ctx, point);
+    draw_ui(&mut app, &ctx, vec![]);
+    assert!(!app.view.inspector_open);
+    click(&mut app, &ctx, point);
+    for _ in 0..24 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    assert_eq!(app.view.inline.as_ref().unwrap().target, Target::Object(id));
+    assert_eq!(app.view.map.unwrap().zone, m.zone);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Escape, eg::Modifiers::NONE)],
+    );
+    draw_ui(&mut app, &ctx, vec![]);
+    assert!(app.view.inspector_open);
+    assert_eq!(app.sheet().shape(id).unwrap().name, "SV-01");
+}
+
+#[test]
 fn narrow_inspector_prioritizes_the_selected_switch_and_hides_blank_cell_options() {
     let ctx = Context::default();
     install(&ctx);
@@ -917,7 +1044,7 @@ fn narrow_inspector_prioritizes_the_selected_switch_and_hides_blank_cell_options
     };
     let right = |p: Pos2| p.x > 676. && p.y > 95. && p.y < 533.;
     let out = show(&mut app);
-    control(&out, "セルの内容", right);
+    assert_eq!(app.view.map.unwrap().zone.right(), size.x);
     let labels = |out: &eg::FullOutput| {
         out.shapes
             .iter()
@@ -936,7 +1063,7 @@ fn narrow_inspector_prioritizes_the_selected_switch_and_hides_blank_cell_options
     assert!(
         !labels(&out)
             .iter()
-            .any(|t| matches!(t.as_str(), "文字と書式を消去" | "セルを結合"))
+            .any(|t| matches!(t.as_str(), "セルの内容" | "文字と書式を消去" | "セルを結合"))
     );
     app.proceed(Next::Sample);
     let s = app

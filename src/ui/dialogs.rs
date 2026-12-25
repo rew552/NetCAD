@@ -84,7 +84,15 @@ impl App {
             i.key_pressed(eg::Key::Escape)
                 && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
         });
-        let modal = eg::Modal::new(eg::Id::new(("settings", label)))
+        let id = eg::Id::new(("settings", label));
+        let mut area = eg::Modal::default_area(id);
+        if matches!(dialog, Dialog::Library(LibraryAction::Insert { .. })) {
+            // Grow downwards as matches and the preview appear. Keep the
+            // search field and the row under the cursor in the same place.
+            let top = ((ctx.content_rect().height() - 560.) / 2.).max(12.);
+            area = area.anchor(eg::Align2::CENTER_TOP, vec2(0., top));
+        }
+        let modal = eg::Modal::new(id).area(area)
             .backdrop_color(Color::from_rgba_unmultiplied(18,38,57,78))
             .frame(eg::Frame::window(&ctx.style()).inner_margin(eg::Margin::symmetric(18,14)))
             .show(ctx, |ui| {
@@ -445,6 +453,10 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "配線",
+                "ポートや丸い接続点からドラッグ。「接続線」なら両端を順にクリック",
+            ),
+            (
+                "連続配線",
                 "左で速度や VLAN を選び、始点と終点を繰り返し指定。Esc で終了",
             ),
             (
@@ -461,7 +473,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "複数の機器を同じ LAN につなぐ",
-                "「LANを横線で描く」で横線を引き、「機器を接続」で各機器から横線へつなぐ",
+                "「LAN（横線）」を選んで図上でドラッグ。「接続線」で機器から横線へ",
             ),
             (
                 "論理インターフェース",

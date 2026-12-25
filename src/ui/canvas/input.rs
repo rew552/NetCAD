@@ -38,6 +38,32 @@ impl App {
     fn hit(&self, m: Map, scene: &Scene, p: Pos2) -> Hit {
         m.hit(self.sheet(), scene, self.selection.ids(), p)
     }
+    // Use the same snapped origin for the cursor, the dot and the actual drag.
+    pub(super) fn drag_connection(
+        &self,
+        m: Map,
+        hit: Hit,
+        pos: Pos2,
+        mods: eg::Modifiers,
+    ) -> Option<Endpoint> {
+        if !mods.alt && self.fill_at(m, pos).is_some() {
+            return None;
+        }
+        match hit {
+            Hit::Port(shape, port) if !mods.alt => Some(Endpoint::Port { shape, port }),
+            Hit::Object(id) if !(mods.ctrl || mods.command || mods.shift) => {
+                let shape = self.sheet().shape(id).ok()?;
+                if !shape.kind.connectable()
+                    || (shape.is_lan_line() && self.selection.ids().contains(&id))
+                {
+                    return None;
+                }
+                let anchor = shape.anchor_at(m.snap(pos));
+                (m.endpoint(self.sheet(), &anchor)?.distance(pos) <= 5.).then_some(anchor)
+            }
+            _ => None,
+        }
+    }
     fn header_at(&self, m: Map, p: Pos2) -> Option<(Axis, i32)> {
         if p.y < m.zone.top() {
             Some((Axis::Column, m.cell(p).x))
@@ -95,6 +121,17 @@ impl App {
                 }
                 Tool::Select => match self.hit(m, scene, pos) {
                     Hit::Cell => CursorIcon::Crosshair,
+                    hit if self.drag_connection(m, hit, pos, mods).is_some() => {
+                        if self.view.drag.is_none() {
+                            r.clone().on_hover_text(if matches!(hit, Hit::Port(..)) {
+                                "ドラッグで配線　クリックでポートを編集"
+                            } else {
+                                "ドラッグして接続"
+                            });
+                        }
+                        CursorIcon::Crosshair
+                    }
+                    Hit::Port(..) if mods.alt => CursorIcon::Move,
                     Hit::Resize(id) => {
                         let above = self.sheet().shape(id).is_ok_and(|s| s.heading_bottom);
                         if self.sheet().shape(id).is_ok_and(|s| s.container) {
@@ -258,6 +295,11 @@ impl App {
             hit => hit,
         };
         let at = m.snap(start);
+        if self.tool == Tool::Select
+            && let Some(origin) = self.drag_connection(m, hit, start, mods)
+        {
+            return Gesture::Wire(origin, PathMode::Orthogonal);
+        }
         match self.tool {
             Tool::Link(mode) => {
                 if let Some(origin) = self.view.wire.take() {
@@ -282,26 +324,8 @@ impl App {
                     self.cell(m.cell(start), mods.shift);
                     Gesture::Range
                 }
-                Hit::Port(id, p) if mods.alt => Gesture::Port(id, p),
-                Hit::Port(id, port) => {
-                    Gesture::Wire(Endpoint::Port { shape: id, port }, PathMode::Orthogonal)
-                }
+                Hit::Port(id, p) => Gesture::Port(id, p),
                 Hit::Object(id) => {
-                    if !mods.ctrl
-                        && !mods.command
-                        && !mods.shift
-                        && let Ok(s) = self.sheet().shape(id)
-                        && s.kind.connectable()
-                        && !matches!(s.kind, Kind::Line | Kind::Arrow)
-                        && !(s.is_lan_line() && self.selection.ids().contains(&id))
-                    {
-                        let anchor = s.anchor_at(at);
-                        if let Some(point) = m.endpoint(self.sheet(), &anchor)
-                            && point.distance(start) <= 5.
-                        {
-                            return Gesture::Wire(anchor, PathMode::Orthogonal);
-                        }
-                    }
                     if !self.selection.ids().contains(&id) {
                         self.select_object(id, None, false);
                     }

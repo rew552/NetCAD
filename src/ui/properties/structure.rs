@@ -304,89 +304,125 @@ impl App {
         }
     }
 
-    pub(super) fn structure_fields(&mut self, ui: &mut Ui, s: &Shape, sheet: &Sheet) {
+    fn find_part(&mut self, parent: Id) {
+        self.modal(Dialog::Library(LibraryAction::Insert {
+            parent,
+            chosen: None,
+            query: String::new(),
+            show_all: false,
+        }));
+    }
+
+    pub(super) fn attach_from_sheet(&self, ui: &mut Ui, s: &Shape, sheet: &Sheet) {
+        let mut ancestors = vec![s.id];
+        let mut parent = s.parent;
+        while let Some(id) = parent {
+            ancestors.push(id);
+            parent = sheet.shape(id).ok().and_then(|a| a.parent);
+        }
+        let mut candidates: Vec<_> = sheet
+            .shapes
+            .iter()
+            .filter(|child| {
+                child.kind == Kind::Device
+                    && !child.locked
+                    && child.parent != Some(s.id)
+                    && !ancestors.contains(&child.id)
+            })
+            .collect();
+        if candidates.is_empty() {
+            return;
+        }
+        choice_menu(ui, "図面の部品を取り付ける", |ui| {
+            if let Some(part) = s.part.and_then(|id| self.catalog.all.get(id)) {
+                candidates.sort_by_key(|child| {
+                    !child.part.is_some_and(|id| part.additions.contains(&id))
+                });
+            }
+            let filter = menu_filter(ui, candidates.len(), "機器名・所属・IP で検索");
+            eg::ScrollArea::vertical()
+                .id_salt(&filter)
+                .max_height(290.)
+                .show(ui, |ui| {
+                    let mut any = false;
+                    for child in candidates {
+                        if let Some(name) = matching_item(self.edit().doc(), sheet, child, &filter)
+                        {
+                            any = true;
+                            if menu(ui, &name, "") {
+                                AfterEdit::apply(
+                                    ui,
+                                    Command::SetParent {
+                                        id: child.id,
+                                        parent: Some(s.id),
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    if !any {
+                        ui.label(subtle("一致する部品がありません"));
+                    }
+                });
+        })
+        .on_hover_text("配置済みの機器を、この機器の中に移します");
+    }
+
+    pub(super) fn device_actions(&mut self, ui: &mut Ui, s: &Shape, sheet: &Sheet) {
         let all = self.catalog.all.clone();
         let definition = s.part.and_then(|id| all.get(id));
-        if let Some(part) = definition {
-            self.connection_actions(ui, sheet, s, part, &all);
-        }
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().button_padding.x = 6.;
-            choice_menu(
-                ui,
-                eg::RichText::new("部品を追加").color(ACCENT).strong(),
-                |ui| {
+            let add = eg::RichText::new("部品を追加").color(ACCENT).strong();
+            if let Some(part) = definition.filter(|p| !p.additions.is_empty()) {
+                choice_menu(ui, add, |ui| {
                     ui.set_min_width(195.);
                     ui.label(subtle(&format!("追加先　{}", s.name)));
-                    if let Some(part) = definition {
-                        for id in &part.additions {
-                            if let Some(candidate) = all.get(*id) {
-                                let source = if self.catalog.custom(*id) {
-                                    self.catalog.source(candidate)
-                                } else {
-                                    String::new()
-                                };
-                                if ui
-                                    .add(eg::Button::new(candidate.name()).shortcut_text(source))
-                                    .on_hover_ui(|ui| {
-                                        ui.set_width(238.);
-                                        catalog::preview(ui, candidate, 150.);
-                                    })
-                                    .clicked()
-                                {
-                                    ui.close();
-                                    self.place_part(*id, Point::default(), Some(s.id));
-                                }
+                    for id in &part.additions {
+                        if let Some(candidate) = all.get(*id) {
+                            let source = if self.catalog.custom(*id) {
+                                self.catalog.source(candidate)
+                            } else if let [shape] = candidate.drawing.shapes.as_slice()
+                                && shape.ports.len() > 1
+                                && !candidate.name().contains("ポート")
+                            {
+                                format!("{} ポート", shape.ports.len())
+                            } else {
+                                String::new()
+                            };
+                            if ui
+                                .add(eg::Button::new(candidate.name()).right_text(subtle(&source)))
+                                .on_hover_ui(|ui| {
+                                    ui.set_width(238.);
+                                    catalog::preview(ui, candidate, 150.);
+                                })
+                                .clicked()
+                            {
+                                ui.close();
+                                self.place_part(*id, Point::default(), Some(s.id));
                             }
                         }
                     }
                     ui.separator();
-                    if menu(ui, "部品集から選ぶ…", "") {
-                        self.modal(Dialog::Library(LibraryAction::Insert {
-                            parent: s.id,
-                            chosen: None,
-                            query: String::new(),
-                        }));
+                    if menu(ui, "ほかの部品を探す…", "") {
+                        self.find_part(s.id);
                     }
-                    ui.menu_button("図面の部品を取り付ける", |ui| {
-                        let mut any = false;
-                        let filter = menu_filter(ui, sheet.shapes.len(), "機器名・所属・IP で検索");
-                        let mut ancestors = vec![s.id];
-                        let mut parent = s.parent;
-                        while let Some(id) = parent {
-                            ancestors.push(id);
-                            parent = sheet.shape(id).ok().and_then(|a| a.parent);
-                        }
-                        eg::ScrollArea::vertical().max_height(290.).show(ui, |ui| {
-                            for child in &sheet.shapes {
-                                if !ancestors.contains(&child.id)
-                                    && child.parent != Some(s.id)
-                                    && child.kind == Kind::Device
-                                    && !child.locked
-                                    && let Some(name) =
-                                        matching_item(self.edit().doc(), sheet, child, &filter)
-                                {
-                                    any = true;
-                                    if menu(ui, &name, "") {
-                                        AfterEdit::apply(
-                                            ui,
-                                            Command::SetParent {
-                                                id: child.id,
-                                                parent: Some(s.id),
-                                            },
-                                        );
-                                    }
-                                }
-                            }
-                        });
-                        if !any {
-                            ui.label(subtle("取り付けられる機器がありません"));
-                        }
-                    });
-                },
-            )
-            .on_hover_text(format!("「{}」に部品を追加", s.name));
+                })
+                .on_hover_text(format!("「{}」に部品を追加", s.name));
+            } else if ui.button(add).clicked() {
+                self.find_part(s.id);
+            }
+            if ui.button("ポートを追加").clicked() {
+                self.modal(Dialog::Ports(s.id, vec![PortRow::default()]));
+            }
+            if !sheet
+                .shapes
+                .iter()
+                .any(|other| other.id != s.id && other.kind.connectable())
+            {
+                return;
+            }
             choice_menu(
                 ui,
                 eg::RichText::new("接続する").color(ACCENT).strong(),
@@ -408,11 +444,12 @@ impl App {
                     }
                 },
             );
-
-            if s.ports.is_empty() && ui.button("ポートを追加").clicked() {
-                self.modal(Dialog::Ports(s.id, vec![PortRow::default()]));
-            }
         });
+        if let Some(part) = definition {
+            self.connection_actions(ui, sheet, s, part, &all);
+        }
+    }
+    pub(super) fn device_contents(&mut self, ui: &mut Ui, s: &Shape, sheet: &Sheet) {
         let children: Vec<_> = sheet.children(s.id).collect();
         if !children.is_empty() {
             ui.label(emphasis(&format!("内部部品  {}", children.len())));

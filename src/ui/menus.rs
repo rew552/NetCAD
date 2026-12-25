@@ -73,7 +73,24 @@ pub(super) fn colors(ui: &mut Ui, base: &str, transparent: bool) -> Option<Strin
     choice
 }
 impl App {
-    pub fn paint_button(&mut self, ui: &mut Ui, n: u8) {
+    pub fn stroke_only(&self) -> bool {
+        let ids = self.selection.ids();
+        !ids.is_empty()
+            && ids.iter().all(|id| {
+                self.sheet()
+                    .shape(*id)
+                    .ok()
+                    .is_none_or(|s| s.is_lan_line() || matches!(s.kind, Kind::Line | Kind::Arrow))
+            })
+    }
+    pub fn paint_buttons(&mut self, ui: &mut Ui) {
+        self.paint_button(ui, 0);
+        if !self.stroke_only() {
+            self.paint_button(ui, 1);
+        }
+        self.paint_button(ui, 2);
+    }
+    fn paint_button(&mut self, ui: &mut Ui, n: u8) {
         let style = self.current_style();
         let (mark, name, base) = match n {
             0 => (
@@ -128,9 +145,19 @@ impl App {
         }
     }
     pub fn arrange_menu(&mut self, ui: &mut Ui) {
+        let count = self
+            .sheet()
+            .alignment_targets(self.selection.ids())
+            .map_or(0, |items| items.len());
         for &(op, name) in ARRANGE {
-            if op == Layout::Front {
-                ui.separator();
+            match op {
+                Layout::Front if count > 0 => {
+                    ui.separator();
+                }
+                Layout::Front | Layout::Forward | Layout::Backward | Layout::Back => {}
+                Layout::DistributeX | Layout::DistributeY if count < 3 => continue,
+                _ if count < 2 => continue,
+                _ => {}
             }
             if menu(ui, name, "") {
                 self.repeat(Repeatable::Arrange(op));
@@ -256,12 +283,13 @@ impl App {
                 if kind == Some(Kind::Legend) && menu(ui, "凡例を編集…", "") {
                     self.legend_dialog(Some(id), false);
                 }
-                if self.sheet().link(id).is_ok() {
-                    if menu(ui, "トランクを設定…", "") {
-                        self.modal(Dialog::Trunk(
-                            id,
-                            self.sheet().link(id).unwrap().trunk.clone(),
-                        ));
+                if let Ok(link) = self.sheet().link(id) {
+                    let attrs = self.edit().doc().attributes(link.preset, &link.attrs);
+                    if !properties::links::rough_flow(self.prefs.mode, link)
+                        && properties::links::trunk_shortcut(link, &attrs)
+                        && menu(ui, "トランクを設定…", "")
+                    {
+                        self.modal(Dialog::Trunk(id, link.trunk.clone()));
                     }
                     for (mode, name) in [
                         (PathMode::Orthogonal, "自動配線に戻す"),
@@ -343,14 +371,10 @@ impl App {
                     self.font_toggle(k);
                 }
             }
-            ui.horizontal(|ui| {
-                for n in 0..3 {
-                    self.paint_button(ui, n);
-                }
-            });
+            ui.horizontal(|ui| self.paint_buttons(ui));
         });
         if menu(ui, "プロパティ", "Ctrl+1") {
-            self.prefs.right = true;
+            self.open_inspector();
         }
         if menu(ui, "繰り返し展開…", "") {
             self.modal(Dialog::Repeat(Axis::Row, 1, 1, false));
