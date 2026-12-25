@@ -4,6 +4,17 @@
 
 [操作比較と画面](editor-check.md)・[実装計画](superpowers/plans/2026-12-25-netcad-diagrams.md)・[再現コマンド](development.md)・[Windows と Excel の確認表](windows-check.md)
 
+## コンポーネント一覧とコピー操作
+
+2026-12-26、Apple シリコン搭載 Mac で `4179e67` を検証した。
+
+- DMG から起動し、[機器とポート](media/component-ports.png)で機器名、NIC 番号、ポート名を組み合わせて検索した。シートを切り替えると一覧は開いたまま、検索語は消えた。
+- [配線の両端](media/component-wiring.png)を見て 4 番ポート同士の線を選び、⌘C、X8 を選択、⌘V、取り消し、やり直し、保存を実施。追加した 6 本目はコピー元の定義を保ち、両端は X8 と X17 で未接続。元の 5 本の配線、図形、ほかの 3 シートは変更前と一致した。
+- [ドラッグとキー操作](../src/ui/tests/shortcuts.rs)は入力イベントで検査した。Ctrl または ⌘ での複製、Shift 併用時の水平・垂直移動、途中での修飾キー変更、Esc、取り消しを含む。実機での修飾キーとマウスの同時操作は未確認。
+- 汎用と同梱の部品集から構成テンプレート 29 点を含む 153 点を個別に配置し、保存と XLSX 出力を確認した。11 点で複雑な経路を複数の線分にする警告が出た。Excel で機器を移動すると経路の調整が必要な場合がある。
+- サンプルと編集後の図を含む重複を除いた 222 冊を Open XML SDK で検査し、検証エラーは 0 件。図形 ID、接続先、接続点の番号も検査した。確認用の 3 ファイルで元のシート名と枚数を維持した。
+- 通常・リリースの各ビルドで全機能のテスト 373 件が成功した。書式、Clippy、Windows 向けのコンパイル検査も通過した。Windows 実機、デスクトップ版 Excel での表示と再編集、VoiceOver での操作は未確認。
+
 ## PR #2 全体の再レビューと 9 件の修正
 
 2026-12-26、macOS 27.3、Apple シリコン、Rust 1.100.1。対象は [main からの変更全体](https://github.com/rew552/NetCAD/compare/82fb7406c5f32828e782c87257e6bc7ad7091eaa...f443bd99dbf4c1fe961851d67b3096d88aef75ec)。[修正前の実装](https://github.com/rew552/NetCAD/commit/9bd34a478411360f583b80105a11621411bc7f9e)で失敗した 12 件と対照 2 件を [f443bd9](https://github.com/rew552/NetCAD/commit/f443bd99dbf4c1fe961851d67b3096d88aef75ec) に対して再実行し、14 件すべてが成功した。
