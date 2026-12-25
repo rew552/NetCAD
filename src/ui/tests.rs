@@ -701,15 +701,24 @@ fn lines_and_arrows_keep_the_drag_direction_even_on_a_single_axis() {
     assert_eq!(*app.edit().doc(), doc);
 }
 #[test]
-fn each_library_symbol_has_distinct_geometry() {
-    let mut symbols = std::collections::HashSet::new();
-    for (key, _) in Catalog::default().icons() {
-        let parts = render::symbol(key, render::frame(0., 0., 32., 32.), "#134B6A");
-        let geometry = parts
-            .iter()
-            .map(|p| format!("{:?} {:?}", p.frame, p.geom))
-            .collect::<String>();
-        assert!(symbols.insert(geometry), "duplicate library icon {key}");
+fn icon_picker_covers_all_bundled_equipment_without_duplicates() {
+    let catalog = Catalog::default();
+    let mut keys = std::collections::HashSet::new();
+    for (key, name) in catalog.icons() {
+        assert!(
+            !name.is_empty() && keys.insert(key),
+            "duplicate or unnamed {key}"
+        );
+    }
+    for part in &catalog.all.parts {
+        for shape in &part.drawing.shapes {
+            assert!(
+                shape.icon.is_empty() || keys.contains(shape.icon.as_str()),
+                "{} in {}",
+                shape.icon,
+                part.name()
+            );
+        }
     }
 }
 

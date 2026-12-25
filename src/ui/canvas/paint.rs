@@ -113,6 +113,12 @@ pub(in crate::ui) fn primitive(
             angle,
         } => text(p, map, part, contents, *angle),
         Geometry::AutoShape(auto) => preset(p, r, *auto, fill, stroke, dashed),
+        Geometry::Symbol(outline) => {
+            // The triangle mesh has hard edges. Feather the outline by a
+            // fraction of a physical pixel, independent of zoom and display DPI.
+            let edge = Stroke::new(0.55 / p.pixels_per_point(), fill);
+            draw_outline(p, r, outline, fill, edge, false);
+        }
         Geometry::Oval => {
             p.add(eg::epaint::EllipseShape {
                 center: r.center(),
@@ -158,8 +164,18 @@ pub(in crate::ui) fn preset(
     stroke: Stroke,
     dashed: bool,
 ) {
+    draw_outline(p, r, auto.outline(), fill, stroke, dashed);
+}
+
+fn draw_outline(
+    p: &Painter,
+    r: eg::Rect,
+    outline: &autoshape::Outline,
+    fill: Color,
+    stroke: Stroke,
+    dashed: bool,
+) {
     let point = |(x, y): autoshape::Vertex| r.min + vec2(r.width() * x, r.height() * y);
-    let outline = auto.outline();
     if fill != Color::TRANSPARENT && !outline.triangles.is_empty() {
         let mut mesh = eg::Mesh::default();
         for tri in &outline.triangles {
@@ -170,6 +186,9 @@ pub(in crate::ui) fn preset(
             mesh.add_triangle(i, i + 1, i + 2);
         }
         p.add(eg::Shape::mesh(mesh));
+    }
+    if stroke.is_empty() {
+        return;
     }
     for contour in &outline.contours {
         let mut pts = contour

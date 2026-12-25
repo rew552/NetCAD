@@ -12,6 +12,43 @@ fn isolated(folder: &Path) -> (App, Context) {
 }
 
 #[test]
+fn rough_icon_picker_shows_the_picture_and_changes_only_the_symbol() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.prefs.mode = Mode::Rough;
+    let mut s = Shape::new(Kind::Icon, "VSW-01", rect(4, 4, 6, 5));
+    s.icon = "vswitch".into();
+    assert!(app.exec(Command::AddShape { shape: s.clone() }));
+    app.objects(vec![s.id], None);
+    let before = app.edit().snapshot();
+    click_label(&mut app, &ctx, "仮想スイッチ", |p| p.x > 1100.);
+    let p = label_position(&mut app, &ctx, "スイッチ", |p| p.x > 1100.);
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    let icon = out
+        .shapes
+        .iter()
+        .find_map(|item| {
+            if let eg::Shape::Mesh(mesh) = &item.shape {
+                let r = mesh.calc_bounds();
+                if r.left() > 1100.
+                    && r.right() < p.x
+                    && (r.center().y - p.y).abs() < 6.
+                    && r.width() > 15.
+                {
+                    return Some(r.center());
+                }
+            }
+            None
+        })
+        .expect("a clickable switch symbol next to its name");
+    click(&mut app, &ctx, icon);
+    s.icon = "switch".into();
+    assert_eq!(app.sheet().shape(s.id).unwrap(), &s);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
 fn register_and_reopen_a_component_in_another_profile_then_add_two_cards() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());

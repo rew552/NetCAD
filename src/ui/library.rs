@@ -2,7 +2,7 @@ mod gallery;
 mod objects;
 use super::*;
 use actions::kind_name;
-use canvas::{Map, paint};
+use canvas::paint;
 use eg::{Align2, FontId, Stroke, StrokeKind};
 use properties::forms::text_input;
 use widgets::*;
@@ -1574,10 +1574,7 @@ impl App {
         };
         let icon = eg::Rect::from_center_size(main.left_center() + vec2(16., 0.), Vec2::splat(24.));
         if !shape.icon.is_empty() {
-            let map = Map::new(icon, Vec2::ZERO, 1.);
-            for item in render::symbol(&shape.icon, render::frame(0., 0., 24., 24.), &hex(color)) {
-                paint::primitive(p, map, &item, None);
-            }
+            part_symbol(p, &shape.icon, icon, color);
         } else {
             swatch(
                 p,

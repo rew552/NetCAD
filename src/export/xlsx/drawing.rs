@@ -55,6 +55,37 @@ fn color(out: &mut String, c: Option<&str>) {
 }
 fn style(out: &mut String, kind: &str, s: &Style) {
     write!(out, r#"<a:prstGeom prst="{kind}"><a:avLst/></a:prstGeom>"#).unwrap();
+    paint(out, s);
+}
+
+// Keep curves and disjoint details of one ink layer together as an editable
+// freeform. Its edges are not diagram connectors or connection sites.
+fn symbol_geometry(out: &mut String, path: &kurbo::BezPath) {
+    use kurbo::PathEl::*;
+    const UNITS: i32 = 32_000;
+    write!(out, r#"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="{UNITS}" h="{UNITS}" stroke="0">"#).unwrap();
+    let coord = |x: f64| (x * f64::from(UNITS)).round() as i32;
+    for &el in path.elements() {
+        let (cmd, pts): (_, &[kurbo::Point]) = match el {
+            MoveTo(p) => ("moveTo", &[p]),
+            LineTo(p) => ("lnTo", &[p]),
+            QuadTo(p, q) => ("quadBezTo", &[p, q]),
+            CurveTo(p, q, r) => ("cubicBezTo", &[p, q, r]),
+            ClosePath => {
+                out.push_str("<a:close/>");
+                continue;
+            }
+        };
+        write!(out, "<a:{cmd}>").unwrap();
+        for p in pts {
+            write!(out, r#"<a:pt x="{}" y="{}"/>"#, coord(p.x), coord(p.y)).unwrap();
+        }
+        write!(out, "</a:{cmd}>").unwrap();
+    }
+    out.push_str("</a:path></a:pathLst></a:custGeom>");
+}
+
+fn paint(out: &mut String, s: &Style) {
     color(out, s.fill.as_deref());
     write!(
         out,
@@ -201,7 +232,10 @@ fn shape(out: &mut String, nv: &str, origin: Frame, p: &Primitive) {
         Geometry::Round => "roundRect",
         _ => "rect",
     };
-    if is_text {
+    if let Geometry::Symbol(outline) = p.geom {
+        symbol_geometry(out, &outline.filled);
+        paint(out, &p.style);
+    } else if is_text {
         style(out, geom, &Style::default());
     } else {
         style(out, geom, &p.style);

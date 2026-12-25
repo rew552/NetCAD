@@ -458,10 +458,23 @@ impl App {
                             edit.asset = None;
                         }
                         for (key, name) in self.catalog.icons() {
-                            if ui
-                                .selectable_label(s.icon == key && s.asset.is_none(), name)
-                                .clicked()
-                            {
+                            let id = ui.make_persistent_id(("symbol", key));
+                            let row = eg::Button::selectable(
+                                s.icon == key && s.asset.is_none(),
+                                (eg::Atom::custom(id, Vec2::splat(22.)), name),
+                            )
+                            .atom_ui(ui);
+                            if let Some(r) = row.rect(id) {
+                                let color = s
+                                    .style
+                                    .stroke
+                                    .as_deref()
+                                    .filter(|c| *c != "none")
+                                    .map(rgb)
+                                    .unwrap_or(INK);
+                                part_symbol(ui.painter(), key, r, color);
+                            }
+                            if row.response.clicked() {
                                 edit.icon = key.into();
                                 edit.asset = None;
                                 edit.hide_icon = false;

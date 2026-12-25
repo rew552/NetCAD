@@ -979,6 +979,54 @@ fn distant_bundle_exports_as_one_editable_group_with_two_marks() {
 }
 
 #[test]
+fn rough_icon_artwork_does_not_create_spurious_cables_in_excel() {
+    let lib = parts::Library::standard().unwrap();
+    let mut edit = Editor::new();
+    for (i, part) in lib
+        .parts
+        .iter()
+        .filter(|p| !p.is_template() && p.drawing.shapes[0].kind == Kind::Icon)
+        .enumerate()
+    {
+        edit.apply(&[PlacePart {
+            part: Box::new(part.clone()),
+            at: Some(pt(1 + (i % 5) as i32 * 8, 1 + (i / 5) as i32 * 6)),
+            parent: None,
+        }])
+        .unwrap();
+    }
+    let sheet = edit.sheet();
+    assert_eq!(sheet.shapes.len(), 25);
+    assert!(sheet.links.is_empty());
+    let data = xlsx(edit.doc()).unwrap();
+    assert!(data.warnings.is_empty());
+    let mut z = ZipArchive::new(Cursor::new(data.bytes)).unwrap();
+    let raw = part(&mut z, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&raw).unwrap();
+    assert_eq!(count(&xml, "cxnSp"), 0, "the sheet contains no cables");
+    assert_eq!(count(&xml, "pic"), 0, "keep the symbols editable");
+    assert_eq!(count(&xml, "grpSp"), sheet.shapes.len());
+    for (shape, group) in sheet
+        .shapes
+        .iter()
+        .zip(xml.descendants().filter(|n| n.tag_name().name() == "grpSp"))
+    {
+        assert!(
+            group
+                .descendants()
+                .any(|n| n.tag_name().name() == "t" && n.text() == Some(&shape.name))
+        );
+        assert!(
+            group
+                .descendants()
+                .any(|n| n.tag_name().name() == "custGeom"),
+            "{}",
+            shape.name
+        );
+    }
+}
+
+#[test]
 fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
     let lib = parts::Library::standard().unwrap();
     let mut symbols = vec![];
@@ -994,6 +1042,13 @@ fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
         symbols.push(icon.icon.as_str());
     }
     for key in [
+        "router",
+        "firewall",
+        "rack",
+        "patch",
+        "ups",
+        "pdu",
+        "cloud",
         "switch",
         "vswitch",
         "lb",
@@ -1015,12 +1070,37 @@ fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
     ] {
         assert!(symbols.contains(&key), "missing {key}");
     }
-    for size in [16., 24., 32., 64.] {
-        let mut seen = std::collections::HashSet::new();
+    let doc = Document::default();
+    for size in [16., 24., 32., 94.] {
+        if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
+            let dir = std::path::Path::new(&dir);
+            std::fs::create_dir_all(dir).unwrap();
+            let step = size + 12.;
+            let mut sheet = Scene {
+                cells: Vec::new(),
+                items: Vec::new(),
+                bounds: frame(
+                    0.,
+                    0.,
+                    step * 5. - 12.,
+                    step * symbols.len().div_ceil(5) as f32 - 12.,
+                ),
+            };
+            for (i, &key) in symbols.iter().enumerate() {
+                let r = frame((i % 5) as f32 * step, (i / 5) as f32 * step, size, size);
+                sheet.cells.extend(symbol(key, r, "#111111"));
+            }
+            std::fs::write(
+                dir.join(format!("symbols-{size}.png")),
+                png(&sheet, &doc).unwrap(),
+            )
+            .unwrap();
+        }
+        let mut seen: Vec<(&str, Vec<bool>)> = vec![];
         for &key in &symbols {
-            let parts = symbol(key, frame(0., 0., size, size), "#111111");
+            let bounds = frame(0., 0., size, size);
+            let parts = symbol(key, bounds, "#111111");
             assert!(!parts.is_empty());
-            let mut outline = vec![];
             for p in &parts {
                 assert!(
                     p.frame.x >= 0.
@@ -1030,13 +1110,30 @@ fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
                     "{key} {:?}",
                     p.frame
                 );
-                assert!(matches!(
-                    p.geom,
-                    Geometry::Box | Geometry::Oval | Geometry::Round | Geometry::Line { .. }
-                ));
-                outline.push(format!("{:?} {:?}", p.geom, p.frame));
+                assert!(matches!(p.geom, Geometry::Symbol(_)));
             }
-            assert!(seen.insert(outline), "same monochrome artwork: {key}");
+            // Compare actual silhouettes, without names or colours. Different
+            // paths can otherwise produce identical icons at palette size.
+            let scene = Scene {
+                cells: parts,
+                items: vec![],
+                bounds,
+            };
+            let pixels = raster(&svg(&scene, &doc).unwrap(), None).unwrap();
+            let mask: Vec<_> = pixels.pixels().iter().map(|p| p.red() < 160).collect();
+            let ink = mask.iter().filter(|v| **v).count();
+            assert!(
+                ink as f32 > size * size * 0.12,
+                "illegible {key} at {size}px"
+            );
+            for (other, prior) in &seen {
+                let diff = mask.iter().zip(prior).filter(|(a, b)| a != b).count();
+                assert!(
+                    diff as f32 > size * size * 0.07,
+                    "{key} and {other} at {size}px differ by only {diff} pixels"
+                );
+            }
+            seen.push((key, mask));
         }
     }
 }
@@ -1170,6 +1267,7 @@ fn compare_drawing(scene: &Scene, doc: &Document, zip: &mut ZipArchive<Cursor<Ve
     let drawing = part(zip, &format!("xl/drawings/drawing{n}.xml"));
     let sheet = roxmltree::Document::parse(&drawing).unwrap();
     let mut lines = 0;
+    let mut layers = 0;
     let mut arrows = 0;
     let mut labels = Vec::new();
     for item in &scene.items {
@@ -1182,6 +1280,10 @@ fn compare_drawing(scene: &Scene, doc: &Document, zip: &mut ZipArchive<Cursor<Ve
         let mut paths = 0;
         for p in &item.parts {
             match &p.geom {
+                Geometry::Symbol(_) => {
+                    layers += 1;
+                    paths += 1;
+                }
                 Geometry::Line { arrow, .. } => {
                     lines += 1;
                     arrows += usize::from(*arrow);
@@ -1230,6 +1332,7 @@ fn compare_drawing(scene: &Scene, doc: &Document, zip: &mut ZipArchive<Cursor<Ve
             .count()
     );
     assert_eq!(count(&sheet, "cxnSp"), lines);
+    assert_eq!(count(&sheet, "custGeom"), layers);
     assert_eq!(count(&sheet, "tailEnd"), arrows);
     assert_eq!(count(&sheet, "pic"), 0);
 }

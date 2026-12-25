@@ -1,6 +1,17 @@
 use super::*;
 use eg::{Align2, FontId, Painter, Response, Stroke, StrokeKind};
 
+pub(super) fn part_symbol(p: &Painter, key: &str, r: eg::Rect, color: Color) {
+    if !p.clip_rect().intersects(r) {
+        return;
+    }
+    let map = canvas::Map::new(r, Vec2::ZERO, 1.);
+    let bounds = render::frame(0., 0., r.width(), r.height());
+    for part in render::symbol(key, bounds, &hex(color)) {
+        canvas::paint::primitive(p, map, &part, None);
+    }
+}
+
 #[derive(Copy, Clone)]
 pub(super) enum Mark {
     Menu,

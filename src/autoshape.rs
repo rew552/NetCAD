@@ -11,17 +11,19 @@ mod catalog;
 pub use catalog::AutoShape;
 pub type Vertex = (f32, f32);
 
+#[derive(Debug)]
 pub struct Contour {
     pub points: Vec<Vertex>,
     pub closed: bool,
 }
 
+#[derive(Debug)]
 pub struct Outline {
     /// Unit coordinates. The same normalized outline is used for swatches
     /// and canvas objects, including cutouts and independent line details.
     pub contours: Vec<Contour>,
     pub triangles: Vec<[Vertex; 3]>,
-    filled: BezPath,
+    pub(crate) filled: BezPath,
     lines: BezPath,
 }
 
@@ -56,18 +58,17 @@ impl AutoShape {
             LazyLock::new(|| AutoShape::ALL.iter().map(|s| Outline::new(*s)).collect());
         &SHAPES[self as usize]
     }
-    pub(crate) fn svg_paths(self, r: Frame) -> [(bool, String); 2] {
-        let shape = self.outline();
-        let scale = Affine::translate((r.x as f64, r.y as f64))
-            * Affine::scale_non_uniform(r.w as f64, r.h as f64);
-        [
-            (true, (scale * &shape.filled).to_svg()),
-            (false, (scale * &shape.lines).to_svg()),
-        ]
-    }
 }
 
 impl Outline {
+    pub(crate) fn svg_paths(&self, r: Frame) -> [(bool, String); 2] {
+        let scale = Affine::translate((r.x as f64, r.y as f64))
+            * Affine::scale_non_uniform(r.w as f64, r.h as f64);
+        [
+            (true, (scale * &self.filled).to_svg()),
+            (false, (scale * &self.lines).to_svg()),
+        ]
+    }
     /// First point on the silhouette looking inward from a side. If a
     /// compound symbol has a gap, use its closest visible edge.
     pub(crate) fn contact(&self, side: crate::Side, offset: f32) -> Vertex {
@@ -104,12 +105,16 @@ impl Outline {
     }
 
     fn new(shape: AutoShape) -> Self {
-        let mut path = shape.path();
+        let path = shape.path();
         let b = if shape.group() == "数式記号" || shape.group() == "吹き出し" {
             kurbo::Rect::new(0., 0., 100., 100.)
         } else {
             path.bounding_box()
         };
+        Self::from_path(path, b)
+    }
+
+    pub(crate) fn from_path(mut path: BezPath, b: kurbo::Rect) -> Self {
         let sx = 1. / b.width().max(0.01);
         let sy = 1. / b.height().max(0.01);
         path.apply_affine(Affine::scale_non_uniform(sx, sy) * Affine::translate((-b.x0, -b.y0)));

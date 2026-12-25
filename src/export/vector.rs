@@ -61,15 +61,17 @@ fn draw(out: &mut String, p: &Primitive, doc: &Document, num: usize) -> Result<(
             r.x, r.y, r.w, r.h
         )
     };
-    match &p.geom {
-        Geometry::AutoShape(auto) => {
-            for (closed, d) in auto.svg_paths(r) {
-                if !d.is_empty() {
-                    let color = if closed { fill } else { "none" };
-                    write!(out,r#"<path d="{d}" fill="{color}" fill-rule="evenodd" stroke="{stroke}" stroke-width="{width}" stroke-linejoin="round"{dash}/>"#).unwrap();
-                }
+    let mut paths = |outline: &autoshape::Outline| {
+        for (closed, d) in outline.svg_paths(r) {
+            if !d.is_empty() {
+                let color = if closed { fill } else { "none" };
+                write!(out,r#"<path d="{d}" fill="{color}" fill-rule="evenodd" stroke="{stroke}" stroke-width="{width}" stroke-linejoin="round"{dash}/>"#).unwrap();
             }
         }
+    };
+    match &p.geom {
+        Geometry::AutoShape(auto) => paths(auto.outline()),
+        Geometry::Symbol(outline) => paths(outline),
         Geometry::Box | Geometry::Round => {
             let radius = if matches!(p.geom, Geometry::Round) {
                 5

@@ -103,6 +103,8 @@ pub fn anchor_xy(shape: &Shape, side: Side, offset: i32) -> Result<(f32, f32)> {
 #[derive(Debug, Clone)]
 pub enum Geometry {
     AutoShape(AutoShape),
+    /// A filled, built-in pictogram layer. Never parsed from document data.
+    Symbol(&'static autoshape::Outline),
     Box,
     Round,
     Oval,
