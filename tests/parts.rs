@@ -140,6 +140,62 @@ fn server_card_template_and_individual_modules_have_matching_compact_dimensions(
 }
 
 #[test]
+fn port_modules_fit_in_templates_as_well_as_standalone() {
+    let lib = parts::Bundled::load().unwrap().all;
+    for (key, expected) in [
+        ("vmnic", 1),
+        ("pnic", 1),
+        ("esxi_std", 2),
+        ("san_pair", 4),
+        ("dual_power", 2),
+        ("iom12", 1),
+        ("ds224c", 2),
+        ("fas_stack", 6),
+    ] {
+        let part = lib.parts.iter().find(|p| p.aliases[0] == key).unwrap();
+        let mut e = Editor::new();
+        place(&mut e, part, pt(3, 3), None);
+        for sheet in [&part.drawing, e.sheet()] {
+            let mut count = 0;
+            for s in &sheet.shapes {
+                if !s.ports.is_empty() && (s.parent.is_some() || sheet.shapes.len() == 1) {
+                    assert_eq!(s.bounds.w, s.min_size(None).x, "{key} {}", s.name);
+                    if let Some(parent) = s.parent {
+                        assert!(
+                            sheet
+                                .shape(parent)
+                                .unwrap()
+                                .content_area()
+                                .encloses(s.bounds)
+                        );
+                    }
+                    count += 1;
+                }
+            }
+            assert_eq!(count, expected, "{key}");
+            for link in &sheet.links {
+                assert_eq!(
+                    link.route.points.first(),
+                    Some(&sheet.resolve(&link.start).unwrap().0)
+                );
+                assert_eq!(
+                    link.route.points.last(),
+                    Some(&sheet.resolve(&link.end).unwrap().0)
+                );
+                assert!(!link.route.unresolved);
+                if key == "dual_power"
+                    || key == "san_pair"
+                        && link.route.points.first().unwrap().x
+                            == link.route.points.last().unwrap().x
+                {
+                    assert_eq!(link.route.points.len(), 2, "{key} {:?}", link.route.points);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn generic_diagrams_have_matching_ports_embedded_parts_and_addition_choices() {
     use parts::DiagramUse::{Logical, Physical};
     let lib = Library::standard().unwrap();

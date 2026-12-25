@@ -202,7 +202,7 @@
         "id": "1268f763-b8c9-5d62-80d0-cebe35900480", "name": "物理 NIC",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "fcd96e68-03fc-5eee-9ca7-9dcc1d753a18","kind": "device","name": "pNIC1","bounds": {"x": 0,"y": 0,"w": 11,"h": 5},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"depths": [0,3,0,0],"ports": [{"id": "056a5c9e-d973-5c8e-9759-9709c139242c","name": "p1","side": "bottom","row": 2}]}
+        {"id": "fcd96e68-03fc-5eee-9ca7-9dcc1d753a18","kind": "device","name": "pNIC1","bounds": {"x": 0,"y": 0,"w": 4,"h": 5},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"depths": [0,3,0,0],"ports": [{"id": "056a5c9e-d973-5c8e-9759-9709c139242c","name": "p1","side": "bottom","row": 2}]}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["fcd96e68-03fc-5eee-9ca7-9dcc1d753a18"]
