@@ -3234,6 +3234,38 @@ fn vlan_only_definition_has_no_stale_system_name_while_editing_the_number() {
 }
 
 #[test]
+fn l3_template_offers_only_one_choice_per_example_network() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.prefs.mode = Mode::Logical;
+    let id = app
+        .catalog
+        .generic()
+        .iter()
+        .find(|p| p.matches("l3_segments"))
+        .unwrap()
+        .id();
+    app.place_part(id, pt(2, 2), None);
+    app.cell(pt(0, 0), false);
+    let labels = left_text(&mut app, &ctx);
+    for (purpose, vlan, subnet) in [
+        ("業務系", "100", "198.51.100.0/24"),
+        ("管理系", "200", "203.0.113.0/24"),
+    ] {
+        for key in [purpose, &format!("VLAN {vlan}"), subnet] {
+            assert_eq!(labels.iter().filter(|s| *s == key).count(), 1, "{labels:?}");
+        }
+        click_label(&mut app, &ctx, purpose, |p| p.x < 230.);
+        let p = app.wire_definition().unwrap();
+        assert_eq!(p.name, purpose);
+        assert_eq!(p.attrs["vlan"], vlan);
+        assert_eq!(p.attrs["subnet"], subnet);
+        escape(&mut app, &ctx);
+    }
+}
+
+#[test]
 fn adding_the_lan_subnet_later_keeps_one_reusable_choice() {
     let (mut app, ctx, _) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);

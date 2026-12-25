@@ -297,7 +297,7 @@
       "category": "ネットワーク", "aliases": ["l3_segments","L3","L2","スイッチ","VLAN","SVI","2 セグメント","共通 LAN","横線","IP","サブネット","構成","テンプレート"],
       "uses": ["logical"], "template": true,
       "additions": [],
-      "presets": [{"id": "ce884754-1f69-5d41-9d6c-e94866ae69b4","category": "network","name": "サーバー系","attrs": {"vlan": "100","subnet": "198.51.100.0/24"},"style": {"stroke": "#2563EB","width": 2,"dashed": false}},{"id": "5548d689-d650-5e21-b65c-f62e68258181","category": "network","name": "運用管理系","attrs": {"vlan": "200","subnet": "203.0.113.0/24"},"style": {"stroke": "#16803D","width": 2,"dashed": false}}],
+      "presets": [{"id": "ce884754-1f69-5d41-9d6c-e94866ae69b4","category": "network","name": "業務系","attrs": {"vlan": "100","subnet": "198.51.100.0/24"},"style": {"stroke": "#2563EB","width": 2,"dashed": false}},{"id": "5548d689-d650-5e21-b65c-f62e68258181","category": "network","name": "管理系","attrs": {"vlan": "200","subnet": "203.0.113.0/24"},"style": {"stroke": "#16803D","width": 2,"dashed": false}}],
       "drawing": {
         "id": "9690d295-2942-522a-b429-b1d16b9c0ada", "name": "L3 スイッチと VLAN",
         "cells": [], "merges": [],
