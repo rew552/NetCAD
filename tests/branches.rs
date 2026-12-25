@@ -559,3 +559,79 @@ fn wire_meets_the_visible_outline_on_every_side_and_keeps_the_arrow_on_it() {
         }
     }
 }
+
+#[test]
+fn adding_a_device_preserves_the_branch_column_on_the_new_horizontal_section() {
+    let mut e = Editor::new();
+    let wire = Link::new(Endpoint::free(4, 10), Endpoint::free(54, 10));
+    let id = wire.id;
+    e.apply(&[AddLink { link: wire }]).unwrap();
+    let tap = e.sheet().link(id).unwrap().tap_at(pt(36, 10)).unwrap();
+    let branch = Link::new(tap, Endpoint::free(36, 24));
+    let child = branch.id;
+    e.apply(&[AddLink { link: branch }]).unwrap();
+    let before = e.snapshot();
+    e.apply(&[AddShape {
+        shape: Shape::new(Kind::Device, "SW", rect(10, 6, 12, 8)),
+    }])
+    .unwrap();
+    let route = &e.sheet().link(child).unwrap().route.points;
+    assert_eq!(route[0].x, 36);
+    assert_ne!(route[0].y, 10);
+    assert_eq!(route.len(), 2);
+    assert!(e.undo());
+    assert_eq!(e.doc(), &*before);
+}
+
+#[test]
+fn port_growth_does_not_drag_a_branch_along_the_shorter_wire() {
+    let mut e = Editor::new();
+    let host = Shape::new(Kind::Device, "A", rect(2, 4, 6, 6));
+    let id = host.id;
+    let wire = Link::new(
+        Endpoint::Anchor {
+            shape: id,
+            side: Side::Right,
+            offset: 3,
+        },
+        Endpoint::free(64, 7),
+    );
+    let main = wire.id;
+    e.apply(&[AddShape { shape: host }, AddLink { link: wire }])
+        .unwrap();
+    let tap = e.sheet().link(main).unwrap().tap_at(pt(36, 7)).unwrap();
+    let branch = Link::new(tap, Endpoint::free(36, 24));
+    let child = branch.id;
+    e.apply(&[AddLink { link: branch }]).unwrap();
+    e.apply(&[AddPorts {
+        shape: id,
+        side: Side::Top,
+        prefix: "".into(),
+        start: "01".into(),
+        count: 10,
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().link(main).unwrap().route.points[0], pt(22, 7));
+    assert_eq!(
+        e.sheet().link(child).unwrap().route.points,
+        [pt(36, 7), pt(36, 24)]
+    );
+    let ports = e.sheet().shape(id).unwrap().ports.clone();
+    assert!(e.undo());
+    e.apply(&[
+        SetLocked {
+            ids: vec![child],
+            value: true,
+        },
+        SetPorts {
+            shape: id,
+            ports,
+            confirm: false,
+        },
+    ])
+    .unwrap();
+    assert_eq!(
+        e.sheet().link(child).unwrap().route.points,
+        [pt(36, 7), pt(36, 24)]
+    );
+}

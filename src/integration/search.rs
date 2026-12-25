@@ -20,7 +20,12 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
     let uses = |id: Option<Id>, local: &Attributes| {
         attrs(local)
             || id.and_then(|id| doc.preset(id).ok()).is_some_and(|p| {
-                matches(&p.name, p.id)
+                let masked = p.title_follows_vlan()
+                    && local
+                        .get("vlan")
+                        .is_some_and(|v| Some(v) != p.attrs.get("vlan"));
+                by_id == Some(p.id)
+                    || !masked && found(&p.name)
                     || p.attrs
                         .iter()
                         .any(|(k, v)| !local.contains_key(k) && (found(k) || found(v)))
@@ -61,7 +66,10 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
             }
             let object = Some(shape.id);
             let at = Some(shape.bounds.origin());
+            let lan = (shape.kind == Kind::Segment)
+                .then(|| shape.segment_label(shape.preset.and_then(|id| doc.preset(id).ok())));
             if matches(&shape.name, shape.id)
+                || lan.as_deref().is_some_and(found)
                 || uses(shape.preset, &shape.attrs)
                 || shape
                     .entries
@@ -82,7 +90,9 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                     object,
                     at,
                     kind: "shape",
-                    name: shape.name.clone(),
+                    name: lan
+                        .filter(|_| shape.name.is_empty())
+                        .unwrap_or_else(|| shape.name.clone()),
                 });
             }
             for (p, placement) in shape.ports.iter().zip(shape.port_layout()) {

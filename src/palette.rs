@@ -131,6 +131,41 @@ impl Preset {
         self.attrs.get("vlan").map_or("", |v| v.trim())
     }
 
+    // An ID-only definition needs a nonempty title even when its ID is cleared.
+    // Keep "管理系" (and other explicit names) independent of the number.
+    fn vlan_title(&self) -> Option<&str> {
+        let name = self.name.trim();
+        if self.category != Category::Network || !name.get(..4)?.eq_ignore_ascii_case("VLAN") {
+            return None;
+        }
+        let number = name[4..].trim();
+        match number {
+            "未指定" => Some(""),
+            "" => None,
+            n if n == self.vlan() || n.bytes().all(|c| c.is_ascii_digit()) => Some(n),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn title_follows_vlan(&self) -> bool {
+        self.vlan_title() == Some(self.vlan())
+    }
+
+    /// Use the same title for the edit preview, the confirmation and the saved preset.
+    pub fn sync_vlan_title(&mut self, previous: &Self) {
+        if self.vlan() != previous.vlan()
+            && previous.title_follows_vlan()
+            && (self.name == previous.name || self.vlan_title().is_some())
+            && self.category == Category::Network
+        {
+            self.name = if self.vlan().is_empty() {
+                "VLAN 未指定".into()
+            } else {
+                format!("VLAN {}", self.vlan())
+            };
+        }
+    }
+
     /// A definition can already include its number, such as “VLAN100”.
     pub fn vlan_detail(&self) -> String {
         let number = self.vlan();
@@ -162,7 +197,7 @@ impl Preset {
             return Some(name);
         }
         let name = self.name.trim();
-        if name == "標準" {
+        if name == "標準" || self.title_follows_vlan() {
             return None;
         }
         if let Some(vlan) = self.attrs.get("vlan").filter(|n| !n.is_empty()) {
@@ -170,9 +205,6 @@ impl Preset {
                 format!("VLAN {}", vlan.trim()),
                 format!("VLAN{}", vlan.trim()),
             ] {
-                if name.eq_ignore_ascii_case(&tag) {
-                    return None;
-                }
                 if let Some(base) = name
                     .strip_suffix(&tag)
                     .filter(|n| n.ends_with(char::is_whitespace))
@@ -400,14 +432,26 @@ impl Document {
     }
     pub fn append_legend(&self, entries: &mut Vec<Entry>, sheet: &Sheet, selection: &[Id]) {
         let key = |e: &Entry| {
+            let style = self.entry_style(e);
+            // A LAN or a trunk can already supply the same network swatch.
+            // Storage usage has its own meaning even when the colors match.
+            let sample = match &e.sample {
+                Some(LegendSample::Link {
+                    relation: Relation::Network,
+                }) if style.fill.is_none()
+                    && e.preset
+                        .and_then(|id| self.preset(id).ok())
+                        .is_some_and(|p| p.category == Category::Network) =>
+                {
+                    None
+                }
+                other => other.clone(),
+            };
             (
                 e.preset,
-                self.entry_style(e),
+                style,
                 self.attributes(e.preset, &e.attrs),
-                match &e.sample {
-                    Some(LegendSample::Link { .. }) => None,
-                    sample => sample.clone(),
-                },
+                sample,
                 e.preset.is_none().then(|| e.description.clone()),
             )
         };

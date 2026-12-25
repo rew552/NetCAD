@@ -503,3 +503,54 @@ fn add_vm_to_selected_pg_via_editor_cli_and_mcp() {
         assert_eq!(s.shapes.len(), e.sheet().shapes.len());
     }
 }
+
+#[test]
+fn search_matches_a_shared_lans_effective_vlan_and_preserves_an_explicit_name() {
+    use netcad::{Kind, Shape, rect};
+    let mut e = Editor::new();
+    let mut p = e
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "管理系")
+        .unwrap()
+        .clone();
+    p.attrs.insert("vlan".into(), "100".into());
+    let mut lan = Shape::new(Kind::Segment, "", rect(1, 5, 24, 3));
+    lan.preset = Some(p.id);
+    lan.show_details = true;
+    lan.attrs.insert("vlan".into(), "137".into());
+    e.apply(&[
+        Command::UpdatePreset {
+            preset: p,
+            confirm: true,
+        },
+        Command::AddShape { shape: lan.clone() },
+    ])
+    .unwrap();
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("lan.ncad");
+    for (title, expected) in [("", "管理系  VLAN 137"), ("拠点間", "拠点間")] {
+        lan.name = title.into();
+        e.apply(&[Command::UpdateShape { shape: lan.clone() }])
+            .unwrap();
+        fs::write(&path, storage::encode(e.doc()).unwrap()).unwrap();
+        let result = cli(dir.path(), &["search", "lan.ncad", "VLAN 137"], true);
+        let hits = result["matches"].as_array().unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["name"], expected);
+        assert_eq!(hits[0]["id"], lan.id.to_string());
+    }
+    // A number-only definition is still searchable by its original ID,
+    // but that number is no longer the VLAN of this particular LAN.
+    let mut numbered = e.doc().preset(lan.preset.unwrap()).unwrap().clone();
+    numbered.name = "VLAN 100".into();
+    e.apply(&[Command::UpdatePreset {
+        preset: numbered,
+        confirm: true,
+    }])
+    .unwrap();
+    let old = netcad::integration::search(e.doc(), "VLAN 100", 100);
+    assert_eq!(old.len(), 1);
+    assert_eq!(old[0].kind, "preset");
+}

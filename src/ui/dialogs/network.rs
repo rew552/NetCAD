@@ -265,11 +265,13 @@ impl App {
             }
             let mut value = p.attrs.get(k).cloned().unwrap_or_default();
             if field(ui, title, &mut value, false).changed() {
+                let previous = p.clone();
                 if value.is_empty() {
                     p.attrs.remove(k);
                 } else {
                     p.attrs.insert(k.into(), value);
                 }
+                p.sync_vlan_title(&previous);
             }
         }
         if network {

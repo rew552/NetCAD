@@ -1600,6 +1600,55 @@ fn add_vm_to_selected_pg_from_inspector_and_retarget_then_save() {
 }
 
 #[test]
+fn registering_the_host_with_a_selected_descendant_keeps_the_hosts_actions() {
+    let dir = tempdir().unwrap();
+    let (mut app, _) = isolated(dir.path());
+    let source = app
+        .catalog
+        .all
+        .parts
+        .iter()
+        .find(|p| p.name() == "ESXi 内部ネットワーク")
+        .unwrap()
+        .id();
+    app.place_part(source, pt(1, 1), None);
+    let host = app.single().unwrap();
+    let guest = app
+        .sheet()
+        .children(host)
+        .find(|s| s.name == "VM-01")
+        .unwrap()
+        .id;
+    let nic = app.sheet().children(guest).next().unwrap().id;
+    let original = app.sheet().shape(host).unwrap();
+    let name = original.name.clone();
+    let candidates = app
+        .catalog
+        .all
+        .get(original.part.unwrap())
+        .unwrap()
+        .additions
+        .clone();
+    assert!(!candidates.is_empty());
+    for ids in [
+        vec![guest, host],
+        vec![host, guest],
+        vec![nic, host],
+        vec![host],
+    ] {
+        app.objects(ids, None);
+        app.register_selection();
+        let Some(Dialog::Library(LibraryAction::Register { part, .. })) = app.dialog.take() else {
+            panic!("登録画面がありません")
+        };
+        assert_eq!(part.name(), name);
+        assert_eq!(part.additions, candidates);
+        assert!(part.connection.is_none());
+        part.validate().unwrap();
+    }
+}
+
+#[test]
 fn inserting_a_large_assembly_off_center_and_recapturing_its_guest() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
@@ -2921,4 +2970,39 @@ fn near_the_first_visible_row_esxi_can_be_flipped_back_without_scrolling() {
     draw_fast_drag(&mut app, &ctx, above, end, top, 1);
     assert_eq!(app.sheet().shapes, original.sheets[0].shapes);
     assert_eq!(app.sheet().links, original.sheets[0].links);
+}
+
+#[test]
+fn editing_a_number_only_definition_updates_the_preview_before_confirmation() {
+    let (mut app, ctx, _) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut p = Preset {
+        id: Id::new_v4(),
+        category: Category::Network,
+        name: "VLAN 100".into(),
+        attrs: [("vlan".into(), "100".into())].into(),
+        ..Default::default()
+    };
+    assert!(app.exec(Command::AddPreset { preset: p.clone() }));
+    let id = p.id;
+    app.modal(Dialog::Preset(Box::new(p.clone()), false));
+    let pos = label_position(&mut app, &ctx, "VLAN ID", |p| p.x > 310. && p.x < 1040.);
+    click(&mut app, &ctx, pos + vec2(140., 0.));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            pressed(eg::Key::A, eg::Modifiers::COMMAND),
+            eg::Event::Text("200".into()),
+        ],
+    );
+    let Some(Dialog::Preset(draft, false)) = &app.dialog else {
+        panic!()
+    };
+    assert_eq!(draft.network_preview(), "VLAN 200");
+    assert_eq!(app.edit().doc().preset(id).unwrap(), &p);
+    click_label(&mut app, &ctx, "変更", |p| p.x > 340.);
+    p.name = "VLAN 200".into();
+    p.attrs.insert("vlan".into(), "200".into());
+    assert_eq!(app.edit().doc().preset(id).unwrap(), &p);
 }

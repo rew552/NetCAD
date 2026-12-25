@@ -290,6 +290,7 @@ impl State {
                     ),
             )
         });
+        let mut auto_link = None;
         match c {
             AddPreset { preset } => {
                 let mut p = preset.clone();
@@ -299,14 +300,17 @@ impl State {
                 doc.presets.push(p);
             }
             UpdatePreset { preset, confirm } => {
-                if doc.preset(preset.id)? == preset {
+                let previous = doc.preset(preset.id)?;
+                let mut preset = preset.clone();
+                preset.sync_vlan_title(previous);
+                if *previous == preset {
                     return Ok(());
                 }
                 let refs = doc.references(preset.id);
                 if !confirm && !refs.is_empty() {
                     return Err(Error::confirm(format!(
                         "「{}」を更新します。\n変更後　{}\n参照シート　{}\nこの定義を使う要素と凡例に反映します。個別に設定した値は維持します。",
-                        doc.preset_title(doc.preset(preset.id)?),
+                        doc.preset_title(previous),
                         preset.summary(),
                         refs.join("、")
                     )));
@@ -316,10 +320,10 @@ impl State {
                     .iter_mut()
                     .find(|p| p.id == preset.id)
                     .ok_or_else(|| Error::invalid("定義が見つかりません"))?;
-                *old = preset.clone();
+                *old = preset;
                 for k in 0..doc.sheets.len() {
                     let previous = routing::Before::new(&doc.sheets[k], false);
-                    doc.fit_sheet(k, &previous)?;
+                    doc.fit_sheet(k, &previous, None)?;
                 }
             }
             DeletePreset { id } => {
@@ -343,13 +347,18 @@ impl State {
                 start,
                 count,
             } => doc.sheets[i].add_ports(*shape, *side, prefix, start, *count)?,
-            PlacePart { part, at, parent } => doc.insert_part(i, part, *at, *parent, None)?,
+            PlacePart { part, at, parent } => {
+                doc.insert_part(i, part, *at, *parent, None)?;
+            }
             PlacePartConnected {
                 part,
                 parent,
                 source,
                 target,
-            } => doc.insert_part(i, part, None, Some(*parent), Some((*source, *target)))?,
+            } => {
+                auto_link =
+                    doc.insert_part(i, part, None, Some(*parent), Some((*source, *target)))?;
+            }
             SetParent { id, parent } => doc.sheets[i].set_parent(*id, *parent)?,
             SetPorts {
                 shape,
@@ -359,23 +368,14 @@ impl State {
             Resize { id, bounds } => {
                 doc.sheets[i].require_ids(&[*id], true)?;
                 ensure!(bounds.valid(), "大きさまたは位置が不正です");
-                let current = doc.sheets[i].shape(*id)?.bounds.origin();
-                if current != bounds.origin() {
-                    doc.sheets[i].translate(&[*id], bounds.origin().delta(current))?;
-                }
-                let s = doc.sheets[i]
-                    .shapes
-                    .iter_mut()
-                    .find(|s| s.id == *id)
-                    .unwrap();
-                if s.kind.is_bundle() && *bounds != s.bounds {
-                    s.manual_bundle = true;
-                }
-                s.resize(
+                let mut shape = doc.sheets[i].shape(*id)?.clone();
+                shape.resize(
                     *bounds,
-                    s.preset
+                    shape
+                        .preset
                         .and_then(|id| doc.presets.iter().find(|p| p.id == id)),
                 );
+                doc.sheets[i].replace_shape(shape)?;
             }
             AddLink { link } => {
                 let mut link = link.clone();
@@ -554,28 +554,7 @@ impl State {
                     "ポートの編集操作を使用してください"
                 );
                 ensure!(shape.bounds.valid(), "大きさまたは位置が不正です");
-                let mut shape = shape.clone();
-                if shape.kind.is_bundle() && shape.bounds != prev.bounds {
-                    shape.manual_bundle = true;
-                }
-                let mut delta = shape.bounds.origin().delta(prev.bounds.origin());
-                if prev.container && shape.container {
-                    if prev.heading_bottom != shape.heading_bottom {
-                        delta.y += if shape.heading_bottom {
-                            -prev.heading_rows()
-                        } else {
-                            prev.heading_rows()
-                        };
-                    } else if prev.heading_bottom && shape.bounds.bottom() == prev.bounds.bottom() {
-                        // Dragging the upper edge resizes the frame, not its contents.
-                        delta.y = 0;
-                    }
-                }
-                if delta != Point::default() {
-                    s.translate(&[shape.id], delta)?;
-                }
-                let target = s.shapes.iter_mut().find(|x| x.id == shape.id).unwrap();
-                *target = shape;
+                s.replace_shape(shape.clone())?;
             }
             Move { ids, delta } => doc.sheets[i].translate(ids, *delta)?,
             SetLocked { ids, value } => {
@@ -602,7 +581,7 @@ impl State {
         if let Some(previous) = &previous
             && layout
         {
-            doc.fit_sheet(i, previous)?;
+            doc.fit_sheet(i, previous, auto_link)?;
         } else if matches!(
             c,
             AddLink { .. }
@@ -611,14 +590,19 @@ impl State {
                 | AddBreakout { .. }
                 | UpdateBreakout { .. }
         ) {
-            doc.sheets[i].refresh(previous.as_ref(), &doc.presets)?;
+            doc.sheets[i].refresh(previous.as_ref(), &doc.presets, None)?;
         }
         Ok(())
     }
 }
 
 impl Document {
-    fn fit_sheet(&mut self, i: usize, previous: &routing::Before) -> Result<()> {
+    fn fit_sheet(
+        &mut self,
+        i: usize,
+        previous: &routing::Before,
+        auto_link: Option<Id>,
+    ) -> Result<()> {
         self.fit_legends(i);
         let sheet = &mut self.sheets[i];
         for s in &mut sheet.shapes {
@@ -636,7 +620,7 @@ impl Document {
         }
         sheet.fit_containers(previous)?;
         sheet.clamp_anchors();
-        sheet.refresh(Some(previous), &self.presets)?;
+        sheet.refresh(Some(previous), &self.presets, auto_link)?;
         Ok(())
     }
     pub fn available_name(&self, stem: &str) -> String {

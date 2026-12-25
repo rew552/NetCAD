@@ -308,12 +308,27 @@ impl Sheet {
                 return Ok(());
             }
             Forward | Backward => {
+                let parents = self.drawing_parents()?;
+                let regions: HashSet<_> = self
+                    .shapes
+                    .iter()
+                    .filter(|s| s.kind == Kind::Region)
+                    .map(|s| s.id)
+                    .collect();
                 if action == Forward {
                     self.order.reverse();
                 }
-                for k in 1..self.order.len() {
-                    if contains(&self.order[k]) && !contains(&self.order[k - 1]) {
-                        self.order.swap(k, k - 1);
+                // Step over one visible sibling, skipping the contents of
+                // other assemblies that cannot be drawn in between.
+                let mut last = HashMap::new();
+                for k in 0..self.order.len() {
+                    let id = self.order[k];
+                    let layer = (parents.get(&id), regions.contains(&id));
+                    if let Some(previous) = last.insert(layer, k)
+                        && contains(&id)
+                        && !contains(&self.order[previous])
+                    {
+                        self.order.swap(k, previous);
                     }
                 }
                 if action == Forward {

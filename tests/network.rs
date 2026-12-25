@@ -1750,3 +1750,153 @@ fn same_system_definitions_can_be_chosen_by_vlan_and_then_by_key() {
     );
     assert!(titles[3].starts_with("管理系  VLAN 200 #"));
 }
+
+#[test]
+fn changing_a_vlan_definition_keeps_generated_titles_and_labels_in_sync() {
+    let mut e = Editor::new();
+    let mut definition = numbered_vlan(100);
+    definition.name = "VLAN 100".into();
+    let mut wire = Link::new(Endpoint::free(1, 1), Endpoint::free(32, 1));
+    wire.relation = Relation::Network;
+    wire.preset = Some(definition.id);
+    let mut lan = Shape::new(Kind::Segment, "", rect(1, 6, 32, 3));
+    lan.preset = wire.preset;
+    lan.show_details = true;
+    e.apply(&[
+        AddPreset {
+            preset: definition.clone(),
+        },
+        link(&wire),
+        add(&lan),
+    ])
+    .unwrap();
+    let row = e.doc().legend_candidates(e.sheet(), &[wire.id]).remove(0);
+    for (number, expected) in [
+        ("200", "VLAN 200"),
+        ("", "VLAN 未指定"),
+        ("300", "VLAN 300"),
+    ] {
+        definition.attrs.clear();
+        if !number.is_empty() {
+            definition.attrs.insert("vlan".into(), number.into());
+        }
+        e.apply(&[UpdatePreset {
+            preset: definition.clone(),
+            confirm: true,
+        }])
+        .unwrap();
+        let current = e.doc().preset(definition.id).unwrap();
+        assert_eq!(e.doc().preset_title(current), expected);
+        assert_eq!(lan.central_label(Some(current)), expected);
+        assert_eq!(e.doc().entry_info(&row).0, expected);
+        assert_eq!(
+            render::link_label(e.doc(), &wire),
+            if number.is_empty() { "" } else { expected }
+        );
+    }
+    definition.name = "管理系".into();
+    definition.attrs.insert("vlan".into(), "400".into());
+    e.apply(&[UpdatePreset {
+        preset: definition,
+        confirm: true,
+    }])
+    .unwrap();
+    assert_eq!(render::link_label(e.doc(), &wire), "管理系  VLAN 400");
+    assert!(e.undo());
+    assert_eq!(render::link_label(e.doc(), &wire), "VLAN 300");
+}
+
+#[test]
+fn one_network_used_by_a_lan_trunk_and_logical_wire_has_one_legend_row() {
+    let mut e = Editor::new();
+    let id = e
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "管理系")
+        .unwrap()
+        .id;
+    let mut lan = Shape::new(Kind::Segment, "", rect(1, 12, 22, 3));
+    lan.preset = Some(id);
+    let mut wire = Link::new(Endpoint::free(1, 2), Endpoint::free(23, 2));
+    wire.relation = Relation::Network;
+    wire.preset = Some(id);
+    let mut trunk = Link::new(Endpoint::free(1, 7), Endpoint::free(23, 7));
+    trunk.trunk = vec![id];
+    e.apply(&[AddShape { shape: lan }, link(&trunk), link(&wire)])
+        .unwrap();
+    let rows = e.doc().legend_candidates(e.sheet(), &[]);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(e.doc().entry_info(&rows[0]).0, "管理系");
+}
+
+#[test]
+fn legend_distinguishes_relations_even_when_one_preset_masks_their_default_styles() {
+    let mut e = Editor::new();
+    let mut p = e
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "ストレージ系")
+        .unwrap()
+        .clone();
+    for (y, relation, role) in [
+        (2, Relation::Network, "経路"),
+        (6, Relation::Storage, "利用関係"),
+    ] {
+        let mut l = Link::new(Endpoint::free(1, y), Endpoint::free(25, y));
+        l.preset = Some(p.id);
+        l.relation = relation;
+        l.attrs.insert("role".into(), role.into());
+        e.apply(&[link(&l)]).unwrap();
+    }
+    let mut rows = e.doc().legend_candidates(e.sheet(), &[]);
+    assert_eq!(
+        rows.iter()
+            .map(|e| e.description.as_str())
+            .collect::<Vec<_>>(),
+        ["経路", "利用関係"]
+    );
+    rows[0].description = "編集済み".into();
+    e.doc().append_legend(&mut rows, e.sheet(), &[]);
+    assert_eq!(rows.len(), 2);
+    p.style = Style::default();
+    e.apply(&[UpdatePreset {
+        preset: p,
+        confirm: true,
+    }])
+    .unwrap();
+    assert_eq!(
+        e.doc().entry_info(&rows[0]).1.stroke.as_deref(),
+        Some("#176CAB")
+    );
+    assert_eq!(
+        e.doc().entry_info(&rows[1]).1.stroke.as_deref(),
+        Some("#7D4598")
+    );
+    assert_eq!(rows[0].description, "編集済み");
+}
+
+#[test]
+fn unnamed_storage_destination_keeps_the_usage_label() {
+    let mut e = Editor::new();
+    let mut target = dev("LUN-01", 25, 3);
+    let mut wire = Link::new(
+        Endpoint::free(1, 3),
+        Endpoint::Anchor {
+            shape: target.id,
+            side: Side::Left,
+            offset: 0,
+        },
+    );
+    wire.relation = Relation::Storage;
+    e.apply(&[add(&target), link(&wire)]).unwrap();
+    assert_eq!(render::link_label(e.doc(), &wire), "LUN-01");
+    target.name.clear();
+    e.apply(&[UpdateShape { shape: target }]).unwrap();
+    assert_eq!(render::link_label(e.doc(), &wire), "利用");
+    wire.attrs.insert("protocol".into(), "iSCSI".into());
+    assert_eq!(render::link_label(e.doc(), &wire), "iSCSI");
+    wire.hide_summary = true;
+    assert_eq!(render::link_label(e.doc(), &wire), "");
+}

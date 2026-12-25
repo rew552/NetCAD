@@ -84,6 +84,7 @@ pub fn link_label(doc: &Document, l: &Link) -> String {
                 .end
                 .owner()
                 .and_then(|id| doc.sheets.iter().find_map(|s| s.shape(id).ok()))
+                .filter(|s| !s.name.trim().is_empty())
             {
                 push(target.name.clone());
             } else if value("protocol").is_none() && explicit.is_empty() {

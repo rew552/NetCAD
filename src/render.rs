@@ -1,4 +1,5 @@
 //! GUI-neutral, ordered drawing instructions in 96 dpi logical pixels.
+use std::collections::{HashMap, HashSet};
 mod icons;
 mod labels;
 pub use labels::link_label;
@@ -166,6 +167,8 @@ pub struct Item {
     pub bounds: Frame,
     pub parts: Vec<Primitive>,
     pub group: bool,
+    /// Enclosing groups in the depth-first paint order, also used by Excel.
+    pub(crate) depth: usize,
     pub unresolved: bool,
 }
 impl Item {
@@ -184,6 +187,7 @@ impl Item {
             bounds,
             parts: vec![],
             group: true,
+            depth: 0,
             unresolved: false,
         }
     }
@@ -372,8 +376,52 @@ fn breakout_item(sheet: &Sheet, doc: &Document, b: &Breakout) -> Item {
     item
 }
 
+// Only group actual descendants. Unrelated shapes must be able to move
+// behind a host as well as in front of it.
+fn paint_order(sheet: &Sheet, mut items: HashMap<Id, Item>) -> Vec<Item> {
+    let mut order: Vec<_> = sheet
+        .order
+        .iter()
+        .filter_map(|id| items.remove(id))
+        .collect();
+    let regions: HashSet<_> = sheet
+        .shapes
+        .iter()
+        .filter(|s| s.kind == Kind::Region)
+        .map(|s| s.id)
+        .collect();
+    if !regions.is_empty() {
+        order.sort_by_key(|i| !regions.contains(&i.id));
+    }
+    let Ok(owner) = sheet.drawing_parents() else {
+        return order;
+    };
+    if owner.is_empty() {
+        return order;
+    }
+    let mut groups: HashMap<Option<Id>, Vec<Item>> = HashMap::new();
+    let mut result = Vec::with_capacity(order.len());
+    for item in order {
+        groups
+            .entry(owner.get(&item.id).copied())
+            .or_default()
+            .push(item);
+    }
+    let mut stack = groups.remove(&None).unwrap_or_default();
+    stack.reverse();
+    while let Some(item) = stack.pop() {
+        if let Some(children) = groups.remove(&Some(item.id)) {
+            stack.extend(children.into_iter().rev().map(|mut child| {
+                child.depth = item.depth + 1;
+                child
+            }));
+        }
+        result.push(item);
+    }
+    result
+}
+
 pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
-    use std::collections::HashMap;
     let mut cells = vec![];
     let mut borders = vec![];
     let mut texts = vec![];
@@ -481,35 +529,7 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
         items.insert(b.id, breakout_item(sheet, doc, b));
     }
     labels::place(doc, sheet, &cells, &mut items);
-    let mut items: Vec<_> = sheet
-        .order
-        .iter()
-        .filter_map(|id| items.remove(id))
-        .collect();
-    if sheet
-        .shapes
-        .iter()
-        .any(|s| s.container || s.kind == Kind::Region)
-    {
-        // Draw enclosures behind their contents, including any internal cables.
-        let by_id: HashMap<_, _> = sheet.shapes.iter().map(|s| (s.id, s)).collect();
-        items.sort_by_cached_key(|item| match by_id.get(&item.id) {
-            Some(s) if s.kind == Kind::Region => 0,
-            Some(s) if s.container => {
-                let mut depth = 1;
-                let mut parent = s.parent;
-                while let Some(id) = parent {
-                    if depth > 32 {
-                        break;
-                    }
-                    depth += 1;
-                    parent = by_id.get(&id).and_then(|p| p.parent);
-                }
-                depth
-            }
-            _ => 40,
-        });
-    }
+    let items = paint_order(sheet, items);
     let bounds = cells
         .iter()
         .map(|c| c.frame)

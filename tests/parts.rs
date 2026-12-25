@@ -752,6 +752,48 @@ fn connected(part: &Part, parent: Id, source: Id, target: Id) -> Command {
 }
 
 #[test]
+fn every_bundled_connection_choice_routes_without_new_warnings() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let mut checked = 0;
+    for part in &lib.parts {
+        let mut e = Editor::new();
+        place(&mut e, part, pt(3, 3), None);
+        let sheet = e.sheet().clone();
+        for owner in &sheet.shapes {
+            let Some(parent) = owner.part.and_then(|id| lib.get(id)) else {
+                continue;
+            };
+            for child in parent.additions.iter().map(|&id| lib.get(id).unwrap()) {
+                let Some(hint) = &child.connection else {
+                    continue;
+                };
+                for target in hint.candidates(&sheet, owner.id) {
+                    e.apply(&[connected(child, owner.id, hint.source, target.id)])
+                        .unwrap();
+                    let added = e.sheet().links.last().unwrap();
+                    assert_eq!(added.end.owner(), Some(target.id));
+                    assert_eq!(added.relation, hint.relation);
+                    for l in e.sheet().links.iter().filter(|l| l.route.unresolved) {
+                        assert!(
+                            sheet.link(l.id).is_ok_and(|old| old.route.unresolved),
+                            "{} / {} + {} → {}",
+                            part.name(),
+                            owner.name,
+                            child.name(),
+                            target.name
+                        );
+                    }
+                    assert!(e.undo());
+                    assert_eq!(e.sheet(), &sheet);
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert!(checked >= 15);
+}
+
+#[test]
 fn add_vm_to_selected_pg_is_atomic() {
     let bytes = include_bytes!("../resources/libraries/VMware_vSphere.ncadlib");
     let direct = Library::decode(bytes).unwrap();

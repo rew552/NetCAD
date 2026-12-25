@@ -64,7 +64,9 @@ impl Before {
                 .filter(|s| s.container)
                 .map(|s| (s.id, s.content_area().origin().delta(s.bounds.origin())))
                 .collect(),
-            paths: shift_paths.then(|| {
+            // Adding an obstacle or growing a port band can reroute an otherwise
+            // untouched wire. Its taps still need the original segment.
+            paths: (shift_paths || sheet.has_taps()).then(|| {
                 sheet
                     .links
                     .iter()
@@ -250,6 +252,32 @@ impl Map {
             points: compact([at, bend, joint, j]),
             ..Default::default()
         })
+    }
+
+    // An adapter may sit immediately below its parent's title. If the
+    // preferred exit is blocked, route around the assembly on a clear side.
+    fn alternate_anchors(&self, sheet: &Sheet, link: &Link) -> Option<(Endpoint, Endpoint, Route)> {
+        let from = sheet.shape(link.start.owner()?).ok()?;
+        let to = sheet.shape(link.end.owner()?).ok()?;
+        Side::ALL
+            .iter()
+            .filter_map(|&side| {
+                let anchor = |s: &Shape| Endpoint::Anchor {
+                    shape: s.id,
+                    side,
+                    offset: side.length(s.bounds) / 2,
+                };
+                let start = anchor(from);
+                let end = anchor(to);
+                let a = sheet.resolve(&start).ok()?;
+                let b = sheet.resolve(&end).ok()?;
+                let route = self.route(link.id, a, b, link.mode, &link.route).ok()?;
+                (!route.unresolved && route.leaves_outward(a.1, b.1)).then_some((start, end, route))
+            })
+            .min_by_key(|(_, _, route)| {
+                let length: i32 = segments(&route.points).map(|(a, b)| dist(a, b)).sum();
+                (route.points.len(), length)
+            })
     }
 
     fn route(
@@ -448,7 +476,12 @@ impl Map {
 }
 
 impl Sheet {
-    pub(crate) fn refresh(&mut self, before: Option<&Before>, presets: &[Preset]) -> Result<()> {
+    pub(crate) fn refresh(
+        &mut self,
+        before: Option<&Before>,
+        presets: &[Preset],
+        auto_link: Option<Id>,
+    ) -> Result<()> {
         if self.links.is_empty() && self.breakouts.is_empty() {
             return Ok(());
         }
@@ -532,10 +565,20 @@ impl Sheet {
                 l.mode,
                 (l.start.owner(), l.end.owner()),
             ) {
-                let route = map.route(l.id, a, b, l.mode, &l.route)?;
-                map.lines.retain(|(id, _)| *id != l.id);
-                map.record(l.id, &route);
                 let id = l.id;
+                let mut route = map.route(id, a, b, l.mode, &l.route)?;
+                // Only the new connection made by PlacePartConnected is free
+                // to change sides. Never move a user's existing anchors.
+                if Some(id) == auto_link
+                    && route.unresolved
+                    && let Some((start, end, alternate)) = map.alternate_anchors(self, l)
+                {
+                    self.links[i].start = start;
+                    self.links[i].end = end;
+                    route = alternate;
+                }
+                map.lines.retain(|(other, _)| *other != id);
+                map.record(id, &route);
                 if let Some(old) = before.and_then(|prior| prior.paths.as_ref()?.get(&id)) {
                     // A grid edit has already transformed the cached route and
                     // its taps. A rewire instead cleared the cached points.

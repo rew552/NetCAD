@@ -68,6 +68,33 @@ impl Shape {
 }
 
 impl Sheet {
+    /// Handle direct frame changes and drag updates with the same child movement.
+    pub(super) fn replace_shape(&mut self, mut shape: Shape) -> Result<()> {
+        let prev = self.shape(shape.id)?;
+        if shape.kind.is_bundle() && shape.bounds != prev.bounds {
+            shape.manual_bundle = true;
+        }
+        let mut delta = shape.bounds.origin().delta(prev.bounds.origin());
+        if prev.container && shape.container {
+            if prev.heading_bottom != shape.heading_bottom {
+                delta.y += if shape.heading_bottom {
+                    -prev.heading_rows()
+                } else {
+                    prev.heading_rows()
+                };
+            } else if prev.heading_bottom && shape.bounds.bottom() == prev.bounds.bottom() {
+                // Dragging the upper edge resizes the frame, not its contents.
+                delta.y = 0;
+            }
+        }
+        if delta != Point::default() {
+            self.translate(&[shape.id], delta)?;
+        }
+        let target = self.shapes.iter_mut().find(|x| x.id == shape.id).unwrap();
+        *target = shape;
+        Ok(())
+    }
+
     /// Pin the header while the free edge moves through it. On a flip, keep
     /// the entire contents together, in their original reading order.
     pub fn resize_container(&self, s: &Shape, to: Point, preset: Option<&Preset>) -> Shape {
@@ -142,6 +169,58 @@ impl Sheet {
             }
         }
         result
+    }
+
+    /// Paint and reorder each assembly as one unit, including its internal
+    /// cables. A cable with a free end or an external peer stays on the sheet.
+    pub(crate) fn drawing_parents(&self) -> Result<HashMap<Id, Id>> {
+        let mut owner: HashMap<_, _> = self
+            .shapes
+            .iter()
+            .filter_map(|s| s.parent.map(|p| (s.id, p)))
+            .collect();
+        if owner.is_empty() {
+            return Ok(owner);
+        }
+        let containers: HashSet<_> = self
+            .shapes
+            .iter()
+            .filter(|s| s.container)
+            .map(|s| s.id)
+            .collect();
+        // Cables stay inside the nearest enclosure shared by *all* endpoints.
+        let mut add_cable = |id: Id, ends: &[Option<Id>]| {
+            let Some(Some(first)) = ends.first() else {
+                return;
+            };
+            let ancestors = |node| {
+                std::iter::successors(Some(node), |n| owner.get(n).copied()).take(MAX_DEPTH + 1)
+            };
+            let parent = ancestors(*first).find(|p| {
+                containers.contains(p)
+                    && ends
+                        .iter()
+                        .all(|end| end.is_some_and(|n| ancestors(n).any(|a| a == *p)))
+            });
+            if let Some(parent) = parent {
+                owner.insert(id, parent);
+            }
+        };
+        // A tap inherits the enclosure of its parent wire, regardless of z-order.
+        for index in self.link_order()? {
+            let link = &self.links[index];
+            add_cable(link.id, &[link.start.target_id(), link.end.target_id()]);
+        }
+        for cable in &self.breakouts {
+            add_cable(
+                cable.id,
+                &cable
+                    .ends()
+                    .map(|leg| leg.end.target_id())
+                    .collect::<Vec<_>>(),
+            );
+        }
+        Ok(owner)
     }
 
     pub(super) fn has_ancestor_in(&self, child: Id, set: &HashSet<Id>) -> bool {
@@ -451,12 +530,12 @@ impl Document {
         at: Option<Point>,
         parent: Option<Id>,
         connection: Option<(Id, Id)>,
-    ) -> Result<()> {
+    ) -> Result<Option<Id>> {
         let fragment = part.prepare(self)?;
         let sheet = &mut self.sheets[index];
         let Some(parent) = parent else {
             sheet.paste(&fragment, at.unwrap_or_default(), 0)?;
-            return Ok(());
+            return Ok(None);
         };
         sheet.unlocked_path(parent)?;
         let slot = at.unwrap_or(sheet.assembly_slot(parent, part)?);
@@ -532,8 +611,10 @@ impl Document {
                     b.anchor_towards(a.bounds.center()),
                 )
             };
+            let id = link.id;
             sheet.upsert_link(link, true)?;
+            return Ok(Some(id));
         }
-        Ok(())
+        Ok(None)
     }
 }

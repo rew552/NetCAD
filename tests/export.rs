@@ -16,6 +16,73 @@ fn count(doc: &roxmltree::Document, tag: &str) -> usize {
 }
 
 #[test]
+fn unrelated_shapes_can_go_behind_and_in_front_of_an_assembly() {
+    let mut e = Editor::new();
+    let mut host = Shape::new(Kind::Device, "ESXi-01", rect(2, 2, 20, 20));
+    host.container = true;
+    let mut child = Shape::new(Kind::Device, "vmnic0", rect(3, 8, 8, 2));
+    child.parent = Some(host.id);
+    let mut cover = Shape::new(Kind::Rectangle, "", rect(2, 2, 20, 2));
+    cover.style.fill = Some("#FFFFFF".into());
+    let (owner, nic, tag) = (host.id, child.id, cover.id);
+    e.apply(&[
+        AddShape { shape: host },
+        AddShape { shape: child },
+        AddShape { shape: cover },
+    ])
+    .unwrap();
+    let check = |e: &Editor, order: [Id; 3]| {
+        let scene = render(e.sheet(), e.doc());
+        assert_eq!(
+            scene.items.iter().map(|item| item.id).collect::<Vec<_>>(),
+            order
+        );
+        let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+        let xml = part(&mut zip, "xl/drawings/drawing1.xml");
+        let drawing = roxmltree::Document::parse(&xml).unwrap();
+        let roots: Vec<_> = drawing
+            .descendants()
+            .filter(|n| n.has_tag_name("twoCellAnchor"))
+            .map(|n| {
+                n.descendants()
+                    .find(|p| p.has_tag_name("cNvPr"))
+                    .unwrap()
+                    .attribute("name")
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(roots.len(), 2);
+        assert_eq!(roots[0].starts_with("ESXi-01 "), order[0] == owner);
+    };
+    check(&e, [owner, nic, tag]);
+    for (action, order) in [
+        (Layout::Backward, [tag, owner, nic]),
+        (Layout::Forward, [owner, nic, tag]),
+    ] {
+        e.apply(&[Arrange {
+            ids: vec![tag],
+            action,
+        }])
+        .unwrap();
+        check(&e, order);
+    }
+    e.apply(&[Arrange {
+        ids: vec![tag],
+        action: Layout::Back,
+    }])
+    .unwrap();
+    check(&e, [tag, owner, nic]);
+    e.apply(&[Arrange {
+        ids: vec![tag],
+        action: Layout::Front,
+    }])
+    .unwrap();
+    check(&e, [owner, nic, tag]);
+    assert!(e.undo());
+    check(&e, [tag, owner, nic]);
+}
+
+#[test]
 fn native_groups_port_rotation_connections_and_spreadsheet_cells() {
     let d = sample::example().unwrap();
     let out = xlsx(&d).unwrap();

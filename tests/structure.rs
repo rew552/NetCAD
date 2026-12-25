@@ -538,3 +538,46 @@ fn short_flip_on_a_populated_host_keeps_the_handle_and_can_be_reversed_in_place(
     e.apply(&[UpdateShape { shape: restored }]).unwrap();
     assert_eq!(e.sheet().shape(a).unwrap(), &child);
 }
+
+#[test]
+fn resize_with_a_fixed_lower_heading_keeps_the_existing_contents_in_place() {
+    let mut e = Editor::new();
+    let mut host = Shape::new(Kind::Device, "Host", rect(5, 10, 20, 16));
+    host.container = true;
+    host.heading_bottom = true;
+    let id = host.id;
+    let mut nic = Shape::new(Kind::Device, "NIC", rect(8, 15, 8, 2));
+    nic.parent = Some(id);
+    let child = nic.id;
+    e.apply(&[AddShape { shape: host }, AddShape { shape: nic }])
+        .unwrap();
+    let s = e.sheet();
+    let next = s.resize_container(s.shape(id).unwrap(), pt(25, 5), None);
+    let bounds = next.bounds;
+    assert_eq!(bounds, rect(5, 5, 20, 21));
+    e.apply(&[UpdateShape { shape: next }]).unwrap();
+    let expected = e.snapshot();
+    assert!(e.undo());
+    e.apply(&[Resize { id, bounds }]).unwrap();
+    assert_eq!(e.sheet().shape(child).unwrap().bounds, rect(8, 15, 8, 2));
+    assert_eq!(e.doc(), &*expected);
+    e.apply(&[
+        SetLocked {
+            ids: vec![child],
+            value: true,
+        },
+        Resize {
+            id,
+            bounds: rect(5, 10, 20, 16),
+        },
+    ])
+    .unwrap();
+    assert_eq!(e.sheet().shape(child).unwrap().bounds, rect(8, 15, 8, 2));
+    assert!(
+        e.apply(&[Resize {
+            id,
+            bounds: rect(5, 11, 20, 16)
+        }])
+        .is_err()
+    );
+}

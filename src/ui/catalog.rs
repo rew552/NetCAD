@@ -356,7 +356,13 @@ impl App {
             return;
         }
         let ids = self.selection.ids();
-        let source = ids.first().and_then(|id| self.sheet().shape(*id).ok());
+        // Selecting a guest (or one of its NICs) before its host does not
+        // change which assembly is being captured.
+        let selected = self.sheet().with_contents(ids);
+        let source = ids
+            .iter()
+            .filter_map(|id| self.sheet().shape(*id).ok())
+            .find(|s| s.parent.is_none_or(|id| !selected.contains(&id)));
         let name = source
             .map(|s| s.name.as_str())
             .filter(|name| !name.trim().is_empty() && !name.contains(['\r', '\n']))

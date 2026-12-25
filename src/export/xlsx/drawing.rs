@@ -103,79 +103,6 @@ fn text(out: &mut String, contents: &str, angle: i16, s: &Style) {
     }
     out.push_str("</xdr:txBody>");
 }
-// Emit components in depth-first order. Only the root is anchored in cells.
-// Child transforms are relative to their immediate parent. An internal link
-// travels with the nearest enclosure shared by its two endpoints.
-fn layers<'a>(scene: &'a Scene, sheet: &Sheet) -> Result<Vec<(&'a Item, usize)>> {
-    let mut owner: HashMap<_, _> = sheet
-        .shapes
-        .iter()
-        .filter_map(|s| s.parent.map(|p| (s.id, p)))
-        .collect();
-    if owner.is_empty() {
-        return Ok(scene.items.iter().map(|i| (i, 0)).collect());
-    }
-    let containers: std::collections::HashSet<_> = sheet
-        .shapes
-        .iter()
-        .filter(|s| s.container)
-        .map(|s| s.id)
-        .collect();
-    // Cables stay inside the nearest enclosure shared by *all* endpoints.
-    // External and partially connected cables remain on the sheet.
-    let mut add_cable = |id: Id, ends: &[Option<Id>]| {
-        let Some(Some(first)) = ends.first() else {
-            return;
-        };
-        let ancestors = |node| std::iter::successors(Some(node), |n| owner.get(n).copied());
-        let parent = ancestors(*first).find(|p| {
-            containers.contains(p)
-                && ends
-                    .iter()
-                    .all(|end| end.is_some_and(|n| ancestors(n).any(|a| a == *p)))
-        });
-        if let Some(parent) = parent {
-            owner.insert(id, parent);
-        }
-    };
-    // A tap inherits the enclosure of its parent wire, regardless of z-order.
-    for index in sheet.link_order()? {
-        let link = &sheet.links[index];
-        add_cable(link.id, &[link.start.target_id(), link.end.target_id()]);
-    }
-    for cable in &sheet.breakouts {
-        add_cable(
-            cable.id,
-            &cable
-                .ends()
-                .map(|leg| leg.end.target_id())
-                .collect::<Vec<_>>(),
-        );
-    }
-    let mut groups: HashMap<Option<Id>, Vec<&Item>> = HashMap::new();
-    for item in &scene.items {
-        groups
-            .entry(owner.get(&item.id).copied())
-            .or_default()
-            .push(item);
-    }
-    let mut result = Vec::with_capacity(scene.items.len());
-    let mut stack: Vec<_> = groups
-        .remove(&None)
-        .unwrap_or_default()
-        .into_iter()
-        .rev()
-        .map(|i| (i, 0))
-        .collect();
-    while let Some((item, depth)) = stack.pop() {
-        result.push((item, depth));
-        if let Some(children) = groups.remove(&Some(item.id)) {
-            stack.extend(children.into_iter().rev().map(|c| (c, depth + 1)));
-        }
-    }
-    Ok(result)
-}
-
 /// Assign targets before writing any connectors. Port bands are shapes within the device group.
 #[derive(Default)]
 struct Sites {
@@ -183,7 +110,7 @@ struct Sites {
     bodies: HashMap<Id, (usize, Rect)>,
 }
 impl Sites {
-    fn new(layers: &[(&Item, usize)], sheet: &Sheet) -> Self {
+    fn new(items: &[Item], sheet: &Sheet) -> Self {
         let mut sites = Self::default();
         let mut id = 1;
         let sides: HashMap<_, _> = sheet
@@ -193,7 +120,7 @@ impl Sites {
             .map(|p| (p.id, p.side))
             .collect();
         let shapes: HashMap<_, _> = sheet.shapes.iter().map(|s| (s.id, s.bounds)).collect();
-        for (item, _) in layers {
+        for item in items {
             if item.group && item.parts.len() > 1 {
                 id += 1;
             }
@@ -308,12 +235,11 @@ pub(super) fn write(
     let mut out = format!(
         r#"<xdr:wsDr xmlns:xdr="{BASE}/drawingml/2006/spreadsheetDrawing" xmlns:a="{BASE}/drawingml/2006/main" xmlns:r="{REL}">"#
     );
-    let layers = layers(scene, sheet)?;
     ensure!(
-        layers.len() == scene.items.len(),
+        scene.items.len() == sheet.order.len(),
         "描画要素の所属を確認してください"
     );
-    let sites = Sites::new(&layers, sheet);
+    let sites = Sites::new(&scene.items, sheet);
     let mut pictures = Pictures::default();
     let links: HashMap<_, _> = sheet.links.iter().map(|l| (l.id, l)).collect();
     // The renderer emits one segment per pair of points, starting at
@@ -328,7 +254,8 @@ pub(super) fn write(
     }
     let mut id = 1;
     let mut stack = Vec::<Frame>::new();
-    for (item, depth) in layers {
+    for item in &scene.items {
+        let depth = item.depth;
         while stack.len() > depth {
             stack.pop();
             out.push_str("</xdr:grpSp>");
