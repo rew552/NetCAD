@@ -1003,11 +1003,33 @@ fn same_name_and_vlan_show_the_same_key_when_choosing_drawing_and_editing() {
     caption(&mut app, end);
     click(&mut app, &ctx, end);
     assert_eq!(app.sheet().links[0].preset, Some(p.id));
+    let row = label_position(&mut app, &ctx, &title, |q| q.x < 280.);
+    label_position(&mut app, &ctx, "VLAN 20", |q| {
+        q.x < 280. && (q.y - row.y).abs() < 2.
+    });
+    app.prefs.left = false;
+    let output = draw_ui(&mut app, &ctx, vec![]);
+    assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
+        eg::Shape::Text(t) if t.pos.y > 870. && t.galley.text().contains("Esc で終了")
+            && t.galley.text().contains(&title) && t.galley.text().contains("VLAN 20"))));
+    app.prefs.left = true;
     label_position(&mut app, &ctx, &title, |q| q.x > 1100.);
     click_label(&mut app, &ctx, "定義を登録・編集", |q| q.x < 280.);
     app.lib.definitions = title.clone();
     click_label(&mut app, &ctx, &title, |q| q.x < 280.);
     assert!(matches!(app.dialog, Some(Dialog::Preset(ref edited,false)) if edited.id == p.id));
+}
+
+fn wire_button(app: &mut App, ctx: &Context, at: Pos2, down: bool) {
+    draw_ui(
+        app,
+        ctx,
+        vec![eg::Event::PointerMoved(at), pointer(at, down)],
+    );
+}
+
+fn escape(app: &mut App, ctx: &Context) {
+    draw_ui(app, ctx, vec![pressed(eg::Key::Escape, Default::default())]);
 }
 
 #[test]
@@ -1017,7 +1039,7 @@ fn drawing_preset_starts_link() {
         ("VLAN 20", "論理構成図", Relation::Network),
         ("業務系", "論理構成図", Relation::Network),
     ] {
-        let (mut app, ctx, [a, b, ..]) = wire_fixture();
+        let (mut app, ctx, [a, b, c, d]) = wire_fixture();
         let mut vlan = app.edit().doc().presets[1].clone();
         vlan.name = "VLAN 20".into();
         vlan.id = Id::new_v4();
@@ -1032,32 +1054,18 @@ fn drawing_preset_starts_link() {
             .find(|p| p.name == name)
             .unwrap()
             .id;
-        for drag in [false, true] {
-            let (p, q) = wire_points(&app, &a, &b);
-            if drag {
-                app.objects(vec![a.owner().unwrap()], None);
-                app.lib.query = name.into();
-            }
-            let before = app.edit().snapshot();
-            click_label(&mut app, &ctx, name, |p| p.x < 280.);
-            assert_eq!(app.edit().snapshot(), before);
-            assert_eq!(app.tool, Tool::Link(PathMode::Orthogonal));
-            if drag {
-                draw_ui(
-                    &mut app,
-                    &ctx,
-                    vec![eg::Event::PointerMoved(p), pointer(p, true)],
-                );
-                draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
-                draw_ui(&mut app, &ctx, vec![pointer(q, false)]);
-            } else {
-                click(&mut app, &ctx, p);
-                assert_eq!(app.view.wire, Some(a.clone()));
-                click(&mut app, &ctx, q);
-            }
-            assert_eq!(app.sheet().links.len(), 1);
-            let link = &app.sheet().links[0];
-            assert_eq!((&link.start, &link.end), (&a, &b));
+        app.objects(vec![a.owner().unwrap()], None);
+        app.lib.query = name.into();
+        let before = app.edit().snapshot();
+        click_label(&mut app, &ctx, name, |p| p.x < 280.);
+        assert_eq!(app.edit().snapshot(), before);
+        assert_eq!(app.tool, Tool::Link(PathMode::Orthogonal));
+
+        // One choice, two independent pairs, using both input methods.
+        let check = |app: &App, from: &Endpoint, to: &Endpoint| {
+            let link = app.sheet().links.last().unwrap();
+            assert_eq!((&link.start, &link.end), (from, to));
+            assert_eq!(app.single(), Some(link.id));
             assert_eq!(link.relation, relation);
             assert_eq!(link.preset, Some(id));
             let attrs = app.edit().doc().attributes(link.preset, &link.attrs);
@@ -1069,12 +1077,146 @@ fn drawing_preset_starts_link() {
                 "VLAN 20" => assert_eq!(attrs["vlan"], "20"),
                 _ => assert!(!attrs.contains_key("vlan")),
             }
-            assert_eq!(app.tool, Tool::Select);
-            assert!(app.lib.style.is_none());
-            app.history(false);
-            assert_eq!(app.edit().snapshot(), before);
-        }
+            assert_eq!(app.lib.style, Some(id));
+            assert_eq!(app.tool, Tool::Link(PathMode::Orthogonal));
+            assert!(app.view.wire.is_none() && app.view.drag.is_none());
+        };
+        let (p, q) = wire_points(&app, &a, &b);
+        click(&mut app, &ctx, p);
+        assert_eq!(app.view.wire, Some(a.clone()));
+        click(&mut app, &ctx, q);
+        check(&app, &a, &b);
+        let after_first = app.edit().snapshot();
+
+        let (p, q) = wire_points(&app, &c, &d);
+        wire_button(&mut app, &ctx, p, true);
+        draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![pointer(q, false), eg::Event::PointerMoved(p)],
+        );
+        check(&app, &c, &d);
+        assert_eq!(app.sheet().links.len(), 2);
+
+        let drawn = app.edit().snapshot();
+        escape(&mut app, &ctx);
+        assert_eq!(app.tool, Tool::Select);
+        assert_eq!(app.lib.style, None);
+        assert_eq!(app.edit().snapshot(), drawn);
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), after_first);
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), before);
     }
+}
+
+#[test]
+fn fast_wire_drags_do_not_require_a_frame_between_moving_and_releasing() {
+    for preset in [None, Some("10GbE"), Some("業務系")] {
+        let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+        if let Some(name) = preset {
+            if name == "業務系" {
+                app.switch_mode(&ctx, Mode::Logical);
+            }
+            click_label(&mut app, &ctx, name, |p| p.x < 280.);
+        }
+        let expected = app.lib.style;
+        let (p, q) = wire_points(&app, &a, &b);
+        let (r, s) = wire_points(&app, &c, &d);
+        // A fast macOS drag can deliver the entire gesture in one update.
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                eg::Event::PointerMoved(p),
+                pointer(p, true),
+                eg::Event::PointerMoved(q),
+                eg::Event::PointerMoved(q),
+                pointer(q, false),
+                // Already heading for the next port before the next paint.
+                eg::Event::PointerMoved(r),
+            ],
+        );
+        assert_eq!(app.sheet().links.len(), 1, "{preset:?}");
+        wire_button(&mut app, &ctx, r, true);
+        wire_button(&mut app, &ctx, s, false);
+        assert_eq!(app.sheet().links.len(), 2);
+        for (link, pair) in app.sheet().links.iter().zip([(&a, &b), (&c, &d)]) {
+            assert_eq!((&link.start, &link.end), pair);
+            assert_eq!(link.preset, expected);
+        }
+        assert_eq!(app.lib.style, expected);
+        assert!(app.view.wire.is_none() && app.view.drag.is_none());
+    }
+}
+
+#[test]
+fn fast_wire_drag_ignores_escape_and_presses_outside_the_diagram() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    click_label(&mut app, &ctx, "10GbE", |p| p.x < 280.);
+    let (p, q) = wire_points(&app, &a, &b);
+    let before = app.edit().snapshot();
+    let outside = label_position(&mut app, &ctx, "10GbE", |pos| pos.x < 280.);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            eg::Event::PointerMoved(outside),
+            pointer(outside, true),
+            eg::Event::PointerMoved(q),
+            pointer(q, false),
+        ],
+    );
+    assert_eq!(app.edit().snapshot(), before);
+    wire_button(&mut app, &ctx, p, true);
+    escape(&mut app, &ctx);
+    wire_button(&mut app, &ctx, q, false);
+    assert_eq!(app.edit().snapshot(), before);
+    assert_eq!(app.tool, Tool::Select);
+}
+
+#[test]
+fn drawing_preset_escape_during_second_drag_drops_only_the_preview() {
+    let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    let (p, q) = wire_points(&app, &a, &b);
+    click_label(&mut app, &ctx, "10GbE", |p| p.x < 280.);
+    click(&mut app, &ctx, p);
+    click(&mut app, &ctx, q);
+    let first = app.edit().snapshot();
+    assert!(app.lib.style.is_some());
+    let (p, q) = wire_points(&app, &c, &d);
+    wire_button(&mut app, &ctx, p, true);
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
+    assert!(matches!(app.view.drag, Some(canvas::Gesture::Wire(..))));
+    escape(&mut app, &ctx);
+    draw_ui(&mut app, &ctx, vec![pointer(q, false)]);
+    assert_eq!(app.edit().snapshot(), first);
+    assert!(app.view.drag.is_none() && app.view.wire.is_none());
+    assert!(app.lib.style.is_none() && app.tool == Tool::Select);
+    click(&mut app, &ctx, p);
+    assert_eq!(app.port, c.port_id());
+    assert!(app.view.wire.is_none());
+}
+
+#[test]
+fn drawing_preset_stops_if_its_definition_disappears() {
+    let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    let (p, q) = wire_points(&app, &a, &b);
+    click_label(&mut app, &ctx, "10GbE", |p| p.x < 280.);
+    let id = app.lib.style.unwrap();
+    click(&mut app, &ctx, p);
+    click(&mut app, &ctx, q);
+    app.history(false);
+    assert!(app.sheet().links.is_empty());
+    assert_eq!(app.lib.style, Some(id));
+    let (p, q) = wire_points(&app, &c, &d);
+    click(&mut app, &ctx, p);
+    assert_eq!(app.view.wire, Some(c));
+    assert!(app.exec(Command::DeletePreset { id }));
+    assert!(app.lib.style.is_none() && app.view.wire.is_none() && app.tool == Tool::Select);
+    click(&mut app, &ctx, q);
+    assert!(app.sheet().links.is_empty());
 }
 
 #[test]
@@ -1088,23 +1230,28 @@ fn drawing_preset_preserves_selection_targets() {
     let first = app.sheet().links[0].clone();
     let before = app.edit().snapshot();
     let (p, q) = wire_points(&app, &c, &d);
+    click(&mut app, &ctx, q);
+    assert_eq!(app.view.wire, Some(d.clone()));
     click_label(&mut app, &ctx, "25GbE", |p| p.x < 280.);
+    assert_eq!(app.view.wire, None);
     assert_eq!(app.single(), Some(first.id));
     assert_eq!(app.edit().snapshot(), before);
     click(&mut app, &ctx, p);
     click(&mut app, &ctx, q);
     assert_eq!(app.sheet().links.len(), 2);
     assert_eq!(app.sheet().links[0], first);
+    let second = &app.sheet().links[1];
+    assert_eq!((&second.start, &second.end), (&c, &d));
+    assert_eq!(
+        app.edit().doc().attributes(second.preset, &second.attrs)["speed"],
+        "25GbE"
+    );
     assert_eq!(app.sheet().shapes, shapes);
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);
     click_label(&mut app, &ctx, "10GbE", |p| p.x < 280.);
     click(&mut app, &ctx, p);
-    draw_ui(
-        &mut app,
-        &ctx,
-        vec![pressed(eg::Key::Escape, Default::default())],
-    );
+    escape(&mut app, &ctx);
     assert!(app.lib.style.is_none() && app.view.wire.is_none() && app.tool == Tool::Select);
     assert_eq!(app.edit().snapshot(), before);
     assert!(app.edit().can_redo());
@@ -1130,7 +1277,7 @@ fn definitions_and_sheet_search_have_distinct_targets() {
     let Some(Dialog::Preset(p, true)) = &mut app.dialog else {
         panic!("add a new preset")
     };
-    p.name = "検証系".into();
+    p.name = "検証系 DAC".into();
     p.attrs.insert("medium".into(), "DAC".into());
     let id = p.id;
     click_label(&mut app, &ctx, "登録", |_| true);
@@ -1141,13 +1288,10 @@ fn definitions_and_sheet_search_have_distinct_targets() {
     assert_eq!(new.preset(id).unwrap().attrs["medium"], "DAC");
     assert_eq!(app.single(), Some(line));
     assert!(app.lib.style.is_none() && app.tool == Tool::Select);
-    click_label(&mut app, &ctx, "検証系", |p| p.x < 300.);
+    click_label(&mut app, &ctx, "検証系 DAC", |p| p.x < 300.);
     assert_eq!(app.lib.style, Some(id));
-    draw_ui(
-        &mut app,
-        &ctx,
-        vec![pressed(eg::Key::Escape, Default::default())],
-    );
+    assert!(app.wiring_title().unwrap().contains("10GbE"));
+    escape(&mut app, &ctx);
     app.lib.query = "10G".into();
     click_label(&mut app, &ctx, "シート内を検索", |p| p.y < 105.);
     assert!(app.lib.find.is_empty());
@@ -1178,12 +1322,22 @@ fn dragging_a_port_logically_requires_an_explicit_definition_or_a_lan() {
     draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
     draw_ui(&mut app, &ctx, vec![pointer(q, false)]);
     assert_eq!(app.sheet().links[0].relation, Relation::Physical);
+    assert!(app.lib.style.is_none() && app.tool == Tool::Select);
     click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
     let seg = Shape::new(Kind::Segment, "共通 LAN", rect(20, 12, 12, 2));
     let end = seg.anchor_at(pt(21, 12));
     assert!(app.exec(Command::AddShape { shape: seg }));
     app.connect(b, end, PathMode::Orthogonal);
     assert_eq!(app.sheet().links[1].relation, Relation::Network);
+    assert_eq!(app.tool, Tool::Select);
+    app.use_tool(Tool::Link(PathMode::Straight));
+    app.connect(
+        Endpoint::free(1, 1),
+        Endpoint::free(5, 5),
+        PathMode::Straight,
+    );
+    assert_eq!(app.sheet().links[2].preset, None);
+    assert_eq!(app.tool, Tool::Select);
 }
 
 #[test]

@@ -18,8 +18,52 @@ impl App {
             None
         }
     }
+    // The pointer can already be over the next port by the time a frame is drawn.
+    // Keep the button coordinates, including when egui never saw a drag frame.
+    fn wire_release(&mut self, ui: &Ui, r: &eg::Response, m: Map) -> Option<(Pos2, Pos2)> {
+        ui.input(|i| {
+            if i.key_pressed(eg::Key::Escape) {
+                self.view.wire_press = None;
+                return None;
+            }
+            for event in &i.events {
+                let eg::Event::PointerButton {
+                    button: PointerButton::Primary,
+                    pos,
+                    pressed,
+                    modifiers,
+                } = event
+                else {
+                    continue;
+                };
+                if *pressed {
+                    self.view.wire_press =
+                        (r.hovered() && m.zone.contains(*pos) && !modifiers.alt).then_some(*pos);
+                } else if let Some(start) = self.view.wire_press.take() {
+                    return Some((start, *pos));
+                }
+            }
+            None
+        })
+    }
     pub(super) fn pointer(&mut self, ui: &Ui, r: &eg::Response, m: Map, scene: &Scene, pos: Pos2) {
-        if r.clicked() || r.drag_started() || r.secondary_clicked() {
+        let release = self.wire_release(ui, r, m);
+        let fast_wire = release.filter(|(start, end)| {
+            self.view.drag.is_none()
+                && r.hovered()
+                && m.zone.contains(*end)
+                && !ui.input(|i| i.pointer.any_click() || i.modifiers.alt)
+                && (matches!(self.tool, Tool::Link(_))
+                    || (self.tool == Tool::Select
+                        && self.fill_at(m, *start).is_none()
+                        && matches!(self.hit(m, scene, *start), Hit::Port(..))))
+        });
+        let drag_start = if r.drag_started() && !r.drag_started_by(PointerButton::Secondary) {
+            Some(ui.input(|i| i.pointer.press_origin().unwrap_or(pos)))
+        } else {
+            fast_wire.map(|(start, _)| start)
+        };
+        if r.clicked() || drag_start.is_some() || r.secondary_clicked() {
             self.focus = Focus::Canvas;
             self.end_mode = false;
         }
@@ -118,7 +162,7 @@ impl App {
                     }
                 }
                 Tool::Link(mode) => {
-                    let end = m.target(self.sheet(), scene, pos);
+                    let end = m.target(self.sheet(), scene, release.map_or(pos, |(_, end)| end));
                     if let Some(start) = self.view.wire.take() {
                         self.connect(start, end, mode);
                     } else {
@@ -128,8 +172,7 @@ impl App {
                 tool => self.place(tool, m.snap(pos), None),
             }
         }
-        if r.drag_started() && !r.drag_started_by(PointerButton::Secondary) {
-            let start = ui.input(|i| i.pointer.press_origin().unwrap_or(pos));
+        if let Some(start) = drag_start {
             let drag = if self.tool == Tool::Pan || r.drag_started_by(PointerButton::Middle) {
                 Gesture::Pan {
                     offset: self.view.offset,
@@ -162,7 +205,11 @@ impl App {
             }
             if r.drag_stopped() || ui.input(|i| i.pointer.any_released()) {
                 self.view.drag = None;
-                self.finish_drag(op, m, scene, pos);
+                let end = match (&op, release) {
+                    (Gesture::Wire(..), Some((_, at))) => at,
+                    _ => pos,
+                };
+                self.finish_drag(op, m, scene, end);
             }
         }
     }

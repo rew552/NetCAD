@@ -539,7 +539,10 @@ impl App {
     pub fn status(&mut self, ui: &mut Ui) {
         let s = self.sheet();
         let mut toggle = false;
-        let current = if let Some(r) = self.selection.range() {
+        let wiring = self.wiring_title().filter(|_| self.view.inline.is_none());
+        let current = if wiring.is_some() {
+            "連続配線中".into()
+        } else if let Some(r) = self.selection.range() {
             if r.w == 1 && r.h == 1 {
                 cell_name(r.origin())
             } else {
@@ -567,7 +570,18 @@ impl App {
             ui.add_space(10.);
             ui.label(eg::RichText::new(current).color(ACCENT).size(12.));
             divider(ui);
-            let hint = if self.view.inline.is_some() {
+            let wiring_hint;
+            let hint = if let Some(title) = wiring {
+                let next = if matches!(self.view.drag, Some(canvas::Gesture::Wire(..))) {
+                    "終点で離す"
+                } else if self.view.wire.is_some() {
+                    "終点をクリック"
+                } else {
+                    "始点と終点を順にクリック、またはドラッグ"
+                };
+                wiring_hint = format!("Esc で終了   {title}   {next}");
+                wiring_hint.as_str()
+            } else if self.view.inline.is_some() {
                 "Enter で確定   Alt+Enter で改行   Esc でキャンセル"
             } else if self.extending {
                 "選択範囲を拡張中   矢印またはクリックで拡張   F8 で終了"

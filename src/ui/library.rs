@@ -196,6 +196,37 @@ pub(super) fn category_name(cat: Category) -> &'static str {
     }
 }
 
+fn preset_detail(preset: &Preset) -> String {
+    let attr = |key| preset.attrs.get(key).map_or("", String::as_str);
+    match preset.category {
+        Category::Network if !attr("vlan").is_empty() => {
+            let tag = format!("VLAN {}", attr("vlan"));
+            if preset.name.contains(&tag) {
+                String::new()
+            } else {
+                tag
+            }
+        }
+        Category::Physical => {
+            let speed = attr("speed");
+            let medium = attr("medium");
+            // "10G DAC" already names both values. "Storage DAC" still needs its speed.
+            let named_speed = preset
+                .name
+                .split_whitespace()
+                .any(|word| word == speed || Some(word) == speed.strip_suffix("bE"));
+            let speed = if named_speed { "" } else { speed };
+            let medium = if preset.name.contains(medium) {
+                ""
+            } else {
+                medium
+            };
+            format!("{speed} {medium}").trim().to_owned()
+        }
+        _ => String::new(),
+    }
+}
+
 fn primary_tools(mode: Mode) -> Vec<Tool> {
     use Kind::*;
     let link = Tool::Link(PathMode::Orthogonal);
@@ -914,6 +945,21 @@ impl App {
         }
         items.len()
     }
+    pub fn wiring_title(&self) -> Option<String> {
+        let preset = self.active_wiring()?;
+        let kind = if preset.category == Category::Physical {
+            "物理配線"
+        } else {
+            "論理線"
+        };
+        let mut title = format!("{kind}  {}", self.edit().doc().preset_title(preset));
+        let detail = preset_detail(preset);
+        if !detail.is_empty() {
+            title.push_str("  ");
+            title.push_str(&detail);
+        }
+        Some(title)
+    }
     fn preset_row(&mut self, ui: &mut Ui, preset: &Preset, manage: bool) {
         let active = !manage && self.lib.style == Some(preset.id);
         let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 28.), eg::Sense::click());
@@ -932,26 +978,15 @@ impl App {
             Stroke::new(style.width.unwrap_or(2) as f32, color),
             style.dashed.unwrap_or(false),
         );
-        let attr = |key| preset.attrs.get(key).map_or("", String::as_str);
-        let detail = match preset.category {
-            Category::Network if !attr("vlan").is_empty() => format!("VLAN {}", attr("vlan")),
-            Category::Physical
-                if !attr("medium").is_empty() && preset.name.contains(attr("medium")) =>
-            {
-                String::new()
-            }
-            Category::Physical => format!("{} {}", attr("speed"), attr("medium"))
-                .trim()
-                .to_owned(),
-            _ => String::new(),
-        };
+        let detail = preset_detail(preset);
         let name = self.edit().doc().preset_title(preset);
         let mut job = eg::text::LayoutJob::simple_singleline(
             name.clone(),
             FontId::proportional(13.),
             if active { ACCENT } else { INK },
         );
-        job.wrap.max_width = (r.width() - 54.).max(16.);
+        let right = r.right() - if active { 24. } else { 6. };
+        job.wrap.max_width = (right - a.x - 36.).max(16.);
         job.wrap.max_rows = 1;
         let title = p.layout_job(job);
         let end = a.x + 36. + title.size().x;
@@ -960,17 +995,13 @@ impl App {
             let c = r.right_center() - vec2(10., 0.);
             p.line_segment([c - vec2(5., 0.), c + vec2(-1., 4.)], (2., ACCENT));
             p.line_segment([c + vec2(-1., 4.), c + vec2(6., -4.)], (2., ACCENT));
-        } else if !detail.is_empty()
-            && !preset.name.contains(&detail)
-            && end + detail.chars().count() as f32 * 7. + 14. < r.right()
-        {
-            p.text(
-                r.right_center() - vec2(5., 0.),
-                Align2::RIGHT_CENTER,
-                &detail,
-                FontId::proportional(11.),
-                MUTED,
-            );
+        }
+        if !detail.is_empty() {
+            let info = p.layout_no_wrap(detail.clone(), FontId::proportional(11.), MUTED);
+            let x = right - info.size().x;
+            if x >= end + 8. {
+                p.galley(pos2(x, a.y - info.size().y * 0.5), info, MUTED);
+            }
         }
         if !manage && preset.category == Category::Network {
             res.context_menu(|ui| {
@@ -985,10 +1016,15 @@ impl App {
         let help = if manage {
             "定義を編集"
         } else {
-            "始点と終点を選んで 1 本引く"
+            "始点と終点を順に選んで連続配線。Esc で終了"
         };
         if res
-            .on_hover_text(format!("{}　{} {}\n{help}", name, detail, attr("subnet")))
+            .on_hover_text(format!(
+                "{}　{} {}\n{help}",
+                name,
+                detail,
+                preset.attrs.get("subnet").map_or("", String::as_str)
+            ))
             .clicked()
         {
             if manage {

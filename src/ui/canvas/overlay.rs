@@ -431,16 +431,6 @@ impl App {
             s.resolve(&m.target(s, scene, pos))
                 .map_or(pointer, |x| m.point(x.0))
         };
-        let wire_title = || {
-            self.wire_definition().map(|preset| {
-                let kind = if preset.category == Category::Physical {
-                    "物理配線"
-                } else {
-                    "論理線"
-                };
-                format!("{kind}  {}", self.edit().doc().preset_title(preset))
-            })
-        };
         let wire = |start: &Endpoint, mode: PathMode| {
             let Ok((a, side)) = s.resolve(start) else {
                 return;
@@ -465,7 +455,15 @@ impl App {
             }
             handle(p, first, BLUE);
             handle(p, end, TARGET);
-            connection_label(p, m, pos, s, start, &m.target(s, scene, pos), wire_title());
+            connection_label(
+                p,
+                m,
+                pos,
+                s,
+                start,
+                &m.target(s, scene, pos),
+                self.wiring_title(),
+            );
         };
         match &self.view.drag {
             Some(Gesture::Wire(start, mode)) => wire(start, *mode),
@@ -596,8 +594,14 @@ impl App {
                             wire(start, mode)
                         } else {
                             handle(p, target(), TARGET);
-                            if let Some(preset) = wire_title() {
-                                wire_caption(p, m, pos, Some(preset), "始点を選択".into());
+                            if let Some(preset) = self.wiring_title() {
+                                wire_caption(
+                                    p,
+                                    m,
+                                    pos,
+                                    Some(preset),
+                                    "始点を選択   Esc で終了".into(),
+                                );
                             }
                         }
                     }

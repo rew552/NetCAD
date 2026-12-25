@@ -31,7 +31,7 @@ Windows 版デスクトップ Excel の[キー操作一覧](https://support.micr
 |---|---|---|
 | 直接入力 / F2 | 直接入力は置換。セルの F2 は既存文字の末尾から編集 | `SW-01` → F2 → A → Enter で `SW-01A` |
 | Alt+Enter / Ctrl+Enter | セル内改行 / 同じ文字を選択範囲に入力 | 2 行の日本語、6 セル一括入力と取り消し |
-| Backspace / Delete / Esc | アクティブセルを空にして編集 / 範囲の内容を消去 / 取り消し・中断 | 書き換えは対象内だけ。変換中の Esc は図面を変えない |
+| Backspace / Delete / Esc | アクティブセルを空にして編集 / 範囲の内容を消去 / 取り消し・中断 | [連続配線](11-palette.md#作図の入口)は Esc で終了。確定した線は残す。変換中の Esc は図面を変えない |
 | Ctrl+; / Ctrl+Shift+: | 端末の現在の日付 / 時刻を文字として挿入。Enter で確定 | `YYYY/MM/DD HH:MM` を連続入力し、確定・キャンセル |
 | Ctrl+C / X / V | コピー / 切り取り / 貼り付け。切り取りは貼り付け成功時に元を削除 | 同一文書で書式を保持してコピー・移動 |
 | Ctrl+Insert / Shift+Delete / Shift+Insert | コピー / 切り取り / 貼り付けの別キー | 割当のみ |

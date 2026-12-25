@@ -168,11 +168,17 @@ impl App {
             .and_then(|id| self.edit().doc().preset(id).ok())
             .filter(|p| !p.hidden && p.category != Category::Format)
     }
+    pub fn active_wiring(&self) -> Option<&Preset> {
+        match self.tool {
+            Tool::Link(_) => self.wire_definition(),
+            _ => None,
+        }
+    }
     pub fn connect(&mut self, a: Endpoint, b: Endpoint, mode: PathMode) {
         self.connect_gesture(a, b, mode, false);
     }
     pub fn connect_gesture(&mut self, a: Endpoint, b: Endpoint, mode: PathMode, port_drag: bool) {
-        let preset = self.wire_definition();
+        let preset = self.active_wiring();
         let segment = [&a, &b].into_iter().any(|end| {
             end.owner().is_some_and(|id| {
                 self.sheet()
@@ -211,7 +217,9 @@ impl App {
         if self.exec(Command::AddLink { link }) {
             self.prefs.used(Tool::Link(mode));
             self.objects(vec![id], None);
-            self.use_tool(Tool::Select);
+            if preset.is_none() {
+                self.use_tool(Tool::Select);
+            }
             if self.sheet().link(id).is_ok_and(|l| l.route.unresolved) {
                 self.warn("回避できない区間があります。折れ点をドラッグして調整できます");
             }

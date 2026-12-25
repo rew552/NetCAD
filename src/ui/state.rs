@@ -159,6 +159,7 @@ pub(super) struct View {
     pub jump: Option<Rect>,
     pub drag: Option<canvas::Gesture>,
     pub wire: Option<Endpoint>,
+    pub wire_press: Option<Pos2>,
     pub inline: Option<Inline>,
     pub scene: Option<(u64, Arc<render::Scene>)>,
     pub images: canvas::paint::Images,
@@ -374,19 +375,20 @@ impl App {
         {
             self.selection = Selection::cells(m);
         }
-        if self
-            .lib
-            .style
-            .is_some_and(|id| !self.edit().doc().preset(id).is_ok_and(|p| !p.hidden))
-        {
-            self.lib.style = None;
+        if self.lib.style.is_some() && self.wire_definition().is_none() {
+            self.cancel();
         }
     }
     pub fn history(&mut self, redo: bool) {
         if !self.commit_text() {
             return;
         }
-        self.cancel();
+        // Undo one connection without carrying its unfinished endpoints forward.
+        if self.active_wiring().is_some() {
+            self.reset_pointer();
+        } else {
+            self.cancel();
+        }
         let before = self.sheet().id;
         let changed = if redo {
             self.ws.editor.redo()
@@ -398,10 +400,14 @@ impl App {
             self.notice = None;
         }
     }
-    pub fn cancel(&mut self) {
+    fn reset_pointer(&mut self) {
         self.view.drag = None;
-        self.view.inline = None;
         self.view.wire = None;
+        self.view.wire_press = None;
+    }
+    pub fn cancel(&mut self) {
+        self.reset_pointer();
+        self.view.inline = None;
         self.lib.style = None;
         self.extending = false;
         self.end_mode = false;
