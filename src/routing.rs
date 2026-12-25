@@ -270,15 +270,22 @@ impl Map {
             .get(&link.id)
             .and_then(|id| sheet.shape(*id).ok())
             .map(|s| s.bounds);
-        let outside = |route: &Route| {
-            frame.is_some_and(|r| {
+        let conflicts = |route: &Route| {
+            let outside = frame.is_some_and(|r| {
                 route
                     .points
                     .iter()
                     .any(|p| p.x <= r.x || p.x >= r.right() || p.y <= r.y || p.y >= r.bottom())
-            })
+            });
+            let shared = segments(&route.points).any(|segment| {
+                self.lines
+                    .iter()
+                    .any(|(id, line)| *id != link.id && overlap(segment, *line) > 0)
+            });
+            (outside, shared)
         };
-        if !initial.unresolved && !outside(initial) {
+        let prior = conflicts(initial);
+        if !initial.unresolved && prior == (false, false) {
             return None;
         }
         // Also try the two one-turn paths between perpendicular faces.
@@ -291,25 +298,36 @@ impl Map {
             .map(|&side| (side, side))
             .chain([(x, y.opposite()), (y, x.opposite())])
             .filter_map(|(first, last)| {
-                let anchor = |s: &Shape, side: Side| Endpoint::Anchor {
-                    shape: s.id,
-                    side,
-                    offset: side.length(s.bounds) / 2,
+                let start = Endpoint::Anchor {
+                    shape: from.id,
+                    side: first,
+                    offset: first.length(from.bounds) / 2,
                 };
-                let start = anchor(from, first);
-                let end = anchor(to, last);
+                // For an odd span both middle grid points are equally central.
+                // Pick the nearer one so opposite approaches can stay separate.
+                let high = if last.horizontal() {
+                    a.x > b.x
+                } else {
+                    a.y > b.y
+                };
+                let end = Endpoint::Anchor {
+                    shape: to.id,
+                    side: last,
+                    offset: (last.length(to.bounds) + i32::from(high)) / 2,
+                };
                 let a = sheet.resolve(&start).ok()?;
                 let b = sheet.resolve(&end).ok()?;
                 let route = self.route(link.id, a, b, link.mode, &link.route).ok()?;
-                (!route.unresolved
-                    && route.leaves_outward(a.1, b.1)
-                    && (initial.unresolved || !outside(&route)))
-                .then_some((start, end, route))
-            })
-            .min_by_key(|(_, _, route)| {
+                if route.unresolved || !route.leaves_outward(a.1, b.1) {
+                    return None;
+                }
+                let cost = conflicts(&route);
                 let length: i32 = segments(&route.points).map(|(a, b)| dist(a, b)).sum();
-                (outside(route), route.points.len(), length)
+                let rank = (cost, route.points.len(), length);
+                (initial.unresolved || cost < prior).then_some((rank, (start, end, route)))
             })
+            .min_by_key(|(rank, _)| *rank)
+            .map(|(_, best)| best)
     }
 
     fn route(

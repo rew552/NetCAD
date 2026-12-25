@@ -518,8 +518,9 @@ impl Sheet {
                     .any(|b| routing::hits(&b.route.points, slot))
         };
         for existing in occupied.iter().filter(|s| s.part == Some(part.id())) {
-            // Leave an extra grid cell if a cable runs beside the first VM.
-            for gap in [1, 2] {
+            // Prefer the compact slot. If occupied, leave room for two
+            // parallel cables, or one if the enclosure is too narrow.
+            for gap in [1, 3, 2] {
                 let slot = rect(
                     existing.bounds.right() + gap,
                     existing.bounds.y,

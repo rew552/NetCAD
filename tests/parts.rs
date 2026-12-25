@@ -803,7 +803,7 @@ fn every_bundled_connection_choice_routes_without_new_warnings() {
                         let added = e.sheet().links.last().unwrap();
                         assert_eq!(added.end.owner(), Some(target.id));
                         assert_eq!(added.relation, hint.relation);
-                        if step == 1 && target.parent == Some(owner.id) {
+                        if target.parent == Some(owner.id) {
                             let frame = e.sheet().shape(owner.id).unwrap().bounds;
                             assert!(
                                 added.route.points.iter().all(|p| {
@@ -833,6 +833,7 @@ fn every_bundled_connection_choice_routes_without_new_warnings() {
                             assert_eq!(current.start, old.start);
                             assert_eq!(current.end, old.end);
                             assert_eq!(current.route.via, old.route.via);
+                            assert_eq!(current.route.points, old.route.points);
                         }
                     }
                     for _ in 0..5 {
@@ -845,6 +846,38 @@ fn every_bundled_connection_choice_routes_without_new_warnings() {
         }
     }
     assert!(checked >= 15);
+}
+
+#[test]
+fn adjacent_guests_reach_the_same_switch_in_separate_lanes() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let guest = named(&lib, "VM と Hyper-V 仮想 NIC");
+    let hint = guest.connection.as_ref().unwrap();
+    for name in [
+        "内部スイッチ構成",
+        "プライベート構成",
+        "外部（管理共有＋SET）",
+    ] {
+        let mut e = Editor::new();
+        let host = place(&mut e, named(&lib, name), pt(2, 2), None);
+        let target = hint.candidates(e.sheet(), host)[0].id;
+        let add = connected(guest, host, hint.source, target);
+        e.apply(std::slice::from_ref(&add)).unwrap();
+        let first = e.sheet().links.last().unwrap().clone();
+        e.apply(&[add]).unwrap();
+        assert_eq!(e.sheet().link(first.id).unwrap(), &first);
+        let left = &first.route.points;
+        let right = &e.sheet().links.last().unwrap().route.points;
+        assert_eq!(
+            (left.len(), right.len()),
+            (3, 3),
+            "{name}: {left:?} / {right:?}"
+        );
+        assert!(
+            left.iter().map(|p| p.x).max() < right.iter().map(|p| p.x).min(),
+            "{name}: {left:?} / {right:?}"
+        );
+    }
 }
 
 #[test]
