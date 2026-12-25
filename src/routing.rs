@@ -197,6 +197,15 @@ struct Map {
     lines: Vec<(Id, Line)>,
 }
 impl Map {
+    fn shared_length(&self, id: Id, segment: Line) -> i32 {
+        self.lines
+            .iter()
+            .filter(|(other, _)| *other != id)
+            .map(|(_, line)| overlap(segment, *line))
+            .max()
+            .unwrap_or(0)
+    }
+
     fn record(&mut self, id: Id, r: &Route) {
         self.lines.extend(segments(&r.points).map(|seg| (id, seg)));
     }
@@ -277,15 +286,13 @@ impl Map {
                     .iter()
                     .any(|p| p.x <= r.x || p.x >= r.right() || p.y <= r.y || p.y >= r.bottom())
             });
-            let shared = segments(&route.points).any(|segment| {
-                self.lines
-                    .iter()
-                    .any(|(id, line)| *id != link.id && overlap(segment, *line) > 0)
-            });
+            let shared: i32 = segments(&route.points)
+                .map(|seg| self.shared_length(link.id, seg))
+                .sum();
             (outside, shared)
         };
         let prior = conflicts(initial);
-        if !initial.unresolved && prior == (false, false) {
+        if !initial.unresolved && prior == (false, 0) {
             return None;
         }
         // Also try the two one-turn paths between perpendicular faces.
@@ -293,16 +300,11 @@ impl Map {
         let b = to.bounds.center();
         let x = if a.x < b.x { Side::Right } else { Side::Left };
         let y = if a.y < b.y { Side::Bottom } else { Side::Top };
-        Side::ALL
+        let centered = Side::ALL
             .iter()
             .map(|&side| (side, side))
             .chain([(x, y.opposite()), (y, x.opposite())])
-            .filter_map(|(first, last)| {
-                let start = Endpoint::Anchor {
-                    shape: from.id,
-                    side: first,
-                    offset: first.length(from.bounds) / 2,
-                };
+            .map(|(first, last)| {
                 // For an odd span both middle grid points are equally central.
                 // Pick the nearer one so opposite approaches can stay separate.
                 let high = if last.horizontal() {
@@ -310,10 +312,33 @@ impl Map {
                 } else {
                     a.y > b.y
                 };
+                (first, last, (last.length(to.bounds) + i32::from(high)) / 2)
+            });
+        // Project both edges of the new component onto the facing side of a
+        // wide switch. More adapters can then avoid a crowded central lane.
+        let projected = Side::ALL.iter().filter_map(|&first| {
+            let edge = first.point(from.bounds, 0);
+            let (last, offset) = if first.horizontal() {
+                (x.opposite(), edge.y - to.bounds.y)
+            } else {
+                (y.opposite(), edge.x - to.bounds.x)
+            };
+            (1..last.length(to.bounds))
+                .contains(&offset)
+                .then_some((first, last, offset))
+        });
+        centered
+            .chain(projected)
+            .filter_map(|(first, last, offset)| {
+                let start = Endpoint::Anchor {
+                    shape: from.id,
+                    side: first,
+                    offset: first.length(from.bounds) / 2,
+                };
                 let end = Endpoint::Anchor {
                     shape: to.id,
                     side: last,
-                    offset: (last.length(to.bounds) + i32::from(high)) / 2,
+                    offset,
                 };
                 let a = sheet.resolve(&start).ok()?;
                 let b = sheet.resolve(&end).ok()?;
@@ -446,13 +471,7 @@ impl Map {
             let mut shared = 0;
             let mut reused = 0;
             for seg in segments(&path) {
-                shared += self
-                    .lines
-                    .iter()
-                    .filter(|(other, _)| *other != id)
-                    .map(|(_, l)| overlap(seg, *l))
-                    .max()
-                    .unwrap_or(0);
+                shared += self.shared_length(id, seg);
                 reused += segments(&prior.points)
                     .map(|l| overlap(seg, l))
                     .max()

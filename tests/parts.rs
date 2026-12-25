@@ -853,10 +853,11 @@ fn adjacent_guests_reach_the_same_switch_in_separate_lanes() {
     let lib = parts::Bundled::load().unwrap().all;
     let guest = named(&lib, "VM と Hyper-V 仮想 NIC");
     let hint = guest.connection.as_ref().unwrap();
-    for name in [
-        "内部スイッチ構成",
-        "プライベート構成",
-        "外部（管理共有＋SET）",
+    // The SET layout has two lanes between the physical adapters.
+    for (name, count) in [
+        ("内部スイッチ構成", 4),
+        ("プライベート構成", 4),
+        ("外部（管理共有＋SET）", 2),
     ] {
         let mut e = Editor::new();
         let host = place(&mut e, named(&lib, name), pt(2, 2), None);
@@ -864,7 +865,7 @@ fn adjacent_guests_reach_the_same_switch_in_separate_lanes() {
         let add = connected(guest, host, hint.source, target);
         e.apply(std::slice::from_ref(&add)).unwrap();
         let first = e.sheet().links.last().unwrap().clone();
-        e.apply(&[add]).unwrap();
+        e.apply(std::slice::from_ref(&add)).unwrap();
         assert_eq!(e.sheet().link(first.id).unwrap(), &first);
         let left = &first.route.points;
         let right = &e.sheet().links.last().unwrap().route.points;
@@ -877,6 +878,10 @@ fn adjacent_guests_reach_the_same_switch_in_separate_lanes() {
             left.iter().map(|p| p.x).max() < right.iter().map(|p| p.x).min(),
             "{name}: {left:?} / {right:?}"
         );
+        for _ in 2..count {
+            e.apply(std::slice::from_ref(&add)).unwrap();
+        }
+        assert_separate_wires(e.sheet(), name);
     }
 }
 
@@ -1223,26 +1228,27 @@ fn template_connections_are_individually_traceable() {
         let mut e = Editor::new();
         place(&mut e, p, pt(2, 2), None);
         for sheet in [&p.drawing, e.sheet()] {
-            let mut spans = std::collections::HashMap::new();
-            for (i, l) in sheet.links.iter().enumerate() {
-                for v in l.route.points.windows(2) {
-                    let (a, b) = (v[0], v[1]);
-                    for (fixed, start, end, horizontal) in
-                        [(a.y, a.x, b.x, true), (a.x, a.y, b.y, false)]
-                    {
-                        if (horizontal && a.y != b.y) || (!horizontal && a.x != b.x) {
-                            continue;
-                        }
-                        for at in start.min(end)..start.max(end) {
-                            if let Some(j) = spans.insert((fixed, at, horizontal), i) {
-                                assert_eq!(
-                                    i,
-                                    j,
-                                    "{} connections {i} and {j} overlap, {a:?}–{b:?}",
-                                    p.name()
-                                );
-                            }
-                        }
+            assert_separate_wires(sheet, p.name());
+        }
+    }
+}
+
+fn assert_separate_wires(sheet: &Sheet, name: &str) {
+    let mut spans = std::collections::HashMap::new();
+    for (i, l) in sheet.links.iter().enumerate() {
+        for v in l.route.points.windows(2) {
+            let (a, b) = (v[0], v[1]);
+            for (fixed, start, end, horizontal) in [(a.y, a.x, b.x, true), (a.x, a.y, b.y, false)] {
+                if (horizontal && a.y != b.y) || (!horizontal && a.x != b.x) {
+                    continue;
+                }
+                for at in start.min(end)..start.max(end) {
+                    if let Some(j) = spans.insert((fixed, at, horizontal), i) {
+                        assert_eq!(
+                            i, j,
+                            "{} connections {i} and {j} overlap, {a:?}–{b:?}",
+                            name
+                        );
                     }
                 }
             }
