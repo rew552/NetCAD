@@ -549,8 +549,8 @@ fn library_favorites_and_recent_tools_survive_restart_without_document_data() {
     };
     let ctx = Context::default();
     install(&ctx);
-    click_label(&mut app, &ctx, "…", |p| {
-        p.x < 300. && p.y > 95. && p.y < 220.
+    click_label(&mut app, &ctx, "★", |p| {
+        p.x < 300. && p.y > 95. && p.y < 147.
     });
     click_label(&mut app, &ctx, "お気に入り", |p| p.x < 400.);
     assert_eq!(app.lib.parts, Parts::Favorites);
@@ -558,8 +558,8 @@ fn library_favorites_and_recent_tools_survive_restart_without_document_data() {
     assert!(
         matches!(app.tool,Tool::Part(id) if app.catalog.all.get(id).unwrap().name()=="スイッチ")
     );
-    click_label(&mut app, &ctx, "…", |p| {
-        p.x < 300. && p.y > 95. && p.y < 220.
+    click_label(&mut app, &ctx, "★", |p| {
+        p.x < 300. && p.y > 95. && p.y < 147.
     });
     click_label(&mut app, &ctx, "最近", |p| p.x < 400.);
     click_label(&mut app, &ctx, "機器", |p| p.x < 300.);

@@ -263,14 +263,15 @@ pub(super) fn preset_caption(doc: &Document, p: &Preset) -> String {
     }
 }
 
-fn palette_open(ui: &Ui, label: &str) -> bool {
-    let id = ui.id().with(("expanded", label));
+fn palette_open(ui: &Ui, id: eg::Id) -> bool {
     ui.data(|d| d.get_temp::<bool>(id).unwrap_or(true))
 }
 
 fn palette_header(ui: &mut Ui, label: &str) -> bool {
-    let id = ui.id().with(("expanded", label));
-    let mut open = palette_open(ui, label);
+    palette_toggle(ui, label, ui.id().with(("expanded", label)))
+}
+fn palette_toggle(ui: &mut Ui, label: &str, id: eg::Id) -> bool {
+    let mut open = palette_open(ui, id);
     let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 29.), eg::Sense::click());
     if res.clicked() {
         open ^= true;
@@ -369,20 +370,16 @@ impl App {
                         |ui| search_box(ui, &mut self.lib.query, "図形・機器・配線を検索"),
                     )
                     .inner;
-                ui.menu_button("…", |ui| {
-                    for (kind, label) in [(Parts::Recent, "最近"), (Parts::Favorites, "お気に入り")]
+                ui.menu_button(eg::RichText::new("★").color(ACCENT), |ui| {
+                    for (kind, label) in [(Parts::Favorites, "お気に入り"), (Parts::Recent, "最近")]
                     {
                         if menu(ui, label, "") {
                             self.change_parts(kind);
                         }
                     }
-                    ui.separator();
-                    if menu(ui, "SVG アイコンを追加…", "") {
-                        self.import_asset();
-                    }
                 })
                 .response
-                .on_hover_text("最近・お気に入り・SVG 追加");
+                .on_hover_text("お気に入り・最近使った部品");
                 response
             })
             .inner
@@ -535,8 +532,12 @@ impl App {
                     self.wiring_vlan(ui);
                 }
                 let room = ui.available_height() - 43.;
-                let height = if palette_open(ui, equipment) {
-                    (room * 0.45).min(262.)
+                let height = if palette_open(ui, ui.id().with(("expanded", equipment))) {
+                    (room * 0.34).min(if cat == Category::Physical {
+                        150.
+                    } else {
+                        180.
+                    })
                 } else {
                     room
                 };
@@ -555,19 +556,7 @@ impl App {
             }
         }
         ui.separator();
-        if palette_header(ui, equipment) {
-            eg::ScrollArea::vertical()
-                .scroll_source(eg::scroll_area::ScrollSource {
-                    drag: false,
-                    ..Default::default()
-                })
-                .id_salt("equipment")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width() - 6.);
-                    self.equipment(ui)
-                });
-        }
+        self.equipment(ui, equipment);
     }
 
     fn tiles(&mut self, ui: &mut Ui, label: &str, tools: &[(Tool, &str)]) {
@@ -843,6 +832,14 @@ impl App {
             if ui.button("部品を取り込む…").clicked() {
                 self.import_parts();
             }
+            if ui
+                .button("SVG アイコンを追加…")
+                .on_hover_text("この文書だけで使う画像を追加します")
+                .clicked()
+            {
+                self.import_asset();
+            }
+            ui.separator();
             if all.parts.len() == self.catalog.standard {
                 ui.label(subtle("機器を右クリックして「マイ部品に保存」を選べます。"));
             } else {
@@ -852,6 +849,10 @@ impl App {
                 for p in &all.parts[self.catalog.standard..] {
                     self.part_row(ui, p);
                 }
+            }
+            if !self.edit().doc().assets.is_empty() {
+                ui.label(emphasis("この文書のアイコン"));
+                self.assets(ui, "");
             }
             return;
         }
@@ -880,51 +881,99 @@ impl App {
         }
     }
 
-    fn equipment(&mut self, ui: &mut Ui) {
+    fn equipment(&mut self, ui: &mut Ui, label: &str) {
         let all = self.catalog.all.clone();
-        let generic = &all.parts[..self.catalog.generic_count];
         let mode = self.prefs.mode;
-        let matches = |p: &&parts::Part| p.uses.iter().any(|&u| Mode::from(u) == mode);
-        let featured: &[&str] = match mode {
-            Mode::Rough => &[
-                "icon-users",
-                "icon-pc",
-                "icon-cloud",
-                "icon-lb",
-                "icon-server",
-                "icon-database",
-                "icon-switch",
-                "icon-firewall",
-                "icon-storage",
-            ],
-            Mode::Logical => &[
-                "logical_switch",
-                "logical_l3",
-                "bridge",
-                "guest",
-                "hypervisor",
-            ],
-            _ => &["switch", "server", "storage", "shelf"],
-        };
-        let key =
-            |p: &parts::Part, name: &str| p.aliases.first().is_some_and(|alias| alias == name);
-        for name in featured {
-            if let Some(part) = generic.iter().find(|p| key(p, name)) {
-                self.part_row(ui, part);
+        // Source order within a category is the library's display order.
+        // A part appears once, and only for the diagram it was authored for.
+        let mut groups: Vec<(&str, Vec<&parts::Part>)> = vec![];
+        for part in all.parts[..self.catalog.generic_count]
+            .iter()
+            .filter(|p| !p.is_template() && p.uses.iter().any(|&u| Mode::from(u) == mode))
+        {
+            if let Some(group) = groups.iter_mut().find(|(name, _)| *name == part.category) {
+                group.1.push(part);
+            } else {
+                groups.push((&part.category, vec![part]));
             }
         }
-        if mode == Mode::Logical {
-            let active = self.tool == Tool::Draw(Kind::Segment);
-            if ui.selectable_label(active,"共通 LAN（セグメント）").on_hover_text("例　サーバー 2 台とルーター 1 台を同じ帯へ接続。ポート間の物理配線は不要です。").clicked(){self.use_tool(Tool::Draw(Kind::Segment));}
+        let id = ui.id().with(("expanded", label));
+        let mut jump = None;
+        let open = ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.;
+                let compact = ui.available_width() < 194. && mode == Mode::Logical;
+                let w = if compact { 44. } else { 68. };
+                let open = ui
+                    .allocate_ui_with_layout(
+                        vec2(ui.available_width() - w - 2., 29.),
+                        eg::Layout::top_down(eg::Align::Min),
+                        |ui| palette_toggle(ui, label, id),
+                    )
+                    .inner;
+                if open {
+                    let response = ui.add_sized(
+                        [w, 29.],
+                        eg::Link::new(
+                            eg::RichText::new(if compact { "種類" } else { "種類で探す" })
+                                .size(12.5),
+                        ),
+                    );
+                    eg::Popup::menu(&response).show(|ui| {
+                        for (name, _) in &groups {
+                            if menu(ui, name, "") {
+                                jump = Some(*name);
+                            }
+                        }
+                    });
+                }
+                open
+            })
+            .inner;
+        if !open {
+            return;
         }
-        for p in generic
-            .iter()
-            .filter(matches)
-            .filter(|p| !p.is_template() && !featured.iter().any(|k| key(p, k)))
-        {
-            self.part_row(ui, p);
-        }
-        self.assets(ui, "");
+        eg::ScrollArea::vertical()
+            .scroll_source(eg::scroll_area::ScrollSource {
+                drag: false,
+                ..Default::default()
+            })
+            .id_salt("equipment")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - 6.);
+                for (i, (name, items)) in groups.into_iter().enumerate() {
+                    if i > 0 {
+                        ui.add_space(5.);
+                    }
+                    if jump == Some(name) {
+                        ui.scroll_to_cursor_animation(
+                            Some(eg::Align::Min),
+                            eg::style::ScrollAnimation::none(),
+                        );
+                    }
+                    let header = ui.label(subtle(name));
+                    ui.painter().hline(
+                        header.rect.right() + 7. ..=ui.max_rect().right() - 3.,
+                        header.rect.center().y,
+                        (1., LINE),
+                    );
+                    if i == 0 && mode == Mode::Logical {
+                        let active = self.tool == Tool::Draw(Kind::Segment);
+                        if ui
+                            .selectable_label(active, "共通 LAN（セグメント）")
+                            .on_hover_text("サーバーやルーターを同じ帯に接続できます。")
+                            .clicked()
+                        {
+                            self.use_tool(Tool::Draw(Kind::Segment));
+                        }
+                    }
+                    for p in items {
+                        self.part_row(ui, p);
+                    }
+                }
+                self.assets(ui, "");
+            });
     }
 
     fn assets(&mut self, ui: &mut Ui, query: &str) {
@@ -1115,11 +1164,7 @@ impl App {
         if items.is_empty() {
             return 0;
         }
-        let suggested = if cat == Category::Physical {
-            ["10GbE", "10G DAC", "25GbE", "100GbE"]
-        } else {
-            ["業務系", "管理系", "ストレージ系", "外部接続系"]
-        };
+        let suggested = ["業務系", "管理系", "ストレージ系", "外部接続系"];
         // Group by the actual system, including manually entered wires with
         // no definition ID. Keep an unnumbered choice beside its VLANs.
         let mut numbered = std::collections::HashMap::new();
@@ -1170,8 +1215,37 @@ impl App {
                 self.wiring_vlan(ui);
             }
         }
-        for (p, fields) in &items {
-            self.preset_row(ui, *p, Some(fields), group(*p, fields).is_some());
+        // Bare speeds fit side by side. A medium, custom label, or VLAN
+        // always gets the full width, so its meaning is not truncated.
+        let tile = |p: Option<&Preset>| {
+            !all && cat == Category::Physical
+                && p.is_some_and(|p| {
+                    is_standard_name(&p.name)
+                        && p.attrs.get("speed") == Some(&p.name)
+                        && preset_labels(&doc, p).1.is_empty()
+                })
+        };
+        let mut choices = items.iter().peekable();
+        while let Some((p, fields)) = choices.next() {
+            if tile(*p)
+                && let Some((q, other)) = choices.next_if(|(q, _)| tile(*q))
+            {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.;
+                    let width = (ui.available_width() - 4.) / 2.;
+                    for (item, attrs) in [(*p, fields), (*q, other)] {
+                        ui.allocate_ui_with_layout(
+                            vec2(width, 28.),
+                            eg::Layout::top_down(eg::Align::Min),
+                            |ui| {
+                                self.preset_row(ui, item, Some(attrs), false);
+                            },
+                        );
+                    }
+                });
+            } else {
+                self.preset_row(ui, *p, Some(fields), group(*p, fields).is_some());
+            }
         }
         items.len()
     }
@@ -1232,6 +1306,13 @@ impl App {
             p.rect_filled(r, 4., fill);
         }
         focus_ring(&p, &res);
+        let compact = r.width() < 135.;
+        let sample = if compact {
+            if r.width() < 90. { 14. } else { 20. }
+        } else {
+            26.
+        };
+        let gap = if compact { 6. } else { 10. };
         let a = r.left_center() + vec2(6., 0.);
         let style = preset.map_or_else(
             || Relation::Network.line_style(Style::default()),
@@ -1241,7 +1322,7 @@ impl App {
         line(
             &p,
             a,
-            a + vec2(26., 0.),
+            a + vec2(sample, 0.),
             Stroke::new(style.width.unwrap_or(2) as f32, color),
             style.dashed.unwrap_or(false),
         );
@@ -1288,16 +1369,14 @@ impl App {
         } else {
             info.size().x + 5.
         };
-        job.wrap.max_width = (right - a.x - 36. - tag).max(16.);
+        let offset = sample + gap;
+        job.wrap.max_width = (right - a.x - offset - tag).max(16.);
         job.wrap.max_rows = 1;
         let title = p.layout_job(job);
-        let end = a.x + 36. + title.size().x;
-        p.galley(a + vec2(36., -title.size().y * 0.5), title, INK);
+        let end = a.x + offset + title.size().x;
+        p.galley(a + vec2(offset, -title.size().y * 0.5), title, INK);
         if active {
-            let c = r.left_center() + vec2(19., 0.);
-            p.circle_filled(c, 8., ACTIVE);
-            p.line_segment([c - vec2(5., 0.), c + vec2(-1., 4.)], (2., ACCENT));
-            p.line_segment([c + vec2(-1., 4.), c + vec2(6., -4.)], (2., ACCENT));
+            p.rect_stroke(r.shrink(0.5), 4., (1., ACCENT), StrokeKind::Inside);
         }
         if !detail.is_empty() {
             let x = right - info.size().x;

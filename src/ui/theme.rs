@@ -242,7 +242,15 @@ pub fn install(ctx: &Context) {
     style.spacing.interact_size = vec2(32., 26.);
     style.spacing.combo_width = 105.;
     style.spacing.text_edit_width = 146.;
-    style.spacing.scroll = eg::style::ScrollStyle::thin();
+    style.spacing.scroll = eg::style::ScrollStyle {
+        floating_width: 4.,
+        handle_min_length: 20.,
+        foreground_color: true,
+        dormant_handle_opacity: 0.44,
+        active_handle_opacity: 0.62,
+        interact_handle_opacity: 0.85,
+        ..eg::style::ScrollStyle::thin()
+    };
     for (name, px) in [
         (eg::TextStyle::Heading, 16.),
         (eg::TextStyle::Body, 13.),

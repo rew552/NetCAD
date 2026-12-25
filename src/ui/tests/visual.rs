@@ -747,3 +747,84 @@ fn long_document_titles_leave_room_for_every_header_action() {
     }
     assert!(problems.is_empty(), "{problems:?}");
 }
+
+#[test]
+fn physical_palette_orders_speeds_and_switches_and_jumps_to_storage() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.prefs.mode = Mode::Physical;
+    let left = |p: Pos2| p.x < 240. && p.y > 95.;
+    let pos: Vec<_> = [
+        "1GbE", "10GbE", "25GbE", "40GbE", "100GbE", "200GbE", "400GbE", "800GbE",
+    ]
+    .iter()
+    .map(|name| label_position(&mut app, &ctx, name, left))
+    .collect();
+    for pair in pos.chunks_exact(2) {
+        assert!(pair[0].x < pair[1].x && pair[0].y == pair[1].y);
+    }
+    for row in pos.windows(3) {
+        assert!(row[0].y < row[2].y);
+    }
+    let switches: Vec<_> = [
+        "スイッチ",
+        "24ポートスイッチ",
+        "48ポートスイッチ",
+        "PoE スイッチ",
+        "モジュール式スイッチ",
+    ]
+    .iter()
+    .map(|name| label_position(&mut app, &ctx, name, left))
+    .collect();
+    assert!(switches.windows(2).all(|p| p[0].y < p[1].y));
+    click_label(&mut app, &ctx, "種類で探す", left);
+    click_label(&mut app, &ctx, "ストレージ", |p| {
+        p.x < 440. && p.y > 120.
+    });
+    click_label(&mut app, &ctx, "IP ストレージ", left);
+    assert!(
+        matches!(app.tool,Tool::Part(id) if app.catalog.all.get(id).unwrap().drawing.shapes.len()==3)
+    );
+    assert!(app.sheet().empty());
+}
+
+#[test]
+fn narrow_palette_keeps_inventory_name_and_at_least_four_devices_visible() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.prefs.mode = Mode::Physical;
+    let size = vec2(900., 600.);
+    for _ in 0..4 {
+        draw_ui_size(&mut app, &ctx, size, vec![]);
+    }
+    let out = draw_ui_size(&mut app, &ctx, size, vec![]);
+    let list = control(&out, "機器・配線一覧", |p| p.y < 95.);
+    assert!(list.x > 670. && list.x < 865.);
+    for name in [
+        "1GbE",
+        "10GbE",
+        "25GbE",
+        "40GbE",
+        "スイッチ",
+        "24ポートスイッチ",
+        "48ポートスイッチ",
+        "PoE スイッチ",
+    ] {
+        control(&out, name, |p| p.x < 196. && p.y > 95. && p.y < 524.);
+    }
+}
+
+#[test]
+fn custom_icons_are_beside_the_import_controls_and_not_in_the_favorites_menu() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.prefs.mode = Mode::Rough;
+    click_label(&mut app, &ctx, "マイ部品", |p| p.y < 53.);
+    let left = |p: Pos2| p.x < 255. && p.y > 115.;
+    label_position(&mut app, &ctx, "部品を取り込む…", left);
+    label_position(&mut app, &ctx, "SVG アイコンを追加…", left);
+    assert!(app.sheet().empty());
+}
