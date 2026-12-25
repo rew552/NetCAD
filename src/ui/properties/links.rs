@@ -82,7 +82,7 @@ impl App {
                     .on_hover_text("所属リンクを編集")
                     .clicked()
                 {
-                    self.objects(vec![group.id], None);
+                    AfterEdit::inspect(ui, group.id, None, false);
                 }
             });
         }
@@ -103,8 +103,7 @@ impl App {
                     }
                     if let Some(id) = endpoint.target_id() {
                         if ui.link(name).on_hover_text("接続先を選択").clicked() {
-                            self.objects(vec![id], endpoint.port_id());
-                            self.focus_selection();
+                            AfterEdit::inspect(ui, id, endpoint.port_id(), true);
                         }
                     } else {
                         ui.label(name);
@@ -243,11 +242,14 @@ impl App {
             for (mode, label) in [(PathMode::Orthogonal, "直交"), (PathMode::Straight, "直線")]
             {
                 if toggle(ui, label, mode == l.mode, 67.) && mode != l.mode {
-                    self.exec(Command::SetPath {
-                        id: l.id,
-                        mode,
-                        via: vec![],
-                    });
+                    AfterEdit::apply(
+                        ui,
+                        Command::SetPath {
+                            id: l.id,
+                            mode,
+                            via: vec![],
+                        },
+                    );
                 }
             }
         });
@@ -300,11 +302,14 @@ impl App {
             }
             forms::attributes(ui, &mut edit.attrs, None, &[("role", "凡例の説明")]);
             if ui.button("自動配線に戻す").clicked() {
-                self.exec(Command::SetPath {
-                    id: l.id,
-                    mode: PathMode::Orthogonal,
-                    via: vec![],
-                });
+                AfterEdit::apply(
+                    ui,
+                    Command::SetPath {
+                        id: l.id,
+                        mode: PathMode::Orthogonal,
+                        via: vec![],
+                    },
+                );
             }
             if edit.style != Style::default() && ui.link("線の書式を定義に戻す").clicked()
             {

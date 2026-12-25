@@ -276,11 +276,6 @@ impl App {
             });
         }
     }
-    fn select_and_focus(&mut self, id: Id) {
-        self.objects(vec![id], None);
-        self.focus_selection();
-    }
-
     pub(super) fn ancestry(&mut self, ui: &mut Ui, sheet: &Sheet, s: &Shape) {
         if let Some(p) = s.parent.and_then(|id| sheet.shape(id).ok()) {
             ui.horizontal_wrapped(|ui| {
@@ -290,17 +285,20 @@ impl App {
                     .on_hover_text("所属先を選択")
                     .clicked()
                 {
-                    self.select_and_focus(p.id);
+                    AfterEdit::inspect(ui, p.id, None, true);
                 }
                 if ui
                     .small_button("外す")
                     .on_hover_text("位置を保って独立した部品にします")
                     .clicked()
                 {
-                    self.exec(Command::SetParent {
-                        id: s.id,
-                        parent: None,
-                    });
+                    AfterEdit::apply(
+                        ui,
+                        Command::SetParent {
+                            id: s.id,
+                            parent: None,
+                        },
+                    );
                 }
             });
         }
@@ -377,10 +375,13 @@ impl App {
                                     {
                                         any = true;
                                         if menu(ui, &name, "") {
-                                            self.exec(Command::SetParent {
-                                                id: child.id,
-                                                parent: Some(s.id),
-                                            });
+                                            AfterEdit::apply(
+                                                ui,
+                                                Command::SetParent {
+                                                    id: child.id,
+                                                    parent: Some(s.id),
+                                                },
+                                            );
                                         }
                                     }
                                 }
@@ -415,7 +416,7 @@ impl App {
                                 .on_hover_text(item_name(self.edit().doc(), sheet, child))
                                 .clicked()
                             {
-                                self.select_and_focus(child.id);
+                                AfterEdit::inspect(ui, child.id, None, true);
                             }
                         });
                     }
@@ -519,7 +520,7 @@ impl App {
                             .on_hover_text("この接続を選択して編集")
                             .clicked()
                         {
-                            self.select_and_focus(id);
+                            AfterEdit::inspect(ui, id, None, true);
                         }
                     });
                 }

@@ -99,7 +99,7 @@ impl App {
             .on_hover_text("機器を選択")
             .clicked()
         {
-            self.objects(vec![s.id], None);
+            AfterEdit::inspect(ui, s.id, None, false);
         }
         self.connection_list(ui, sheet, s.id, Some(pid));
         let mut ports = s.ports.clone();
@@ -199,7 +199,7 @@ impl App {
                             .on_hover_text(format!("{}  ·  {status}", port.label()))
                             .clicked()
                         {
-                            self.port = Some(port.id);
+                            AfterEdit::inspect(ui, s.id, Some(port.id), false);
                         }
                     }
                 });

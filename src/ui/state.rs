@@ -620,6 +620,7 @@ impl App {
             Target::Port(id, p) => sheet.shape(id).ok()?.port(p).ok()?.name.clone(),
         })
     }
+    #[cfg(any(test, feature = "ui-test"))]
     pub fn set_text(&mut self, text: String) -> bool {
         self.target().is_some_and(|t| self.set_label(t, text))
     }

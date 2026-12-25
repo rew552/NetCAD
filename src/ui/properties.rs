@@ -1,5 +1,6 @@
 use super::*;
 use actions::{shape_name, side_name};
+use forms::AfterEdit;
 use widgets::*;
 pub(super) mod forms;
 pub(super) mod links;
@@ -57,9 +58,10 @@ impl App {
         let doc = self.edit().snapshot();
         let sheet = &doc.sheets[self.index()];
         let id = self.single();
+        let target = self.target();
         let selection = self.selection.clone();
         let has_lock = selection.ids().iter().any(|id| sheet.locked(*id));
-        let name = match self.target() {
+        let name = match target {
             Some(Target::Cell(at)) => {
                 let range = self.selection.range().unwrap();
                 if range.w == 1 && range.h == 1 {
@@ -89,7 +91,7 @@ impl App {
         };
         let link = id.and_then(|id| sheet.link(id).ok());
         ui.horizontal(|ui| {
-            let title = match self.target() {
+            let title = match target {
                 Some(Target::Port(..)) => "ポートを編集",
                 Some(Target::Cell(_)) => "セルを編集",
                 _ if link.is_some() => "配線を編集",
@@ -156,10 +158,13 @@ impl App {
                         })
                         .clicked()
                     {
-                        self.exec(Command::SetLocked {
-                            ids: selection.ids().to_vec(),
-                            value: !has_lock,
-                        });
+                        AfterEdit::apply(
+                            ui,
+                            Command::SetLocked {
+                                ids: selection.ids().to_vec(),
+                                value: !has_lock,
+                            },
+                        );
                     }
                 });
             }
@@ -198,7 +203,7 @@ impl App {
                             self.ancestry(ui, sheet, object);
                         }
                         if link.is_none()
-                            && let Some(t) = self.target()
+                            && let Some(t) = target
                             && let Some(text) = self.label(t)
                         {
                             let definition = id
@@ -216,10 +221,15 @@ impl App {
                                 .on_hover_text(title);
                             if let Some(next) =
                                 forms::field(ui, "", &text, cells || text.contains('\n'))
+                                && !self.set_label(t, next)
                             {
-                                self.set_text(next);
+                                return;
                             }
                         }
+                        // A blur may just have renamed (and resized) the object.
+                        // Use that version for any other edits from this click.
+                        let doc = self.edit().snapshot();
+                        let sheet = &doc.sheets[self.index()];
                         if let Some(id) = id {
                             if let Ok(s) = sheet.shape(id) {
                                 self.shape_fields(ui, s, &doc);
@@ -342,10 +352,13 @@ impl App {
                 numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
                 numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
                 if r != s.bounds {
-                    self.exec(Command::Resize {
-                        id: s.id,
-                        bounds: r,
-                    });
+                    AfterEdit::apply(
+                        ui,
+                        Command::Resize {
+                            id: s.id,
+                            bounds: r,
+                        },
+                    );
                 }
             },
         );

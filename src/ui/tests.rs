@@ -979,6 +979,86 @@ fn enter_property_text(app: &mut App, ctx: &Context, value: &str) {
     assert!(app.view.inline.is_none());
 }
 
+fn edit_device_name(host_selected: bool, text: &str) -> (App, Context, Id, Id) {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    let mut host = Shape::new(Kind::Device, "Host-01", rect(3, 3, 20, 17));
+    host.container = true;
+    let mut nic = Shape::new(Kind::Device, "NIC-01", rect(4, 8, 8, 3));
+    nic.parent = Some(host.id);
+    let (parent, child) = (host.id, nic.id);
+    assert!(app.batch(vec![
+        Command::AddShape { shape: host },
+        Command::AddShape { shape: nic },
+    ]));
+    app.objects(vec![if host_selected { parent } else { child }], None);
+    let name = label_position(&mut app, &ctx, "名前", |p| p.x > 1100.);
+    click(&mut app, &ctx, name + vec2(0., 26.));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::A, eg::Modifiers::COMMAND)],
+    );
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text(text.into())]);
+    assert!(ctx.wants_keyboard_input());
+    (app, ctx, parent, child)
+}
+
+#[test]
+fn inspector_parent_navigation_commits_the_name_to_the_child() {
+    let (mut app, ctx, host, nic) = edit_device_name(false, "管理 LAN");
+    click_label(&mut app, &ctx, "Host-01", |p| p.x > 1100.);
+    assert_eq!(app.single(), Some(host));
+    assert_eq!(app.sheet().shape(host).unwrap().name, "Host-01");
+    assert_eq!(app.sheet().shape(nic).unwrap().name, "管理 LAN");
+}
+
+#[test]
+fn inspector_lock_and_header_change_preserve_the_pending_name() {
+    for (parent, button) in [(false, "ロック"), (true, "見出しの上")] {
+        let (mut app, ctx, host, nic) = edit_device_name(parent, "監視");
+        click_label(&mut app, &ctx, button, |p| p.x > 1100.);
+        let s = app.sheet().shape(if parent { host } else { nic }).unwrap();
+        assert_eq!(s.name, "監視", "{button}");
+        assert_eq!(s.heading_bottom, parent);
+        assert_eq!(s.locked, !parent);
+    }
+}
+
+#[test]
+fn inspector_does_not_leave_or_lock_a_child_with_an_invalid_name() {
+    for button in ["Host-01", "ロック"] {
+        let (mut app, ctx, host, nic) = edit_device_name(false, &"x".repeat(32768));
+        click_label(&mut app, &ctx, button, |p| p.x > 1100.);
+        assert_eq!(app.single(), Some(nic));
+        assert!(!app.sheet().shape(nic).unwrap().locked);
+        assert_eq!(app.sheet().shape(host).unwrap().name, "Host-01");
+        assert!(ctx.wants_keyboard_input());
+    }
+}
+
+#[test]
+fn inspector_changes_path_without_undoing_a_vlan_edit() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.switch_mode(&ctx, Mode::Logical);
+    app.connect(
+        Endpoint::free(3, 2),
+        Endpoint::free(9, 1),
+        PathMode::Orthogonal,
+    );
+    let label = label_position(&mut app, &ctx, "VLAN ID", |p| p.x > 1100.);
+    click(&mut app, &ctx, label + vec2(67., 0.));
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("100".into())]);
+    click_label(&mut app, &ctx, "直線", |p| p.x > 1100.);
+    let wire = &app.sheet().links[0];
+    assert_eq!(wire.attrs["vlan"], "100");
+    assert_eq!(wire.mode, PathMode::Straight);
+    assert_eq!(wire.route.points, [pt(3, 2), pt(9, 1)]);
+}
+
 fn close_window(app: &mut App, ctx: &Context) {
     let mut input = eg::RawInput {
         screen_rect: Some(eg::Rect::from_min_size(Pos2::ZERO, vec2(1450., 900.))),

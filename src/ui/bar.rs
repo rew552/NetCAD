@@ -478,7 +478,7 @@ impl App {
                                 .clicked()
                             {
                                 ui.close();
-                                AfterEdit::sheet(ui, Command::SelectSheet { id: sheet.id });
+                                AfterEdit::apply(ui, Command::SelectSheet { id: sheet.id });
                             }
                         }
                     });
@@ -537,7 +537,7 @@ impl App {
                                     );
                                 }
                                 if r.clicked() {
-                                    AfterEdit::sheet(ui, Command::SelectSheet { id: s.id });
+                                    AfterEdit::apply(ui, Command::SelectSheet { id: s.id });
                                 }
                                 // The previous click can have landed in a different panel.
                                 if active && r.double_clicked() {
@@ -548,10 +548,10 @@ impl App {
                                         AfterEdit::RenameSheet(s.id, s.name.clone()).queue(ui);
                                     }
                                     if menu(ui, "複製", "") {
-                                        AfterEdit::sheet(ui, Command::DuplicateSheet { id: s.id });
+                                        AfterEdit::apply(ui, Command::DuplicateSheet { id: s.id });
                                     }
                                     if i > 0 && menu(ui, "左へ移動", "") {
-                                        AfterEdit::sheet(
+                                        AfterEdit::apply(
                                             ui,
                                             Command::ReorderSheet {
                                                 id: s.id,
@@ -560,7 +560,7 @@ impl App {
                                         );
                                     }
                                     if i + 1 < doc.sheets.len() && menu(ui, "右へ移動", "") {
-                                        AfterEdit::sheet(
+                                        AfterEdit::apply(
                                             ui,
                                             Command::ReorderSheet {
                                                 id: s.id,
@@ -569,7 +569,7 @@ impl App {
                                         );
                                     }
                                     if menu(ui, "削除", "") {
-                                        AfterEdit::sheet(
+                                        AfterEdit::apply(
                                             ui,
                                             Command::DeleteSheet {
                                                 id: s.id,

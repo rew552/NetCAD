@@ -7,8 +7,8 @@ struct Draft {
     composing: bool,
 }
 
-// The header and sheet tabs run before the inspector. Keep its original
-// selection alive until the field has committed, including single-frame clicks.
+// A click can blur a field and trigger another action in the same frame.
+// Commit to the original target before navigating or applying a command.
 #[derive(Clone)]
 pub(in crate::ui) enum AfterEdit {
     Save(bool),
@@ -16,7 +16,12 @@ pub(in crate::ui) enum AfterEdit {
     Recovery,
     Request(Next),
     Export(&'static str),
-    Sheet(Box<Command>),
+    Apply(Box<Command>),
+    Inspect {
+        id: Id,
+        port: Option<Id>,
+        reveal: bool,
+    },
     RenameSheet(Id, String),
     SearchResult {
         id: Option<Id>,
@@ -32,8 +37,12 @@ pub(in crate::ui) enum AfterEdit {
 }
 
 impl AfterEdit {
-    pub(in crate::ui) fn sheet(ui: &Ui, command: Command) {
-        Self::Sheet(Box::new(command)).queue(ui);
+    pub(in crate::ui) fn apply(ui: &Ui, command: Command) {
+        Self::Apply(Box::new(command)).queue(ui);
+    }
+
+    pub(super) fn inspect(ui: &Ui, id: Id, port: Option<Id>, reveal: bool) {
+        Self::Inspect { id, port, reveal }.queue(ui);
     }
 
     pub(in crate::ui) fn queue(self, ui: &Ui) {
@@ -245,8 +254,14 @@ impl App {
             }
             AfterEdit::Request(next) => self.request(next),
             AfterEdit::Export(ext) => self.export(ctx, ext),
-            AfterEdit::Sheet(command) => {
+            AfterEdit::Apply(command) => {
                 self.exec(*command);
+            }
+            AfterEdit::Inspect { id, port, reveal } => {
+                self.objects(vec![id], port);
+                if reveal {
+                    self.focus_selection();
+                }
             }
             AfterEdit::RenameSheet(id, name) => self.modal(Dialog::Rename(id, name)),
             AfterEdit::SearchResult { id, port, at } => {
