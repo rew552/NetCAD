@@ -2304,6 +2304,9 @@ fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
             "管理系  VLAN 100"
         );
     }
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("VLAN.ncad");
+    app.ws.save_as(&file, None).unwrap();
     let rhs = label_position(&mut app, &ctx, "VLAN ID", |p| p.x > 1100.);
     click(&mut app, &ctx, rhs + vec2(63., 0.));
     draw_ui(
@@ -2312,10 +2315,14 @@ fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
         vec![
             pressed(eg::Key::A, eg::Modifiers::COMMAND),
             eg::Event::Text("200".into()),
-            pressed(eg::Key::Enter, Default::default()),
         ],
     );
-    draw_ui(&mut app, &ctx, vec![]);
+    click_label(&mut app, &ctx, "保存", |p| p.y < 50.);
+    assert!(!app.ws.dirty());
+    assert_eq!(
+        storage::read(&file).unwrap().0.sheets[0].links[1].attrs["vlan"],
+        "200"
+    );
     let doc = app.edit().doc();
     assert_eq!(
         render::link_label(doc, &app.sheet().links[0]),

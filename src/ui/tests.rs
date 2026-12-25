@@ -1029,6 +1029,97 @@ fn keyboard_save_commits_property_draft_to_the_file() {
 }
 
 #[test]
+fn property_buttons_save_once_and_prompt_before_replacing_the_drawing() {
+    let mut app = App::default();
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("図面.ncad");
+    app.ws.save_as(&file, None).unwrap();
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, "上流回線");
+    click_label(&mut app, &ctx, "保存", |p| p.y < 50.);
+    assert!(!app.ws.dirty());
+    assert_eq!(
+        storage::read(&file).unwrap().0.sheets[0]
+            .cell(pt(0, 0))
+            .unwrap()
+            .text,
+        "上流回線"
+    );
+
+    app.cell(pt(0, 1), false);
+    enter_property_text(&mut app, &ctx, "下流回線");
+    let pos = label_position(&mut app, &ctx, "新規", |p| p.y < 50.);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            eg::Event::PointerMoved(pos),
+            pointer(pos, true),
+            pointer(pos, false),
+        ],
+    );
+    assert!(matches!(app.dialog, Some(Dialog::Unsaved(Next::Blank))));
+    assert_eq!(app.sheet().cell(pt(0, 1)).unwrap().text, "下流回線");
+}
+
+#[test]
+fn property_buttons_keep_the_old_sheet_until_the_draft_is_valid() {
+    let mut app = App::default();
+    app.add_sheet();
+    app.sheet_step(-1);
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, &"x".repeat(32768));
+    click_label(&mut app, &ctx, "Sheet2", |p| p.y > 790.);
+    assert_eq!(app.index(), 0);
+    assert!(ctx.wants_keyboard_input());
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Backspace, eg::Modifiers::NONE)],
+    );
+    click_label(&mut app, &ctx, "Sheet2", |p| p.y > 790.);
+    assert_eq!(app.index(), 1);
+    assert_eq!(
+        app.edit().doc().sheets[0]
+            .cell(pt(0, 0))
+            .unwrap()
+            .text
+            .len(),
+        32767
+    );
+}
+
+#[test]
+fn property_buttons_do_not_discard_ime_preedit() {
+    use eg::{Event::Ime, ImeEvent::*};
+    let mut app = App::default();
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, "");
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Ime(Enabled), Ime(Preedit("かいせん".into()))],
+    );
+    click_label(&mut app, &ctx, "新規", |p| p.y < 50.);
+    assert!(ctx.wants_keyboard_input() && app.dialog.is_none() && !app.ws.dirty());
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Ime(Preedit(String::new())),
+            Ime(Commit("回線".into())),
+            Ime(Disabled),
+        ],
+    );
+    click_label(&mut app, &ctx, "＋", |p| p.y > 790. && p.x < 100.);
+    assert_eq!(app.index(), 1);
+    assert_eq!(
+        app.edit().doc().sheets[0].cell(pt(0, 0)).unwrap().text,
+        "回線"
+    );
+}
+
+#[test]
 fn preedit_in_a_property_blocks_close_until_commit_and_drop_offers_to_save() {
     use eg::{Event::Ime, ImeEvent::*};
     let mut app = App::default();

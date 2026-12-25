@@ -7,11 +7,31 @@ struct Draft {
     composing: bool,
 }
 
-// Hand off the file operation only after the field's normal property command
-// has run. The form owns the draft until that command succeeds.
+// The header and sheet tabs run before the inspector. Keep its original
+// selection alive until the field has committed, including single-frame clicks.
+#[derive(Clone)]
+pub(in crate::ui) enum AfterEdit {
+    Save(bool),
+    Open,
+    Request(Next),
+    Export(&'static str),
+    SelectSheet(Id),
+    AddSheet,
+    ToggleInspector,
+    Mode(Mode),
+    History(bool),
+    Legend,
+}
+
+impl AfterEdit {
+    pub(in crate::ui) fn queue(self, ui: &Ui) {
+        ui.data_mut(|d| d.get_temp_mut_or_default::<Finish>(finish_id()).action = Some(self));
+    }
+}
+
 #[derive(Clone, Default)]
 struct Finish {
-    save: Option<bool>,
+    action: Option<AfterEdit>,
     draft: Option<(eg::Id, Draft)>,
 }
 
@@ -120,8 +140,26 @@ impl App {
             ctx.memory_mut(|m| m.request_focus(id));
             return false;
         }
-        if let Some(as_new) = finish.save {
-            self.save(as_new);
+        if let Some(action) = finish.action
+            && self.dialog.is_none()
+        {
+            match action {
+                AfterEdit::Save(as_new) => {
+                    self.save(as_new);
+                }
+                AfterEdit::Open => self.open_dialog(),
+                AfterEdit::Request(next) => self.request(next),
+                AfterEdit::Export(ext) => self.export(ctx, ext),
+                AfterEdit::SelectSheet(id) => {
+                    self.exec(Command::SelectSheet { id });
+                }
+                AfterEdit::AddSheet => self.add_sheet(),
+                AfterEdit::ToggleInspector => self.prefs.right ^= true,
+                AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
+                AfterEdit::History(redo) => self.history(redo),
+                AfterEdit::Legend => self.legend_dialog(None, false),
+            }
+            ctx.request_repaint();
         }
         true
     }
@@ -247,7 +285,8 @@ fn choice_field(
         }
         return None;
     }
-    let finish = (focused || response.lost_focus()) && (save.is_some() || leaving);
+    let finish = (focused || response.lost_focus())
+        && (save.is_some() || leaving || ui.data(|d| d.get_temp::<Finish>(finish_id()).is_some()));
     if finish {
         let draft = (composing || value != base).then(|| {
             (
@@ -258,7 +297,13 @@ fn choice_field(
                 },
             )
         });
-        ui.data_mut(|d| d.insert_temp(finish_id(), Finish { save, draft }));
+        ui.data_mut(|d| {
+            let pending = d.get_temp_mut_or_default::<Finish>(finish_id());
+            if let Some(as_new) = save {
+                pending.action = Some(AfterEdit::Save(as_new));
+            }
+            pending.draft = draft;
+        });
     }
     if composing && (response.lost_focus() || finish) {
         response.request_focus();

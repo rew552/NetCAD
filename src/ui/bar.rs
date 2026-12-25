@@ -1,5 +1,6 @@
 use super::*;
 use actions::shape_name;
+use properties::forms::AfterEdit;
 use widgets::*;
 fn more(ui: &mut Ui, accent: bool, content: impl FnOnce(&mut Ui)) -> (eg::Response, bool) {
     let (r, res) = ui.allocate_exact_size(vec2(24., 30.), eg::Sense::click());
@@ -92,7 +93,7 @@ impl App {
                 }
                 ui.separator();
                 if menu(ui, "終了", "Ctrl+W / ⌘Q") {
-                    self.request(Next::Quit);
+                    AfterEdit::Request(Next::Quit).queue(ui);
                 }
             })
             .response
@@ -110,7 +111,7 @@ impl App {
                     self.prefs.mode == mode,
                     if wide { w } else { w - 8. },
                 ) {
-                    self.switch_mode(ui.ctx(), mode);
+                    AfterEdit::Mode(mode).queue(ui);
                 }
             }
             divider(ui);
@@ -163,7 +164,7 @@ impl App {
                     ui.set_min_width(160.);
                     for (label, ext) in [("PNG を出力…", "png"), ("SVG を出力…", "svg")] {
                         if menu(ui, label, ext) {
-                            self.export(ui.ctx(), ext);
+                            AfterEdit::Export(ext).queue(ui);
                         }
                     }
                 })
@@ -209,12 +210,12 @@ impl App {
                     .on_hover_text("全シートを編集可能な XLSX に出力")
                     .clicked()
                 {
-                    self.export(ui.ctx(), "xlsx");
+                    AfterEdit::Export("xlsx").queue(ui);
                 }
                 ui.add_space(8.);
                 more(ui, false, |ui| {
                     if menu(ui, "名前を付けて保存…", "F12 / Ctrl+Shift+S") {
-                        self.save(true);
+                        AfterEdit::Save(true).queue(ui);
                     }
                 })
                 .0
@@ -228,7 +229,7 @@ impl App {
                 )
                 .clicked()
                 {
-                    self.save(false);
+                    AfterEdit::Save(false).queue(ui);
                 }
                 ui.add_space(5.);
                 // Suspending a live IME selection would leave its phonetic
@@ -272,7 +273,7 @@ impl App {
                 )
                 .clicked()
                 {
-                    self.open_dialog();
+                    AfterEdit::Open.queue(ui);
                 }
                 ui.add_space(4.);
                 let new = if width < 990. {
@@ -281,7 +282,7 @@ impl App {
                     button(ui, Mark::New, "新規", "新規作成  ⌘N / Ctrl+N", false).clicked()
                 };
                 if new {
-                    self.request(Next::Blank);
+                    AfterEdit::Request(Next::Blank).queue(ui);
                 }
             });
         });
@@ -306,7 +307,7 @@ impl App {
             ] {
                 ui.add_enabled_ui(enabled, |ui| {
                     if button(ui, mark, "", hint, false).clicked() {
-                        self.history(redo)
+                        AfterEdit::History(redo).queue(ui);
                     }
                 });
             }
@@ -349,7 +350,7 @@ impl App {
             )
             .clicked()
             {
-                self.legend_dialog(None, false);
+                AfterEdit::Legend.queue(ui);
             }
             divider(ui);
             let style = self.current_style();
@@ -429,7 +430,7 @@ impl App {
                 ui.add_space(9.);
                 if button(ui, Mark::Right, "", "プロパティ  Ctrl+1", self.prefs.right).clicked()
                 {
-                    self.prefs.right ^= true;
+                    AfterEdit::ToggleInspector.queue(ui);
                 }
                 let searching = self.prefs.left && self.lib.panel == Panel::Objects;
                 if button(
@@ -465,7 +466,7 @@ impl App {
                 .on_hover_text("シートを追加  Shift+F11")
                 .clicked()
             {
-                self.add_sheet();
+                AfterEdit::AddSheet.queue(ui);
             }
             let doc = self.edit().snapshot();
             if doc.sheets.len() > 3 {
@@ -477,7 +478,7 @@ impl App {
                                 .clicked()
                             {
                                 ui.close();
-                                self.exec(Command::SelectSheet { id: sheet.id });
+                                AfterEdit::SelectSheet(sheet.id).queue(ui);
                             }
                         }
                     });
@@ -536,7 +537,7 @@ impl App {
                                     );
                                 }
                                 if r.clicked() {
-                                    self.exec(Command::SelectSheet { id: s.id });
+                                    AfterEdit::SelectSheet(s.id).queue(ui);
                                 }
                                 // The previous click can have landed in a different panel.
                                 if active && r.double_clicked() {
