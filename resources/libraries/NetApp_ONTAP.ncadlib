@@ -272,9 +272,9 @@
         "id": "49a79752-6796-5573-81aa-a536de765258", "name": "ディスクシェルフ",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","kind": "device","name": "Shelf 01","bounds": {"x": 0,"y": 0,"w": 24,"h": 12},"style": {"stroke": "#6A5479","fill": "#F8F4FA"},"icon": "shelf","container": true},
-        {"id": "fd59bbb5-9565-53dc-a4cd-563728b9fe67","kind": "device","name": "IOM A","bounds": {"x": 1,"y": 3,"w": 10,"h": 8},"style": {"stroke": "#136A77","fill": "#EAF7F7"},"depths": [3,3,0,0],"ports": [{"id": "af615888-8a54-5c6d-bb1c-7f93b96a54c9","name": "1","side": "top","row": 1},{"id": "d915ca93-5fc7-5704-bdfa-29e6f8a3a38b","name": "2","side": "top","row": 1},{"id": "22f7bbc2-3d20-5bfe-93ad-827a7fb68a16","name": "3","side": "bottom","row": 2},{"id": "5e1ca8ae-f150-5b06-8774-3794f0d4bbc6","name": "4","side": "bottom","row": 2}],"parent": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","part": "9affd6a8-68d3-56ce-a243-df19e11c99e9"},
-        {"id": "e6989bf8-9db7-5e96-b72c-3433393d335a","kind": "device","name": "IOM B","bounds": {"x": 13,"y": 3,"w": 10,"h": 8},"style": {"stroke": "#8056A1","fill": "#F6F0FD"},"depths": [3,3,0,0],"ports": [{"id": "087fb296-fb95-55ca-9d50-ece8b849a388","name": "1","side": "top","row": 1},{"id": "74b103a4-3258-53ec-a4a2-268871a91598","name": "2","side": "top","row": 1},{"id": "115994de-4ae4-5d2f-97c7-46fc31b30d5b","name": "3","side": "bottom","row": 2},{"id": "83c70153-c747-5a38-a58a-32900030d5b0","name": "4","side": "bottom","row": 2}],"parent": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","part": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd"}
+        {"id": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","kind": "device","name": "Shelf 01","bounds": {"x": 0,"y": 0,"w": 11,"h": 12},"style": {"stroke": "#6A5479","fill": "#F8F4FA"},"icon": "shelf","container": true},
+        {"id": "fd59bbb5-9565-53dc-a4cd-563728b9fe67","kind": "device","name": "IOM A","bounds": {"x": 1,"y": 3,"w": 4,"h": 8},"style": {"stroke": "#136A77","fill": "#EAF7F7"},"depths": [3,3,0,0],"ports": [{"id": "af615888-8a54-5c6d-bb1c-7f93b96a54c9","name": "1","side": "top","row": 1},{"id": "d915ca93-5fc7-5704-bdfa-29e6f8a3a38b","name": "2","side": "top","row": 1},{"id": "22f7bbc2-3d20-5bfe-93ad-827a7fb68a16","name": "3","side": "bottom","row": 2},{"id": "5e1ca8ae-f150-5b06-8774-3794f0d4bbc6","name": "4","side": "bottom","row": 2}],"parent": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","part": "9affd6a8-68d3-56ce-a243-df19e11c99e9"},
+        {"id": "e6989bf8-9db7-5e96-b72c-3433393d335a","kind": "device","name": "IOM B","bounds": {"x": 6,"y": 3,"w": 4,"h": 8},"style": {"stroke": "#8056A1","fill": "#F6F0FD"},"depths": [3,3,0,0],"ports": [{"id": "087fb296-fb95-55ca-9d50-ece8b849a388","name": "1","side": "top","row": 1},{"id": "74b103a4-3258-53ec-a4a2-268871a91598","name": "2","side": "top","row": 1},{"id": "115994de-4ae4-5d2f-97c7-46fc31b30d5b","name": "3","side": "bottom","row": 2},{"id": "83c70153-c747-5a38-a58a-32900030d5b0","name": "4","side": "bottom","row": 2}],"parent": "5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","part": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd"}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["5a69b8ce-ca88-5c77-9f07-e9a2c68c0a49","fd59bbb5-9565-53dc-a4cd-563728b9fe67","e6989bf8-9db7-5e96-b72c-3433393d335a"]
@@ -344,7 +344,7 @@
         "id": "9affd6a8-68d3-56ce-a243-df19e11c99e9", "name": "IOM A",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "f701aeea-3657-54fb-9679-52c554452a0e","kind": "device","name": "IOM A","bounds": {"x": 0,"y": 0,"w": 10,"h": 8},"style": {"stroke": "#136A77","fill": "#EAF7F7"},"depths": [3,3,0,0],"ports": [{"id": "fc99037e-9524-5952-8b3e-66e248a4f8e7","name": "1","side": "top","row": 1},{"id": "9c93865e-4e26-5b2c-b0b4-b2b1a6c996a1","name": "2","side": "top","row": 1},{"id": "be29d814-3f9e-547f-9bf9-c31b79cb9d86","name": "3","side": "bottom","row": 2},{"id": "b22eaeaa-e6c2-5285-acf6-f055e0d13442","name": "4","side": "bottom","row": 2}]}
+        {"id": "f701aeea-3657-54fb-9679-52c554452a0e","kind": "device","name": "IOM A","bounds": {"x": 0,"y": 0,"w": 4,"h": 8},"style": {"stroke": "#136A77","fill": "#EAF7F7"},"depths": [3,3,0,0],"ports": [{"id": "fc99037e-9524-5952-8b3e-66e248a4f8e7","name": "1","side": "top","row": 1},{"id": "9c93865e-4e26-5b2c-b0b4-b2b1a6c996a1","name": "2","side": "top","row": 1},{"id": "be29d814-3f9e-547f-9bf9-c31b79cb9d86","name": "3","side": "bottom","row": 2},{"id": "b22eaeaa-e6c2-5285-acf6-f055e0d13442","name": "4","side": "bottom","row": 2}]}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["f701aeea-3657-54fb-9679-52c554452a0e"]
@@ -358,7 +358,7 @@
         "id": "ef65ae8f-af90-583a-9b70-e1f7f59b4afd", "name": "IOM B",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "8d31197c-d180-59eb-9741-4b1bc269846a","kind": "device","name": "IOM B","bounds": {"x": 0,"y": 0,"w": 10,"h": 8},"style": {"stroke": "#8056A1","fill": "#F6F0FD"},"depths": [3,3,0,0],"ports": [{"id": "35925e45-630b-53c8-a59b-f8bdb4f155d7","name": "1","side": "top","row": 1},{"id": "e6fc3ea5-3170-593c-8b78-f0da4a4ea2e6","name": "2","side": "top","row": 1},{"id": "abc1901f-4c1b-53eb-9133-3825435fb6f6","name": "3","side": "bottom","row": 2},{"id": "0ea03a2d-9560-5938-9dd4-18764352dd46","name": "4","side": "bottom","row": 2}]}
+        {"id": "8d31197c-d180-59eb-9741-4b1bc269846a","kind": "device","name": "IOM B","bounds": {"x": 0,"y": 0,"w": 4,"h": 8},"style": {"stroke": "#8056A1","fill": "#F6F0FD"},"depths": [3,3,0,0],"ports": [{"id": "35925e45-630b-53c8-a59b-f8bdb4f155d7","name": "1","side": "top","row": 1},{"id": "e6fc3ea5-3170-593c-8b78-f0da4a4ea2e6","name": "2","side": "top","row": 1},{"id": "abc1901f-4c1b-53eb-9133-3825435fb6f6","name": "3","side": "bottom","row": 2},{"id": "0ea03a2d-9560-5938-9dd4-18764352dd46","name": "4","side": "bottom","row": 2}]}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["8d31197c-d180-59eb-9741-4b1bc269846a"]

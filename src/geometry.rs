@@ -186,7 +186,14 @@ impl Shape {
                 } else {
                     0
                 };
-                let center_width = 6.max(label_width + icon);
+                // A title and two ports fit in four cells. Keep room for
+                // side ports, an icon or the heading of an enclosure.
+                let base = if !self.container && icon == 0 && n[2] == 0 && n[3] == 0 {
+                    4
+                } else {
+                    6
+                };
+                let center_width = base.max(label_width + icon);
                 pt(
                     (n[0].max(n[1]) * 2).max(l + r + center_width),
                     t + b

@@ -18,6 +18,128 @@ fn place(e: &mut Editor, part: &Part, at: Point, parent: Option<Id>) -> Id {
 }
 
 #[test]
+fn compact_cards_match_port_pitch_face_out_and_fill_a_row_before_growing_the_host() {
+    let lib = Library::standard().unwrap();
+    for bottom in [true, false] {
+        let mut e = Editor::new();
+        let mut host = Shape::new(Kind::Device, "SV-01", rect(2, 4, 16, 11));
+        host.container = true;
+        host.heading_bottom = bottom;
+        let id = host.id;
+        e.apply(&[Command::AddShape {
+            shape: host.clone(),
+        }])
+        .unwrap();
+        let y = host.content_area().y + 1;
+        for (i, name) in ["NIC", "HBA", "NIC"].into_iter().enumerate() {
+            let p = named(&lib, name);
+            let card = place(&mut e, p, Point::default(), Some(id));
+            let s = e.sheet().shape(card).unwrap();
+            assert_eq!(s.bounds, rect(3 + 5 * i as i32, y, 4, 5));
+            assert_eq!(s.name, ["NIC 1", "HBA 1", "NIC 2"][i]);
+            assert_eq!(s.bounds.w, s.ports.len() as i32 * 2);
+            let face = if bottom { Side::Top } else { Side::Bottom };
+            assert!(s.port_layout().iter().all(|p| p.side == face));
+            assert_eq!(e.sheet().shape(id).unwrap().bounds, host.bounds);
+        }
+        let before = e.snapshot();
+        let next = place(&mut e, named(&lib, "NIC"), Point::default(), Some(id));
+        assert_eq!(e.sheet().shape(next).unwrap().bounds, rect(3, y + 6, 4, 5));
+        assert!(
+            e.sheet()
+                .shape(id)
+                .unwrap()
+                .content_area()
+                .encloses(e.sheet().shape(next).unwrap().bounds)
+        );
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
+fn new_card_uses_the_empty_slot_without_covering_a_cable_or_moving_existing_equipment() {
+    let lib = Library::standard().unwrap();
+    let mut e = Editor::new();
+    let mut host = Shape::new(Kind::Device, "SV-01", rect(2, 3, 16, 9));
+    host.container = true;
+    let id = host.id;
+    let mut fixed = Shape::new(Kind::Device, "予約", rect(12, 6, 5, 5));
+    fixed.parent = Some(id);
+    fixed.locked = true;
+    let wire = Link::new(Endpoint::free(5, 6), Endpoint::free(5, 15));
+    e.apply(&[
+        Command::AddShape {
+            shape: host.clone(),
+        },
+        Command::AddShape {
+            shape: fixed.clone(),
+        },
+        Command::AddLink { link: wire },
+    ])
+    .unwrap();
+    let links = e.sheet().links.clone();
+    let card = place(&mut e, named(&lib, "NIC"), Point::default(), Some(id));
+    let part = e.sheet().shape(card).unwrap();
+    assert_eq!(part.bounds.y, 6);
+    assert!(part.bounds.x > 5 && part.bounds.right() < 12);
+    assert_eq!(e.sheet().shape(fixed.id).unwrap(), &fixed);
+    assert_eq!(e.sheet().links, links);
+    assert_eq!(e.sheet().shape(id).unwrap().bounds, host.bounds);
+    let mut ps = part.ports.clone();
+    let old = ps[0].id;
+    ps[0].name = "Ethernet1/2/123".to_owned();
+    e.apply(&[Command::SetPorts {
+        shape: card,
+        ports: ps,
+        confirm: false,
+    }])
+    .unwrap();
+    let s = e.sheet().shape(card).unwrap();
+    assert!(s.bounds.h > 5);
+    assert_eq!(s.ports[0].id, old);
+}
+
+#[test]
+fn a_card_can_make_room_next_to_a_wire_that_runs_through_the_entire_slot() {
+    let lib = Library::standard().unwrap();
+    let mut e = Editor::new();
+    let mut host = Shape::new(Kind::Device, "SV-01", rect(2, 3, 6, 9));
+    host.container = true;
+    let id = host.id;
+    e.apply(&[
+        Command::AddShape { shape: host },
+        Command::AddLink {
+            link: Link::new(Endpoint::free(4, 6), Endpoint::free(4, 70)),
+        },
+    ])
+    .unwrap();
+    assert_eq!(e.sheet().links[0].route.points[0], pt(4, 6));
+    let card = place(&mut e, named(&lib, "NIC"), Point::default(), Some(id));
+    assert_eq!(e.sheet().shape(card).unwrap().bounds, rect(5, 6, 4, 5));
+    assert_eq!(e.sheet().shape(id).unwrap().bounds, rect(2, 3, 8, 9));
+}
+
+#[test]
+fn server_card_template_and_individual_modules_have_matching_compact_dimensions() {
+    let lib = Library::standard().unwrap();
+    let p = named(&lib, "NIC・HBA 搭載サーバー");
+    let root = &p.drawing.shapes[0];
+    for (s, name) in
+        p.drawing.shapes[1..]
+            .iter()
+            .zip(["NIC", "HBA", "電源ユニット", "電源ユニット"])
+    {
+        let q = named(&lib, name);
+        assert_eq!(s.bounds.w, q.bounds().w);
+        assert_eq!(s.bounds.h, q.bounds().h);
+        assert_eq!(s.bounds.w, s.min_size(None).x);
+        assert!(root.content_area().encloses(s.bounds));
+    }
+    assert_eq!(p.bounds().w, 21);
+}
+
+#[test]
 fn all_bundled_parts_can_be_placed_and_saved_independently() {
     let lib = parts::Bundled::load().unwrap().all;
     assert_eq!(lib, Library::decode(&lib.encode().unwrap()).unwrap());

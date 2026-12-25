@@ -244,7 +244,7 @@
         "id": "f900133a-dee9-564e-986b-06765b55a016", "name": "HBA",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "544d3850-6686-5abc-9f21-c00bdfa423b2","kind": "device","name": "HBA 1","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#475A78","fill": "#F3F6FA"},"depths": [0,3,0,0],"ports": [{"id": "f0339940-51f8-58c3-8b9d-0d1a3569cffc","name": "FC1","side": "bottom","row": 2},{"id": "3109f7c2-9fec-5195-a581-ed126c73bd7b","name": "FC2","side": "bottom","row": 2}]}
+        {"id": "544d3850-6686-5abc-9f21-c00bdfa423b2","kind": "device","name": "HBA 1","bounds": {"x": 0,"y": 0,"w": 4,"h": 5},"style": {"stroke": "#475A78","fill": "#F3F6FA"},"depths": [0,3,0,0],"ports": [{"id": "f0339940-51f8-58c3-8b9d-0d1a3569cffc","name": "FC1","side": "bottom","row": 2},{"id": "3109f7c2-9fec-5195-a581-ed126c73bd7b","name": "FC2","side": "bottom","row": 2}]}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["544d3850-6686-5abc-9f21-c00bdfa423b2"]

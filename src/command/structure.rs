@@ -259,7 +259,11 @@ impl Sheet {
                 .find(|s| s.id == owner && s.kind == Kind::Device)
                 .ok_or_else(|| Error::invalid("追加先の機器を選択してください"))?;
             p.container = true;
-            let pos = self.next_slot(owner)?;
+            let child = self.shape(id)?;
+            let mut pos = self.next_slot(owner)?;
+            if !child.ports.is_empty() && !child.container {
+                pos = self.card_slot(owner, child.bounds, pos)?;
+            }
             let delta = pos.delta(self.shape(id)?.bounds.origin());
             self.translate(&[id], delta)?;
         }
@@ -284,6 +288,68 @@ impl Sheet {
             .max()
             .unwrap_or(area.y);
         Ok(pt(area.x + 1, bottom + 1))
+    }
+
+    // Try the free intervals in each row, left to right. Include the
+    // outlines themselves so adjacent ports have a one-cell wiring gap.
+    fn card_slot(&self, owner: Id, card: Rect, fallback: Point) -> Result<Point> {
+        let mut parent = self.shape(owner)?.clone();
+        parent.container = true;
+        let area = parent.content_area();
+        let left = area.x + 1;
+        let right = (area.right() - 1).max(left + card.w);
+        let top = area.y + 1;
+        let last = (area.bottom() - card.h - 1).max(fallback.y);
+        // If cables block the entire row, allow up to one extra column
+        // or row. Never grow to the far end of a long through cable.
+        let wider = right + card.w + 1;
+        let lower = last + card.h + 1;
+        let mut blocks: Vec<_> = self.children(owner).map(|s| s.bounds).collect();
+        let routes = self.links.iter().map(|l| &l.route).chain(
+            self.breakouts
+                .iter()
+                .flat_map(Breakout::ends)
+                .map(|b| &b.route),
+        );
+        for route in routes {
+            for points in route.points.windows(2) {
+                let (a, b) = (points[0], points[1]);
+                let r = rect(
+                    a.x.min(b.x),
+                    a.y.min(b.y),
+                    (a.x - b.x).abs(),
+                    (a.y - b.y).abs(),
+                );
+                if r.right() >= left && r.x <= wider && r.bottom() >= top && r.y <= lower + card.h {
+                    blocks.push(r);
+                }
+            }
+        }
+        blocks.sort_unstable_by_key(|r| r.x);
+        for (right, last) in [(right, last), (wider, lower)] {
+            let mut y = top;
+            while y <= last {
+                let mut x = left;
+                let mut next = last + 1;
+                for r in &blocks {
+                    if x + card.w < r.x {
+                        break;
+                    }
+                    if r.bottom() >= y && r.y <= y + card.h && r.right() >= x {
+                        x = r.right() + 1;
+                        next = next.min(r.bottom() + 1);
+                        if x + card.w > right {
+                            break;
+                        }
+                    }
+                }
+                if x + card.w <= right {
+                    return Ok(pt(x, y));
+                }
+                y = next;
+            }
+        }
+        Ok(fallback)
     }
 
     /// Reserve a one-cell gutter on insertion. Only displace adjacent rows
@@ -502,6 +568,12 @@ impl Sheet {
     fn assembly_slot(&self, owner: Id, part: &parts::Part) -> Result<Point> {
         let fallback = self.next_slot(owner)?;
         if part.connection.is_none() {
+            if let [card] = part.drawing.shapes.as_slice()
+                && !card.container
+                && !card.ports.is_empty()
+            {
+                return self.card_slot(owner, part.bounds(), fallback);
+            }
             return Ok(fallback);
         }
         let area = self.shape(owner)?.content_area();
@@ -555,7 +627,16 @@ impl Document {
             return Ok(None);
         };
         sheet.unlocked_path(parent)?;
-        let slot = at.unwrap_or(sheet.assembly_slot(parent, part)?);
+        let slot = match at {
+            Some(pos) => pos,
+            None => sheet.assembly_slot(parent, part)?,
+        };
+        let heading_bottom = sheet.shape(parent)?.heading_bottom;
+        let single_card = at.is_none()
+            && part.connection.is_none()
+            && fragment.content.links.is_empty()
+            && fragment.content.breakouts.is_empty()
+            && matches!(fragment.content.shapes.as_slice(), [s] if !s.container && !s.ports.is_empty());
         let first = sheet.shapes.len();
         let mut names: HashSet<String> = sheet.children(parent).map(|s| s.name.clone()).collect();
         let ids = sheet.paste(&fragment, slot, 0)?;
@@ -568,7 +649,13 @@ impl Document {
         for s in &mut sheet.shapes[first..] {
             if s.parent.is_none() {
                 s.parent = Some(parent);
-                if part.connection.is_some() && names.contains(&s.name) {
+                if single_card && heading_bottom && s.ports.iter().all(|p| p.side == Side::Bottom) {
+                    for p in &mut s.ports {
+                        p.side = Side::Top;
+                    }
+                    s.depths.swap(Side::Top as usize, Side::Bottom as usize);
+                }
+                if (part.connection.is_some() || single_card) && names.contains(&s.name) {
                     let original = s.name.clone();
                     for step in 1..=names.len() as u32 {
                         let name = super::increment(&original, step);
