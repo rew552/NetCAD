@@ -81,6 +81,11 @@ impl Shape {
     pub fn segment_label(&self, preset: Option<&Preset>) -> String {
         let mut parts = palette::network_parts(preset, &self.attrs);
         if parts.is_empty() && self.name.is_empty() {
+            if let Some(subnet) = palette::network_value(preset, &self.attrs, "subnet")
+                .filter(|s| !s.trim().is_empty())
+            {
+                return subnet.to_owned();
+            }
             if self.attrs.contains_key("vlan") || self.attrs.contains_key("network") {
                 return "VLAN 未指定".into();
             }
@@ -96,22 +101,23 @@ impl Shape {
     pub fn central_label(&self, preset: Option<&Preset>) -> String {
         let mut label = self.name.clone();
         if self.show_details {
-            if self.kind == Kind::Segment {
-                label = self.segment_label(preset);
-            }
+            // System names belong in the inventory and legend. On the
+            // drawing keep only explicit titles and address information.
             for key in [
-                "role", "model", "network", "vlan", "subnet", "ip", "protocol", "path", "policy",
-                "lun", "notes",
+                "role", "model", "vlan", "subnet", "ip", "protocol", "path", "policy", "lun",
+                "notes",
             ] {
-                if self.kind == Kind::Segment && matches!(key, "network" | "vlan") {
-                    continue;
-                }
                 if let Some(s) = self
                     .attrs
                     .get(key)
                     .or_else(|| preset.and_then(|p| p.attrs.get(key)))
                     .filter(|s| !s.is_empty())
                 {
+                    if self.kind == Kind::Segment
+                        && (self.name == *s || key == "vlan" && self.name == format!("VLAN {s}"))
+                    {
+                        continue;
+                    }
                     if !label.is_empty() {
                         if self.kind == Kind::Segment {
                             label.push_str("  ");

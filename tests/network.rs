@@ -1471,7 +1471,7 @@ fn link_label_avoids_intersections_objects_and_previous_text() {
 }
 
 #[test]
-fn link_label_ranges_do_not_merge_duplicate_vlans_or_drop_names_without_a_legend() {
+fn link_label_ranges_do_not_merge_duplicate_vlans_and_keep_system_names_in_the_legend() {
     let mut e = Editor::new();
     let mut l = Link::new(Endpoint::free(1, 6), Endpoint::free(21, 6));
     let mut ops = vec![];
@@ -1494,8 +1494,14 @@ fn link_label_ranges_do_not_merge_duplicate_vlans_or_drop_names_without_a_legend
     e.apply(&ops).unwrap();
     let title = render::link_label(e.doc(), &l);
     assert!(
-        title.contains("VLAN 10–13, 13 #") && title.contains("開発用"),
+        title.contains("VLAN 10–13, 13 #") && !title.contains("開発用"),
         "{title}"
+    );
+    assert!(
+        e.doc()
+            .legend_candidates(e.sheet(), &[])
+            .iter()
+            .any(|row| e.doc().entry_info(row).0 == "開発用")
     );
     let scene = render::render(e.sheet(), e.doc());
     let parts = &scene.items[0].parts;
@@ -1537,7 +1543,7 @@ fn link_label_storage_follows_target_rename_and_network_has_no_guessed_speed() {
         .find(|p| p.name == "業務系")
         .map(|p| p.id);
     logical.attrs.clear();
-    assert_eq!(render::link_label(e.doc(), &logical), "業務系");
+    assert_eq!(render::link_label(e.doc(), &logical), "");
 }
 
 #[test]
@@ -1600,6 +1606,7 @@ fn storage_labels_between_adjacent_ports_and_lag_stay_on_their_own_cables() {
         } else {
             l.relation = Relation::Network;
             l.preset = Some(storage);
+            l.attrs.insert("vlan".into(), "101".into());
         }
         e.apply(&[link(&l)]).unwrap();
     }
@@ -1608,7 +1615,7 @@ fn storage_labels_between_adjacent_ports_and_lag_stay_on_their_own_cables() {
     let mut labels = vec![];
     for l in &e.sheet().links[3..] {
         let item = scene.items.iter().find(|i| i.id == l.id).unwrap();
-        assert_eq!(link_text(&scene, l.id), "ストレージ系");
+        assert_eq!(link_text(&scene, l.id), "VLAN 101");
         assert!(
             item.parts
                 .iter()
@@ -1895,7 +1902,7 @@ fn bundle_marks_are_independent_across_groups_and_follow_updates_and_undo() {
 }
 
 #[test]
-fn network_name_and_vlan_remain_independent_in_labels_and_legends() {
+fn network_names_belong_in_the_legend_and_vlan_numbers_on_the_wire() {
     let mut edit = Editor::new();
     let p = edit
         .doc()
@@ -1910,10 +1917,7 @@ fn network_name_and_vlan_remain_independent_in_labels_and_legends() {
         l.preset = Some(p.id);
         l.attrs.insert("vlan".into(), n.into());
         edit.apply(&[link(&l)]).unwrap();
-        assert_eq!(
-            render::link_label(edit.doc(), &l),
-            format!("管理系  VLAN {n}")
-        );
+        assert_eq!(render::link_label(edit.doc(), &l), format!("VLAN {n}"));
     }
     let entries = edit.doc().legend_candidates(edit.sheet(), &[]);
     assert_eq!(entries.len(), 2);
@@ -1925,9 +1929,9 @@ fn network_name_and_vlan_remain_independent_in_labels_and_legends() {
     assert_eq!(edit.doc().preset(p.id).unwrap(), &p);
     let mut local = edit.sheet().links[0].clone();
     local.attrs.insert("network".into(), "監視".into());
-    assert_eq!(render::link_label(edit.doc(), &local), "監視  VLAN 100");
+    assert_eq!(render::link_label(edit.doc(), &local), "VLAN 100");
     local.preset = None;
-    assert_eq!(render::link_label(edit.doc(), &local), "監視  VLAN 100");
+    assert_eq!(render::link_label(edit.doc(), &local), "VLAN 100");
 }
 
 #[test]
@@ -2032,7 +2036,10 @@ fn changing_a_vlan_definition_keeps_generated_titles_and_labels_in_sync() {
         .unwrap();
         let current = e.doc().preset(definition.id).unwrap();
         assert_eq!(e.doc().preset_title(current), expected);
-        assert_eq!(lan.central_label(Some(current)), expected);
+        assert_eq!(
+            lan.central_label(Some(current)),
+            if number.is_empty() { "" } else { expected }
+        );
         assert_eq!(e.doc().entry_info(&row).0, expected);
         assert_eq!(
             render::link_label(e.doc(), &wire),
@@ -2046,7 +2053,7 @@ fn changing_a_vlan_definition_keeps_generated_titles_and_labels_in_sync() {
         confirm: true,
     }])
     .unwrap();
-    assert_eq!(render::link_label(e.doc(), &wire), "管理系  VLAN 400");
+    assert_eq!(render::link_label(e.doc(), &wire), "VLAN 400");
     assert!(e.undo());
     assert_eq!(render::link_label(e.doc(), &wire), "VLAN 300");
 }
@@ -2172,4 +2179,44 @@ fn unnamed_storage_destination_keeps_the_usage_label() {
     assert_eq!(render::link_label(e.doc(), &wire), "iSCSI");
     wire.hide_summary = true;
     assert_eq!(render::link_label(e.doc(), &wire), "");
+}
+
+#[test]
+fn a_shared_lan_labels_the_subnet_once_and_the_legend_keeps_the_full_mapping() {
+    let mut e = Editor::new();
+    let mut preset = numbered_vlan(100);
+    preset.name = "業務系".into();
+    preset.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+    let mut lan = Shape::new(Kind::Segment, "", rect(2, 16, 32, 2));
+    lan.preset = Some(preset.id);
+    lan.show_details = true;
+    let mut wire = Link::new(Endpoint::free(16, 3), lan.anchor_at(pt(16, 16)));
+    wire.relation = Relation::Network;
+    wire.preset = Some(preset.id);
+    wire.show_details = true;
+    e.apply(&[AddPreset { preset }, add(&lan), link(&wire)])
+        .unwrap();
+    let scene = render::render(e.sheet(), e.doc());
+    assert_eq!(link_text(&scene, lan.id), "VLAN 100  192.0.2.0/24");
+    assert_eq!(link_text(&scene, wire.id), "");
+    let rows = e.doc().legend_candidates(e.sheet(), &[]);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        e.doc().entry_info(&rows[0]).0,
+        "業務系  VLAN 100  192.0.2.0/24"
+    );
+    let mut direct = wire.clone();
+    direct.end = Endpoint::free(30, 3);
+    direct.attrs.insert("network".into(), "管理系".into());
+    assert_eq!(
+        render::link_label(e.doc(), &direct),
+        "VLAN 100  192.0.2.0/24"
+    );
+    direct.hide_summary = true;
+    direct.name = "専用線".into();
+    assert_eq!(render::link_label(e.doc(), &direct), "専用線");
+    wire.attrs.insert("vlan".into(), "200".into());
+    e.apply(&[UpdateLink { link: wire.clone() }]).unwrap();
+    assert!(link_text(&render::render(e.sheet(), e.doc()), wire.id).contains("VLAN 200"));
+    assert_eq!(e.doc().legend_candidates(e.sheet(), &[]).len(), 2);
 }

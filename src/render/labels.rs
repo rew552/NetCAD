@@ -32,7 +32,7 @@ fn ranges(ids: &mut Vec<u16>, out: &mut Vec<String>) {
     ids.clear();
 }
 
-fn trunk(doc: &Document, l: &Link) -> String {
+fn trunk(doc: &Document, l: &Link, inventory: bool) -> String {
     let mut numbers = vec![];
     let mut names = vec![];
     let mut run = vec![];
@@ -43,7 +43,11 @@ fn trunk(doc: &Document, l: &Link) -> String {
             .map(|s| s.trim())
             .filter(|v| !v.is_empty())
         else {
-            names.push(doc.preset_title(p));
+            if inventory {
+                names.push(doc.preset_title(p));
+            } else if let Some(subnet) = p.attrs.get("subnet").filter(|s| !s.trim().is_empty()) {
+                names.push(subnet.clone());
+            }
             continue;
         };
         let key = doc.network_key(p);
@@ -64,7 +68,38 @@ fn trunk(doc: &Document, l: &Link) -> String {
     names.join(" / ")
 }
 
+#[derive(PartialEq)]
+enum Caption {
+    Wire,
+    SharedLan,
+    Inventory,
+}
+
+fn repeats_lan(doc: &Document, link: &Link, lan: &Shape) -> bool {
+    if lan.kind != Kind::Segment || !lan.show_details || link.relation != Relation::Network {
+        return false;
+    }
+    let preset = |id: Option<Id>| id.and_then(|id| doc.preset(id).ok());
+    ["network", "vlan", "subnet"].iter().all(|k| {
+        palette::network_value(preset(link.preset), &link.attrs, k)
+            .unwrap_or("")
+            .trim()
+            == palette::network_value(preset(lan.preset), &lan.attrs, k)
+                .unwrap_or("")
+                .trim()
+    })
+}
+
 pub fn link_label(doc: &Document, l: &Link) -> String {
+    caption(doc, l, Caption::Wire)
+}
+
+/// The inventory can describe a network even when its line carries no text.
+pub fn link_description(doc: &Document, l: &Link) -> String {
+    caption(doc, l, Caption::Inventory)
+}
+
+fn caption(doc: &Document, l: &Link, context: Caption) -> String {
     let mut parts = Vec::new();
     let mut push = |s: String| {
         if !s.is_empty() && !parts.contains(&s) {
@@ -101,13 +136,34 @@ pub fn link_label(doc: &Document, l: &Link) -> String {
         {
             push(v.into());
         }
-        for label in doc.network_labels(l.preset, &a) {
-            push(label);
+        if context == Caption::Inventory {
+            for label in doc.network_labels(l.preset, &a) {
+                push(label);
+            }
+        } else if context == Caption::Wire
+            && let Some(vlan) = value("vlan")
+        {
+            let mut tag = format!("VLAN {vlan}");
+            if let Some(p) = l.preset.and_then(|id| doc.preset(id).ok())
+                && p.category == Category::Network
+                && let Some(key) = doc.network_key(p)
+            {
+                tag.push(' ');
+                tag.push_str(&key);
+            }
+            push(tag);
+        }
+        if context != Caption::SharedLan
+            && let Some(subnet) = value("subnet")
+        {
+            push(subnet.to_owned());
         }
         if !l.trunk.is_empty() {
-            let allowed = trunk(doc, l);
+            let allowed = trunk(doc, l, context == Caption::Inventory);
             push(if explicit == "トランク" {
                 allowed
+            } else if allowed.is_empty() {
+                "トランク".to_owned()
             } else {
                 format!("トランク {allowed}")
             });
@@ -115,8 +171,10 @@ pub fn link_label(doc: &Document, l: &Link) -> String {
     }
     if l.show_details {
         for (k, v) in a {
-            if !matches!(k.as_str(), "medium" | "speed" | "vlan" | "network")
-                && !(k == "protocol" && l.relation == Relation::Storage)
+            if !matches!(
+                k.as_str(),
+                "medium" | "speed" | "vlan" | "network" | "subnet"
+            ) && !(k == "protocol" && l.relation == Relation::Storage)
             {
                 push(v);
             }
@@ -426,8 +484,22 @@ pub(super) fn place(
     items: &mut HashMap<Id, Item>,
 ) {
     let mut layout = Layout::new(sheet, cells, items);
+    let lans: HashMap<_, _> = sheet
+        .shapes
+        .iter()
+        .filter(|s| s.kind == Kind::Segment && s.show_details)
+        .map(|s| (s.id, s))
+        .collect();
     for (i, l) in sheet.links.iter().enumerate() {
-        let title = link_label(doc, l);
+        let already_labelled = [&l.start, &l.end]
+            .iter()
+            .filter_map(|e| e.owner().and_then(|id| lans.get(&id)))
+            .any(|lan| repeats_lan(doc, l, lan));
+        let title = if already_labelled {
+            caption(doc, l, Caption::SharedLan)
+        } else {
+            link_label(doc, l)
+        };
         if title.trim().is_empty() {
             continue;
         }

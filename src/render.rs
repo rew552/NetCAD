@@ -2,7 +2,7 @@
 use std::collections::{HashMap, HashSet};
 mod icons;
 mod labels;
-pub use labels::link_label;
+pub use labels::{link_description, link_label};
 mod shapes;
 use crate::{
     geometry::{PITCH as U, text_width},

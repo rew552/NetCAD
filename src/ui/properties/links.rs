@@ -316,7 +316,7 @@ impl App {
                 "速度・媒体を表示"
             }
             Relation::Storage => "方式と利用先を表示",
-            Relation::Network if !edit.attrs.contains_key("speed") => "VLAN・系統を表示",
+            Relation::Network if !edit.attrs.contains_key("speed") => "VLAN・IPセグメントを表示",
             _ => "速度・媒体・VLAN を表示",
         };
         if ui.checkbox(&mut visible, description).changed() {

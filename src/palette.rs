@@ -448,7 +448,7 @@ impl Document {
             .filter_map(|l| l.preset)
             .collect();
         let key = |e: &Entry| {
-            let style = self.entry_style(e);
+            let style = self.style(e.preset, &e.style);
             let sample = e.sample.clone().or_else(|| {
                 let id = e.preset?;
                 style.fill.is_none().then_some(LegendSample::Link {
@@ -459,6 +459,12 @@ impl Document {
                     },
                 })
             });
+            // Compare the rendered style after resolving a LAN or trunk
+            // to the matching wire sample, including implicit defaults.
+            let style = match sample {
+                Some(LegendSample::Link { relation }) => relation.line_style(style),
+                _ => style,
+            };
             (
                 e.preset,
                 style,

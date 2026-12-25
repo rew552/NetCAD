@@ -190,7 +190,7 @@ impl Outline<'_> {
                 Relation::Storage => "利用",
             };
             let ends = [label(&l.start), label(&l.end)];
-            let mut title = render::link_label(self.doc, l);
+            let mut title = render::link_description(self.doc, l);
             if let Some(group) = groups.get(&l.id) {
                 title = format!("{group}  {title}").trim().into();
             }

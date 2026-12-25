@@ -2778,10 +2778,7 @@ fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
     assert_eq!(app.sheet().links.len(), 2);
     for link in &app.sheet().links {
         assert_eq!(link.preset, Some(active));
-        assert_eq!(
-            render::link_label(app.edit().doc(), link),
-            "管理系  VLAN 100"
-        );
+        assert_eq!(render::link_label(app.edit().doc(), link), "VLAN 100");
     }
     let dir = tempdir().unwrap();
     let file = dir.path().join("VLAN.ncad");
@@ -2803,14 +2800,8 @@ fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
         "200"
     );
     let doc = app.edit().doc();
-    assert_eq!(
-        render::link_label(doc, &app.sheet().links[0]),
-        "管理系  VLAN 100"
-    );
-    assert_eq!(
-        render::link_label(doc, &app.sheet().links[1]),
-        "管理系  VLAN 200"
-    );
+    assert_eq!(render::link_label(doc, &app.sheet().links[0]), "VLAN 100");
+    assert_eq!(render::link_label(doc, &app.sheet().links[1]), "VLAN 200");
     assert_eq!(app.lib.wire_fields["vlan"], "100");
     assert_eq!(doc.presets, presets);
     app.set_text("上流回線".into());
@@ -3140,7 +3131,7 @@ fn shared_lans_show_their_network_as_wire_targets_and_follow_new_definitions() {
         .find(|p| p.name == "強調")
         .unwrap()
         .id;
-    for (preset, expected) in [(other, "管理系  VLAN 300"), (format, "管理系  VLAN 300")] {
+    for (preset, expected) in [(other, "VLAN 300"), (format, "VLAN 300")] {
         assert!(app.exec(Command::ApplyPreset {
             ids: vec![id],
             preset
