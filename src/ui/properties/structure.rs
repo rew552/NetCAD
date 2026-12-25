@@ -216,18 +216,15 @@ impl App {
                 continue;
             }
             let forward = wire.is_none_or(|l| l.start.owner() == Some(nic.id));
-            let existing = wire
-                .and_then(|l| {
-                    if forward {
-                        l.end.owner()
-                    } else {
-                        l.start.owner()
-                    }
-                })
+            let end = wire.map(|l| if forward { &l.end } else { &l.start });
+            let existing = end
+                .and_then(Endpoint::owner)
                 .and_then(|id| sheet.shape(id).ok());
-            let name = existing
-                .map(|s| target_name(self.edit().doc(), s))
-                .unwrap_or_else(|| "未接続".into());
+            let name = match (existing, end) {
+                (Some(s), _) => target_name(self.edit().doc(), s),
+                (_, Some(endpoint)) => super::links::endpoint_label(sheet, endpoint),
+                _ => "未接続".into(),
+            };
             ui.label(subtle(&format!("{} の接続先", nic.name)));
             ui.add_enabled_ui(!nic.locked && !wire.is_some_and(|l| l.locked), |ui| {
                 let menu = eg::ComboBox::from_id_salt(("adapter", nic.id))

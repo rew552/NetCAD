@@ -474,7 +474,7 @@ impl App {
             return;
         }
         // Undo one connection without carrying its unfinished endpoints forward.
-        if self.active_wiring().is_some() {
+        if self.active_wiring().is_some() || self.manual_network() {
             self.reset_pointer();
         } else {
             self.cancel();

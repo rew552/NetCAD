@@ -214,12 +214,7 @@ impl App {
                             let (r, _) = ui.allocate_exact_size(vec2(28., 10.), eg::Sense::hover());
                             ui.painter().rect_filled(r, 2., rgb(p.tag_color()));
                             let mut active = ids.contains(&p.id);
-                            let mut name = doc.preset_title(p);
-                            let detail = library::preset_detail(p);
-                            if !detail.is_empty() {
-                                name.push_str("  ");
-                                name.push_str(&detail);
-                            }
+                            let mut name = library::preset_caption(doc, p);
                             if p.hidden {
                                 name.push_str("  （非表示）");
                             }

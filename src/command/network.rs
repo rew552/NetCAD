@@ -4,7 +4,11 @@ impl Document {
     /// A wire has at most two sources of defaults. Compare their local
     /// network values as well as the definition ID before inheriting them.
     pub(super) fn inherit_network(&self, sheet: &Sheet, link: &mut Link) {
-        if link.preset.is_some() || link.style != Style::default() {
+        let keys = ["network", "vlan", "subnet"];
+        if link.preset.is_some()
+            || link.style != Style::default()
+            || keys.iter().any(|key| link.attrs.contains_key(*key))
+        {
             return;
         }
         let source = |end: &Endpoint| {
@@ -13,40 +17,39 @@ impl Document {
                 if other.relation != Relation::Network || link.relation != Relation::Network {
                     return None;
                 }
-                (other.preset?, &other.attrs)
+                (other.preset, &other.attrs)
             } else {
                 let shape = sheet.shape(end.owner()?).ok()?;
-                (shape.preset?, &shape.attrs)
+                (shape.preset, &shape.attrs)
             };
-            let preset = self.preset(id).ok()?;
-            if preset.category != Category::Network {
-                return None;
-            }
-            let mut local = Attributes::new();
-            for key in ["network", "vlan", "subnet"] {
-                let default = if key == "network" {
-                    preset.network_name()
-                } else {
-                    preset.attrs.get(key).map(String::as_str)
-                };
-                if let Some(value) = attrs.get(key)
-                    && Some(value.as_str()) != default
-                {
-                    local.insert(key.into(), value.clone());
-                }
-            }
-            Some((id, local))
+            let preset = id
+                .and_then(|id| self.preset(id).ok())
+                .filter(|p| p.category == Category::Network);
+            // An unstyled end may still contradict the other end.
+            (preset.is_some() || keys.iter().any(|key| attrs.contains_key(*key)))
+                .then_some((preset, attrs))
         };
-        let mut candidates = [&link.start, &link.end].into_iter().filter_map(source);
-        let Some(first) = candidates.next() else {
+        let ends = [&link.start, &link.end].map(source);
+        let Some((preset, attrs)) = ends.iter().flatten().find_map(|&(p, a)| Some((p?, a))) else {
             return;
         };
-        if candidates.next().is_some_and(|other| other != first) {
-            return;
+        let value = |p, a, key| palette::network_value(p, a, key).unwrap_or("").trim();
+        for (other, local) in ends.into_iter().flatten() {
+            if other.is_some_and(|p| p.id != preset.id)
+                || keys
+                    .iter()
+                    .any(|key| value(other, local, key) != value(Some(preset), attrs, key))
+            {
+                return;
+            }
         }
-        link.preset = Some(first.0);
-        for (key, value) in first.1 {
-            link.attrs.entry(key).or_insert(value);
+        link.preset = Some(preset.id);
+        for key in keys {
+            if let Some(v) = attrs.get(key)
+                && preset.attribute(key) != Some(v.as_str())
+            {
+                link.attrs.insert(key.into(), v.clone());
+            }
         }
     }
 }

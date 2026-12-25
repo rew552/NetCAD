@@ -981,6 +981,43 @@ fn logical_preset_swatches_agree_with_the_result_including_unspecified_dashes() 
 }
 
 #[test]
+fn right_menu_distinguishes_vlan_defaults_before_applying_them() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.prefs.mode = Mode::Logical;
+    let mut doc = app.edit().doc().clone();
+    doc.presets.retain(|p| p.name == "管理系");
+    let mut p = doc.presets[0].clone();
+    for number in ["100", "200"] {
+        p.id = Id::new_v4();
+        p.attrs.insert("vlan".into(), number.into());
+        doc.presets.push(p.clone());
+    }
+    app.ws.editor = Editor::from_document(doc).unwrap();
+    app.connect_as(
+        Endpoint::free(3, 3),
+        Endpoint::free(12, 3),
+        PathMode::Orthogonal,
+        Relation::Network,
+    );
+    label_position(&mut app, &ctx, "VLAN 200", |q| q.x < 280.);
+    click_label(&mut app, &ctx, "定義を適用…", |q| q.x > 1100.);
+    for n in ["未指定", "100", "200"] {
+        label_position(&mut app, &ctx, &format!("管理系  VLAN {n}"), |q| {
+            q.x > 1030.
+        });
+    }
+    click_label(&mut app, &ctx, "管理系  VLAN 200", |q| q.x > 1030.);
+    assert_eq!(app.sheet().links[0].preset, Some(p.id));
+    app.start_connection(p.id);
+    assert_eq!(
+        app.wiring_title().as_deref(),
+        Some("論理線  管理系  VLAN 200")
+    );
+}
+
+#[test]
 fn same_name_and_vlan_show_the_same_key_when_choosing_drawing_and_editing() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
     let mut p = app.edit().doc().presets[1].clone();
@@ -1599,6 +1636,52 @@ fn inserting_a_large_assembly_off_center_and_recapturing_its_guest() {
 }
 
 #[test]
+fn guest_adapter_reports_the_other_end_even_when_it_has_no_device() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Logical);
+    let part = app
+        .catalog
+        .all
+        .parts
+        .iter()
+        .find(|p| p.name() == "ESXi 内部ネットワーク")
+        .unwrap()
+        .id();
+    app.place_part(part, pt(2, 2), None);
+    let vm = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.name == "VM-01")
+        .unwrap()
+        .id;
+    let nic = app.sheet().children(vm).next().unwrap().id;
+    let mut wire = app
+        .sheet()
+        .links
+        .iter()
+        .find(|l| l.start.owner() == Some(nic))
+        .unwrap()
+        .clone();
+    let parent = Link::new(Endpoint::free(3, 46), Endpoint::free(20, 46));
+    let id = parent.id;
+    assert!(app.exec(Command::AddLink { link: parent }));
+    let tap = app.sheet().link(id).unwrap().tap_at(pt(12, 46)).unwrap();
+    app.objects(vec![vm], None);
+    for (end, label) in [
+        (tap, "配線の途中 (12, 46)"),
+        (Endpoint::free(22, 46), "自由端  (22, 46)"),
+    ] {
+        wire.end = end;
+        assert!(app.exec(Command::UpdateLink { link: wire.clone() }));
+        let before = app.edit().snapshot();
+        label_position(&mut app, &ctx, label, |p| p.x > 1100.);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
 fn trunk_editor_previews_the_label_then_updates_only_one_wire() {
     let (mut app, ctx, [a, b, c, d]) = wire_fixture();
     let mut v = app
@@ -2057,6 +2140,54 @@ fn actual_wire_guide_uses_final_route_and_leaves_history_alone() {
 }
 
 #[test]
+fn hand_entered_networks_can_be_reused_without_a_definition_even_after_reopening() {
+    for system in ["管理系", "監視専用"] {
+        let (mut app, ctx, [a, b, ..]) = wire_fixture();
+        app.switch_mode(&ctx, Mode::Logical);
+        let mut wire = Link::new(Endpoint::free(3, 23), Endpoint::free(19, 23));
+        wire.relation = Relation::Network;
+        wire.name = "個別名".into();
+        wire.attrs = [
+            ("network".into(), system.into()),
+            ("vlan".into(), "137".into()),
+            ("notes".into(), "個別".into()),
+        ]
+        .into();
+        assert!(app.exec(Command::AddLink { link: wire }));
+        let mut doc = storage::decode(&storage::encode(app.edit().doc()).unwrap()).unwrap();
+        if system == "監視専用" {
+            doc.presets.retain(|p| p.category != Category::Network);
+        }
+        app.ws.editor = Editor::from_document(doc.clone()).unwrap();
+        click_label(&mut app, &ctx, "VLAN 137", |q| q.x < 270.);
+        assert_eq!(app.edit().doc(), &doc);
+        assert_eq!(
+            app.wiring_title().unwrap(),
+            format!("論理線  {system}  VLAN 137")
+        );
+        for _ in 0..2 {
+            app.connect_gesture(a.clone(), b.clone(), PathMode::Orthogonal, true);
+            let drawn = app.sheet().links.last().unwrap();
+            assert_eq!(drawn.relation, Relation::Network);
+            assert_eq!(drawn.preset, None);
+            assert_eq!(
+                drawn.attrs,
+                [
+                    ("network".into(), system.into()),
+                    ("vlan".into(), "137".into())
+                ]
+                .into()
+            );
+            assert!(drawn.name.is_empty());
+        }
+        assert_eq!(app.sheet().links.len(), 3);
+        assert_eq!(app.edit().doc().presets, doc.presets);
+        escape(&mut app, &ctx);
+        assert!(app.wiring_title().is_none() && app.lib.wire_fields.is_empty());
+    }
+}
+
+#[test]
 fn management_wire_variants_in_the_palette_reuse_each_vlan_without_editing_the_definition() {
     let (mut app, ctx, [a, b, c, d]) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);
@@ -2334,6 +2465,7 @@ fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
     );
     assert_eq!(app.lib.wire_fields["vlan"], "100");
     assert_eq!(doc.presets, presets);
+    app.set_text("上流回線".into());
     app.new_preset(true);
     let Some(Dialog::Preset(p, true)) = &app.dialog else {
         panic!()
@@ -2341,6 +2473,7 @@ fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
     assert_eq!(p.name, "管理系");
     assert_eq!(p.attrs["vlan"], "200");
     assert_eq!(p.network_name(), Some("管理系"));
+    assert_eq!(p.network_preview(), "管理系  VLAN 200");
 }
 
 #[test]
@@ -2590,6 +2723,31 @@ fn vlan_only_definition_has_no_stale_system_name_while_editing_the_number() {
     app.lib.wire_fields.insert("vlan".into(), String::new());
     assert_eq!(app.wiring_title().as_deref(), Some("論理線  VLAN 未指定"));
     label_position(&mut app, &ctx, "VLAN 未指定", |p| p.x < 270.);
+}
+
+#[test]
+fn common_lan_uses_the_current_vlan_and_keeps_a_user_title() {
+    let (mut app, ctx, _) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let preset = Preset {
+        id: Id::new_v4(),
+        name: "VLAN 100".into(),
+        category: Category::Network,
+        attrs: [("vlan".into(), "100".into())].into(),
+        ..Default::default()
+    };
+    let id = preset.id;
+    assert!(app.exec(Command::AddPreset { preset }));
+    app.use_tool(Tool::Draw(Kind::Segment));
+    app.lib.style = Some(id);
+    app.lib.wire_fields.insert("vlan".into(), "200".into());
+    app.place(app.tool, pt(2, 20), None);
+    let mut lan = app.sheet().shapes.last().unwrap().clone();
+    let definition = app.edit().doc().preset(id).unwrap();
+    assert_eq!(lan.central_label(Some(definition)), "VLAN 200");
+    lan.attrs.insert("vlan".into(), "300".into());
+    lan.name = "拠点間".into();
+    assert_eq!(lan.central_label(Some(definition)), "拠点間  VLAN 300");
 }
 
 #[test]

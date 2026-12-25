@@ -79,10 +79,27 @@ impl Shape {
     pub fn central_label(&self, preset: Option<&Preset>) -> String {
         let mut label = self.name.clone();
         if self.show_details {
+            let automatic = self.kind == Kind::Segment && self.name.is_empty();
+            if automatic {
+                label = palette::network_parts(preset, &self.attrs).join("  ");
+                if label.is_empty()
+                    && let Some(p) = preset.filter(|p| p.category == Category::Network)
+                {
+                    label = if self.attrs.contains_key("vlan") || self.attrs.contains_key("network")
+                    {
+                        "VLAN 未指定".into()
+                    } else {
+                        p.name.clone()
+                    };
+                }
+            }
             for key in [
                 "role", "model", "network", "vlan", "subnet", "ip", "protocol", "path", "policy",
                 "lun", "notes",
             ] {
+                if automatic && matches!(key, "network" | "vlan") {
+                    continue;
+                }
                 if let Some(s) = self
                     .attrs
                     .get(key)

@@ -1701,4 +1701,52 @@ fn a_vlan_only_name_is_never_printed_twice_or_kept_after_line_override() {
         l.attrs.insert("vlan".into(), "200".into());
         edit.apply(&[UpdateLink { link: l.clone() }]).unwrap();
     }
+    let speed = edit
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "10GbE")
+        .unwrap()
+        .id;
+    edit.apply(&[ApplyPreset {
+        ids: vec![l.id],
+        preset: speed,
+    }])
+    .unwrap();
+    let changed = edit.sheet().link(l.id).unwrap();
+    assert_eq!(render::link_label(edit.doc(), changed), "10 GbE  VLAN 200");
+    assert!(!changed.attrs.contains_key("network"));
+    assert!(edit.undo());
+    l.attrs.insert("vlan".into(), String::new());
+    edit.apply(&[UpdateLink { link: l }]).unwrap();
+    let mut entries = edit.doc().legend_candidates(edit.sheet(), &[]);
+    assert_eq!(edit.doc().entry_info(&entries[0]).0, "VLAN 未指定");
+    entries[0].hide_details = true;
+    assert!(!edit.doc().entry_info(&entries[0]).0.contains("100"));
+}
+
+#[test]
+fn same_system_definitions_can_be_chosen_by_vlan_and_then_by_key() {
+    let mut edit = Editor::new();
+    for vlan in [100, 200, 200] {
+        let mut preset = numbered_vlan(vlan);
+        preset.name = "管理系".into();
+        edit.apply(&[AddPreset { preset }]).unwrap();
+    }
+    let titles: Vec<_> = edit
+        .doc()
+        .presets
+        .iter()
+        .filter(|p| p.name == "管理系")
+        .map(|p| edit.doc().preset_title(p))
+        .collect();
+    assert_eq!(
+        &titles[..3],
+        [
+            "管理系  VLAN 未指定",
+            "管理系  VLAN 100",
+            "管理系  VLAN 200"
+        ]
+    );
+    assert!(titles[3].starts_with("管理系  VLAN 200 #"));
 }

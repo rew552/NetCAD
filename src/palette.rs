@@ -89,18 +89,26 @@ pub fn defaults() -> Vec<Preset> {
     out
 }
 
-fn network_parts(p: Option<&Preset>, attrs: &Attributes) -> Vec<String> {
-    let name = attrs
-        .get("network")
+/// An explicit empty value suppresses the definition's default.
+pub fn network_value<'a>(
+    preset: Option<&'a Preset>,
+    local: &'a Attributes,
+    key: &str,
+) -> Option<&'a str> {
+    local
+        .get(key)
         .map(String::as_str)
-        .or_else(|| p.and_then(Preset::network_name));
+        .or_else(|| preset?.attribute(key))
+}
+
+pub(crate) fn network_parts(p: Option<&Preset>, attrs: &Attributes) -> Vec<String> {
+    let name = network_value(p, attrs, "network");
     let mut out = vec![];
     if let Some(name) = name.map(str::trim).filter(|v| !v.is_empty()) {
         out.push(name.to_owned());
     }
-    if let Some(vlan) = attrs
-        .get("vlan")
-        .map(|s| s.trim())
+    if let Some(vlan) = network_value(p, attrs, "vlan")
+        .map(str::trim)
         .filter(|v| !v.is_empty())
     {
         let tag = format!("VLAN {vlan}");
@@ -111,6 +119,35 @@ fn network_parts(p: Option<&Preset>, attrs: &Attributes) -> Vec<String> {
     out
 }
 impl Preset {
+    pub fn attribute(&self, key: &str) -> Option<&str> {
+        if key == "network" {
+            self.network_name()
+        } else {
+            self.attrs.get(key).map(String::as_str)
+        }
+    }
+
+    fn vlan(&self) -> &str {
+        self.attrs.get("vlan").map_or("", |v| v.trim())
+    }
+
+    /// A definition can already include its number, such as “VLAN100”.
+    pub fn vlan_detail(&self) -> String {
+        let number = self.vlan();
+        if number.is_empty()
+            || self
+                .name
+                .split_whitespace()
+                .collect::<String>()
+                .to_ascii_uppercase()
+                .ends_with(&format!("VLAN{number}"))
+        {
+            String::new()
+        } else {
+            format!("VLAN {number}")
+        }
+    }
+
     pub fn network_preview(&self) -> String {
         network_parts(Some(self), &self.attrs).join("  ")
     }
@@ -217,13 +254,43 @@ impl Document {
             });
         numbered.then(|| format!("#{}", index + 1))
     }
-    pub fn preset_title(&self, preset: &Preset) -> String {
-        if preset.category == Category::Network
-            && let Some(key) = self.network_key(preset)
-        {
-            return format!("{} {key}", preset.name);
+    /// The palette draws the qualifier separately so that a long system name
+    /// cannot push the distinguishing VLAN out of view.
+    pub fn preset_title_parts(&self, preset: &Preset) -> (String, String) {
+        let mut name = preset.name.clone();
+        let mut detail = String::new();
+        if preset.category == Category::Network {
+            if self.presets.iter().any(|p| {
+                p.id != preset.id
+                    && p.category == Category::Network
+                    && p.name.trim() == preset.name.trim()
+                    && p.vlan() != preset.vlan()
+            }) {
+                detail = if preset.vlan().is_empty() {
+                    "VLAN 未指定".into()
+                } else {
+                    preset.vlan_detail()
+                };
+            }
+            if let Some(key) = self.network_key(preset) {
+                let target = if detail.is_empty() {
+                    &mut name
+                } else {
+                    &mut detail
+                };
+                target.push(' ');
+                target.push_str(&key);
+            }
         }
-        preset.name.clone()
+        (name, detail)
+    }
+    pub fn preset_title(&self, preset: &Preset) -> String {
+        let (name, detail) = self.preset_title_parts(preset);
+        if detail.is_empty() {
+            name
+        } else {
+            format!("{name}  {detail}")
+        }
     }
     pub fn style(&self, preset: Option<Id>, overrides: &Style) -> Style {
         preset
@@ -283,17 +350,34 @@ impl Document {
         let preset = e.preset.and_then(|id| self.preset(id).ok());
         let attrs = self.attributes(e.preset, &e.attrs);
         let mut parts = vec![];
-        if let Some(p) = preset
-            && (p.category != Category::Network || e.hide_details)
-        {
-            parts.push(self.preset_title(p));
+        if let Some(p) = preset {
+            if p.category != Category::Network
+                || e.hide_details
+                    && !e.attrs.contains_key("network")
+                    && !e.attrs.contains_key("vlan")
+            {
+                parts.push(self.preset_title(p));
+            } else if e.hide_details {
+                parts.push(
+                    network_value(Some(p), &attrs, "network")
+                        .filter(|v| !v.trim().is_empty())
+                        .unwrap_or("系統なし")
+                        .to_owned(),
+                );
+            }
         }
         if !e.hide_details {
             parts.extend(self.network_labels(e.preset, &attrs));
             if parts.is_empty()
                 && let Some(p) = preset
             {
-                parts.push(self.preset_title(p));
+                parts.push(
+                    if e.attrs.contains_key("vlan") || e.attrs.contains_key("network") {
+                        "VLAN 未指定".into()
+                    } else {
+                        self.preset_title(p)
+                    },
+                );
             }
             for k in ["subnet", "speed", "output_speed", "medium", "standard"] {
                 if let Some(v) = attrs.get(k).filter(|s| !s.is_empty() && !parts.contains(s)) {
@@ -525,10 +609,10 @@ impl Document {
                 for (k, v) in &prev.attrs {
                     l.attrs.entry(k.clone()).or_insert_with(|| v.clone());
                 }
-                if prev.category == Category::Network {
+                if let Some(name) = prev.network_name() {
                     l.attrs
                         .entry("network".into())
-                        .or_insert_with(|| prev.name.clone());
+                        .or_insert_with(|| name.to_owned());
                 }
             }
             let keys = match category {

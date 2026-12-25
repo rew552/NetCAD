@@ -127,12 +127,14 @@ impl App {
             Tool::AutoShape(preset) => shape.auto_shape = Some(preset),
             Tool::Draw(Kind::Segment) => {
                 shape.vertical = r.h > r.w;
-                if let Some(p) = self
+                let preset = self
                     .wire_definition()
-                    .filter(|p| p.category == Category::Network)
-                {
-                    shape.preset = Some(p.id);
-                    shape.name = p.name.clone();
+                    .filter(|p| p.category == Category::Network);
+                if preset.is_some() || self.manual_network() {
+                    shape.preset = preset.map(|p| p.id);
+                    // Keep a user title separate from the live network caption.
+                    shape.name.clear();
+                    shape.show_details = true;
                     shape.attrs.clone_from(&self.lib.wire_fields);
                 }
             }
@@ -190,11 +192,16 @@ impl App {
             false
         }
     }
-    pub fn start_connection(&mut self, id: Id) {
+    pub fn start_connection(&mut self, id: impl Into<Option<Id>>) {
         self.use_tool(Tool::Link(PathMode::Orthogonal));
         if self.view.inline.is_none() && matches!(self.tool, Tool::Link(_)) {
-            self.lib.style = Some(id);
+            self.lib.style = id.into();
         }
+    }
+    // Sheet-only combinations have no definition ID, even when a definition
+    // elsewhere happens to have the same name.
+    pub fn manual_network(&self) -> bool {
+        self.lib.style.is_none() && !self.lib.wire_fields.is_empty()
     }
     pub fn wire_definition(&self) -> Option<&Preset> {
         self.lib
@@ -227,7 +234,7 @@ impl App {
         let relation = match preset.map(|p| p.category) {
             Some(Category::Network) => Relation::Network,
             Some(Category::Physical) => Relation::Physical,
-            _ if segment => Relation::Network,
+            _ if segment || self.manual_network() => Relation::Network,
             _ => default_link(self.prefs.mode, port_drag).unwrap_or(Relation::Physical),
         };
         self.make_link(a, b, mode, relation, preset.map(|p| p.id))
@@ -250,7 +257,7 @@ impl App {
         link.relation = relation;
         link.mode = mode;
         link.preset = preset;
-        if preset.is_some() && preset == self.lib.style {
+        if preset == self.lib.style && (preset.is_some() || relation == Relation::Network) {
             link.attrs.clone_from(&self.lib.wire_fields);
         }
         if self.prefs.mode == Mode::Rough && relation == Relation::Network && preset.is_none() {
@@ -264,7 +271,7 @@ impl App {
         if self.exec(Command::AddLink { link }) {
             self.prefs.used(Tool::Link(mode));
             self.objects(vec![id], None);
-            if preset.is_none() {
+            if preset.is_none() && !self.manual_network() {
                 self.use_tool(Tool::Select);
             }
             if self.sheet().link(id).is_ok_and(|l| l.route.unresolved) {

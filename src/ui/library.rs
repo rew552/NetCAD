@@ -204,20 +204,7 @@ pub(super) fn category_name(cat: Category) -> &'static str {
 pub(super) fn preset_detail(preset: &Preset) -> String {
     let attr = |key| preset.attrs.get(key).map_or("", String::as_str);
     match preset.category {
-        Category::Network if !attr("vlan").is_empty() => {
-            let tag = format!("VLAN {}", attr("vlan"));
-            if preset
-                .name
-                .split_whitespace()
-                .collect::<String>()
-                .to_ascii_uppercase()
-                .ends_with(&format!("VLAN{}", attr("vlan").trim()))
-            {
-                String::new()
-            } else {
-                tag
-            }
-        }
+        Category::Network => preset.vlan_detail(),
         Category::Physical => {
             let speed = attr("speed");
             let medium = attr("medium");
@@ -235,6 +222,39 @@ pub(super) fn preset_detail(preset: &Preset) -> String {
             format!("{speed} {medium}").trim().to_owned()
         }
         _ => String::new(),
+    }
+}
+
+fn network_preset_name(preset: Option<&Preset>, attrs: &mut Attributes) -> String {
+    // An individual wire name is not the reusable system name.
+    attrs
+        .remove("network")
+        .or_else(|| preset?.network_name().map(str::to_owned))
+        .filter(|name| !name.trim().is_empty())
+        .or_else(|| {
+            attrs
+                .get("vlan")
+                .filter(|v| !v.trim().is_empty())
+                .map(|v| format!("VLAN {v}"))
+        })
+        .unwrap_or_default()
+}
+
+fn preset_labels(doc: &Document, p: &Preset) -> (String, String) {
+    let (name, detail) = doc.preset_title_parts(p);
+    if detail.is_empty() {
+        (name, preset_detail(p))
+    } else {
+        (name, detail)
+    }
+}
+
+pub(super) fn preset_caption(doc: &Document, p: &Preset) -> String {
+    let (name, detail) = preset_labels(doc, p);
+    if detail.is_empty() {
+        name
+    } else {
+        format!("{name}  {detail}")
     }
 }
 
@@ -970,7 +990,7 @@ impl App {
                     .iter()
                     .filter(|p| p.category == cat && !p.hidden && preset_match(&doc, p, &query))
                 {
-                    self.preset_row(ui, p, None, false);
+                    self.preset_row(ui, Some(p), None, false);
                 }
             });
         }
@@ -993,23 +1013,21 @@ impl App {
         }
     }
     fn wiring_vlan(&mut self, ui: &mut Ui) {
-        let Some(p) = self
+        let preset = self
             .active_wiring()
-            .filter(|p| p.category == Category::Network)
-        else {
+            .filter(|p| p.category == Category::Network);
+        if preset.is_none() && !(matches!(self.tool, Tool::Link(_)) && self.manual_network()) {
             return;
-        };
-        let id = p.id;
-        let default = p.attrs.get("vlan").cloned().unwrap_or_default();
+        }
+        let id = preset.map(|p| p.id);
+        let default = preset
+            .and_then(|p| p.attrs.get("vlan"))
+            .cloned()
+            .unwrap_or_default();
         let mut value = self.lib.wire_fields.get("vlan").unwrap_or(&default).clone();
-        let name = self
-            .lib
-            .wire_fields
-            .get("network")
-            .map(String::as_str)
-            .or_else(|| p.network_name())
+        let name = palette::network_value(preset, &self.lib.wire_fields, "network")
             .filter(|v| !v.trim().is_empty())
-            .unwrap_or(if default.is_empty() {
+            .unwrap_or(if default.is_empty() && id.is_some() {
                 "標準"
             } else {
                 "系統なし"
@@ -1032,7 +1050,9 @@ impl App {
                     .hint_text("任意"),
             );
             if response.changed() {
-                if value == default {
+                if value == default
+                    && (id.is_some() || self.lib.wire_fields.contains_key("network"))
+                {
                     self.lib.wire_fields.remove("vlan");
                 } else {
                     self.lib.wire_fields.insert("vlan".into(), value);
@@ -1049,41 +1069,60 @@ impl App {
         // Include combinations already used on this sheet without creating
         // new definitions or copying unrelated notes, ports and names.
         let mut variants =
-            std::collections::HashMap::<Id, std::collections::BTreeSet<Attributes>>::new();
+            std::collections::HashMap::<Option<Id>, std::collections::BTreeSet<Attributes>>::new();
         if cat == Category::Network {
-            for link in &self.sheet().links {
-                if let Some(id) = link.preset
-                    && link.relation == Relation::Network
-                    && link.attrs.contains_key("vlan")
-                {
-                    let fields = link
-                        .attrs
-                        .iter()
-                        .filter(|(k, _)| matches!(k.as_str(), "network" | "vlan"))
-                        .map(|(k, v)| (k.clone(), v.clone()))
-                        .collect();
+            for link in self
+                .sheet()
+                .links
+                .iter()
+                .filter(|l| l.relation == Relation::Network)
+            {
+                let id = link.preset.filter(|id| {
+                    doc.preset(*id)
+                        .is_ok_and(|p| p.category == Category::Network)
+                });
+                let fields: Attributes = link
+                    .attrs
+                    .iter()
+                    .filter(|(k, v)| {
+                        matches!(k.as_str(), "network" | "vlan")
+                            && (id.is_some() || !v.trim().is_empty())
+                    })
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                if !fields.is_empty() {
                     variants.entry(id).or_default().insert(fields);
                 }
             }
-            if let Some(id) = self.lib.style
-                && !self.lib.wire_fields.is_empty()
-            {
+            if !self.lib.wire_fields.is_empty() {
                 variants
-                    .entry(id)
+                    .entry(self.lib.style)
                     .or_default()
                     .insert(self.lib.wire_fields.clone());
             }
         }
         let mut items = vec![];
+        for fields in variants.remove(&None).unwrap_or_default() {
+            let label = doc.network_labels(None, &fields).join(" ").to_lowercase();
+            let search =
+                format!("{} {label} {}", category_name(cat), label.replace(' ', "")).to_lowercase();
+            if query
+                .to_lowercase()
+                .split_whitespace()
+                .all(|q| search.contains(q))
+            {
+                items.push((None, fields));
+            }
+        }
         for p in doc
             .presets
             .iter()
             .filter(|p| p.category == cat && !p.hidden)
         {
             if preset_match(&doc, p, query) {
-                items.push((p, Attributes::new()));
+                items.push((Some(p), Attributes::new()));
             }
-            if let Some(fields) = variants.remove(&p.id) {
+            if let Some(fields) = variants.remove(&Some(p.id)) {
                 let mut seen =
                     std::collections::HashSet::from([doc.network_labels(Some(p.id), &p.attrs)]);
                 for local in fields {
@@ -1092,7 +1131,7 @@ impl App {
                     if seen.insert(doc.network_labels(Some(p.id), &instance.attrs))
                         && preset_match(&doc, &instance, query)
                     {
-                        items.push((p, local));
+                        items.push((Some(p), local));
                     }
                 }
             }
@@ -1106,6 +1145,9 @@ impl App {
             ["業務系", "管理系", "ストレージ系", "外部接続系"]
         };
         items.sort_by_key(|(p, _)| {
+            let Some(p) = p else {
+                return 1;
+            };
             if self.lib.registered == Some(p.id) {
                 0
             } else if !is_standard_name(&p.name)
@@ -1129,24 +1171,24 @@ impl App {
         }
         // Stable sort keeps the unmodified definition before its variants.
         for (i, (p, fields)) in items.iter().enumerate() {
-            let has_variants = items.get(i + 1).is_some_and(|(next, _)| p.id == next.id);
-            self.preset_row(ui, p, Some(fields), has_variants);
+            let has_variants = p.is_some()
+                && items
+                    .get(i + 1)
+                    .is_some_and(|(next, _)| p.map(|p| p.id) == next.map(|p| p.id));
+            self.preset_row(ui, *p, Some(fields), has_variants);
         }
         items.len()
     }
     pub fn wiring_title(&self) -> Option<String> {
-        let preset = self.active_wiring()?;
-        let kind = if preset.category == Category::Physical {
-            "物理配線"
-        } else {
-            "論理線"
-        };
+        if !matches!(self.tool, Tool::Link(_)) {
+            return None;
+        }
         let doc = self.edit().doc();
         if !self.lib.wire_fields.is_empty() {
-            let attrs = doc.attributes(Some(preset.id), &self.lib.wire_fields);
-            let label = doc.network_labels(Some(preset.id), &attrs).join("  ");
+            let attrs = doc.attributes(self.lib.style, &self.lib.wire_fields);
+            let label = doc.network_labels(self.lib.style, &attrs).join("  ");
             return Some(format!(
-                "{kind}  {}",
+                "論理線  {}",
                 if label.is_empty() {
                     "VLAN 未指定"
                 } else {
@@ -1154,32 +1196,32 @@ impl App {
                 }
             ));
         }
-        let mut title = format!("{kind}  {}", doc.preset_title(preset));
-        let detail = preset_detail(preset);
-        if !detail.is_empty() {
-            title.push_str("  ");
-            title.push_str(&detail);
-        }
-        Some(title)
+        let preset = self.active_wiring()?;
+        let kind = if preset.category == Category::Physical {
+            "物理配線"
+        } else {
+            "論理線"
+        };
+        Some(format!("{kind}  {}", preset_caption(doc, preset)))
     }
     fn preset_row(
         &mut self,
         ui: &mut Ui,
-        preset: &Preset,
+        preset: Option<&Preset>,
         values: Option<&Attributes>,
         has_variants: bool,
     ) {
+        let id = preset.map(|p| p.id);
         let manage = values.is_none();
         let empty = Attributes::new();
         let fields = values.unwrap_or(&empty);
-        let active =
-            !manage && self.lib.style == Some(preset.id) && self.lib.wire_fields == *fields;
+        let active = !manage && self.lib.style == id && self.lib.wire_fields == *fields;
         let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 28.), eg::Sense::click());
         // Changing the VLAN can insert a new checked row below the fold.
         // Reveal it once; don't fight a user scrolling back to other choices.
         if active && self.lib.query.is_empty() {
             let key = ui.id().with("active-wire");
-            let current = eg::Id::new((preset.id, fields, ui.clip_rect().height().round() as i32));
+            let current = eg::Id::new((id, fields, ui.clip_rect().height().round() as i32));
             let changed = ui.data_mut(|d| {
                 let previous = d.get_temp::<eg::Id>(key);
                 d.insert_temp(key, current);
@@ -1195,7 +1237,10 @@ impl App {
         }
         focus_ring(&p, &res);
         let a = r.left_center() + vec2(6., 0.);
-        let style = preset.preview_style();
+        let style = preset.map_or_else(
+            || Relation::Network.line_style(Style::default()),
+            Preset::preview_style,
+        );
         let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
         line(
             &p,
@@ -1205,16 +1250,20 @@ impl App {
             style.dashed.unwrap_or(false),
         );
         let doc = self.edit().doc();
-        let (name, detail) = if fields.is_empty() {
-            let detail = if has_variants && preset.attrs.get("vlan").is_none_or(|v| v.is_empty()) {
-                "VLAN 未指定".into()
-            } else {
-                preset_detail(preset)
-            };
-            (doc.preset_title(preset), detail)
+        let (name, detail) = if let Some(preset) = preset
+            && fields.is_empty()
+        {
+            let (name, mut detail) = preset_labels(doc, preset);
+            if has_variants
+                && preset.attrs.get("vlan").is_none_or(|v| v.is_empty())
+                && detail.is_empty()
+            {
+                detail = "VLAN 未指定".into();
+            }
+            (name, detail)
         } else {
-            let attrs = doc.attributes(Some(preset.id), fields);
-            let mut parts = doc.network_labels(Some(preset.id), &attrs);
+            let attrs = doc.attributes(id, fields);
+            let mut parts = doc.network_labels(id, &attrs);
             let detail = if parts.len() > 1 {
                 parts.pop().unwrap()
             } else if attrs.get("vlan").is_some_and(|v| v.is_empty()) {
@@ -1258,12 +1307,20 @@ impl App {
                 p.galley(pos2(x, a.y - info.size().y * 0.5), info, MUTED);
             }
         }
-        if !manage && preset.category == Category::Network {
+        if !manage && preset.is_none_or(|p| p.category == Category::Network) {
             res.context_menu(|ui| {
-                if menu(ui, "この定義で共通 LAN を置く", "") {
+                if menu(
+                    ui,
+                    if preset.is_some() {
+                        "この定義で共通 LAN を置く"
+                    } else {
+                        "この設定で共通 LAN を置く"
+                    },
+                    "",
+                ) {
                     self.use_tool(Tool::Draw(Kind::Segment));
                     if self.tool == Tool::Draw(Kind::Segment) && self.view.inline.is_none() {
-                        self.lib.style = Some(preset.id);
+                        self.lib.style = id;
                         self.lib.wire_fields.clone_from(fields);
                     }
                 }
@@ -1279,15 +1336,19 @@ impl App {
                 "{}　{} {}\n{help}",
                 name,
                 detail,
-                preset.attrs.get("subnet").map_or("", String::as_str)
+                preset
+                    .and_then(|p| p.attrs.get("subnet"))
+                    .map_or("", String::as_str)
             ))
             .clicked()
         {
-            if manage {
+            if let Some(preset) = preset
+                && manage
+            {
                 self.modal(Dialog::Preset(Box::new(preset.clone()), false));
             } else {
-                self.start_connection(preset.id);
-                if self.lib.style == Some(preset.id) {
+                self.start_connection(id);
+                if self.view.inline.is_none() && self.lib.style == id {
                     self.lib.wire_fields.clone_from(fields);
                 }
             }
@@ -1311,42 +1372,35 @@ impl App {
         if selection {
             p.style = self.current_style();
             if let Some(id) = self.single() {
-                let s = self.sheet();
-                if let Ok(x) = s.shape(id) {
-                    p.attrs = self.edit().doc().attributes(x.preset, &x.attrs);
+                let sheet = self.sheet();
+                let doc = self.edit().doc();
+                if let Ok(x) = sheet.shape(id) {
+                    p.attrs = doc.attributes(x.preset, &x.attrs);
                     p.name = x.name.clone();
                     p.category = if x.kind == Kind::Segment {
+                        if p.name.is_empty() {
+                            let definition = x.preset.and_then(|id| doc.preset(id).ok());
+                            p.name = network_preset_name(definition, &mut p.attrs);
+                        }
                         Category::Network
                     } else {
                         Category::Format
                     };
-                } else if let Ok(x) = s.link(id) {
-                    p.attrs = self.edit().doc().attributes(x.preset, &x.attrs);
-                    p.name = x.name.clone();
-                    if x.relation == Relation::Network && p.name.is_empty() {
-                        let definition = x.preset.and_then(|id| self.edit().doc().preset(id).ok());
-                        let name = p
-                            .attrs
-                            .get("network")
-                            .map(String::as_str)
-                            .or_else(|| definition.and_then(Preset::network_name))
-                            .filter(|v| !v.trim().is_empty());
-                        if let Some(name) = name {
-                            p.name = name.to_owned();
-                            p.attrs.remove("network");
-                        } else if let Some(v) = p.attrs.get("vlan").filter(|v| !v.is_empty()) {
-                            p.name = format!("VLAN {v}");
-                        }
-                    }
+                } else if let Ok(x) = sheet.link(id) {
+                    p.attrs = doc.attributes(x.preset, &x.attrs);
                     p.category = match x.relation {
                         Relation::Physical => Category::Physical,
                         Relation::Network => Category::Network,
                         _ => Category::Format,
                     };
+                    p.name = if p.category == Category::Network {
+                        let definition = x.preset.and_then(|id| doc.preset(id).ok());
+                        network_preset_name(definition, &mut p.attrs)
+                    } else {
+                        x.name.clone()
+                    };
                 }
             }
-        }
-        if selection {
             let keys = properties::definition_keys(p.category);
             p.attrs.retain(|k, _| keys.iter().any(|(key, _)| key == k));
         }

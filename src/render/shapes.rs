@@ -397,7 +397,7 @@ impl Edges {
     }
 }
 impl Relation {
-    pub(crate) fn line_style(self, mut style: Style) -> Style {
+    pub fn line_style(self, mut style: Style) -> Style {
         let stroke_color = match self {
             Relation::Physical => LINK_COLOR,
             Relation::Network => "#176CAB",

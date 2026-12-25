@@ -330,13 +330,7 @@ pub(in crate::ui) fn attributes(
 ) -> bool {
     let mut changed = false;
     for &(key, title) in keys {
-        let hint = preset.and_then(|p| {
-            if key == "network" {
-                p.network_name()
-            } else {
-                p.attrs.get(key).map(String::as_str)
-            }
-        });
+        let hint = preset.and_then(|p| p.attribute(key));
         let value = attrs.get(key).map(String::as_str).or(hint).unwrap_or("");
         let choices: &[&str] = match key {
             "speed" => &[

@@ -174,6 +174,63 @@ fn unstyled_branch_preserves_an_unambiguous_network_and_vlan_only() {
 }
 
 #[test]
+fn a_hand_entered_endpoint_must_agree_before_inheriting_a_definition() {
+    let mut e = Editor::new();
+    let p = e
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "管理系")
+        .unwrap()
+        .id;
+    let mut top = Link::new(Endpoint::free(3, 3), Endpoint::free(22, 3));
+    top.relation = Relation::Network;
+    top.preset = Some(p);
+    top.attrs = [
+        ("vlan".into(), "100".into()),
+        ("subnet".into(), "192.0.2.0/24".into()),
+    ]
+    .into();
+    let mut bottom = Link::new(Endpoint::free(3, 15), Endpoint::free(22, 15));
+    bottom.relation = Relation::Network;
+    bottom.attrs = top.attrs.clone();
+    bottom.attrs.insert("network".into(), "管理系".into());
+    e.apply(&[
+        AddLink { link: top },
+        AddLink {
+            link: bottom.clone(),
+        },
+    ])
+    .unwrap();
+    let a = e.sheet().links[0].tap_at(pt(7, 3)).unwrap();
+    let b = e.sheet().links[1].tap_at(pt(7, 15)).unwrap();
+    for (key, value) in [
+        ("vlan", "200"),
+        ("subnet", "198.51.100.0/24"),
+        ("network", "業務系"),
+        ("vlan", ""),
+        ("notes", "注記"),
+    ] {
+        let mut local = bottom.clone();
+        local.attrs.insert(key.into(), value.into());
+        e.apply(&[UpdateLink { link: local }]).unwrap();
+        for (start, end) in [(&a, &b), (&b, &a)] {
+            let mut bridge = Link::new(start.clone(), end.clone());
+            bridge.relation = Relation::Network;
+            e.apply(&[AddLink { link: bridge }]).unwrap();
+            let result = e.sheet().links.last().unwrap();
+            if key == "notes" {
+                assert_eq!(result.preset, Some(p));
+                assert_eq!(result.attrs, e.sheet().links[0].attrs);
+            } else {
+                assert_eq!(result.preset, None, "{key}");
+                assert!(result.attrs.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
 fn parallel_drag_keeps_the_cross_wire_straight_even_after_reconnecting_and_reversing() {
     let mut e = Editor::new();
     for x in [7, 15] {
