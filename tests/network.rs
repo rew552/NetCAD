@@ -1850,13 +1850,34 @@ fn one_network_used_by_a_lan_trunk_and_logical_wire_has_one_legend_row() {
     let mut wire = Link::new(Endpoint::free(1, 2), Endpoint::free(23, 2));
     wire.relation = Relation::Network;
     wire.preset = Some(id);
+    wire.attrs.insert("role".into(), "保守経路".into());
     let mut trunk = Link::new(Endpoint::free(1, 7), Endpoint::free(23, 7));
     trunk.trunk = vec![id];
-    e.apply(&[AddShape { shape: lan }, link(&trunk), link(&wire)])
-        .unwrap();
-    let rows = e.doc().legend_candidates(e.sheet(), &[]);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(e.doc().entry_info(&rows[0]).0, "管理系");
+    e.apply(&[add(&lan), link(&trunk), link(&wire)]).unwrap();
+    for selected in [vec![], vec![trunk.id, wire.id], vec![lan.id, wire.id]] {
+        let rows = e.doc().legend_candidates(e.sheet(), &selected);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(e.doc().entry_info(&rows[0]).0, "管理系  保守経路");
+        assert_eq!(
+            rows[0].sample,
+            Some(LegendSample::Link {
+                relation: Relation::Network
+            })
+        );
+    }
+    let mut existing = e.doc().legend_candidates(e.sheet(), &[lan.id]);
+    existing[0].description = "機器管理用".into();
+    existing[0].hide_details = true;
+    e.doc().append_legend(&mut existing, e.sheet(), &[wire.id]);
+    assert_eq!(existing.len(), 1);
+    assert_eq!(existing[0].description, "機器管理用");
+    assert!(existing[0].hide_details);
+    assert_eq!(
+        existing[0].sample,
+        Some(LegendSample::Link {
+            relation: Relation::Network
+        })
+    );
 }
 
 #[test]
@@ -1869,6 +1890,9 @@ fn legend_distinguishes_relations_even_when_one_preset_masks_their_default_style
         .find(|p| p.name == "ストレージ系")
         .unwrap()
         .clone();
+    let mut lan = Shape::new(Kind::Segment, "", rect(1, 12, 24, 3));
+    lan.preset = Some(p.id);
+    e.apply(&[add(&lan)]).unwrap();
     for (y, relation, role) in [
         (2, Relation::Network, "経路"),
         (6, Relation::Storage, "利用関係"),

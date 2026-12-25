@@ -1,6 +1,6 @@
 //! Built-ins are snapshots inside each new document. Editing one never changes another file.
 use crate::*;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 pub const BREAKOUT_PRESETS: [(&str, usize, &str); 7] = [
     ("40G", 4, "10G"),
     ("100G", 4, "25G"),
@@ -467,7 +467,12 @@ impl Document {
                 e.preset.is_none().then(|| e.description.clone()),
             )
         };
-        let mut keys: HashSet<_> = entries.iter().map(key).collect();
+        let existing = entries.len();
+        let mut rows: HashMap<_, _> = entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (key(e), i))
+            .collect();
         let include = |id: Id| selection.is_empty() || selection.contains(&id);
         let mut add = |id: Option<Id>,
                        local: Style,
@@ -482,8 +487,25 @@ impl Document {
                 description: label,
                 hide_details: false,
             };
-            if keys.insert(key(&entry)) {
+            let index = *rows.entry(key(&entry)).or_insert(entries.len());
+            if index == entries.len() {
                 entries.push(entry);
+            } else if matches!(entry.sample, Some(LegendSample::Link { .. })) {
+                // A LAN or trunk can appear first. Keep the wire's relation
+                // and defaults when the shared preset is restyled later.
+                let row = &mut entries[index];
+                if row.sample.is_none() {
+                    if index >= existing {
+                        *row = entry;
+                    } else {
+                        row.sample = entry.sample;
+                        if row.description.is_empty() {
+                            row.description = entry.description;
+                        }
+                    }
+                } else if index >= existing && row.description.is_empty() {
+                    row.description = entry.description;
+                }
             }
         };
         let attrs = |a: &Attributes| {
