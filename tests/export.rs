@@ -1338,6 +1338,59 @@ fn compare_drawing(scene: &Scene, doc: &Document, zip: &mut ZipArchive<Cursor<Ve
 }
 
 #[test]
+fn logical_endpoints_and_the_legend_stay_editable_in_excel_and_match_the_svg() {
+    let mut e = Editor::new();
+    let a = Shape::new(Kind::Device, "L3 SW-01", rect(2, 2, 12, 4));
+    let b = Shape::new(Kind::Device, "SW-01", rect(2, 9, 12, 4));
+    let mut link = Link::new(a.anchor_at(pt(8, 6)), b.anchor_at(pt(8, 9)));
+    link.relation = Relation::Network;
+    link.attrs = [
+        ("network".into(), "業務系".into()),
+        ("vlan".into(), "100".into()),
+        ("subnet".into(), "198.51.100.0/24".into()),
+        ("start_interface".into(), "Vlan100".into()),
+        ("start_ip".into(), ".254".into()),
+        ("end_ip".into(), ".2".into()),
+    ]
+    .into();
+    e.apply(&[
+        AddShape { shape: a },
+        AddShape { shape: b },
+        AddLink { link },
+    ])
+    .unwrap();
+    let mut shape = Shape::new(Kind::Legend, "凡例", rect(17, 3, 1, 1));
+    shape.entries = e.doc().legend_candidates(e.sheet(), &[]);
+    e.apply(&[AddShape { shape }]).unwrap();
+    let doc = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    let scene = render(&doc.sheets[0], &doc);
+    compare_drawing(&scene, &doc, &mut zip, 1);
+    let drawing = part(&mut zip, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&drawing).unwrap();
+    let labels: Vec<_> = xml
+        .descendants()
+        .filter(|n| n.has_tag_name("t"))
+        .filter_map(|n| n.text())
+        .collect();
+    for text in [
+        "Vlan100  .254",
+        ".2",
+        "業務系",
+        "100",
+        "198.51.100.0/24",
+        "IPセグメント",
+    ] {
+        assert_eq!(
+            labels.iter().filter(|&&v| v == text).count(),
+            1,
+            "{labels:?}"
+        );
+    }
+    assert_eq!(labels.iter().filter(|v| v.contains("業務系")).count(), 1);
+}
+
+#[test]
 fn all_infrastructure_sheets_export_editable_objects_and_labels() {
     let doc = sample::infrastructure().unwrap();
     let mut zip = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();

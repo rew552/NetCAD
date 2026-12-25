@@ -189,7 +189,15 @@ impl Outline<'_> {
                 Relation::Network => "論理",
                 Relation::Storage => "利用",
             };
-            let ends = [label(&l.start), label(&l.end)];
+            let mut ends = [label(&l.start), label(&l.end)];
+            if l.relation == Relation::Network {
+                for (end, note) in ends.iter_mut().zip(l.interface_labels()) {
+                    if !note.is_empty() {
+                        end.push_str("  ");
+                        end.push_str(&note);
+                    }
+                }
+            }
             let mut title = render::link_description(self.doc, l);
             if let Some(group) = groups.get(&l.id) {
                 title = format!("{group}  {title}").trim().into();

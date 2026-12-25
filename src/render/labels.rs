@@ -171,6 +171,9 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
     }
     if l.show_details {
         for (k, v) in a {
+            if Link::START_FIELDS.contains(&k.as_str()) || Link::END_FIELDS.contains(&k.as_str()) {
+                continue;
+            }
             if !matches!(
                 k.as_str(),
                 "medium" | "speed" | "vlan" | "network" | "subnet"
@@ -329,6 +332,37 @@ impl Layout {
         None
     }
 
+    // Keep an address on the device side of the link. Starting the text just
+    // beyond the edge leaves the middle free for a VLAN, even on a short drop.
+    fn interface(&mut self, item: &mut Item, end: Span, text: &str, face: &Style) {
+        let (x, y) = end.a;
+        let dx = end.b.0 - x;
+        let dy = end.b.1 - y;
+        let vertical = dy.abs() >= dx.abs();
+        let size = face.size.unwrap_or(12);
+        let stacked = text.split_once("  ").map(|(a, b)| format!("{a}\n{b}"));
+        for line in std::iter::once(text).chain(stacked.as_deref()) {
+            let dims = measure(line, size);
+            let (w, h) = (dims.w / 2., dims.h / 2.);
+            for side in [1., -1.] {
+                let center = if vertical {
+                    (x + side * (w + 5.), y + dy.signum() * (h + 3.))
+                } else {
+                    (x + dx.signum() * (w + 3.), y - side * (h + 5.))
+                };
+                let r = dims.centered(center);
+                if self.clear(r, None) {
+                    self.note(item, r, "論理インターフェース", line, face);
+                    return;
+                }
+            }
+        }
+        // A short leader points directly at this end. There is no separate
+        // reference number to fit between two devices.
+        let at = end.at((10. / end.length().max(1.)).min(0.25));
+        self.leader(item, at, "論理インターフェース", text, face);
+    }
+
     fn note(&mut self, item: &mut Item, r: Frame, name: &str, text: &str, face: &Style) {
         item.add(Primitive::new(
             "ラベル背景",
@@ -357,9 +391,20 @@ impl Layout {
                 }
             }
         }
-        let caption = format!("{key}  {title}");
+        let caption = if badge.is_some() {
+            format!("{key}  {title}")
+        } else {
+            title.to_owned()
+        };
+        self.leader(item, at, "配線ラベル", &caption, face);
+        if let Some(badge) = badge {
+            self.note(item, badge, "対応記号", key, &mark);
+        }
+    }
+
+    fn leader(&mut self, item: &mut Item, at: (f32, f32), name: &str, caption: &str, face: &Style) {
         let size = face.size.unwrap_or(13);
-        let text = wrap_caption(&caption, size);
+        let text = wrap_caption(caption, size);
         let dims = measure(&text, size);
         let mut selected = None;
         let mut fallback = None;
@@ -414,10 +459,7 @@ impl Layout {
             a: at,
             b: r.mid(),
         });
-        self.note(item, r, "配線ラベル", &text, face);
-        if let Some(badge) = badge {
-            self.note(item, badge, "対応記号", key, &mark);
-        }
+        self.note(item, r, name, &text, face);
     }
 }
 
@@ -484,6 +526,32 @@ pub(super) fn place(
     items: &mut HashMap<Id, Item>,
 ) {
     let mut layout = Layout::new(sheet, cells, items);
+    // End annotations have less freedom than a centre caption. Reserve their
+    // places first, independently of whether the line has a caption.
+    for l in &sheet.links {
+        if l.relation != Relation::Network || l.attrs.is_empty() {
+            continue;
+        }
+        let [start, end] = l.interface_labels();
+        if start.is_empty() && end.is_empty() {
+            continue;
+        }
+        let item = items.get_mut(&l.id).unwrap();
+        let mut face = label(12, false).with(&l.display_style(doc));
+        face.wrap = Some(false);
+        let pts = &l.route.points;
+        let last = pts.len() - 1;
+        for (a, b, text) in [(0, 1, start), (last, last - 1, end)] {
+            if !text.is_empty() {
+                let span = Span {
+                    owner: l.id,
+                    a: xy(pts[a]),
+                    b: xy(pts[b]),
+                };
+                layout.interface(item, span, &text, &face);
+            }
+        }
+    }
     let lans: HashMap<_, _> = sheet
         .shapes
         .iter()

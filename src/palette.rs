@@ -280,6 +280,22 @@ impl Preset {
     }
 }
 
+/// A vertical list of networks can align its addresses without changing
+/// saved entries or making the user maintain a second table.
+pub(crate) struct NetworkTable {
+    pub rows: Vec<[String; 4]>,
+    pub widths: [i32; 4],
+    pub stride: f32,
+}
+impl NetworkTable {
+    pub fn size(&self) -> Point {
+        pt(
+            self.widths.iter().sum::<i32>() + 4, // line sample and margins
+            ((self.rows.len() as f32 * self.stride + 12.) / geometry::PITCH).ceil() as i32,
+        )
+    }
+}
+
 impl Document {
     // The same key is printed on links, in the chooser and in the legend.
     // Color is not an identifier, especially on a monochrome printout.
@@ -608,6 +624,79 @@ impl Document {
             stride.saturating_mul(desc.lines().count().max(1) as i32),
         )
     }
+    pub(crate) fn network_table(&self, legend: &Shape, size: u8) -> Option<NetworkTable> {
+        if legend.vertical || legend.entries.is_empty() {
+            return None;
+        }
+        let mut rows = vec![[
+            "系統".into(),
+            "VLAN ID".into(),
+            "IPセグメント".into(),
+            "説明".into(),
+        ]];
+        let mut has_subnet = false;
+        let mut has_notes = false;
+        for e in &legend.entries {
+            let p = e.preset.and_then(|id| self.preset(id).ok());
+            if e.hide_details
+                || p.is_some_and(|p| p.category != Category::Network)
+                || !matches!(
+                    e.sample,
+                    None | Some(LegendSample::Link {
+                        relation: Relation::Network
+                    })
+                )
+            {
+                return None;
+            }
+            let value = |k| network_value(p, &e.attrs, k).unwrap_or("").trim();
+            if ["speed", "medium", "output_speed", "standard"]
+                .iter()
+                .any(|k| !value(k).is_empty())
+            {
+                return None;
+            }
+            let mut row = [
+                value("network").to_owned(),
+                value("vlan").to_owned(),
+                value("subnet").to_owned(),
+                e.description.clone(),
+            ];
+            if row[..3].iter().all(String::is_empty) || row.iter().any(|s| s.contains(['\n', '\r']))
+            {
+                return None;
+            }
+            if let Some(key) = p.and_then(|p| self.network_key(p)) {
+                let col = usize::from(!row[1].is_empty());
+                row[col] = format!("{} {key}", row[col]);
+            }
+            has_subnet |= !row[2].is_empty();
+            has_notes |= !row[3].is_empty();
+            for field in &mut row[..3] {
+                if field.is_empty() {
+                    *field = "—".into();
+                }
+            }
+            rows.push(row);
+        }
+        if !has_subnet {
+            return None;
+        }
+        let widths = std::array::from_fn(|i| {
+            if i == 3 && !has_notes {
+                return 0;
+            }
+            rows.iter()
+                .map(|row| geometry::columns(&row[i], size))
+                .max()
+                .unwrap_or(0)
+        });
+        Some(NetworkTable {
+            rows,
+            widths,
+            stride: (f32::from(size) * 2.15).ceil(),
+        })
+    }
     pub fn with_legend_items(
         &self,
         original: &Shape,
@@ -636,6 +725,14 @@ impl Document {
     pub fn legend_size(&self, legend: &Shape) -> Point {
         let preset = legend.preset.and_then(|id| self.preset(id).ok());
         let size = legend.font_size(preset, 13);
+        let title_width = geometry::columns(&legend.name, legend.font_size(preset, 14)) + 1;
+        if let Some(table) = self.network_table(legend, size) {
+            let dims = table.size();
+            return pt(
+                dims.x.max(title_width),
+                dims.y + self.legend_title_rows(legend),
+            );
+        }
         let mut w: i32 = 0;
         let mut h: i32 = 0;
         for e in &legend.entries {
@@ -648,7 +745,6 @@ impl Document {
                 h = h.saturating_add(dims.y);
             }
         }
-        let title_width = geometry::columns(&legend.name, legend.font_size(preset, 14)) + 1;
         pt(
             w.max(title_width).max(4),
             h.saturating_add(self.legend_title_rows(legend))

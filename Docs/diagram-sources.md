@@ -2,6 +2,11 @@
 
 実在製品の仕様を参照して描いた架空の構成です。名前、アドレス、番号は作例用です。実機への設定投入や機器間の互換性判定は行いません。配置・変更方法は[部品と構成テンプレート](parts.md)を参照してください。
 
+## VLAN とアドレスの書き分け
+
+- [日経BOOKプラスの作図例](https://bookplus.nikkei.com/atcl/column/011300641/031300010/)を参考に、複数の機器が共有するセグメントを太い横線、個別の機器からの接続を細い枝線で区別します。
+- [Packet Pushers の L3 構成図](https://packetpushers.net/blog/how-to-draw-clear-l3-logical-network-diagrams/)では、一つのサブネットに複数の機器がつながり、機器側には短い IP が並びます。[端点の表記例](https://packetpushers.net/blog/network-documentation-series-logical-diagram/)も参考に、VLAN ID と CIDR はセグメントに一度だけ記載し、機器側に必要な IP や IF 名を添えます。系統名を凡例にまとめるのは NetCAD での選択です。
+
 ## 仮想基盤
 
 - 標準スイッチではポートグループがホスト内にあり、業務 VM の vNIC と管理用 vmk0 の所属を区別します。vDS ではホスト上のプロキシスイッチが転送を担い、分散ポートグループを複数ホストで共有します。参加の破線は管理上の関係です。vCenter をデータ経路には置きません。物理 NIC の対応はホスト別に扱います。[Broadcom の vDS オブジェクトとホスト参加手順](https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.DistributedVirtualSwitch.html)を参照しました。

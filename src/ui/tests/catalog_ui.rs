@@ -3437,3 +3437,48 @@ fn endpoint_menu_can_switch_from_a_port_to_another_device_and_back() {
     assert_eq!(app.sheet().link(id).unwrap().start, a);
     assert_eq!(app.sheet().link(id).unwrap().end.owner(), None);
 }
+
+#[test]
+fn inspector_can_label_each_logical_interface_independently() {
+    let (mut app, ctx, a, b) = switches_three_rows_apart(1.);
+    app.connect_as(a, b, PathMode::Orthogonal, Relation::Network);
+    let id = app.single().unwrap();
+    click_label(&mut app, &ctx, "論理IF・IPアドレス", |p| p.x > 1100.);
+    for (label, value, end) in [
+        ("IF 名", "Vlan100", false),
+        ("IP", ".254", false),
+        ("IP", "192.0.2.1", true),
+    ] {
+        let mut fields = draw_ui(&mut app, &ctx, vec![])
+            .shapes
+            .into_iter()
+            .filter_map(|s| {
+                if let eg::Shape::Text(t) = s.shape
+                    && t.galley.text() == label
+                    && t.pos.x > 1100.
+                {
+                    return Some(t.pos + t.galley.size() * 0.5);
+                }
+                None
+            })
+            .collect::<Vec<_>>();
+        fields.sort_by(|a, b| a.y.total_cmp(&b.y));
+        assert_eq!(fields.len(), 2);
+        click(&mut app, &ctx, fields[usize::from(end)] + vec2(74., 0.));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                eg::Event::Text(value.into()),
+                pressed(eg::Key::Enter, Default::default()),
+            ],
+        );
+    }
+    let link = app.sheet().link(id).unwrap();
+    assert_eq!(link.attrs["start_interface"], "Vlan100");
+    assert_eq!(link.attrs["start_ip"], ".254");
+    assert_eq!(link.attrs["end_ip"], "192.0.2.1");
+    assert!(!link.attrs.contains_key("end_interface"));
+    app.history(false);
+    assert!(!app.sheet().link(id).unwrap().attrs.contains_key("end_ip"));
+}

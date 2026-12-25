@@ -484,6 +484,21 @@ pub struct Link {
     pub show_details: bool,
 }
 impl Link {
+    /// Local drawing annotations, independent of the shared network definition.
+    pub const START_FIELDS: [&str; 2] = ["start_interface", "start_ip"];
+    pub const END_FIELDS: [&str; 2] = ["end_interface", "end_ip"];
+
+    pub fn interface_labels(&self) -> [String; 2] {
+        [Self::START_FIELDS, Self::END_FIELDS].map(|keys| {
+            keys.into_iter()
+                .filter_map(|key| self.attrs.get(key))
+                .map(|v| v.trim())
+                .filter(|v| !v.is_empty())
+                .collect::<Vec<_>>()
+                .join("  ")
+        })
+    }
+
     pub fn new(start: Endpoint, end: Endpoint) -> Self {
         Self {
             id: Id::new_v4(),

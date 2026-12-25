@@ -294,6 +294,26 @@ impl App {
             });
             forms::attributes(ui, &mut edit.attrs, preset, keys);
         });
+        if edit.relation == Relation::Network {
+            group(ui, "論理IF・IPアドレス", false, |ui| {
+                for (side, end, [interface, ip]) in [
+                    ("接続元", &l.start, Link::START_FIELDS),
+                    ("接続先", &l.end, Link::END_FIELDS),
+                ] {
+                    ui.push_id(side, |ui| {
+                        let name = endpoint_label(doc, self.sheet(), end);
+                        ui.add(eg::Label::new(emphasis(&format!("{side}　{name}"))).truncate())
+                            .on_hover_text(name);
+                        forms::attributes(
+                            ui,
+                            &mut edit.attrs,
+                            None,
+                            &[(interface, "IF 名"), (ip, "IP")],
+                        );
+                    });
+                }
+            });
+        }
         ui.horizontal(|ui| {
             ui.label(subtle("経路"));
             for (mode, label) in [(PathMode::Orthogonal, "直交"), (PathMode::Straight, "直線")]

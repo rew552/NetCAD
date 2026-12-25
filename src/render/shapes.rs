@@ -196,6 +196,47 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
             let mut item_style = label(13, false).with(&style);
             item_style.align = Some(Align::Left);
             let size = item_style.size.unwrap_or(13);
+            if let Some(table) = doc.network_table(s, size)
+                && s.bounds.w >= table.size().x
+                && s.bounds.h >= table.size().y + doc.legend_title_rows(s)
+            {
+                let mut header = item_style.clone();
+                header.bold = Some(true);
+                let stride = table.stride;
+                body.add(Primitive::new(
+                    "凡例の列見出し",
+                    Geometry::Box,
+                    frame(r.x + 1., y, r.w - 2., stride),
+                    fill("#EFF5F9"),
+                ));
+                for (i, row) in table.rows.iter().enumerate() {
+                    if i > 0 {
+                        for part in legend_sample(
+                            doc,
+                            &s.entries[i - 1],
+                            frame(x, y + stride / 2. - 6., 48., 12.),
+                        ) {
+                            body.add(part);
+                        }
+                    }
+                    let mut left = x + 58.;
+                    for (cell, width) in row.iter().zip(table.widths) {
+                        if width == 0 {
+                            continue;
+                        }
+                        let w = width as f32 * U;
+                        text(
+                            &mut body,
+                            frame(left, y, w - 8., stride),
+                            cell,
+                            if i == 0 { &header } else { &item_style },
+                        );
+                        left += w;
+                    }
+                    y += stride;
+                }
+                return body;
+            }
             for e in &s.entries {
                 let (desc, _) = doc.entry_info(e);
                 let dims = Document::legend_item_size(&desc, size);

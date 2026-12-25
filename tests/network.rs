@@ -2220,3 +2220,171 @@ fn a_shared_lan_labels_the_subnet_once_and_the_legend_keeps_the_full_mapping() {
     assert!(link_text(&render::render(e.sheet(), e.doc()), wire.id).contains("VLAN 200"));
     assert_eq!(e.doc().legend_candidates(e.sheet(), &[]).len(), 2);
 }
+
+#[test]
+fn logical_interface_and_ip_follow_each_end_and_stay_out_of_the_legend() {
+    let mut e = Editor::new();
+    let top = Shape::new(Kind::Device, "GW-01", rect(7, 4, 14, 4));
+    let bottom = Shape::new(Kind::Device, "L3 SW-01", rect(7, 11, 14, 4));
+    let mut l = Link::new(top.anchor_at(pt(14, 8)), bottom.anchor_at(pt(14, 11)));
+    l.relation = Relation::Network;
+    l.show_details = true;
+    l.attrs = [
+        ("network".into(), "業務系".into()),
+        ("vlan".into(), "100".into()),
+        ("subnet".into(), "192.0.2.0/24".into()),
+        ("start_interface".into(), "ge-0/0/0.100".into()),
+        ("start_ip".into(), ".1".into()),
+        ("end_interface".into(), "Vlan100".into()),
+        ("end_ip".into(), ".254".into()),
+    ]
+    .into();
+    e.apply(&[add(&top), add(&bottom), link(&l)]).unwrap();
+    let get_texts = |e: &Editor| {
+        let scene = render::render(e.sheet(), e.doc());
+        let item = scene.items.iter().find(|i| i.id == l.id).unwrap();
+        assert!(!item.parts.iter().any(|p| p.name == "引き出し線"));
+        item.parts
+            .iter()
+            .filter_map(|p| match &p.geom {
+                render::Geometry::Text { text, .. } => Some((text.clone(), p.frame)),
+                _ => None,
+            })
+            .collect::<std::collections::HashMap<_, _>>()
+    };
+    let texts = get_texts(&e);
+    assert_eq!(texts.len(), 3, "{texts:?}");
+    let a = texts["ge-0/0/0.100  .1"];
+    let b = texts["Vlan100  .254"];
+    let vlan = texts["VLAN 100  192.0.2.0/24"];
+    assert!(
+        a.y > 8. * PITCH && a.bottom() < vlan.y && vlan.bottom() < b.y && b.bottom() < 11. * PITCH
+    );
+    for frame in [a, b] {
+        assert!(frame.x > 14. * PITCH || frame.right() < 14. * PITCH);
+    }
+    let rows = e.doc().legend_candidates(e.sheet(), &[]);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        e.doc().entry_info(&rows[0]).0,
+        "業務系  VLAN 100  192.0.2.0/24"
+    );
+    let before = e.snapshot();
+    let mut flipped = e.sheet().link(l.id).unwrap().clone();
+    std::mem::swap(&mut flipped.start, &mut flipped.end);
+    flipped.route.points.reverse();
+    e.apply(&[UpdateLink { link: flipped }]).unwrap();
+    let after = e.sheet().link(l.id).unwrap();
+    assert_eq!(after.attrs["start_ip"], ".254");
+    assert_eq!(after.attrs["end_interface"], "ge-0/0/0.100");
+    let reversed = get_texts(&e);
+    assert_eq!(reversed["Vlan100  .254"].mid(), b.mid());
+    assert_eq!(reversed["ge-0/0/0.100  .1"].mid(), a.mid());
+    assert_eq!(
+        storage::decode(&storage::encode(e.doc()).unwrap()).unwrap(),
+        *e.doc()
+    );
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn short_horizontal_links_keep_crowded_interface_labels_at_the_right_end_of_their_leader() {
+    let mut e = Editor::new();
+    let a = Shape::new(Kind::Device, "A", rect(3, 6, 8, 4));
+    let b = Shape::new(Kind::Device, "B", rect(12, 6, 8, 4));
+    let mut l = Link::new(a.anchor_at(pt(11, 8)), b.anchor_at(pt(12, 8)));
+    l.relation = Relation::Network;
+    l.hide_summary = true;
+    l.attrs = [
+        ("vlan".into(), "100".into()),
+        ("start_ip".into(), "192.0.2.1".into()),
+        ("end_ip".into(), "192.0.2.254".into()),
+    ]
+    .into();
+    e.apply(&[add(&a), add(&b), link(&l)]).unwrap();
+    let scene = render::render(e.sheet(), e.doc());
+    let item = scene.items.iter().find(|i| i.id == l.id).unwrap();
+    let mut notes = vec![];
+    for p in &item.parts {
+        if let render::Geometry::Text { text, .. } = &p.geom {
+            assert_eq!(p.name, "論理インターフェース", "{text}");
+            assert!(![&a, &b].iter().any(|s| p.frame.overlaps(s.bounds.into())));
+            let at = item
+                .parts
+                .iter()
+                .find_map(|q| match q.geom {
+                    render::Geometry::Line { a, b, .. }
+                        if q.name == "引き出し線" && b == p.frame.mid() =>
+                    {
+                        Some(a)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(at.1, 8. * PITCH);
+            assert_eq!(at.0 < 11.5 * PITCH, text == "192.0.2.1");
+            notes.push((text.as_str(), p.frame));
+        }
+    }
+    assert_eq!(
+        notes.iter().map(|n| n.0).collect::<Vec<_>>(),
+        ["192.0.2.1", "192.0.2.254"]
+    );
+    assert!(!notes[0].1.overlaps(notes[1].1));
+}
+
+#[test]
+fn vertical_network_legend_aligns_system_vlan_and_address_columns_and_keeps_descriptions() {
+    let mut e = Editor::new();
+    for (name, vlan, cidr, y) in [
+        ("業務系", "100", "198.51.100.0/24", 1),
+        ("拠点間バックアップ", "200", "2001:db8:100::/64", 6),
+    ] {
+        let mut wire = Link::new(Endpoint::free(1, y), Endpoint::free(28, y));
+        wire.relation = Relation::Network;
+        wire.attrs = [
+            ("network".into(), name.into()),
+            ("vlan".into(), vlan.into()),
+            ("subnet".into(), cidr.into()),
+        ]
+        .into();
+        e.apply(&[link(&wire)]).unwrap();
+    }
+    let mut legend = Shape::new(Kind::Legend, "凡例", rect(1, 10, 1, 1));
+    legend.entries = e.doc().legend_candidates(e.sheet(), &[]);
+    e.apply(&[add(&legend)]).unwrap();
+    let legend = e.sheet().shape(legend.id).unwrap();
+    let item = render::legend_item(e.doc(), legend);
+    let labels = item
+        .parts
+        .iter()
+        .filter_map(|p| match &p.geom {
+            render::Geometry::Text { text, .. } => Some((text.as_str(), p.frame)),
+            _ => None,
+        })
+        .collect::<std::collections::HashMap<_, _>>();
+    let outer = render::Frame::from(legend.bounds);
+    for group in [
+        ["系統", "業務系", "拠点間バックアップ"],
+        ["VLAN ID", "100", "200"],
+        ["IPセグメント", "198.51.100.0/24", "2001:db8:100::/64"],
+    ] {
+        let mut prior = outer.y;
+        for label in group {
+            let r = labels[label];
+            assert_eq!(r.x, labels[group[0]].x);
+            assert!(r.y >= prior && r.bottom() <= outer.bottom() && r.right() <= outer.right());
+            assert!(r.w >= text_width(label, 13));
+            prior = r.bottom();
+        }
+    }
+    let mut rows = legend.entries.clone();
+    rows[1].description = "利用者の追記".into();
+    for horizontal in [false, true] {
+        let s = e.doc().with_legend_items(legend, rows.clone(), horizontal);
+        assert!(render::legend_item(e.doc(), &s).parts.iter().any(
+            |p| matches!(&p.geom,render::Geometry::Text{text,..} if text.contains("利用者の追記"))
+        ));
+    }
+}

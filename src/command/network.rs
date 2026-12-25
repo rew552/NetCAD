@@ -170,6 +170,23 @@ impl Sheet {
             let reversed = old.start == link.end
                 && old.end == link.start
                 && (old.start != old.end || reversed_loop);
+            if reversed {
+                // Labels describe the connected interfaces. Respect explicit
+                // replacements supplied in the same UpdateLink operation.
+                for (a, b) in Link::START_FIELDS.into_iter().zip(Link::END_FIELDS) {
+                    if link.attrs.get(a) == old.attrs.get(a)
+                        && link.attrs.get(b) == old.attrs.get(b)
+                    {
+                        let first = link.attrs.remove(a);
+                        if let Some(value) = link.attrs.remove(b) {
+                            link.attrs.insert(a.into(), value);
+                        }
+                        if let Some(value) = first {
+                            link.attrs.insert(b.into(), value);
+                        }
+                    }
+                }
+            }
             if reversed && old.mode == link.mode && reverse_via {
                 // Swapping the ends is not a request for a different elbow.
                 // Only the editor's previously resolved route is trusted.

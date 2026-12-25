@@ -289,7 +289,7 @@ impl App {
 /// Keep incomplete input (including IME pre-edit) outside the document. Commit one
 /// edit after blur. Typing a label must not create one undo step per character.
 pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) -> Option<String> {
-    choice_field(ui, label, base, multi, &[])
+    choice_field(ui, label, base, multi, &[], "")
 }
 fn choice_field(
     ui: &mut Ui,
@@ -297,6 +297,7 @@ fn choice_field(
     base: &str,
     multi: bool,
     choices: &[&str],
+    hint: &str,
 ) -> Option<String> {
     let id = ui.make_persistent_id(("draft", label));
     let Draft {
@@ -374,6 +375,7 @@ fn choice_field(
                 ui.add(
                     widget
                         .id(id)
+                        .hint_text(hint)
                         .desired_width((ui.available_width() - room).max(36.))
                         .margin(eg::Margin::symmetric(6, 5)),
                 )
@@ -463,7 +465,13 @@ pub(in crate::ui) fn attributes(
             "medium" => &["銅線", "DAC", "AOC", "MMF", "SMF", "SAS"],
             _ => &[],
         };
-        if let Some(text) = choice_field(ui, title, value, key == "notes", choices) {
+        let example = match key {
+            "start_interface" | "end_interface" => "例　Vlan100",
+            "start_ip" | "end_ip" => "例　.254",
+            "subnet" => "例　192.0.2.0/24",
+            _ => "",
+        };
+        if let Some(text) = choice_field(ui, title, value, key == "notes", choices, example) {
             if text.is_empty() && hint.is_none() || hint == Some(&text) {
                 attrs.remove(key);
             } else {
