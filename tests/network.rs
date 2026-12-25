@@ -2313,6 +2313,50 @@ fn a_manual_subnet_line_gives_new_logical_branches_its_network_but_no_endpoint_n
 }
 
 #[test]
+fn adding_a_subnet_after_wiring_keeps_one_caption_and_one_legend_mapping() {
+    let mut e = Editor::new();
+    let mut lan = Shape::new(Kind::Segment, "", rect(2, 14, 25, 1));
+    lan.thin = true;
+    lan.show_details = true;
+    lan.attrs.insert("vlan".into(), "310".into());
+    let mut branch = Link::new(Endpoint::free(15, 4), lan.anchor_at(pt(15, 14)));
+    branch.relation = Relation::Network;
+    branch.attrs.insert("start_ip".into(), ".254".into());
+    e.apply(&[add(&lan), link(&branch)]).unwrap();
+    let mut saved = e.sheet().link(branch.id).unwrap().clone();
+    assert_eq!(saved.attrs["vlan"], "310");
+    let base = lan.display_style(e.doc());
+    assert_eq!(base.stroke, saved.display_style(e.doc()).stroke);
+    assert_eq!(base.width, Some(4));
+    assert!(!base.dashed.unwrap_or(false));
+    for (k, v) in [("subnet", "192.0.2.0/24"), ("network", "管理系")] {
+        lan.attrs.insert(k.into(), v.into());
+        e.apply(&[UpdateShape { shape: lan.clone() }]).unwrap();
+        let scene = render::render(e.sheet(), e.doc());
+        assert_eq!(link_text(&scene, lan.id), "VLAN 310  192.0.2.0/24");
+        assert_eq!(link_text(&scene, branch.id), ".254");
+        assert_eq!(e.sheet().link(branch.id).unwrap(), &saved);
+        for selected in [&[][..], &[branch.id][..]] {
+            let rows = e.doc().legend_candidates(e.sheet(), selected);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].attrs, lan.attrs);
+        }
+    }
+    lan.show_details = false;
+    e.apply(&[UpdateShape { shape: lan.clone() }]).unwrap();
+    assert_eq!(e.doc().legend_candidates(e.sheet(), &[]).len(), 1);
+    assert!(link_text(&render::render(e.sheet(), e.doc()), branch.id).contains("VLAN 310"));
+    lan.show_details = true;
+    e.apply(&[UpdateShape { shape: lan.clone() }]).unwrap();
+    saved
+        .attrs
+        .insert("subnet".into(), "198.51.100.0/24".into());
+    e.apply(&[UpdateLink { link: saved }]).unwrap();
+    assert_eq!(e.doc().legend_candidates(e.sheet(), &[]).len(), 2);
+    assert!(link_text(&render::render(e.sheet(), e.doc()), branch.id).contains("VLAN 310"));
+}
+
+#[test]
 fn a_shared_lan_labels_the_subnet_once_and_the_legend_keeps_the_full_mapping() {
     let mut e = Editor::new();
     let mut preset = numbered_vlan(100);

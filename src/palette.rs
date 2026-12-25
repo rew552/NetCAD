@@ -101,6 +101,100 @@ pub fn network_value<'a>(
         .or_else(|| preset?.attribute(key))
 }
 
+/// Hiding a label on the canvas doesn't remove its mapping from the legend.
+struct NetworkSource<'a> {
+    preset: Option<Id>,
+    attrs: &'a Attributes,
+    visible: bool,
+}
+
+pub struct NetworkLabels<'a>(HashMap<Id, NetworkSource<'a>>);
+impl<'a> NetworkLabels<'a> {
+    pub fn new(sheet: &'a Sheet) -> Self {
+        let lans = sheet
+            .shapes
+            .iter()
+            .filter(|s| s.kind == Kind::Segment)
+            .map(|s| {
+                (
+                    s.id,
+                    NetworkSource {
+                        preset: s.preset,
+                        attrs: &s.attrs,
+                        visible: s.show_details,
+                    },
+                )
+            });
+        let wires = sheet
+            .links
+            .iter()
+            .filter(|l| l.relation == Relation::Network && !l.hide_summary)
+            .map(|l| {
+                (
+                    l.id,
+                    NetworkSource {
+                        preset: l.preset,
+                        attrs: &l.attrs,
+                        visible: true,
+                    },
+                )
+            });
+        Self(lans.chain(wires).collect())
+    }
+    /// A LAN may gain its CIDR or purpose after the drops were drawn.
+    /// Use the more complete label for display only. Never reinterpret
+    /// explicitly cleared fields, distinct definitions or a LAN-to-LAN link.
+    pub fn branch_network<'b>(&'b self, doc: &Document, link: &'b Link) -> &'b Attributes {
+        let local = &link.attrs;
+        if link.relation != Relation::Network {
+            return local;
+        }
+        let mut ends = [&link.start, &link.end]
+            .into_iter()
+            .filter_map(|e| self.0.get(&e.target_id()?));
+        let Some(lan) = ends.next() else {
+            return local;
+        };
+        if ends.next().is_some()
+            || lan.preset != link.preset
+            || link.start.tap_link().is_some()
+            || link.end.tap_link().is_some()
+        {
+            return local;
+        }
+        let p = lan.preset.and_then(|id| doc.preset(id).ok());
+        let mut matches_id = false;
+        for k in ["network", "vlan", "subnet"] {
+            if let Some(value) = network_value(p, local, k) {
+                if Some(value.trim()) != network_value(p, lan.attrs, k).map(str::trim) {
+                    return local;
+                }
+                matches_id |= k != "network" && !value.trim().is_empty();
+            }
+        }
+        if matches_id { lan.attrs } else { local }
+    }
+    pub fn shared(&self, doc: &Document, link: &Link) -> bool {
+        if link.relation != Relation::Network {
+            return false;
+        }
+        let preset = |id: Option<Id>| id.and_then(|id| doc.preset(id).ok());
+        let own = preset(link.preset);
+        let fields = self.branch_network(doc, link);
+        [&link.start, &link.end]
+            .into_iter()
+            .filter_map(|e| self.0.get(&e.target_id()?))
+            .filter(|source| source.visible)
+            .any(|source| {
+                let other = preset(source.preset);
+                ["network", "vlan", "subnet"].iter().all(|k| {
+                    network_value(own, fields, k).unwrap_or("").trim()
+                        == network_value(other, source.attrs, k).unwrap_or("").trim()
+                })
+            })
+    }
+}
+
 pub(crate) fn network_parts(p: Option<&Preset>, attrs: &Attributes) -> Vec<String> {
     let name = network_value(p, attrs, "network");
     let mut out = vec![];
@@ -579,8 +673,17 @@ impl Document {
                 );
             }
         }
+        let networks = NetworkLabels::new(sheet);
         for l in sheet.links.iter().filter(|l| include(l.id)) {
-            let a = attrs(&l.attrs);
+            let mut a = attrs(&l.attrs);
+            let network = networks.branch_network(self, l);
+            for key in ["network", "vlan", "subnet"] {
+                if !a.contains_key(key)
+                    && let Some(value) = network.get(key)
+                {
+                    a.insert(key.into(), value.clone());
+                }
+            }
             if l.preset.is_some() || !a.is_empty() || l.trunk.is_empty() {
                 let label = if let Some(role) = l.attrs.get("role").filter(|v| !v.trim().is_empty())
                 {

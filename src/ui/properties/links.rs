@@ -139,7 +139,7 @@ fn wire_summary(ui: &mut Ui, doc: &Document, sheet: &Sheet, edit: &mut Link, att
         if !vlan && !subnet {
             return;
         }
-        let shared = render::NetworkLabels::new(sheet).shared(doc, edit);
+        let shared = palette::NetworkLabels::new(sheet).shared(doc, edit);
         let auto = if shared {
             "自動（省略）"
         } else if vlan {

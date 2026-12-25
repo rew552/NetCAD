@@ -1179,12 +1179,13 @@ impl App {
         let mut variants =
             std::collections::HashMap::<Option<Id>, std::collections::BTreeSet<Attributes>>::new();
         if cat == Category::Network {
+            let shared = palette::NetworkLabels::new(self.sheet());
             let networks = self
                 .sheet()
                 .links
                 .iter()
                 .filter(|l| l.relation == Relation::Network)
-                .map(|l| (l.preset, &l.attrs))
+                .map(|l| (l.preset, shared.branch_network(&doc, l)))
                 .chain(
                     self.sheet()
                         .shapes
@@ -1424,10 +1425,17 @@ impl App {
         };
         let gap = if compact { 6. } else { 10. };
         let a = r.left_top() + vec2(6., 14.);
-        let style = preset.map_or_else(
-            || Relation::Network.line_style(Style::default()),
-            Preset::preview_style,
-        );
+        let style = if !manage
+            && self.tool == Tool::Draw(Kind::Segment)
+            && preset.is_none_or(|p| p.category == Category::Network)
+        {
+            Style::lan_line(preset)
+        } else {
+            preset.map_or_else(
+                || Relation::Network.line_style(Style::default()),
+                Preset::preview_style,
+            )
+        };
         let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
         line(
             &p,

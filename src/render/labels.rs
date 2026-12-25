@@ -75,43 +75,6 @@ enum Caption {
     Inventory,
 }
 
-/// Visible network labels which can be shared by all attached branches.
-pub struct NetworkLabels<'a>(HashMap<Id, (Option<Id>, &'a Attributes)>);
-impl<'a> NetworkLabels<'a> {
-    pub fn new(sheet: &'a Sheet) -> Self {
-        let lans = sheet
-            .shapes
-            .iter()
-            .filter(|s| s.kind == Kind::Segment && s.show_details)
-            .map(|s| (s.id, (s.preset, &s.attrs)));
-        let wires = sheet
-            .links
-            .iter()
-            .filter(|l| l.relation == Relation::Network && !l.hide_summary)
-            .map(|l| (l.id, (l.preset, &l.attrs)));
-        Self(lans.chain(wires).collect())
-    }
-    pub fn shared(&self, doc: &Document, link: &Link) -> bool {
-        if link.relation != Relation::Network {
-            return false;
-        }
-        let preset = |id: Option<Id>| id.and_then(|id| doc.preset(id).ok());
-        let own = preset(link.preset);
-        [&link.start, &link.end]
-            .into_iter()
-            .filter_map(|e| self.0.get(&e.target_id()?))
-            .any(|&(id, attrs)| {
-                let other = preset(id);
-                ["network", "vlan", "subnet"].iter().all(|k| {
-                    palette::network_value(own, &link.attrs, k)
-                        .unwrap_or("")
-                        .trim()
-                        == palette::network_value(other, attrs, k).unwrap_or("").trim()
-                })
-            })
-    }
-}
-
 pub fn link_label(doc: &Document, l: &Link) -> String {
     caption(doc, l, Caption::Wire)
 }

@@ -537,11 +537,16 @@ impl App {
             let preset = self
                 .wire_definition()
                 .filter(|p| p.category == Category::Network);
-            let color = preset
-                .and_then(|p| p.style.stroke.as_deref())
-                .map_or(rgb(render::EDGE), rgb);
-            let width = preset.and_then(|p| p.style.width).unwrap_or(4).max(4);
-            p.line_segment([a, b], (f32::from(width) * m.zoom, color));
+            let style = Style::lan_line(preset);
+            let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
+            let width = f32::from(style.width.unwrap_or(4)) * m.zoom;
+            line(
+                p,
+                a,
+                b,
+                Stroke::new(width, color),
+                style.dashed.unwrap_or(false),
+            );
             handle(p, a, color);
             handle(p, b, color);
         };

@@ -1,5 +1,6 @@
 use super::*;
 const LINK_COLOR: &str = "#42617D";
+const NETWORK_COLOR: &str = "#176CAB";
 fn cable_styles(base: &Style, output: &Style) -> (Style, Style) {
     (
         stroke("#2563EB", 3).with(base),
@@ -84,14 +85,24 @@ fn icon(item: &mut Item, s: &Shape, r: Frame, color: &str) {
     }
 }
 
+impl Style {
+    /// Palette, placement guide and final drawing share the same defaults.
+    pub fn lan_line(preset: Option<&Preset>) -> Self {
+        let mut style = preset.map(|p| p.style.clone()).unwrap_or_default();
+        style.stroke.get_or_insert_with(|| NETWORK_COLOR.into());
+        style.width = Some(style.width.unwrap_or(2).max(4));
+        style
+    }
+}
+
 impl Shape {
     pub fn display_style(&self, doc: &Document) -> Style {
-        let mut style = doc.style(self.preset, &self.style);
-        if self.is_lan_line() && self.style.width.is_none() {
-            // A shared LAN has more weight than an individual connection.
-            style.width = Some(style.width.unwrap_or(2).max(4));
+        if self.is_lan_line() {
+            let preset = self.preset.and_then(|id| doc.preset(id).ok());
+            Style::lan_line(preset).with(&self.style)
+        } else {
+            doc.style(self.preset, &self.style)
         }
-        style
     }
 }
 
@@ -453,7 +464,7 @@ impl Relation {
     pub fn line_style(self, mut style: Style) -> Style {
         let stroke_color = match self {
             Relation::Physical => LINK_COLOR,
-            Relation::Network => "#176CAB",
+            Relation::Network => NETWORK_COLOR,
             Relation::Storage => "#7D4598",
         };
         style.stroke.get_or_insert_with(|| stroke_color.into());

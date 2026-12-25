@@ -3234,6 +3234,33 @@ fn vlan_only_definition_has_no_stale_system_name_while_editing_the_number() {
 }
 
 #[test]
+fn adding_the_lan_subnet_later_keeps_one_reusable_choice() {
+    let (mut app, ctx, _) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut lan = Shape::new(Kind::Segment, "", rect(2, 20, 18, 1));
+    lan.thin = true;
+    lan.show_details = true;
+    lan.attrs.insert("vlan".into(), "310".into());
+    let mut link = Link::new(Endpoint::free(16, 16), lan.anchor_at(pt(16, 20)));
+    link.relation = Relation::Network;
+    assert!(app.exec(Command::AddShape { shape: lan.clone() }));
+    assert!(app.exec(Command::AddLink { link }));
+    lan.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+    assert!(app.exec(Command::UpdateShape { shape: lan }));
+    app.cancel();
+    let labels = left_text(&mut app, &ctx);
+    for value in ["VLAN 310", "192.0.2.0/24"] {
+        assert_eq!(
+            labels.iter().filter(|s| *s == value).count(),
+            1,
+            "{labels:?}"
+        );
+    }
+    click_label(&mut app, &ctx, "VLAN 310", |p| p.x < 280.);
+    assert_eq!(app.lib.wire_fields["subnet"], "192.0.2.0/24");
+}
+
+#[test]
 fn common_lan_uses_the_current_vlan_and_keeps_a_user_title() {
     let (mut app, ctx, _) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);
