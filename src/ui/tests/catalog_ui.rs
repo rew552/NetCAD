@@ -3038,6 +3038,21 @@ fn inventory_lists_devices_links_and_ports_even_without_a_search_term() {
 }
 
 #[test]
+fn an_unnamed_wire_shows_its_kind_once_and_both_ends() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    let link = Link::new(a, b);
+    assert!(app.exec(Command::AddLink { link }));
+    app.search_panel(false);
+    app.lib.filter = ObjectFilter::Links;
+    let left = |p: Pos2| p.x < 245. && p.y > 205.;
+    label_position(&mut app, &ctx, "物理配線", left);
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    assert!(!out.shapes.iter().any(|s| matches!(&s.shape,
+        eg::Shape::Text(t) if left(t.pos) && t.galley.text() == "物理"
+    )));
+}
+
+#[test]
 fn inventory_keeps_keyboard_search_including_cells_and_breakouts() {
     let (mut app, ctx, _) = wire_fixture();
     app.set_text("回線予備".into());
@@ -3088,6 +3103,15 @@ fn inventory_keeps_a_port_under_its_card_and_server_on_selection_and_search() {
         card.name.clone(),
         card.ports[0].name.clone(),
     );
+    let nic = app
+        .catalog
+        .generic()
+        .iter()
+        .find(|p| p.aliases[0] == "nic")
+        .unwrap()
+        .id();
+    app.place_part(nic, pt(0, 0), Some(device));
+    assert!(app.sheet().shapes.iter().any(|s| s.name == "NIC 2"));
     app.cell(pt(0, 0), false);
     let before = app.edit().snapshot();
     app.search_panel(false);
@@ -3102,6 +3126,7 @@ fn inventory_keeps_a_port_under_its_card_and_server_on_selection_and_search() {
     click_label(&mut app, &ctx, "−", |p| left(p) && p.y < child.y - 10.);
     assert_eq!(app.target(), Some(Target::Port(card, port)));
     app.lib.find = format!("{parent_name} {card_name} {port_name}");
+    label_position(&mut app, &ctx, "1 件", left);
     label_position(&mut app, &ctx, &parent_name, left);
     label_position(&mut app, &ctx, &card_name, left);
     click_label(&mut app, &ctx, &port_name, left);

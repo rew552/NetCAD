@@ -41,7 +41,15 @@ impl Outline<'_> {
             return true;
         }
         let text = text.to_lowercase();
-        self.query.iter().all(|term| text.contains(term))
+        self.query.iter().all(|term| {
+            // In "SV-01 NIC 1 p1" the card number must not match SV-01 or p1.
+            if self.query.len() > 1 && term.bytes().all(|c| c.is_ascii_digit()) {
+                text.split(|c: char| !c.is_ascii_alphanumeric())
+                    .any(|word| word == term)
+            } else {
+                text.contains(term)
+            }
+        })
     }
 
     fn details(&self, preset: Option<Id>, attrs: &Attributes) -> String {
@@ -189,9 +197,13 @@ impl Outline<'_> {
             if title.trim().is_empty() {
                 title = l.relation.title().into();
             }
+            let (badge, heading) = if title == l.relation.title() || title.trim() == badge {
+                ("", l.relation.title().to_owned())
+            } else {
+                (badge, format!("{}  {title}", l.relation.title()))
+            };
             let mut details = format!(
-                "{}  {title}\n{}\n{}\n{}",
-                l.relation.title(),
+                "{heading}\n{}\n{}\n{}",
                 ends[0],
                 ends[1],
                 self.details(l.preset, &l.attrs)

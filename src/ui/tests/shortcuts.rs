@@ -147,6 +147,16 @@ fn selected_line_can_be_copied_from_the_keyboard_or_by_dragging_a_segment() {
     draw_ui(&mut app, &ctx, vec![Event::Copy]);
     let marker = app.clip.as_ref().unwrap().text.clone();
     app.cell(pt(10, 3), false);
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    for at in [pt(4, 3), pt(4, 13)] {
+        let pos = app.view.map.unwrap().point(at);
+        assert!(
+            out.shapes
+                .iter()
+                .any(|s| matches!(&s.shape, eg::Shape::Circle(c)
+            if c.center.distance(pos) < 0.5 && c.stroke.color == ACCENT))
+        );
+    }
     draw_ui(&mut app, &ctx, vec![Event::Paste(marker)]);
     let new = app.single().unwrap();
     assert_eq!(app.sheet().link(new).unwrap().start, Endpoint::free(10, 3));

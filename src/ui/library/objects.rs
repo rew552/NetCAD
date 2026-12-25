@@ -267,8 +267,12 @@ impl App {
                     text(name_x, 31., right, subtitle, MUTED, small(11.5));
                 }
                 Content::Cable { badge, ends } => {
-                    let offset = text(name_x, 12., right, badge, ACCENT, small(11.5));
-                    text(offset + 6., 12., at.left() - 4., &row.title, ink, font);
+                    let x = if badge.is_empty() {
+                        name_x
+                    } else {
+                        text(name_x, 12., right, badge, ACCENT, small(11.5)) + 6.
+                    };
+                    text(x, 12., at.left() - 4., &row.title, ink, font);
                     let x = name_x + 11.;
                     p.vline(x, r.top() + 32. ..=r.top() + 51., (1.5, ACCENT));
                     for (y, end) in [32., 51.].into_iter().zip(ends) {

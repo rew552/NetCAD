@@ -231,11 +231,28 @@ impl App {
         if let Some(clip) = &self.clip
             && clip.source == s.id
         {
-            dashed_box(
-                p,
-                m.rect(clip.data.area.into()).expand(1.),
-                Stroke::new(1.5_f32, if clip.cut { AMBER } else { ACCENT }),
-            );
+            let stroke = Stroke::new(1.5_f32, if clip.cut { AMBER } else { ACCENT });
+            let src = &clip.data.content;
+            if clip.data.with_cells || src.shapes.iter().any(|s| !s.kind.is_bundle()) {
+                dashed_box(p, m.rect(clip.data.area.into()).expand(1.), stroke);
+            } else {
+                // The bounds of a single cable look like a second route.
+                // Mark the copied endpoints, leaving the wire labels clear.
+                let mark = |at: &Point| {
+                    p.circle_stroke(m.point(*at), 7., stroke);
+                };
+                for l in &src.links {
+                    if let [a, .., b] = l.route.points.as_slice() {
+                        mark(a);
+                        mark(b);
+                    }
+                }
+                for b in &src.breakouts {
+                    b.ends()
+                        .filter_map(|leg| leg.route.points.first())
+                        .for_each(mark);
+                }
+            }
         }
         let selected = self.single();
         for item in &scene.items {
