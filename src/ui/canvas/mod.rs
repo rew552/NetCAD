@@ -67,20 +67,23 @@ impl Map {
     pub fn zoom_offset(self, pointer: Pos2, next: f32) -> Vec2 {
         self.offset + (pointer - self.zone.min) * (self.zoom.recip() - next.recip())
     }
-    fn grid_position(self, pos: Pos2, corner: bool) -> Point {
+    fn grid_coordinates(self, pos: Pos2) -> (f64, f64) {
         let local = pos - self.zone.min;
-        let grid = |v: f32, offset: f32, limit: i32| {
-            let value = (f64::from(offset) + f64::from(v) / f64::from(self.zoom)) / f64::from(U);
+        let axis = |v: f32, offset: f32| {
+            (f64::from(offset) + f64::from(v) / f64::from(self.zoom)) / f64::from(U)
+        };
+        (axis(local.x, self.offset.x), axis(local.y, self.offset.y))
+    }
+    fn grid_position(self, pos: Pos2, corner: bool) -> Point {
+        let (x, y) = self.grid_coordinates(pos);
+        let grid = |value: f64, limit: i32| {
             if corner {
                 (value.round() as i32).clamp(0, limit)
             } else {
                 ((value + 1e-5).floor() as i32).clamp(0, limit - 1)
             }
         };
-        pt(
-            grid(local.x, self.offset.x, COLS),
-            grid(local.y, self.offset.y, ROWS),
-        )
+        pt(grid(x, COLS), grid(y, ROWS))
     }
     pub fn cell(self, pos: Pos2) -> Point {
         self.grid_position(pos, false)
@@ -104,6 +107,15 @@ impl Map {
             .map(|p| p.id)
     }
     pub fn target(self, sheet: &Sheet, scene: &Scene, pos: Pos2) -> Endpoint {
+        self.target_excluding(sheet, scene, pos, None)
+    }
+    fn target_excluding(
+        self,
+        sheet: &Sheet,
+        scene: &Scene,
+        pos: Pos2,
+        exclude: Option<Id>,
+    ) -> Endpoint {
         let at = self.snap(pos);
         for item in scene.items.iter().rev() {
             if !self.rect(item.bounds).expand(6.).contains(pos) {
@@ -123,7 +135,69 @@ impl Map {
             }
             return s.anchor_at(at);
         }
-        Endpoint::Free { at }
+        // A stroke (not its bounding rectangle or caption) accepts a tap.
+        // Prefer real ports to an incoming line at the exact same position.
+        let mut closest = 5.1;
+        let mut target = Endpoint::Free { at };
+        for item in scene.items.iter().rev() {
+            if Some(item.id) == exclude || !self.rect(item.bounds).expand(6.).contains(pos) {
+                continue;
+            }
+            let Ok(link) = sheet.link(item.id) else {
+                continue;
+            };
+            let d = link
+                .route
+                .points
+                .windows(2)
+                .map(|w| distance(pos, self.point(w[0]), self.point(w[1])))
+                .fold(f32::INFINITY, f32::min);
+            if d < closest {
+                let (x, y) = self.grid_coordinates(pos);
+                if let Some(tap) = link.tap_near(x, y) {
+                    closest = d;
+                    target = tap;
+                }
+            }
+        }
+        target
+    }
+
+    fn endpoint(self, sheet: &Sheet, e: &Endpoint) -> Option<Pos2> {
+        if let Endpoint::Tap { link, position } = e {
+            let (x, y) = sheet.link(*link).ok()?.tap_xy(*position).ok()?;
+            return Some(self.xy(x as f32 * U, y as f32 * U));
+        }
+        if let Endpoint::Anchor {
+            shape,
+            side,
+            offset,
+        } = e
+        {
+            let (x, y) = render::anchor_xy(sheet.shape(*shape).ok()?, *side, *offset).ok()?;
+            return Some(self.xy(x, y));
+        }
+        Some(self.point(sheet.resolve(e).ok()?.0))
+    }
+    fn wire_handle(
+        self,
+        sheet: &Sheet,
+        scene: &Scene,
+        pos: Pos2,
+        selected: Option<Id>,
+    ) -> Option<Hit> {
+        // Drag a visible handle to reconnect. Click still addresses the underlying port.
+        if let Some(id) = selected
+            && (sheet.link(id).is_ok() || sheet.cable(id).is_ok())
+            && let Some(hit) = self.handle(sheet, id, pos)
+        {
+            return Some(hit);
+        }
+        let id = self.target(sheet, scene, pos).tap_link()?;
+        if sheet.locked(id) {
+            return None;
+        }
+        self.handle(sheet, id, pos).or(Some(Hit::Segment(id, 0)))
     }
     fn handle(self, sheet: &Sheet, id: Id, pos: Pos2) -> Option<Hit> {
         if sheet.locked(id) {
@@ -139,16 +213,22 @@ impl Map {
                         self.point(a).distance(pos) <= self.point(b).distance(pos),
                     ));
                 }
-            } else if near(s.bounds.end()) {
+            } else if near(s.resize_handle()) {
                 return Some(Hit::Resize(id));
             }
         }
         if let Ok(l) = sheet.link(id) {
             let points = &l.route.points;
-            if near(points[0]) {
+            let end_near = |e: &Endpoint| {
+                matches!(e, Endpoint::Tap { .. } | Endpoint::Anchor { .. })
+                    && self
+                        .endpoint(sheet, e)
+                        .is_some_and(|p| p.distance(pos) < 7.)
+            };
+            if near(points[0]) || end_near(&l.start) {
                 return Some(Hit::End(id, true));
             }
-            if near(*points.last()?) {
+            if near(*points.last()?) || end_near(&l.end) {
                 return Some(Hit::End(id, false));
             }
             for (i, &p) in points
@@ -174,7 +254,7 @@ impl Map {
                 return Some(Hit::Junction(id));
             }
             for leg in b.ends() {
-                if near(sheet.resolve(&leg.end).ok()?.0) {
+                if self.endpoint(sheet, &leg.end)?.distance(pos) < 7. {
                     return Some(Hit::Branch(id, leg.id));
                 }
             }
@@ -255,6 +335,7 @@ impl Map {
 
 #[derive(Clone, Debug)]
 pub(super) enum Gesture {
+    Blocked,
     Pan { offset: Vec2, origin: Pos2 },
     Range,
     Fill(Rect),
@@ -379,10 +460,10 @@ impl App {
                     self.view.offset -= scroll / map.zoom;
                 }
             }
-            if self.view.inline.is_none() {
+            if self.view.inline.is_none() && self.view.drop.is_none() {
                 self.pointer(ui, &response, map, &scene, pos);
             }
-            if ui.input(|i| i.pointer.any_released())
+            if let Some(pos) = self.view.primary.end
                 && let Some(tool) = self.view.drop.take()
                 && zone.contains(pos)
             {
@@ -423,7 +504,27 @@ impl App {
             let r = self.highlight(map, range);
             p.rect_filled(r, 0., Color::from_rgba_unmultiplied(4, 142, 143, 19));
         }
-        let pos = pointer.filter(|p| zone.contains(*p) || self.view.drag.is_some());
+        let pos = pointer.filter(|p| {
+            zone.contains(*p) && (response.hovered() || self.view.drop.is_some())
+                || self.view.drag.is_some()
+        });
+        let draft = pos.and_then(|p| self.guide_command(map, &scene, p));
+        let changed = self.edit().wire_preview().map(|(op, _)| op) != draft.as_ref();
+        let error = self.ws.editor.preview_wire(draft).err();
+        // Hit-test against the committed scene. Paint the simulated scene once
+        // per snap change, with its real label placement, bundles and branches.
+        if changed || self.view.wire_scene.is_none() && self.edit().wire_preview().is_some() {
+            self.view.wire_scene = self
+                .edit()
+                .wire_preview()
+                .map(|(_, d)| std::sync::Arc::new(render::render(&d.sheets[self.index()], d)));
+        } else if self.edit().wire_preview().is_none() {
+            self.view.wire_scene = None;
+        }
+        let adding = self.edit().wire_preview().and_then(|(op, _)| match op {
+            Command::AddLink { link } => Some(link.id),
+            _ => None,
+        });
         let sheet = &doc.sheets[self.index()];
         let hover = pos
             .filter(|_| self.view.inline.is_none())
@@ -435,13 +536,14 @@ impl App {
             .filter(|x| x.kind.is_bundle())
             .map(|x| x.members.as_slice())
             .unwrap_or_default();
+        let scene = self.view.wire_scene.clone().unwrap_or(scene);
         for item in &scene.items {
             if !p.clip_rect().intersects(map.rect(item.bounds).expand(10.)) {
                 continue;
             }
             // Highlight geometry below the wire itself and its label, preserving
             // the foreground order of text, VLAN tags and overlapping devices.
-            self.wire_highlight(&p, map, item, hover, members);
+            self.wire_highlight(&p, map, item, hover, members, adding);
             for part in &item.parts {
                 paint::primitive(&p, map, part, Some((&mut self.view.images, &doc)));
                 if item.unresolved
@@ -461,6 +563,11 @@ impl App {
             self.part_preview(&p, map, pos);
         }
         self.overlay(&p, map, &scene, pos, hover);
+        if let Some(pos) = pos
+            && let Some(error) = error
+        {
+            overlay::wire_caption(&p, map, pos, None, error.message);
+        }
         self.inline(ui, map);
     }
 }

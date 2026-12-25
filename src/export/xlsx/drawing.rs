@@ -193,7 +193,10 @@ impl Sites {
                 id += 1;
             }
             for part in &item.parts {
-                if matches!(part.geom, Geometry::Box | Geometry::Round | Geometry::Oval) {
+                if matches!(
+                    part.geom,
+                    Geometry::Box | Geometry::Round | Geometry::Oval | Geometry::AutoShape(_)
+                ) {
                     if let Some(port) = part.port {
                         if let Some(&side) = sides.get(&port) {
                             sites.ports.insert(port, (id, side));
@@ -211,7 +214,7 @@ impl Sites {
     }
     fn endpoint(&self, out: &mut String, tag: &str, end: &Endpoint) {
         let site = match end {
-            Endpoint::Free { .. } => None,
+            Endpoint::Free { .. } | Endpoint::Tap { .. } => None,
             Endpoint::Port { port, .. } => self.ports.get(port).copied(),
             Endpoint::Anchor {
                 shape,
@@ -270,6 +273,7 @@ fn shape(out: &mut String, nv: &str, origin: Frame, p: &Primitive) {
     .unwrap();
     xfrm(out, p.frame, origin, "", false);
     let geom = match p.geom {
+        Geometry::AutoShape(auto) => auto.office(),
         Geometry::Oval => "ellipse",
         Geometry::Round => "roundRect",
         _ => "rect",

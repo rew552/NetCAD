@@ -167,9 +167,13 @@ impl App {
         item: &render::Item,
         hover: Hit,
         members: &[Id],
+        adding: Option<Id>,
     ) {
         let chosen = self.selection.ids().contains(&item.id);
-        if !(chosen || hover.id() == Some(item.id) || members.contains(&item.id))
+        if !(chosen
+            || adding == Some(item.id)
+            || hover.id() == Some(item.id)
+            || members.contains(&item.id))
             || self.sheet().shape(item.id).is_ok()
         {
             return;
@@ -198,7 +202,11 @@ impl App {
         pos: Option<Pos2>,
         hover: Hit,
     ) {
-        let s = self.sheet();
+        let s = self
+            .edit()
+            .wire_preview()
+            .map(|(_, doc)| &doc.sheets[self.index()])
+            .unwrap_or_else(|| self.sheet());
         let ids = self.selection.ids();
         if let Some(range) = self.selection.range() {
             let r = self.highlight(m, range);
@@ -270,7 +278,7 @@ impl App {
                             handle(p, m.point(a), color);
                             handle(p, m.point(b), color);
                         } else {
-                            handle(p, r.max, color);
+                            handle(p, m.point(shape.resize_handle()), color);
                         }
                     }
                 } else {
@@ -281,11 +289,11 @@ impl App {
                         || matches!(self.tool, Tool::Link(_)))
                 {
                     for side in Side::ALL {
-                        let loc = side.point(shape.bounds, side.length(shape.bounds) / 2);
                         if !shape.ports.iter().any(|port| port.side == *side)
-                            && shape.anchor(*side, side.length(shape.bounds) / 2).is_ok()
+                            && let Ok((x, y)) =
+                                render::anchor_xy(shape, *side, side.length(shape.bounds) / 2)
                         {
-                            handle(p, m.point(loc), TARGET);
+                            handle(p, m.xy(x, y), TARGET);
                         }
                     }
                     for port in shape.port_layout() {
@@ -299,8 +307,18 @@ impl App {
             } else if chosen && selected.is_some() {
                 if let Ok(l) = s.link(item.id) {
                     let pts = &l.route.points;
-                    for &at in pts {
-                        handle(p, m.point(at), color);
+                    for (i, &at) in pts.iter().enumerate() {
+                        let endpoint = if i == 0 {
+                            Some(&l.start)
+                        } else if i + 1 == pts.len() {
+                            Some(&l.end)
+                        } else {
+                            None
+                        };
+                        let pos = endpoint
+                            .and_then(|e| m.endpoint(s, e))
+                            .unwrap_or_else(|| m.point(at));
+                        handle(p, pos, color);
                     }
                     for &at in &l.route.via {
                         p.circle_filled(m.point(at), 3., AMBER);
@@ -308,8 +326,8 @@ impl App {
                 } else if let Ok(b) = s.cable(item.id) {
                     handle(p, m.point(b.junction), color);
                     for leg in b.ends() {
-                        if let Ok((at, _)) = s.resolve(&leg.end) {
-                            handle(p, m.point(at), color);
+                        if let Some(at) = m.endpoint(s, &leg.end) {
+                            handle(p, at, color);
                         }
                     }
                 }
@@ -336,7 +354,13 @@ fn connection_label(
     wire_caption(p, m, pos, preset, caption);
 }
 
-fn wire_caption(p: &Painter, m: Map, pos: Pos2, preset: Option<String>, mut caption: String) {
+pub(super) fn wire_caption(
+    p: &Painter,
+    m: Map,
+    pos: Pos2,
+    preset: Option<String>,
+    mut caption: String,
+) {
     if let Some(title) = preset {
         caption = format!("{title}　{caption}");
     }
@@ -411,6 +435,57 @@ impl App {
         }
     }
 
+    pub(super) fn guide_command(&self, m: Map, scene: &Scene, pos: Pos2) -> Option<Command> {
+        if self.dialog.is_some() || self.view.inline.is_some() {
+            return None;
+        }
+        let wire = |start: &Endpoint, mode| {
+            let drag = self.tool == Tool::Select && start.port_id().is_some();
+            let end = m.target(self.sheet(), scene, pos);
+            Command::AddLink {
+                link: self.proposed_link(start.clone(), end, mode, drag),
+            }
+        };
+        match &self.view.drag {
+            Some(Gesture::Wire(start, mode)) => Some(wire(start, *mode)),
+            Some(Gesture::Handle(hit, at))
+                if hit.id().is_some_and(|id| self.sheet().shape(id).is_err()) =>
+            {
+                let target = m.target_excluding(self.sheet(), scene, pos, hit.id());
+                self.handle_command(*hit, *at, m.snap(pos), target)
+            }
+            None if m.zone.contains(pos) => {
+                let Tool::Link(mode) = self.tool else {
+                    return None;
+                };
+                Some(wire(self.view.wire.as_ref()?, mode))
+            }
+            _ => None,
+        }
+    }
+
+    fn draw_wire_guide(&self, p: &Painter, m: Map, pos: Pos2, op: &Command, doc: &Document) {
+        let s = &doc.sheets[self.index()];
+        match op {
+            Command::AddLink { link } | Command::UpdateLink { link } => {
+                if let (Some(a), Some(b)) = (m.endpoint(s, &link.start), m.endpoint(s, &link.end)) {
+                    handle(p, a, BLUE);
+                    handle(p, b, TARGET);
+                }
+                let title = if matches!(op, Command::AddLink { .. }) {
+                    self.wiring_title()
+                } else {
+                    None
+                };
+                connection_label(p, m, pos, s, &link.start, &link.end, title);
+            }
+            Command::SetPath { .. } | Command::UpdateBreakout { .. } => {
+                handle(p, m.point(m.snap(pos)), TARGET)
+            }
+            _ => {}
+        }
+    }
+
     fn preview(&self, p: &Painter, m: Map, scene: &Scene, pos: Pos2) {
         let s = self.sheet();
         let to = m.snap(pos);
@@ -427,46 +502,53 @@ impl App {
             p.rect_filled(r, 1., Color::from_rgba_unmultiplied(28, 119, 180, 24));
             dashed_box(p, r, stroke);
         };
-        let target = || {
-            s.resolve(&m.target(s, scene, pos))
-                .map_or(pointer, |x| m.point(x.0))
-        };
-        let wire = |start: &Endpoint, mode: PathMode| {
-            let Ok((a, side)) = s.resolve(start) else {
-                return;
-            };
-            let first = m.point(a);
-            let end = target();
-            let last = if self.prefs.mode == Mode::Rough && start.port_id().is_none() {
-                Kind::Arrow
-            } else {
-                Kind::Line
-            };
-            if mode == PathMode::Straight || first.x == end.x || first.y == end.y {
-                preview_line(last, first, end);
-            } else {
-                let middle = if side.is_some_and(Side::horizontal) {
-                    pos2(first.x, end.y)
-                } else {
-                    pos2(end.x, first.y)
-                };
-                line(p, first, middle, stroke, true);
-                preview_line(last, middle, end);
+        let preset = match &self.view.drag {
+            Some(Gesture::Draw(t @ Tool::AutoShape(auto), at)) => {
+                Some((*auto, bounds(*t, *at, Some(to))))
             }
-            handle(p, first, BLUE);
-            handle(p, end, TARGET);
-            connection_label(
-                p,
-                m,
-                pos,
-                s,
-                start,
-                &m.target(s, scene, pos),
-                self.wiring_title(),
-            );
+            None if m.zone.contains(pos) && self.view.inline.is_none() => {
+                match self.view.drop.unwrap_or(self.tool) {
+                    t @ Tool::AutoShape(auto) => Some((auto, bounds(t, to, None))),
+                    _ => None,
+                }
+            }
+            _ => None,
         };
+        if let Some((auto, r)) = preset {
+            paint::preset(
+                p,
+                m.rect(r.into()),
+                auto,
+                Color::from_rgba_unmultiplied(28, 119, 180, 26),
+                stroke,
+                false,
+            );
+            return;
+        }
+        let legend = match &self.view.drag {
+            Some(Gesture::Draw(Tool::Draw(Kind::Legend), at)) => {
+                Some(self.planned_legend(*at, Some(to)))
+            }
+            None if self.tool == Tool::Draw(Kind::Legend) && m.zone.contains(pos) => {
+                Some(self.planned_legend(to, None))
+            }
+            _ => None,
+        };
+        if let Some(legend) = legend {
+            let mut painter = p.clone();
+            painter.set_opacity(0.84);
+            let item = render::legend_item(self.edit().doc(), &legend);
+            for part in &item.parts {
+                paint::primitive(&painter, m, part, None);
+            }
+            dashed_box(p, m.rect(item.bounds), stroke);
+            return;
+        }
+        if let Some((op, doc)) = self.edit().wire_preview() {
+            self.draw_wire_guide(p, m, pos, op, doc);
+            return;
+        }
         match &self.view.drag {
-            Some(Gesture::Wire(start, mode)) => wire(start, *mode),
             Some(Gesture::Marquee(start)) => shadow(eg::Rect::from_two_pos(*start, pos)),
             Some(Gesture::Fill(r)) => {
                 if let Some((axis, count, area)) = fill_target(*r, to) {
@@ -516,36 +598,26 @@ impl App {
                     handle(p, m.point(q), TARGET);
                 }
             }
-            Some(Gesture::Handle(hit, at)) => match *hit {
+            Some(Gesture::Handle(hit, _)) => match *hit {
                 Hit::Resize(id) => {
                     if let Ok(shape) = s.shape(id) {
-                        shadow(eg::Rect::from_two_pos(
-                            m.point(shape.bounds.origin()),
-                            pointer,
-                        ));
-                    }
-                }
-                Hit::Bend(id, i) => {
-                    if let Ok(l) = s.link(id) {
-                        for q in [l.route.points[i - 1], l.route.points[i + 1]] {
-                            line(p, m.point(q), pointer, stroke, true);
-                        }
-                        handle(p, pointer, BLUE);
-                    }
-                }
-                Hit::Segment(id, i) => {
-                    if let Ok(l) = s.link(id) {
-                        let a = m.point(l.route.points[i]);
-                        let b = m.point(l.route.points[i + 1]);
-                        let offset = if a.x == b.x {
-                            vec2(pointer.x - a.x, 0.)
+                        if shape.container {
+                            let next = self.resized_container(shape, to);
+                            shadow(m.rect(next.bounds.into()));
+                            p.rect_filled(
+                                m.rect(next.heading_box().into()),
+                                0.,
+                                BLUE.gamma_multiply(0.28),
+                            );
+                            handle(p, m.point(next.resize_handle()), BLUE);
                         } else {
-                            vec2(0., pointer.y - a.y)
-                        };
-                        line(p, a + offset, b + offset, stroke, true);
+                            shadow(eg::Rect::from_two_pos(
+                                m.point(shape.bounds.origin()),
+                                pointer,
+                            ));
+                        }
                     }
                 }
-                Hit::Junction(_) => handle(p, pointer, BLUE),
                 Hit::End(id, start) => {
                     if let Ok(shape) = s.shape(id) {
                         let (a, b) = shape.line_points();
@@ -554,24 +626,9 @@ impl App {
                         } else {
                             preview_line(shape.kind, m.point(a), pointer);
                         }
-                    } else if let Ok(link) = s.link(id) {
-                        let points = &link.route.points;
-                        let fixed = points[if start { 1 } else { points.len() - 2 }];
-                        line(p, m.point(fixed), target(), stroke, true);
-                        handle(p, target(), TARGET);
-                        let end = m.target(s, scene, pos);
-                        let (from, to) = if start {
-                            (&end, &link.end)
-                        } else {
-                            (&link.start, &end)
-                        };
-                        connection_label(p, m, pos, s, from, to, None);
                     }
                 }
-                _ => {
-                    line(p, m.point(*at), target(), stroke, true);
-                    handle(p, target(), TARGET);
-                }
+                _ => {}
             },
             None if m.zone.contains(pos) && self.view.inline.is_none() => {
                 match self.view.drop.unwrap_or(self.tool) {
@@ -589,20 +646,33 @@ impl App {
                         shadow(m.rect(bounds(self.view.drop.unwrap_or(self.tool), to, None).into()))
                     }
                     Tool::Cable => handle(p, pointer, BLUE),
-                    Tool::Link(mode) => {
-                        if let Some(start) = &self.view.wire {
-                            wire(start, mode)
-                        } else {
-                            handle(p, target(), TARGET);
-                            if let Some(preset) = self.wiring_title() {
-                                wire_caption(
-                                    p,
-                                    m,
-                                    pos,
-                                    Some(preset),
-                                    "始点を選択   Esc で終了".into(),
-                                );
-                            }
+                    Tool::Link(_) if self.view.wire.is_none() => {
+                        let end = m.target(s, scene, pos);
+                        if let Some(q) = m.endpoint(s, &end) {
+                            handle(p, q, TARGET);
+                        }
+                        let title = self.wiring_title();
+                        if matches!(
+                            m.wire_handle(s, scene, pos, self.single()),
+                            Some(Hit::End(..) | Hit::Branch(..))
+                        ) && end.tap_link().is_none()
+                        {
+                            wire_caption(
+                                p,
+                                m,
+                                pos,
+                                title,
+                                "ドラッグで接続先を変更　クリックで新しい線を開始".into(),
+                            );
+                        } else if let Some(id) = end.tap_link() {
+                            let caption = if s.locked(id) {
+                                "クリックでこの線に接続  ·  経路はロック中"
+                            } else {
+                                "クリックでこの線に接続　ドラッグで経路を調整"
+                            };
+                            wire_caption(p, m, pos, title, caption.into());
+                        } else if title.is_some() {
+                            wire_caption(p, m, pos, title, "始点を選択   Esc で終了".into());
                         }
                     }
                     _ => {}

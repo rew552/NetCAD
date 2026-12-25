@@ -28,6 +28,7 @@ impl Sheet {
         let endpoint = |e: &mut Endpoint| -> Result<()> {
             match e {
                 Endpoint::Free { .. } => Ok(()),
+                Endpoint::Tap { link, .. } => swap(link),
                 Endpoint::Anchor { shape, .. } => swap(shape),
                 Endpoint::Port { shape, port } => {
                     swap(shape)?;
@@ -162,31 +163,38 @@ impl Sheet {
             .filter(|s| want(s) && !s.kind.is_bundle())
             .map(|s| s.id)
             .collect();
-        let internal = |e: &Endpoint| e.owner().is_none_or(|id| ids.contains(&id));
-        out.links = self
-            .links
-            .iter()
-            .filter(|l| {
-                if !internal(&l.start) || !internal(&l.end) {
-                    return false;
-                }
-                if l.start.owner().is_some() && l.end.owner().is_some() {
-                    return true;
-                }
-                if with_cells {
+        // Include dependent wiring only when its targets are in this copy.
+        for i in self.link_order()? {
+            let l = &self.links[i];
+            if [&l.start, &l.end]
+                .iter()
+                .any(|e| e.target_id().is_some_and(|id| !ids.contains(&id)))
+            {
+                continue;
+            }
+            if (l.start.target_id().is_some() && l.end.target_id().is_some())
+                || (if with_cells {
                     l.route.points.iter().all(|p| area.covers(*p))
                 } else {
                     selected.contains(&l.id)
-                }
-            })
+                })
+            {
+                ids.insert(l.id);
+            }
+        }
+        out.links = self
+            .links
+            .iter()
+            .filter(|l| ids.contains(&l.id))
             .cloned()
             .collect();
+        let internal = |e: &Endpoint| e.target_id().is_none_or(|id| ids.contains(&id));
         out.breakouts = self
             .breakouts
             .iter()
             .filter(|b| {
                 b.ends().all(|leg| internal(&leg.end))
-                    && (if b.ends().all(|leg| leg.end.owner().is_some()) {
+                    && (if b.ends().all(|leg| leg.end.target_id().is_some()) {
                         true
                     } else if with_cells {
                         b.ends()
@@ -197,7 +205,6 @@ impl Sheet {
             })
             .cloned()
             .collect();
-        ids.extend(out.links.iter().map(|l| l.id));
         ids.extend(out.breakouts.iter().map(|b| b.id));
         for s in &self.shapes {
             if s.kind.is_bundle()

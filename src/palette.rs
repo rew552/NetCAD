@@ -89,7 +89,63 @@ pub fn defaults() -> Vec<Preset> {
     out
 }
 
+fn network_parts(p: Option<&Preset>, attrs: &Attributes) -> Vec<String> {
+    let name = attrs
+        .get("network")
+        .map(String::as_str)
+        .or_else(|| p.and_then(Preset::network_name));
+    let mut out = vec![];
+    if let Some(name) = name.map(str::trim).filter(|v| !v.is_empty()) {
+        out.push(name.to_owned());
+    }
+    if let Some(vlan) = attrs
+        .get("vlan")
+        .map(|s| s.trim())
+        .filter(|v| !v.is_empty())
+    {
+        let tag = format!("VLAN {vlan}");
+        if !out.contains(&tag) {
+            out.push(tag);
+        }
+    }
+    out
+}
 impl Preset {
+    pub fn network_preview(&self) -> String {
+        network_parts(Some(self), &self.attrs).join("  ")
+    }
+    /// For named networks the title is also the default system name. A
+    /// definition named for its VLAN alone must not leave a stale VLAN label
+    /// on a link when the number is overridden.
+    pub fn network_name(&self) -> Option<&str> {
+        if self.category != Category::Network {
+            return None;
+        }
+        if let Some(name) = self.attrs.get("network") {
+            return Some(name);
+        }
+        let name = self.name.trim();
+        if name == "標準" {
+            return None;
+        }
+        if let Some(vlan) = self.attrs.get("vlan").filter(|n| !n.is_empty()) {
+            for tag in [
+                format!("VLAN {}", vlan.trim()),
+                format!("VLAN{}", vlan.trim()),
+            ] {
+                if name.eq_ignore_ascii_case(&tag) {
+                    return None;
+                }
+                if let Some(base) = name
+                    .strip_suffix(&tag)
+                    .filter(|n| n.ends_with(char::is_whitespace))
+                {
+                    return Some(base.trim_end());
+                }
+            }
+        }
+        Some(name)
+    }
     /// Appearance of a new line drawn from this definition in the palette.
     pub fn preview_style(&self) -> Style {
         match self.category {
@@ -184,6 +240,22 @@ impl Document {
         a.extend(local.clone());
         a
     }
+    /// Shared by the wire caption and the legend. A name and a VLAN can
+    /// both be present, and either can be overridden on just this wire.
+    pub fn network_labels(&self, preset: Option<Id>, attrs: &Attributes) -> Vec<String> {
+        let p = preset
+            .and_then(|id| self.preset(id).ok())
+            .filter(|p| p.category == Category::Network);
+        let mut out = network_parts(p, attrs);
+        if let Some(key) = p.and_then(|p| self.network_key(p))
+            && let Some(last) = out.last_mut()
+        {
+            last.push(' ');
+            last.push_str(&key);
+        }
+        out
+    }
+
     pub fn references(&self, id: Id) -> Vec<String> {
         self.sheets
             .iter()
@@ -211,29 +283,28 @@ impl Document {
         let preset = e.preset.and_then(|id| self.preset(id).ok());
         let attrs = self.attributes(e.preset, &e.attrs);
         let mut parts = vec![];
-        if let Some(p) = preset {
+        if let Some(p) = preset
+            && (p.category != Category::Network || e.hide_details)
+        {
             parts.push(self.preset_title(p));
         }
         if !e.hide_details {
-            for k in [
-                "network",
-                "vlan",
-                "subnet",
-                "speed",
-                "output_speed",
-                "medium",
-                "standard",
-            ] {
+            parts.extend(self.network_labels(e.preset, &attrs));
+            if parts.is_empty()
+                && let Some(p) = preset
+            {
+                parts.push(self.preset_title(p));
+            }
+            for k in ["subnet", "speed", "output_speed", "medium", "standard"] {
                 if let Some(v) = attrs.get(k).filter(|s| !s.is_empty() && !parts.contains(s)) {
                     parts.push(match k {
-                        "vlan" => format!("VLAN {v}"),
                         "output_speed" => format!("→ {v}"),
                         _ => v.clone(),
                     });
                 }
             }
         }
-        if !e.description.is_empty() {
+        if !e.description.is_empty() && !parts.contains(&e.description) {
             parts.push(e.description.clone());
         }
         (parts.join("  "), self.entry_style(e))
@@ -317,7 +388,9 @@ impl Document {
                 let label = if let Some(role) = l.attrs.get("role").filter(|v| !v.trim().is_empty())
                 {
                     role.clone()
-                } else if l.relation != Relation::Physical {
+                } else if l.relation == Relation::Storage
+                    || (l.relation == Relation::Network && l.preset.is_none() && a.is_empty())
+                {
                     l.relation.title().to_string()
                 } else if l.preset.is_none() && a.is_empty() {
                     "接続".into()
@@ -366,6 +439,31 @@ impl Document {
             geometry::columns(desc, size).saturating_add(4),
             stride.saturating_mul(desc.lines().count().max(1) as i32),
         )
+    }
+    pub fn with_legend_items(
+        &self,
+        original: &Shape,
+        entries: Vec<Entry>,
+        horizontal: bool,
+    ) -> Shape {
+        let old = self.legend_size(original);
+        let mut legend = original.clone();
+        legend.entries = entries;
+        legend.vertical = horizontal;
+        let next = self.legend_size(&legend);
+        // Auto-fit each dimension, but preserve an intentionally larger frame.
+        let b = &mut legend.bounds;
+        b.w = if b.w <= old.x {
+            next.x
+        } else {
+            b.w.max(next.x)
+        };
+        b.h = if b.h <= old.y {
+            next.y
+        } else {
+            b.h.max(next.y)
+        };
+        legend
     }
     pub fn legend_size(&self, legend: &Shape) -> Point {
         let preset = legend.preset.and_then(|id| self.preset(id).ok());

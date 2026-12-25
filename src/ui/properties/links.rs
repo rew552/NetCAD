@@ -14,6 +14,19 @@ fn endpoint_parts(sheet: &Sheet, e: &Endpoint) -> (Option<String>, String) {
             None,
             match e {
                 Endpoint::Free { at } => format!("自由端  ({}, {})", at.x, at.y),
+                Endpoint::Tap { link, .. } => {
+                    let name = sheet
+                        .link(*link)
+                        .ok()
+                        .map(|l| l.name.trim())
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or("配線");
+                    let at = sheet
+                        .resolve(e)
+                        .map(|(p, _)| format!(" ({}, {})", p.x, p.y))
+                        .unwrap_or_default();
+                    format!("{name}の途中{at}")
+                }
                 _ => String::new(),
             },
         );
@@ -23,7 +36,7 @@ fn endpoint_parts(sheet: &Sheet, e: &Endpoint) -> (Option<String>, String) {
         .and_then(|id| sheet.shape(id).ok())
         .map(|s| structure::path_name(sheet, s));
     let name = if owner.name.is_empty() {
-        kind_name(owner.kind)
+        shape_name(owner)
     } else {
         &owner.name
     };
@@ -33,7 +46,7 @@ fn endpoint_parts(sheet: &Sheet, e: &Endpoint) -> (Option<String>, String) {
             .map(|p| format!("{name}  /  {}", p.name))
             .unwrap_or_default(),
         Endpoint::Anchor { side, .. } => format!("{name}  /  {}面", side_name(*side)),
-        Endpoint::Free { .. } => unreachable!(),
+        Endpoint::Free { .. } | Endpoint::Tap { .. } => unreachable!(),
     };
     (parent, text)
 }
@@ -92,7 +105,7 @@ impl App {
                     if let Some(parent) = parent {
                         ui.label(subtle(&parent));
                     }
-                    if let Some(id) = endpoint.owner() {
+                    if let Some(id) = endpoint.target_id() {
                         if ui.link(name).on_hover_text("接続先を選択").clicked() {
                             self.objects(vec![id], endpoint.port_id());
                             self.focus_selection();
@@ -157,7 +170,7 @@ impl App {
                 }
                 structure::choice_menu(ui, "接続先変更", |ui| {
                     let sheet = self.sheet();
-                    if endpoint.owner().is_some() {
+                    if endpoint.target_id().is_some() {
                         if menu(ui, "接続を外す", "")
                             && let Ok((at, _)) = sheet.resolve(endpoint)
                         {
@@ -220,6 +233,14 @@ impl App {
                 .response
                 .on_hover_text(title);
             forms::attributes(ui, &mut edit.attrs, preset, keys);
+            if edit.relation == Relation::Network {
+                let attrs = doc.attributes(edit.preset, &edit.attrs);
+                let text = doc.network_labels(edit.preset, &attrs).join("  ");
+                if !text.is_empty() {
+                    ui.label(emphasis(&text));
+                }
+                ui.label(subtle("変更はこの線だけに反映されます。"));
+            }
         });
         ui.horizontal(|ui| {
             ui.label(subtle("経路"));
@@ -254,16 +275,12 @@ impl App {
                 ui.label(subtle(&format!("{} 件", l.trunk.len())));
             }
         });
-        if let Some(p) = preset
-            && keys
-                .iter()
-                .any(|(k, _)| edit.attrs.contains_key(*k) && p.attrs.contains_key(*k))
+        if preset.is_some()
+            && keys.iter().any(|(k, _)| edit.attrs.contains_key(*k))
             && ui.link("定義の値に戻す").clicked()
         {
             for &(key, _) in keys {
-                if p.attrs.contains_key(key) {
-                    edit.attrs.remove(key);
-                }
+                edit.attrs.remove(key);
             }
         }
         ui.add_space(2.);
@@ -299,7 +316,7 @@ impl App {
             }
         });
         forms::attributes(ui, &mut edit.attrs, None, &[("notes", "備考")]);
-        ui.checkbox(&mut edit.show_details, "備考と追加属性も表示");
+        ui.checkbox(&mut edit.show_details, "備考などの詳細も表示");
         if edit != *l {
             self.exec(Command::UpdateLink { link: edit });
         }
@@ -329,7 +346,7 @@ impl App {
             }
             let sheet = self.sheet();
             if ui
-                .button(format!("{} を解除", kind_name(s.kind)))
+                .button(format!("{} を解除", shape_name(s)))
                 .on_hover_text("配線を残してグループを解除")
                 .clicked()
             {
@@ -414,7 +431,7 @@ impl App {
                         format!("出力 {index}")
                     });
                     ui.label(endpoint_label(self.sheet(), &leg.end));
-                    if leg.end.owner().is_some()
+                    if leg.end.target_id().is_some()
                         && ui.small_button("外す").clicked()
                         && let Ok((at, _)) = self.sheet().resolve(&leg.end)
                     {

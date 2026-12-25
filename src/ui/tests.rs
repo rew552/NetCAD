@@ -392,7 +392,7 @@ fn modal_previews_show_and_cancel_without_committing() {
         Dialog::Rename(s.id, s.name.clone()),
         Dialog::Ports(shape.id, vec![PortRow::default()]),
         Dialog::Preset(Box::new(doc.presets[0].clone()), false),
-        Dialog::Legend(None, doc.legend_candidates(s, &[]), false),
+        Dialog::Legend(LegendDraft::new(None, doc.legend_candidates(s, &[]), false)),
         Dialog::Cable(CableConfig::default()),
         Dialog::Trunk(s.links[0].id, vec![]),
         Dialog::Bundle(
@@ -916,9 +916,10 @@ fn adding_legend_items_again_keeps_the_edited_description_without_duplicates() {
     }));
     app.objects(vec![id], None);
     app.legend_dialog(Some(legend.id), true);
-    let Some(Dialog::Legend(_, entries, _)) = app.dialog else {
+    let Some(Dialog::Legend(draft)) = app.dialog else {
         panic!("missing editor")
     };
+    let entries = draft.entries();
     assert_eq!(entries.len(), edit.entries.len());
     assert_eq!(entries[0], edit.entries[0]);
 }

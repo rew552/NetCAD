@@ -5,7 +5,7 @@ pub(in crate::ui) fn path_name(sheet: &Sheet, shape: &Shape) -> String {
     let mut node = Some(shape);
     while let Some(s) = node {
         names.push(if s.name.is_empty() {
-            kind_name(s.kind)
+            shape_name(s)
         } else {
             &s.name
         });
@@ -388,7 +388,7 @@ impl App {
                     for child in children {
                         ui.horizontal(|ui| {
                             let text = if child.name.is_empty() {
-                                kind_name(child.kind)
+                                shape_name(child)
                             } else {
                                 &child.name
                             };

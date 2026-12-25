@@ -35,7 +35,8 @@ impl Dialog {
                     ("定義を編集", "変更")
                 }
             }
-            Dialog::Legend(id, ..) => ("凡例を編集", if id.is_some() { "更新" } else { "配置へ" }),
+            Dialog::Legend(draft) if draft.id.is_some() => ("凡例を編集", "更新"),
+            Dialog::Legend(_) => ("凡例を追加", "配置場所を選ぶ"),
             Dialog::Trunk(..) => ("トランクを設定", "適用"),
             Dialog::Bundle(Kind::Lag, ..) => ("LAG を作成", "作成"),
             Dialog::Bundle(..) => ("チーミングを作成", "作成"),
@@ -88,9 +89,9 @@ impl App {
             .frame(eg::Frame::window(&ctx.style()).inner_margin(eg::Margin::symmetric(18,14)))
             .show(ctx, |ui| {
             ui.set_width(
-                if matches!(dialog, Dialog::Examples(_)) { 780. } else if matches!(
+                if matches!(dialog, Dialog::Examples(_) | Dialog::Legend(_)) { (ctx.content_rect().width()-80.).clamp(340.,780.) } else if matches!(
                     dialog,
-                    Dialog::Legend(..) | Dialog::Help | Dialog::Ports(..) | Dialog::Library(_)
+                    Dialog::Help | Dialog::Ports(..) | Dialog::Library(_)
                 ) {
                     570.
                 } else {
@@ -155,9 +156,7 @@ impl App {
                     Dialog::Preset(p, new) => {
                         valid = self.preset_dialog(ui, p, *new, first, &mut answer)
                     }
-                    Dialog::Legend(_, entries, horizontal) => {
-                        valid = self.legend_editor(ui, entries, horizontal)
-                    }
+                    Dialog::Legend(draft) => valid = self.legend_editor(ui, draft),
                     Dialog::Trunk(id, ids) => valid = self.trunk_dialog(ui, *id, ids),
                     Dialog::Cable(config) => self.cable_dialog(ui, config),
                     Dialog::Goto(address) => {
@@ -332,16 +331,20 @@ impl App {
                     confirm: false,
                 }
             }
-            Dialog::Legend(id, entries, horizontal) => {
-                if let Some(id) = id
-                    && let Ok(mut shape) = self.sheet().shape(id).cloned()
-                {
-                    shape.entries = entries;
-                    shape.vertical = horizontal;
+            Dialog::Legend(draft) => {
+                if let Some(id) = draft.id {
+                    let Ok(original) = self.sheet().shape(id) else {
+                        return;
+                    };
+                    let shape = self.edit().doc().with_legend_items(
+                        original,
+                        draft.entries(),
+                        draft.horizontal,
+                    );
                     Command::UpdateShape { shape }
                 } else {
-                    self.lib.legend = entries;
-                    self.lib.horizontal = horizontal;
+                    self.lib.legend = draft.entries();
+                    self.lib.horizontal = draft.horizontal;
                     self.use_tool(Tool::Draw(Kind::Legend));
                     return;
                 }
@@ -414,7 +417,11 @@ fn help(ui: &mut Ui) {
         "作図と配線",
         true,
         &[
-            ("配置", "左の部品を方眼へドラッグ。星印でお気に入りに登録"),
+            ("配置", "左から方眼へドラッグ。右クリックでお気に入りに登録"),
+            (
+                "基本図形",
+                "「すべての図形」から選び、方眼上でドラッグして大きさを指定",
+            ),
             (
                 "構成",
                 "「構成テンプレート」で一式を配置。あとから個別に編集",
@@ -422,15 +429,23 @@ fn help(ui: &mut Ui) {
             ("製品別", "「製品別」から選択。製品名や略称でも直接検索可能"),
             (
                 "内部部品",
-                "機器を選び右の「＋ 追加」。見出しで機器全体を選択",
+                "機器を選び右の「＋ 追加」。右下の角を見出しの上まで引くと上に展開",
             ),
             (
                 "配線",
                 "左で速度や VLAN を選び、始点と終点を繰り返し指定。Esc で終了",
             ),
             (
-                "配線の定義",
-                "「定義を登録・編集」で保存。選択した線だけの変更は右側",
+                "配線中の操作",
+                "線をドラッグして経路を調整。線上をクリックすると途中に接続",
+            ),
+            (
+                "系統と VLAN",
+                "左で系統を選び VLAN ID を入力。引いた線は右で 1 本ずつ変更",
+            ),
+            (
+                "定義と凡例",
+                "上部で定義を登録。「凡例」で載せたい項目を選んで配置",
             ),
             (
                 "共通 LAN",

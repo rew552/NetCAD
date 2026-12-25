@@ -148,7 +148,7 @@ values!(Align, Left, Center, Right);
 values!(Vertical, Middle, Top, Bottom);
 values!(
     Kind, Rectangle, RoundRect, Ellipse, Arrow, Line, Text, Region, Device, Icon, Segment, Lag,
-    Team, Legend
+    Team, Legend, AutoShape
 );
 values!(Category, Network, Physical, Format);
 values!(PathMode, Orthogonal, Straight);
@@ -304,6 +304,9 @@ pub struct Shape {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<Id>,
     pub container: bool,
+    /// Keep the heading upright below the space for internal components.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub heading_bottom: bool,
     /// Reserved rows when a linked style or attribute overrides the local title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title_rows: Option<i32>,
@@ -311,6 +314,8 @@ pub struct Shape {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<Id>,
     pub kind: Kind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_shape: Option<crate::AutoShape>,
     pub name: String,
     pub bounds: Rect,
     pub style: Style,
@@ -395,9 +400,23 @@ impl Shape {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Endpoint {
-    Free { at: Point },
-    Port { shape: Id, port: Id },
-    Anchor { shape: Id, side: Side, offset: i32 },
+    /// Distance along a link, measured in billionths of its entire route.
+    Tap {
+        link: Id,
+        position: u32,
+    },
+    Free {
+        at: Point,
+    },
+    Port {
+        shape: Id,
+        port: Id,
+    },
+    Anchor {
+        shape: Id,
+        side: Side,
+        offset: i32,
+    },
 }
 impl Default for Endpoint {
     fn default() -> Self {
@@ -405,6 +424,17 @@ impl Default for Endpoint {
     }
 }
 impl Endpoint {
+    pub fn tap_link(&self) -> Option<Id> {
+        if let Self::Tap { link, .. } = self {
+            Some(*link)
+        } else {
+            None
+        }
+    }
+    /// A connection can target either a device/segment or an explicit wire tap.
+    pub fn target_id(&self) -> Option<Id> {
+        self.owner().or_else(|| self.tap_link())
+    }
     pub fn owner(&self) -> Option<Id> {
         match self {
             Self::Port { shape, .. } | Self::Anchor { shape, .. } => Some(*shape),

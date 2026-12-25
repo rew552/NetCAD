@@ -27,7 +27,7 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
             })
     };
     let endpoint =
-        |e: &Endpoint| by_id.is_some_and(|id| e.owner() == Some(id) || e.port_id() == Some(id));
+        |e: &Endpoint| by_id.is_some_and(|id| e.target_id() == Some(id) || e.port_id() == Some(id));
     for s in &doc.sheets {
         let sheet = Some(s.id);
         if matches(&s.name, s.id) {

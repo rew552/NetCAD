@@ -1648,3 +1648,57 @@ fn bundle_marks_are_independent_across_groups_and_follow_updates_and_undo() {
         assert_eq!(marks(&reopened, id), marks(&e, id));
     }
 }
+
+#[test]
+fn network_name_and_vlan_remain_independent_in_labels_and_legends() {
+    let mut edit = Editor::new();
+    let p = edit
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "管理系")
+        .unwrap()
+        .clone();
+    for (y, n) in [(2, "100"), (7, "200"), (12, "100")] {
+        let mut l = Link::new(Endpoint::free(2, y), Endpoint::free(20, y));
+        l.relation = Relation::Network;
+        l.preset = Some(p.id);
+        l.attrs.insert("vlan".into(), n.into());
+        edit.apply(&[link(&l)]).unwrap();
+        assert_eq!(
+            render::link_label(edit.doc(), &l),
+            format!("管理系  VLAN {n}")
+        );
+    }
+    let entries = edit.doc().legend_candidates(edit.sheet(), &[]);
+    assert_eq!(entries.len(), 2);
+    let labels = entries
+        .iter()
+        .map(|e| edit.doc().entry_info(e).0)
+        .collect::<Vec<_>>();
+    assert_eq!(labels, ["管理系  VLAN 100", "管理系  VLAN 200"]);
+    assert_eq!(edit.doc().preset(p.id).unwrap(), &p);
+    let mut local = edit.sheet().links[0].clone();
+    local.attrs.insert("network".into(), "監視".into());
+    assert_eq!(render::link_label(edit.doc(), &local), "監視  VLAN 100");
+    local.preset = None;
+    assert_eq!(render::link_label(edit.doc(), &local), "監視  VLAN 100");
+}
+
+#[test]
+fn a_vlan_only_name_is_never_printed_twice_or_kept_after_line_override() {
+    let mut edit = Editor::new();
+    let mut p = numbered_vlan(100);
+    p.name = "VLAN 100".into();
+    let mut l = Link::new(Endpoint::free(2, 3), Endpoint::free(20, 3));
+    l.relation = Relation::Network;
+    l.preset = Some(p.id);
+    edit.apply(&[AddPreset { preset: p }, link(&l)]).unwrap();
+    for expected in ["VLAN 100", "VLAN 200"] {
+        assert_eq!(render::link_label(edit.doc(), &l), expected);
+        let entries = edit.doc().legend_candidates(edit.sheet(), &[]);
+        assert_eq!(edit.doc().entry_info(&entries[0]).0, expected);
+        l.attrs.insert("vlan".into(), "200".into());
+        edit.apply(&[UpdateLink { link: l.clone() }]).unwrap();
+    }
+}

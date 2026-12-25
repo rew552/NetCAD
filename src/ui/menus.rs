@@ -152,7 +152,17 @@ impl App {
                 .doc()
                 .append_legend(&mut entries, self.sheet(), filter);
         }
-        self.modal(Dialog::Legend(id, entries, horizontal));
+        let current = entries.len();
+        if id.is_some() || selected {
+            self.edit()
+                .doc()
+                .append_legend(&mut entries, self.sheet(), &[]);
+        }
+        let mut draft = LegendDraft::new(id, entries, horizontal);
+        for row in &mut draft.rows[current..] {
+            row.included = false;
+        }
+        self.modal(Dialog::Legend(draft));
     }
     pub fn bundle(&mut self, kind: Kind) {
         let members = self

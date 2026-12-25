@@ -208,6 +208,14 @@ impl Document {
                     s.line_direction.is_none() || matches!(s.kind, Kind::Line | Kind::Arrow),
                     "線と矢印以外に線の向きは指定できません"
                 );
+                ensure!(
+                    !s.heading_bottom || s.container,
+                    "下見出しは内部領域のある機器に指定してください"
+                );
+                ensure!(
+                    s.auto_shape.is_some() == (s.kind == Kind::AutoShape),
+                    "図形の種類とプリセットが一致しません"
+                );
                 text(&s.icon, 64)?;
                 ensure!(
                     s.asset
@@ -316,6 +324,7 @@ impl Document {
     }
 }
 fn check_paths(sheet: &Sheet) -> Result<()> {
+    sheet.link_order()?;
     for (e, r) in sheet
         .links
         .iter()
@@ -328,6 +337,9 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
         )
     {
         match e {
+            Endpoint::Tap { .. } => {
+                sheet.resolve(e)?;
+            }
             Endpoint::Free { at } => ensure!(at.inside(), "自由端点が範囲外です"),
             Endpoint::Port { shape, port } => {
                 sheet.shape(*shape)?.port(*port)?;

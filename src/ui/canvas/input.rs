@@ -18,50 +18,30 @@ impl App {
             None
         }
     }
-    // The pointer can already be over the next port by the time a frame is drawn.
-    // Keep the button coordinates, including when egui never saw a drag frame.
-    fn wire_release(&mut self, ui: &Ui, r: &eg::Response, m: Map) -> Option<(Pos2, Pos2)> {
-        ui.input(|i| {
-            if i.key_pressed(eg::Key::Escape) {
-                self.view.wire_press = None;
-                return None;
-            }
-            for event in &i.events {
-                let eg::Event::PointerButton {
-                    button: PointerButton::Primary,
-                    pos,
-                    pressed,
-                    modifiers,
-                } = event
-                else {
-                    continue;
-                };
-                if *pressed {
-                    self.view.wire_press =
-                        (r.hovered() && m.zone.contains(*pos) && !modifiers.alt).then_some(*pos);
-                } else if let Some(start) = self.view.wire_press.take() {
-                    return Some((start, *pos));
-                }
-            }
-            None
-        })
-    }
     pub(super) fn pointer(&mut self, ui: &Ui, r: &eg::Response, m: Map, scene: &Scene, pos: Pos2) {
-        let release = self.wire_release(ui, r, m);
-        let fast_wire = release.filter(|(start, end)| {
-            self.view.drag.is_none()
-                && r.hovered()
-                && m.zone.contains(*end)
-                && !ui.input(|i| i.pointer.any_click() || i.modifiers.alt)
-                && (matches!(self.tool, Tool::Link(_))
-                    || (self.tool == Tool::Select
-                        && self.fill_at(m, *start).is_none()
-                        && matches!(self.hit(m, scene, *start), Hit::Port(..))))
-        });
+        let release = self
+            .view
+            .primary
+            .release_from(r)
+            .filter(|(p, _)| m.zone.contains(*p));
+        // A rapid drag can begin and end within the same redraw. Treat a
+        // corner handle, a port, and the drawing tools consistently.
+        let pos = release.map_or(pos, |(_, end)| end);
         let drag_start = if r.drag_started() && !r.drag_started_by(PointerButton::Secondary) {
-            Some(ui.input(|i| i.pointer.press_origin().unwrap_or(pos)))
+            Some(release.map_or_else(
+                || ui.input(|i| i.pointer.press_origin().unwrap_or(pos)),
+                |(start, _)| start,
+            ))
+        } else if self.view.drag.is_none()
+            && r.hovered()
+            && m.zone.contains(pos)
+            && !ui.input(|i| i.pointer.any_click() || i.modifiers.alt)
+        {
+            release
+                .map(|(start, _)| start)
+                .filter(|&start| start != pos)
         } else {
-            fast_wire.map(|(start, _)| start)
+            None
         };
         if r.clicked() || drag_start.is_some() || r.secondary_clicked() {
             self.focus = Focus::Canvas;
@@ -70,6 +50,13 @@ impl App {
         if r.hovered() && m.zone.contains(pos) {
             let icon = match self.tool {
                 Tool::Pan => CursorIcon::Grab,
+                Tool::Link(_)
+                    if self.view.wire.is_none()
+                        && m.wire_handle(self.sheet(), scene, pos, self.single())
+                            .is_some() =>
+                {
+                    CursorIcon::Grab
+                }
                 Tool::Select if self.fill_at(m, pos).is_some() => {
                     r.clone()
                         .on_hover_text("下または右へドラッグして範囲を繰り返す");
@@ -77,7 +64,19 @@ impl App {
                 }
                 Tool::Select => match self.hit(m, scene, pos) {
                     Hit::Cell => CursorIcon::Crosshair,
-                    Hit::Resize(_) => CursorIcon::ResizeNwSe,
+                    Hit::Resize(id) => {
+                        let above = self.sheet().shape(id).is_ok_and(|s| s.heading_bottom);
+                        if self.sheet().shape(id).is_ok_and(|s| s.container) {
+                            r.clone().on_hover_text(
+                                "見出しを越えてドラッグすると内部の配置が上下に切り替わります",
+                            );
+                        }
+                        if above {
+                            CursorIcon::ResizeNeSw
+                        } else {
+                            CursorIcon::ResizeNwSe
+                        }
+                    }
                     Hit::Object(_) => CursorIcon::Move,
                     Hit::Segment(_, _) | Hit::Bend(_, _) | Hit::Junction(_) => CursorIcon::Grab,
                     _ => CursorIcon::Crosshair,
@@ -162,7 +161,7 @@ impl App {
                     }
                 }
                 Tool::Link(mode) => {
-                    let end = m.target(self.sheet(), scene, release.map_or(pos, |(_, end)| end));
+                    let end = m.target(self.sheet(), scene, pos);
                     if let Some(start) = self.view.wire.take() {
                         self.connect(start, end, mode);
                     } else {
@@ -205,11 +204,7 @@ impl App {
             }
             if r.drag_stopped() || ui.input(|i| i.pointer.any_released()) {
                 self.view.drag = None;
-                let end = match (&op, release) {
-                    (Gesture::Wire(..), Some((_, at))) => at,
-                    _ => pos,
-                };
-                self.finish_drag(op, m, scene, end);
+                self.finish_drag(op, m, scene, pos);
             }
         }
     }
@@ -223,13 +218,23 @@ impl App {
         let hit = self.hit(m, scene, start);
         let at = m.snap(start);
         match self.tool {
-            Tool::Link(mode) => Gesture::Wire(
-                self.view
-                    .wire
-                    .take()
-                    .unwrap_or_else(|| m.target(self.sheet(), scene, start)),
-                mode,
-            ),
+            Tool::Link(mode) => {
+                if let Some(origin) = self.view.wire.take() {
+                    return Gesture::Wire(origin, mode);
+                }
+                if let Some(handle) = m.wire_handle(self.sheet(), scene, start, self.single()) {
+                    if let Some(id) = handle.id() {
+                        self.objects(vec![id], None);
+                    }
+                    return Gesture::Handle(handle, at);
+                }
+                let end = m.target(self.sheet(), scene, start);
+                if end.tap_link().is_some_and(|id| self.sheet().locked(id)) {
+                    self.warn("経路はロック中です。クリックでこの線に接続できます。");
+                    return Gesture::Blocked;
+                }
+                Gesture::Wire(end, mode)
+            }
             Tool::Select => match hit {
                 Hit::Cell if mods.alt => Gesture::Marquee(start),
                 Hit::Cell => {
@@ -246,8 +251,8 @@ impl App {
                         && !matches!(s.kind, Kind::Line | Kind::Arrow)
                     {
                         let anchor = s.anchor_at(at);
-                        if let Ok((point, _)) = self.sheet().resolve(&anchor)
-                            && m.point(point).distance(start) <= 5.
+                        if let Some(point) = m.endpoint(self.sheet(), &anchor)
+                            && point.distance(start) <= 5.
                         {
                             return Gesture::Wire(anchor, PathMode::Orthogonal);
                         }
@@ -276,7 +281,7 @@ impl App {
     fn finish_drag(&mut self, drag: Gesture, m: Map, scene: &Scene, pos: Pos2) {
         let to = m.snap(pos);
         match drag {
-            Gesture::Range | Gesture::Header(..) | Gesture::Pan { .. } => {}
+            Gesture::Blocked | Gesture::Range | Gesture::Header(..) | Gesture::Pan { .. } => {}
             Gesture::Fill(r) => {
                 if let Some((axis, count, area)) = fill_target(r, to) {
                     let cmd = Command::Repeat {
@@ -313,7 +318,10 @@ impl App {
             }
             Gesture::Port(id, p) => self.reorder_port(id, p, to),
             Gesture::Handle(hit, at) => {
-                self.drag_handle(hit, at, to, m.target(self.sheet(), scene, pos))
+                let target = m.target_excluding(self.sheet(), scene, pos, hit.id());
+                if let Some(cmd) = self.handle_command(hit, at, to, target) {
+                    self.exec(cmd);
+                }
             }
         }
     }
@@ -353,15 +361,35 @@ impl App {
 }
 
 impl App {
-    pub(super) fn drag_handle(&mut self, hit: Hit, at: Point, to: Point, target: Endpoint) {
+    pub(super) fn resized_container(&self, s: &Shape, to: Point) -> Shape {
+        self.sheet().resize_container(
+            s,
+            to,
+            s.preset.and_then(|id| self.edit().doc().preset(id).ok()),
+        )
+    }
+
+    pub(super) fn handle_command(
+        &self,
+        hit: Hit,
+        at: Point,
+        to: Point,
+        target: Endpoint,
+    ) -> Option<Command> {
         let sheet = self.sheet();
         let op = match hit {
             Hit::Resize(id) => {
-                let Ok(s) = sheet.shape(id) else { return };
-                let r = s.bounds;
-                Command::Resize {
-                    id,
-                    bounds: rect(r.x, r.y, (to.x - r.x).max(1), (to.y - r.y).max(1)),
+                let Ok(s) = sheet.shape(id) else { return None };
+                if s.container {
+                    Command::UpdateShape {
+                        shape: self.resized_container(s, to),
+                    }
+                } else {
+                    let r = s.bounds;
+                    Command::Resize {
+                        id,
+                        bounds: rect(r.x, r.y, (to.x - r.x).max(1), (to.y - r.y).max(1)),
+                    }
                 }
             }
             Hit::End(id, start) => {
@@ -375,7 +403,7 @@ impl App {
                     Command::UpdateShape { shape }
                 } else {
                     let Ok(mut link) = sheet.link(id).cloned() else {
-                        return;
+                        return None;
                     };
                     if start {
                         link.start = target
@@ -386,8 +414,23 @@ impl App {
                 }
             }
             Hit::Bend(id, i) | Hit::Segment(id, i) => {
-                let Ok(link) = sheet.link(id) else { return };
+                let Ok(link) = sheet.link(id) else {
+                    return None;
+                };
                 let p = &link.route.points;
+                if link.mode == PathMode::Straight && p[0].x != p[1].x && p[0].y != p[1].y {
+                    return Some(Command::SetPath {
+                        id,
+                        mode: PathMode::Orthogonal,
+                        via: vec![to],
+                    });
+                }
+                if matches!(hit, Hit::Segment(..))
+                    && (p[i].x == p[i + 1].x && to.x == p[i].x
+                        || p[i].y == p[i + 1].y && to.y == p[i].y)
+                {
+                    return None;
+                }
                 let mut via = vec![];
                 // Preserve earlier manual constraints in path order. Do not pin auto-generated corners.
                 for (j, &v) in p.iter().enumerate() {
@@ -397,10 +440,26 @@ impl App {
                         }
                     } else if matches!(hit, Hit::Bend(..)) {
                         via.push(to);
-                    } else if p[i].x == p[i + 1].x {
-                        via.push(pt(to.x, v.y));
                     } else {
-                        via.push(pt(v.x, to.y));
+                        // Keep the one-cell exit from an attached device. A waypoint
+                        // directly over the port folds the cable back over itself.
+                        let end = if j == 0 {
+                            Some(&link.start)
+                        } else if j + 1 == p.len() {
+                            Some(&link.end)
+                        } else {
+                            None
+                        };
+                        let tip = end
+                            .and_then(|e| sheet.resolve(e).ok()?.1)
+                            .map(|side| v.shifted(side.normal()))
+                            .filter(|p| p.inside())
+                            .unwrap_or(v);
+                        if p[i].x == p[i + 1].x {
+                            via.push(pt(to.x, tip.y));
+                        } else {
+                            via.push(pt(tip.x, to.y));
+                        }
                     }
                 }
                 via.dedup();
@@ -412,7 +471,7 @@ impl App {
             }
             Hit::Junction(id) | Hit::Branch(id, _) => {
                 let Ok(mut cable) = sheet.cable(id).cloned() else {
-                    return;
+                    return None;
                 };
                 if let Hit::Branch(_, branch) = hit {
                     if let Some(leg) = cable.ends_mut().find(|l| l.id == branch) {
@@ -426,10 +485,8 @@ impl App {
                     confirm: false,
                 }
             }
-            _ => return,
+            _ => return None,
         };
-        if to != at || matches!(hit, Hit::Branch(..) | Hit::End(..)) {
-            self.exec(op);
-        }
+        (to != at || matches!(hit, Hit::Branch(..) | Hit::End(..))).then_some(op)
     }
 }

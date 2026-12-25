@@ -17,6 +17,7 @@ desktop = ["dep:ttf-parser", "dep:chrono", "dep:eframe", "dep:rfd", "dep:objc2",
 base64 = "0.22.1"
 chrono = { version = "=0.4.46", default-features = false, features = ["clock"], optional = true }
 eframe = { version = "=0.33.3", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"], optional = true }
+kurbo = "=0.11.3"
 resvg = { version = "=0.45.1", default-features = false, features = ["text", "system-fonts"] }
 rfd = { version = "=0.15.4", optional = true }
 roxmltree = "0.20"

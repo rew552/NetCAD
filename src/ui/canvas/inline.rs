@@ -9,11 +9,7 @@ impl App {
                 .shape(id)
                 .map(|s| {
                     if s.kind == Kind::Device {
-                        let mut center = s.center_box();
-                        if s.container {
-                            center.h = s.heading_rows();
-                        }
-                        center
+                        s.heading_box()
                     } else {
                         s.bounds
                     }

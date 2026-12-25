@@ -9,6 +9,7 @@ pub(super) fn default_link(mode: Mode, port_drag: bool) -> Option<Relation> {
 
 pub(super) fn kind_name(kind: Kind) -> &'static str {
     match kind {
+        Kind::AutoShape => "基本図形",
         Kind::Rectangle => "矩形",
         Kind::RoundRect => "角丸矩形",
         Kind::Ellipse => "楕円",
@@ -23,6 +24,10 @@ pub(super) fn kind_name(kind: Kind) -> &'static str {
         Kind::Team => "チーミング",
         Kind::Legend => "凡例",
     }
+}
+pub(super) fn shape_name(s: &Shape) -> &'static str {
+    s.auto_shape
+        .map_or_else(|| kind_name(s.kind), AutoShape::name)
 }
 pub(super) fn side_name(side: Side) -> &'static str {
     match side {
@@ -50,11 +55,38 @@ pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
         Tool::Draw(Kind::Legend) => (1, 1),
         Tool::Draw(Kind::Text) => (4, 1),
         Tool::Asset(_) => (3, 3),
+        Tool::AutoShape(shape) => match shape {
+            AutoShape::LeftBrace
+            | AutoShape::RightBrace
+            | AutoShape::LeftBracket
+            | AutoShape::RightBracket => (1, 5),
+            AutoShape::UpArrow | AutoShape::DownArrow | AutoShape::UpDownArrow => (3, 5),
+            _ if matches!(
+                shape.group(),
+                "数式記号" | "ボタンと目印" | "記号とイラスト"
+            ) =>
+            {
+                (3, 3)
+            }
+            _ if shape.group() == "吹き出し" => (7, 4),
+            _ if shape.office().starts_with("star") => (4, 4),
+            _ => (5, 3),
+        },
         _ => (5, 3),
     };
     rect(at.x, at.y, w, h)
 }
 impl App {
+    pub fn planned_legend(&self, at: Point, to: Option<Point>) -> Shape {
+        let r = bounds(Tool::Draw(Kind::Legend), at, to);
+        let mut shape = Shape::new(Kind::Legend, "凡例", r);
+        shape.entries = self.lib.legend.clone();
+        shape.vertical = self.lib.horizontal;
+        let min = self.edit().doc().legend_size(&shape);
+        shape.bounds.w = shape.bounds.w.max(min.x);
+        shape.bounds.h = shape.bounds.h.max(min.y);
+        shape
+    }
     pub fn place(&mut self, tool: Tool, at: Point, to: Option<Point>) {
         if let Tool::Part(id) = tool {
             self.place_part(id, at, None);
@@ -63,6 +95,7 @@ impl App {
         let r = bounds(tool, at, to);
         let drawing = match tool {
             Tool::Draw(kind) => kind,
+            Tool::AutoShape(_) => Kind::AutoShape,
             Tool::Asset(_) => Kind::Icon,
             Tool::Cable => {
                 let config = &self.lib.cable;
@@ -91,6 +124,7 @@ impl App {
         let mut shape = Shape::new(drawing, label, r);
         match tool {
             Tool::Asset(id) => shape.asset = Some(id),
+            Tool::AutoShape(preset) => shape.auto_shape = Some(preset),
             Tool::Draw(Kind::Segment) => {
                 shape.vertical = r.h > r.w;
                 if let Some(p) = self
@@ -99,6 +133,7 @@ impl App {
                 {
                     shape.preset = Some(p.id);
                     shape.name = p.name.clone();
+                    shape.attrs.clone_from(&self.lib.wire_fields);
                 }
             }
             Tool::Draw(Kind::Line | Kind::Arrow) => {
@@ -109,8 +144,7 @@ impl App {
                 }
             }
             Tool::Draw(Kind::Legend) => {
-                shape.entries = self.lib.legend.clone();
-                shape.vertical = self.lib.horizontal;
+                shape = self.planned_legend(at, to);
             }
             _ => {}
         }
@@ -178,6 +212,10 @@ impl App {
         self.connect_gesture(a, b, mode, false);
     }
     pub fn connect_gesture(&mut self, a: Endpoint, b: Endpoint, mode: PathMode, port_drag: bool) {
+        let link = self.proposed_link(a, b, mode, port_drag);
+        self.add_connection(link);
+    }
+    pub fn proposed_link(&self, a: Endpoint, b: Endpoint, mode: PathMode, port_drag: bool) -> Link {
         let preset = self.active_wiring();
         let segment = [&a, &b].into_iter().any(|end| {
             end.owner().is_some_and(|id| {
@@ -192,28 +230,37 @@ impl App {
             _ if segment => Relation::Network,
             _ => default_link(self.prefs.mode, port_drag).unwrap_or(Relation::Physical),
         };
-        self.add_connection(a, b, mode, relation, preset.map(|p| p.id));
+        self.make_link(a, b, mode, relation, preset.map(|p| p.id))
     }
     pub fn connect_as(&mut self, a: Endpoint, b: Endpoint, mode: PathMode, relation: Relation) {
-        self.add_connection(a, b, mode, relation, None);
+        self.add_connection(self.make_link(a, b, mode, relation, None));
     }
-    fn add_connection(
-        &mut self,
+    fn make_link(
+        &self,
         a: Endpoint,
         b: Endpoint,
         mode: PathMode,
         relation: Relation,
         preset: Option<Id>,
-    ) {
+    ) -> Link {
         let mut link = Link::new(a, b);
+        if let Some((Command::AddLink { link: next }, _)) = self.edit().wire_preview() {
+            link.id = next.id;
+        }
         link.relation = relation;
         link.mode = mode;
         link.preset = preset;
+        if preset.is_some() && preset == self.lib.style {
+            link.attrs.clone_from(&self.lib.wire_fields);
+        }
         if self.prefs.mode == Mode::Rough && relation == Relation::Network && preset.is_none() {
             link.arrow = true;
             link.style.dashed = Some(false);
         }
-        let id = link.id;
+        link
+    }
+    fn add_connection(&mut self, link: Link) {
+        let (id, mode, preset) = (link.id, link.mode, link.preset);
         if self.exec(Command::AddLink { link }) {
             self.prefs.used(Tool::Link(mode));
             self.objects(vec![id], None);

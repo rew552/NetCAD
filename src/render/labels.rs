@@ -100,24 +100,8 @@ pub fn link_label(doc: &Document, l: &Link) -> String {
         {
             push(v.into());
         }
-        let net = l
-            .preset
-            .and_then(|id| doc.preset(id).ok())
-            .filter(|p| p.category == Category::Network);
-        if let Some(v) = value("vlan") {
-            let key = net
-                .filter(|p| p.attrs.get("vlan").is_some_and(|s| s.trim() == v))
-                .and_then(|p| doc.network_key(p));
-            push(match key {
-                Some(k) => format!("VLAN {v} {k}"),
-                None => format!("VLAN {v}"),
-            });
-        } else if let Some(v) = value("network") {
-            push(v.into());
-        } else if let Some(p) = net
-            && p.name != "標準"
-        {
-            push(doc.preset_title(p));
+        for label in doc.network_labels(l.preset, &a) {
+            push(label);
         }
         if !l.trunk.is_empty() {
             let allowed = trunk(doc, l);
@@ -208,9 +192,7 @@ impl Layout {
             if s.kind.is_bundle() {
                 layout.taken.extend(items[&s.id].bundle_frames());
             } else if s.container {
-                let mut title = Frame::from(s.center_box());
-                title.h = s.heading_rows() as f32 * U;
-                layout.taken.push(title);
+                layout.taken.push(s.heading_box().into());
                 layout
                     .taken
                     .extend(s.port_layout().iter().map(|p| Frame::from(p.bounds)));

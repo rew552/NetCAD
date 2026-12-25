@@ -611,3 +611,86 @@ fn compact_window_does_not_replace_the_normal_pane_widths() {
         }
     }
 }
+
+#[test]
+fn palette_sections_collapse_as_units_and_header_tools_keep_the_current_diagram() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.prefs.mode = Mode::Physical;
+    let before = app.edit().snapshot();
+    let left = |p: Pos2| p.x < 270. && p.y > 92.;
+    let shown = |app: &mut App, label: &str| {
+        draw_ui(app,&ctx,vec![]).shapes.iter().any(|s|matches!(&s.shape,eg::Shape::Text(t) if t.galley.text()==label&&left(t.pos)&&s.clip_rect.contains(t.pos+t.galley.size()*0.5)))
+    };
+    for name in [
+        "構成テンプレート",
+        "製品別",
+        "基本図形",
+        "配線を引く",
+        "ブレークアウト配線…",
+        "機器を置く",
+        "スイッチ",
+    ] {
+        label_position(&mut app, &ctx, name, left);
+    }
+    click_label(&mut app, &ctx, "機器を置く", left);
+    assert!(!shown(&mut app, "スイッチ"));
+    assert!(shown(&mut app, "ブレークアウト配線…"));
+    click_label(&mut app, &ctx, "配線を引く", left);
+    assert!(!shown(&mut app, "10GbE") && !shown(&mut app, "ブレークアウト配線…"));
+    click_label(&mut app, &ctx, "機器を置く", left);
+    assert!(shown(&mut app, "スイッチ"));
+    app.prefs.left = false;
+    click_label(&mut app, &ctx, "定義を登録・編集", |p| p.y < 53.);
+    assert!(app.prefs.left && app.lib.panel == Panel::Definitions);
+    click_label(&mut app, &ctx, "マイ部品", |p| p.y < 53.);
+    assert!(app.lib.panel == Panel::Parts && app.lib.parts == Parts::Mine);
+    click_label(&mut app, &ctx, "マイ部品", |p| p.y < 53.);
+    assert!(app.lib.parts == Parts::All);
+    assert_eq!(app.prefs.mode, Mode::Physical);
+    assert_eq!(*before, *app.edit().doc());
+}
+
+#[test]
+fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.prefs.mode = Mode::Logical;
+    let size = vec2(900., 600.);
+    let p = app
+        .edit()
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "管理系")
+        .unwrap()
+        .id;
+    app.start_connection(p);
+    let labels = |app: &mut App| {
+        let mut output = draw_ui_size(app, &ctx, size, vec![]);
+        for _ in 0..4 {
+            output = draw_ui_size(app, &ctx, size, vec![]);
+        }
+        output
+            .shapes
+            .into_iter()
+            .filter_map(|s| {
+                let eg::Shape::Text(t) = s.shape else {
+                    return None;
+                };
+                if t.pos.x > 195. || !s.clip_rect.contains(t.pos + t.galley.size() * 0.5) {
+                    return None;
+                }
+                Some((t.galley.text().to_string(), t.pos.y))
+            })
+            .collect::<std::collections::HashMap<_, _>>()
+    };
+    let initial = labels(&mut app);
+    assert!(initial.contains_key("管理系"));
+    app.lib.wire_fields.insert("vlan".into(), "200".into());
+    let after = labels(&mut app);
+    assert!(after.contains_key("VLAN 200"), "{after:?}");
+    assert_eq!(after["機器・LAN を置く"], initial["機器・LAN を置く"]);
+}

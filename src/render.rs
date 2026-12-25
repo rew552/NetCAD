@@ -70,8 +70,38 @@ impl Frame {
     }
 }
 
+/// Grid routing ends at the bounding box. The renderer and the canvas
+/// handles share the exact meeting point inside non-rectangular shapes.
+pub fn anchor_xy(shape: &Shape, side: Side, offset: i32) -> Result<(f32, f32)> {
+    let grid = xy(shape.anchor(side, offset)?);
+    let r = shape.bounds;
+    let t = offset as f32 / side.length(r).max(1) as f32;
+    let (along, depth) = match shape.kind {
+        Kind::AutoShape => shape
+            .auto_shape
+            .ok_or_else(|| Error::invalid("図形の種類がありません"))?
+            .outline()
+            .contact(side, t),
+        Kind::Ellipse => (t, 0.5 - (t * (1. - t)).sqrt()),
+        Kind::RoundRect if offset == 0 || offset == side.length(r) => {
+            let n = side.normal();
+            return Ok((grid.0 - n.x as f32 * 7., grid.1 - n.y as f32 * 7.));
+        }
+        _ => return Ok(grid),
+    };
+    let (x, y) = match side {
+        Side::Top => (along, depth),
+        Side::Bottom => (along, 1. - depth),
+        Side::Left => (depth, along),
+        Side::Right => (1. - depth, along),
+    };
+    let area = Frame::from(r);
+    Ok((area.x + x * area.w, area.y + y * area.h))
+}
+
 #[derive(Debug, Clone)]
 pub enum Geometry {
+    AutoShape(AutoShape),
     Box,
     Round,
     Oval,
@@ -160,6 +190,71 @@ impl Item {
     fn add(&mut self, p: Primitive) {
         self.bounds = self.bounds.union(p.frame);
         self.parts.push(p);
+    }
+    fn finish_endpoint(&mut self, sheet: &Sheet, e: &Endpoint, index: usize, start: bool) {
+        if let Endpoint::Anchor {
+            shape,
+            side,
+            offset,
+        } = e
+            && let Ok(s) = sheet.shape(*shape)
+            && let Ok(point) = anchor_xy(s, *side, *offset)
+            && let Some(part) = self.parts.get_mut(index)
+            && let Geometry::Line { a, b, arrow } = part.geom
+        {
+            let (at, other) = if start { (a, b) } else { (b, a) };
+            if point == at {
+                return;
+            }
+            // Continue the segment without restarting a dash pattern.
+            if at.0 == other.0 && at.0 == point.0 || at.1 == other.1 && at.1 == point.1 {
+                let (a, b) = if start { (point, b) } else { (a, point) };
+                *part = Primitive::line(&part.name, a, b, &part.style);
+                part.geom = Geometry::Line { a, b, arrow };
+                self.bounds = self.bounds.union(part.frame);
+            } else {
+                let (from, to) = if start { (point, at) } else { (at, point) };
+                let mut stem = Primitive::line("接続部", from, to, &part.style);
+                if arrow && !start {
+                    part.geom = Geometry::Line { a, b, arrow: false };
+                    stem.geom = Geometry::Line {
+                        a: from,
+                        b: to,
+                        arrow: true,
+                    };
+                }
+                self.add(stem);
+            }
+            return;
+        }
+        let Endpoint::Tap { link, position } = e else {
+            return;
+        };
+        let Ok((x, y)) = sheet.link(*link).and_then(|l| l.tap_xy(*position)) else {
+            return;
+        };
+        let actual = (x as f32 * U, y as f32 * U);
+        let snapped = (x.round() as f32 * U, y.round() as f32 * U);
+        if actual != snapped {
+            self.add(Primitive::line(
+                "接続部",
+                snapped,
+                actual,
+                &stroke("#202D40", 2),
+            ));
+        }
+        let size = 8.;
+        self.add(Primitive::new(
+            "接続点",
+            Geometry::Oval,
+            frame(
+                (actual.0 - size / 2.).clamp(0., COLS as f32 * U - size),
+                (actual.1 - size / 2.).clamp(0., ROWS as f32 * U - size),
+                size,
+                size,
+            ),
+            fill("#202D40"),
+        ));
     }
     fn polyline(&mut self, points: &[Point], style: &Style) {
         for w in points.windows(2) {
@@ -255,6 +350,26 @@ pub fn text_lines(text: &str, style: &Style, r: Frame) -> Vec<(f32, f32, String)
         .enumerate()
         .map(|(i, s)| (x, y + (i as f32 + 0.5) * h, s))
         .collect()
+}
+
+pub fn legend_item(doc: &Document, legend: &Shape) -> Item {
+    shapes::shape(doc, legend, &[])
+}
+
+fn wire_item(sheet: &Sheet, doc: &Document, l: &Link) -> Item {
+    let mut item = shapes::link(doc, l);
+    item.finish_endpoint(sheet, &l.start, 0, true);
+    item.finish_endpoint(sheet, &l.end, l.route.points.len().saturating_sub(2), false);
+    item
+}
+fn breakout_item(sheet: &Sheet, doc: &Document, b: &Breakout) -> Item {
+    let mut item = shapes::breakout(doc, b);
+    let mut index = 0;
+    for leg in b.ends() {
+        item.finish_endpoint(sheet, &leg.end, index, true);
+        index += leg.route.points.len().saturating_sub(1);
+    }
+    item
 }
 
 pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
@@ -360,10 +475,10 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
         );
     }
     for l in &sheet.links {
-        items.insert(l.id, shapes::link(doc, l));
+        items.insert(l.id, wire_item(sheet, doc, l));
     }
     for b in &sheet.breakouts {
-        items.insert(b.id, shapes::breakout(doc, b));
+        items.insert(b.id, breakout_item(sheet, doc, b));
     }
     labels::place(doc, sheet, &cells, &mut items);
     let mut items: Vec<_> = sheet

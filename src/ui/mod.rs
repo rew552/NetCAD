@@ -161,6 +161,7 @@ impl App {
             self.last_title = title.clone();
             ctx.send_viewport_cmd(eg::ViewportCommand::Title(title));
         }
+        self.view.primary.update(ctx);
         self.keys(ctx);
         let white = eg::Frame::NONE.fill(Color::WHITE);
         let soft = eg::Frame::NONE.fill(PAPER);

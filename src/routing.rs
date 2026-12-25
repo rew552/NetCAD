@@ -6,6 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod taps;
+
 type Line = (Point, Point);
 type Connection = (Point, Option<Side>);
 
@@ -165,7 +167,7 @@ fn main_obstacle(s: &Shape) -> Option<Block> {
     // Route through empty space inside equipment, but never across a title.
     // The lower grid line remains available for the first row of inner ports.
     let bounds = if s.container {
-        let center = s.center_box();
+        let center = s.heading_box();
         // A left-aligned switch can leave clear lanes to its internal ports.
         // Without the document's preset, reserve the full heading when its
         // effective size or alignment could be inherited.
@@ -176,7 +178,12 @@ fn main_obstacle(s: &Shape) -> Option<Block> {
         } else {
             center.w
         };
-        rect(center.x, center.y, width, (s.heading_rows() - 1).max(1))
+        rect(
+            center.x,
+            center.y + i32::from(s.heading_bottom),
+            width,
+            (center.h - 1).max(1),
+        )
     } else {
         s.bounds
     };
@@ -349,7 +356,12 @@ impl Map {
         let mut best = None;
         let mut score = (i32::MAX, i32::MAX, usize::MAX, i32::MAX);
         let mut consider = |path: Vec<Point>| {
-            if path.iter().any(|p| !p.inside()) || self.blocks.iter().any(|r| hits(&path, *r)) {
+            // compact removes straight runs. A remaining collinear triple
+            // doubles back and would count the same old segment as reused twice.
+            if path.windows(3).any(|w| axis_aligned(w[0], w[2]))
+                || path.iter().any(|p| !p.inside())
+                || self.blocks.iter().any(|r| hits(&path, *r))
+            {
                 return;
             }
             let len: i32 = segments(&path).map(|(p, q)| dist(p, q)).sum();
@@ -499,8 +511,8 @@ impl Sheet {
                 }
             })
         };
-        let mut updates = vec![];
-        for (i, l) in self.links.iter().enumerate() {
+        for i in self.link_order()? {
+            let l = &self.links[i];
             let a = self.resolve(&l.start)?;
             let b = self.resolve(&l.end)?;
             if l.locked && !l.route.points.is_empty() {
@@ -521,7 +533,10 @@ impl Sheet {
                 let route = map.route(l.id, a, b, l.mode, &l.route)?;
                 map.lines.retain(|(id, _)| *id != l.id);
                 map.record(l.id, &route);
-                updates.push((i, route));
+                if let Some(old) = before.and_then(|prior| prior.paths.as_ref()?.get(&l.id)) {
+                    self.follow_segment(l.id, old, &route.points);
+                }
+                self.links[i].route = route;
             }
         }
         let mut branches = HashMap::new();
@@ -576,9 +591,6 @@ impl Sheet {
                     branches.insert(leg.id, route);
                 }
             }
-        }
-        for (i, r) in updates {
-            self.links[i].route = r;
         }
         for b in &mut self.breakouts {
             for leg in b.ends_mut() {

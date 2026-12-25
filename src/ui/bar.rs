@@ -1,5 +1,5 @@
 use super::*;
-use actions::kind_name;
+use actions::shape_name;
 use widgets::*;
 fn more(ui: &mut Ui, accent: bool, content: impl FnOnce(&mut Ui)) -> (eg::Response, bool) {
     let (r, res) = ui.allocate_exact_size(vec2(24., 30.), eg::Sense::click());
@@ -46,7 +46,7 @@ fn more(ui: &mut Ui, accent: bool, content: impl FnOnce(&mut Ui)) -> (eg::Respon
 impl App {
     pub fn header_bar(&mut self, ui: &mut Ui) {
         let width = ui.available_width();
-        let wide = width > 1050.;
+        let wide = width >= 1170.;
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = if wide { 6. } else { 3. };
             ui.add_space(10.);
@@ -58,9 +58,9 @@ impl App {
             divider(ui);
             let title = self.ws.name();
             let space = if wide {
-                (width - 905.).clamp(90., 246.)
+                (width - 1155.).clamp(56., 246.)
             } else {
-                (width - 810.).clamp(54., 174.)
+                (width - 897.).clamp(43., 145.)
             };
             let mut job = eg::text::LayoutJob::simple_singleline(
                 title.clone(),
@@ -104,8 +104,56 @@ impl App {
                 (Mode::Logical, "論理構成図", 86.),
                 (Mode::Table, "表", 39.),
             ] {
-                if mode_tab(ui, label, self.prefs.mode == mode, w) {
+                if mode_tab(
+                    ui,
+                    label,
+                    self.prefs.mode == mode,
+                    if wide { w } else { w - 8. },
+                ) {
                     self.switch_mode(ui.ctx(), mode);
+                }
+            }
+            divider(ui);
+            let definitions = self.prefs.left && self.lib.panel == Panel::Definitions;
+            let mine =
+                self.prefs.left && self.lib.panel == Panel::Parts && self.lib.parts == Parts::Mine;
+            let open_defs = if wide {
+                button(
+                    ui,
+                    Mark::Edit,
+                    "定義を登録・編集",
+                    "VLAN・系統、速度・媒体、共通書式を登録・編集",
+                    definitions,
+                )
+                .clicked()
+            } else {
+                toggle(ui, "定義を登録", definitions, 75.)
+            };
+            let open_mine = if wide {
+                button(
+                    ui,
+                    Mark::Library,
+                    "マイ部品",
+                    "自作部品の保存・取り込み・管理",
+                    mine,
+                )
+                .clicked()
+            } else {
+                toggle(ui, "マイ部品", mine, 63.)
+            };
+            if (open_defs || open_mine)
+                && !properties::forms::composing(ui.ctx())
+                && self.commit_text()
+            {
+                self.prefs.left = true;
+                if definitions && open_defs || mine && open_mine {
+                    self.change_parts(Parts::All);
+                    self.close_left_view(ui.ctx());
+                } else if open_defs {
+                    self.manage_presets();
+                } else {
+                    self.use_tool(Tool::Select);
+                    self.change_parts(Parts::Mine);
                 }
             }
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
@@ -171,7 +219,15 @@ impl App {
                 })
                 .0
                 .on_hover_text("名前を付けて保存");
-                if button(ui, Mark::Save, "保存", "保存  ⌘S / Ctrl+S", false).clicked() {
+                if button(
+                    ui,
+                    Mark::Save,
+                    if width >= 1020. { "保存" } else { "" },
+                    "保存  ⌘S / Ctrl+S",
+                    false,
+                )
+                .clicked()
+                {
                     self.save(false);
                 }
                 ui.add_space(5.);
@@ -207,11 +263,24 @@ impl App {
                 ui.ctx()
                     .data_mut(|data| data.insert_temp(eg::Id::new("hold-editor"), hold));
                 arrow.on_hover_text("作例・復旧データ");
-                if button(ui, Mark::Open, "開く", "開く  ⌘O / Ctrl+O", false).clicked() {
+                if button(
+                    ui,
+                    Mark::Open,
+                    if width >= 1020. { "開く" } else { "" },
+                    "開く  ⌘O / Ctrl+O",
+                    false,
+                )
+                .clicked()
+                {
                     self.open_dialog();
                 }
                 ui.add_space(4.);
-                if button(ui, Mark::New, "新規", "新規作成  ⌘N / Ctrl+N", false).clicked() {
+                let new = if width < 990. {
+                    toggle(ui, "新規", false, 40.)
+                } else {
+                    button(ui, Mark::New, "新規", "新規作成  ⌘N / Ctrl+N", false).clicked()
+                };
+                if new {
                     self.request(Next::Blank);
                 }
             });
@@ -542,6 +611,14 @@ impl App {
         let wiring = self.wiring_title().filter(|_| self.view.inline.is_none());
         let current = if wiring.is_some() {
             "連続配線中".into()
+        } else if let Tool::Draw(kind) = self.tool {
+            actions::kind_name(kind).into()
+        } else if self.tool == Tool::Cable {
+            "ブレークアウト配線".into()
+        } else if matches!(self.tool, Tool::Part(_) | Tool::Asset(_)) {
+            "部品を配置".into()
+        } else if let Tool::AutoShape(auto) = self.tool {
+            auto.name().into()
         } else if let Some(r) = self.selection.range() {
             if r.w == 1 && r.h == 1 {
                 cell_name(r.origin())
@@ -558,10 +635,7 @@ impl App {
             if self.port.is_some() {
                 "ポート".into()
             } else {
-                s.shape(id)
-                    .map(|x| kind_name(x.kind))
-                    .unwrap_or("配線")
-                    .into()
+                s.shape(id).map(shape_name).unwrap_or("配線").into()
             }
         } else {
             format!("{} 個を選択", self.selection.ids().len())
@@ -572,7 +646,9 @@ impl App {
             divider(ui);
             let wiring_hint;
             let hint = if let Some(title) = wiring {
-                let next = if matches!(self.view.drag, Some(canvas::Gesture::Wire(..))) {
+                let next = if matches!(self.view.drag, Some(canvas::Gesture::Handle(..))) {
+                    "離して既存線を調整"
+                } else if matches!(self.view.drag, Some(canvas::Gesture::Wire(..))) {
                     "終点で離す"
                 } else if self.view.wire.is_some() {
                     "終点をクリック"
@@ -598,6 +674,7 @@ impl App {
                     Tool::Select => {
                         "文字入力で編集   ドラッグで範囲選択   Alt+ドラッグで図形を選択"
                     }
+                    Tool::Draw(Kind::Legend) => "クリックで凡例を配置   ドラッグで範囲を指定   Esc で中止",
                     Tool::Part(_) => "クリックで配置   内部部品は配置後に右側の「＋ 追加」から追加できます   Esc で中止",
                     Tool::Pan => "ドラッグで表示位置を移動   Esc で選択に戻る",
                     Tool::Link(_) if self.prefs.mode==Mode::Rough => "始点から終点へドラッグ、または順にクリック   矢印はアイコンの移動に追従します",

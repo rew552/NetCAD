@@ -114,9 +114,13 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                 style.fill.as_deref().unwrap_or("#FFFFFF")
             };
             body.add(Primitive::new("機器外形", Geometry::Box, r, fill(base)));
-            let mut central = Frame::from(s.center_box());
+            let mut central = Frame::from(s.heading_box());
             if s.container {
-                central.h = (s.heading_rows() as f32 * U).min(central.h);
+                let edge = if s.heading_bottom {
+                    central.y
+                } else {
+                    central.bottom()
+                };
                 let panel = style.fill.clone().unwrap_or_else(|| tint(color, 0.10));
                 body.add(Primitive::new(
                     "機器見出し",
@@ -126,8 +130,8 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                 ));
                 body.add(Primitive::line(
                     "見出し境界",
-                    (central.x, central.bottom()),
-                    (central.right(), central.bottom()),
+                    (central.x, edge),
+                    (central.right(), edge),
                     &stroke(color, 1),
                 ));
             }
@@ -312,15 +316,26 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                 let geom = match s.kind {
                     Kind::RoundRect => Geometry::Round,
                     Kind::Ellipse => Geometry::Oval,
+                    Kind::AutoShape => Geometry::AutoShape(s.auto_shape.expect("validated preset")),
                     _ => Geometry::Box,
                 };
                 if s.kind == Kind::Text {
                     outline.stroke = Some("none".into());
                 }
                 outline.fill.get_or_insert("#FFFFFF".into());
-                body.add(Primitive::new("図形", geom, r, outline));
+                body.add(Primitive::new(
+                    s.auto_shape.map_or("図形", AutoShape::name),
+                    geom,
+                    r,
+                    outline,
+                ));
             }
-            text(&mut body, r, &name, &face);
+            text(
+                &mut body,
+                s.auto_shape.map_or(r, |auto| auto.text_box(r)),
+                &name,
+                &face,
+            );
         }
     }
     body

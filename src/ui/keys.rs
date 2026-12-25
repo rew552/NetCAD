@@ -18,7 +18,8 @@ impl App {
         }
         let events = ctx.input(|i| i.events.clone());
         let ime = events.iter().any(|e| matches!(e, Event::Ime(_)));
-        if self.lib.panel != Panel::Parts
+        if (self.lib.panel != Panel::Parts
+            || self.lib.parts != Parts::All && self.tool == Tool::Select)
             && self.prefs.left
             && !ime
             && !properties::forms::composing(ctx)
@@ -292,6 +293,9 @@ impl App {
         }
     }
     pub fn close_left_view(&mut self, ctx: &Context) {
+        if self.lib.panel == Panel::Parts {
+            self.change_parts(Parts::All);
+        }
         self.lib.panel = Panel::Parts;
         self.lib.replacing = false;
         self.lib.focus_search = false;

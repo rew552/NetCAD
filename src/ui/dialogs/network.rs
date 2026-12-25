@@ -215,8 +215,10 @@ impl App {
                             ui.painter().rect_filled(r, 2., rgb(p.tag_color()));
                             let mut active = ids.contains(&p.id);
                             let mut name = doc.preset_title(p);
-                            if let Some(v) = p.attrs.get("vlan").filter(|v| !v.trim().is_empty()) {
-                                name.push_str(&format!("  VLAN {v}"));
+                            let detail = library::preset_detail(p);
+                            if !detail.is_empty() {
+                                name.push_str("  ");
+                                name.push_str(&detail);
                             }
                             if p.hidden {
                                 name.push_str("  （非表示）");
@@ -245,7 +247,6 @@ impl App {
         first: bool,
         action: &mut Answer,
     ) -> bool {
-        field(ui, "定義名", &mut p.name, first);
         let previous = p.category;
         ui.horizontal(|ui| {
             for (cat, label) in [
@@ -259,8 +260,14 @@ impl App {
         if p.category != previous {
             p.attrs.clear();
         }
+        let network = p.category == Category::Network;
+        let name = if network { "系統名" } else { "定義名" };
+        field(ui, name, &mut p.name, first);
         let keys = properties::definition_keys(p.category);
         for &(k, title) in keys {
+            if k == "network" {
+                continue;
+            }
             let mut value = p.attrs.get(k).cloned().unwrap_or_default();
             if field(ui, title, &mut value, false).changed() {
                 if value.is_empty() {
@@ -269,6 +276,21 @@ impl App {
                     p.attrs.insert(k.into(), value);
                 }
             }
+        }
+        if network {
+            ui.label(subtle("VLAN ID は空欄で登録して、配線時に指定できます。"));
+            eg::CollapsingHeader::new("図面で別の表示名を使う")
+                .default_open(p.attrs.contains_key("network"))
+                .show_unindented(ui, |ui| {
+                    let mut other = p.attrs.get("network").cloned().unwrap_or_default();
+                    if field(ui, "表示名", &mut other, false).changed() {
+                        if other.is_empty() {
+                            p.attrs.remove("network");
+                        } else {
+                            p.attrs.insert("network".into(), other);
+                        }
+                    }
+                });
         }
         ui.separator();
         let sample = p.preview_style();
@@ -289,6 +311,11 @@ impl App {
             } else {
                 "線の見本"
             }));
+            if network {
+                let label = p.network_preview();
+                ui.add(eg::Label::new(emphasis(&label)).truncate())
+                    .on_hover_text(label);
+            }
         });
         let patch = forms::line_fields(ui, &sample, true);
         p.style.patch(&patch);

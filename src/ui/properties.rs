@@ -1,5 +1,5 @@
 use super::*;
-use actions::{kind_name, side_name};
+use actions::{shape_name, side_name};
 use widgets::*;
 pub(super) mod forms;
 pub(super) mod links;
@@ -78,7 +78,7 @@ impl App {
                     if x.parent.is_some() {
                         "内部部品"
                     } else {
-                        kind_name(x.kind)
+                        shape_name(x)
                     }
                 })
                 .or_else(|_| sheet.link(id).map(|l| l.relation.title()))
@@ -352,8 +352,15 @@ impl App {
         let mut edit = s.clone();
         match s.kind {
             Kind::Device => {
+                if s.container {
+                    ui.horizontal(|ui| {
+                        ui.label("内部の配置");
+                        ui.selectable_value(&mut edit.heading_bottom, true, "見出しの上");
+                        ui.selectable_value(&mut edit.heading_bottom, false, "見出しの下");
+                    });
+                }
                 self.ports(ui, s);
-                group(ui, "機器の属性", false, |ui| {
+                group(ui, "機器の詳細", false, |ui| {
                     let preset = s.preset.and_then(|id| doc.preset(id).ok());
                     forms::attributes(ui, &mut edit.attrs, preset, DEVICE_KEYS);
                     forms::attributes(ui, &mut edit.attrs, preset, NET_KEYS);
@@ -400,7 +407,9 @@ impl App {
                 if ui.button("項目と並び順を編集…").clicked() {
                     self.legend_dialog(Some(s.id), false);
                 }
-                ui.checkbox(&mut edit.vertical, "横に並べる");
+                if ui.checkbox(&mut edit.vertical, "横に並べる").changed() {
+                    edit = doc.with_legend_items(s, s.entries.clone(), edit.vertical);
+                }
             }
             _ => {}
         }

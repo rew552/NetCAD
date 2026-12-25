@@ -298,3 +298,168 @@ fn locked_cable_rejects_port_removal_reordering_and_indirect_moves_atomically() 
     assert!(e.undo());
     assert_eq!(e.snapshot(), old);
 }
+
+#[test]
+fn dragging_past_the_host_header_keeps_contents_and_wiring_together() {
+    let (mut e, parent, a, b) = chassis();
+    e.apply(&[Move {
+        ids: vec![parent],
+        delta: pt(0, 40),
+    }])
+    .unwrap();
+    let old = e.snapshot();
+    let initial = old.sheets[0].shape(parent).unwrap();
+    let header = initial.heading_box();
+    let shape = e
+        .sheet()
+        .resize_container(initial, pt(initial.bounds.right(), 16), None);
+    assert_eq!(shape.heading_box(), header);
+    assert_eq!(shape.content_area().bottom(), header.y);
+    assert_eq!(shape.resize_handle(), pt(initial.bounds.right(), 16));
+    e.apply(&[UpdateShape { shape }]).unwrap();
+    let new = e.sheet().shape(parent).unwrap();
+    assert!(new.heading_bottom);
+    let delta = new
+        .content_area()
+        .origin()
+        .delta(initial.content_area().origin());
+    for id in [a, b] {
+        let bounds = e.sheet().shape(id).unwrap().bounds;
+        assert!(new.content_area().encloses(bounds));
+        assert_eq!(
+            bounds,
+            old.sheets[0].shape(id).unwrap().bounds.shifted(delta)
+        );
+    }
+    assert_eq!(
+        e.sheet().links[0].route.points,
+        old.sheets[0].links[0]
+            .route
+            .points
+            .iter()
+            .map(|p| p.shifted(delta))
+            .collect::<Vec<_>>()
+    );
+    let flipped = e.snapshot();
+    let shape = e
+        .sheet()
+        .resize_container(new, pt(initial.bounds.right(), 12), None);
+    e.apply(&[UpdateShape { shape }]).unwrap();
+    assert_eq!(
+        e.sheet().shape(a).unwrap(),
+        flipped.sheets[0].shape(a).unwrap()
+    );
+    assert!(e.undo());
+    assert_eq!(
+        *flipped,
+        storage::decode(&storage::encode(&flipped).unwrap()).unwrap()
+    );
+    let shape =
+        e.sheet()
+            .resize_container(e.sheet().shape(parent).unwrap(), initial.bounds.end(), None);
+    e.apply(&[UpdateShape { shape }]).unwrap();
+    assert_eq!(e.sheet().shape(parent).unwrap(), initial);
+    assert_eq!(e.sheet().shape(a).unwrap(), old.sheets[0].shape(a).unwrap());
+    assert!(e.undo());
+    assert!(e.undo());
+    assert_eq!(*e.doc(), *old);
+}
+
+#[test]
+fn flipping_at_the_sheet_edge_respects_port_bands_and_locked_contents() {
+    let (mut e, parent, _, b) = chassis();
+    e.apply(&[AddPorts {
+        shape: parent,
+        side: Side::Bottom,
+        prefix: "p".into(),
+        start: "1".into(),
+        count: 2,
+    }])
+    .unwrap();
+    let prev = e.sheet().shape(parent).unwrap();
+    let other = e.sheet().resize_container(prev, pt(7, 0), None);
+    assert_eq!(other.bounds.y, 0);
+    assert!(other.heading_bottom);
+    e.apply(&[UpdateShape { shape: other }]).unwrap();
+    let new = e.sheet().shape(parent).unwrap();
+    assert_eq!(new.heading_box().bottom(), new.port_layout()[0].bounds.y);
+    assert!(
+        new.content_area()
+            .encloses(e.sheet().shape(b).unwrap().bounds)
+    );
+    let mut flipped_back = new.clone();
+    flipped_back.heading_bottom = false;
+    e.apply(&[SetLocked {
+        ids: vec![b],
+        value: true,
+    }])
+    .unwrap();
+    let snapshot = e.snapshot();
+    assert!(
+        e.apply(&[UpdateShape {
+            shape: flipped_back
+        }])
+        .is_err()
+    );
+    assert_eq!(*snapshot, *e.doc());
+}
+
+#[test]
+fn dragging_an_empty_host_through_its_heading_at_row_one_keeps_the_interior_visible() {
+    let mut e = Editor::new();
+    let mut host = Shape::new(Kind::Device, "Host-01", rect(2, 0, 19, 6));
+    host.container = true;
+    let id = host.id;
+    e.apply(&[AddShape { shape: host }]).unwrap();
+    let s = e.sheet().shape(id).unwrap();
+    let next = e.sheet().resize_container(s, pt(s.bounds.right(), 0), None);
+    assert!(next.heading_bottom);
+    assert_eq!(next.content_area().h, s.content_area().h);
+    assert_eq!(next.bounds.y, 0);
+    e.apply(&[UpdateShape { shape: next }]).unwrap();
+    assert_eq!(e.sheet().shape(id).unwrap().heading_box().y, 4);
+}
+
+#[test]
+fn internal_branches_follow_copy_part_capture_and_delete_with_their_enclosure() {
+    let (mut e, host, _, last) = chassis();
+    let main = &e.sheet().links[0];
+    let tap = main.tap_at(pt(5, 11)).unwrap();
+    let port = Endpoint::Port {
+        shape: last,
+        port: e.sheet().shape(last).unwrap().ports[2].id,
+    };
+    let child = Link::new(tap, port);
+    let branch = child.id;
+    e.apply(&[AddLink { link: child }]).unwrap();
+    let part =
+        parts::Part::capture(e.doc(), e.sheet().id, &[host], "試験シャーシ", "検証").unwrap();
+    assert_eq!(part.drawing.links.len(), 2);
+    assert_eq!(
+        part.drawing.links[1].start.tap_link(),
+        Some(part.drawing.links[0].id)
+    );
+    e.apply(&[PlacePart {
+        part: Box::new(part),
+        at: Some(pt(37, 1)),
+        parent: None,
+    }])
+    .unwrap();
+    assert_eq!(
+        e.sheet().links[3].start.tap_link(),
+        Some(e.sheet().links[2].id)
+    );
+    e.apply(&[Delete {
+        ids: vec![host],
+        confirm: false,
+    }])
+    .unwrap();
+    assert!(e.sheet().link(branch).is_err());
+    assert_eq!(e.sheet().links.len(), 2);
+    assert_eq!(
+        e.sheet().links[1].start.tap_link(),
+        Some(e.sheet().links[0].id)
+    );
+    assert!(e.undo());
+    assert!(e.sheet().link(branch).is_ok());
+}

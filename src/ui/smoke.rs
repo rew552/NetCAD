@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 77;
+const CAMPUS: usize = 84;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -74,6 +74,63 @@ impl Capture {
         self.app.prefs.zoom = z;
         self.app.objects(vec![self.app.sheet().shapes[0].id], None);
     }
+    fn management_networks(&mut self) {
+        let app = &mut self.app;
+        *app = App::default();
+        app.prefs.mode = Mode::Logical;
+        let id = app
+            .edit()
+            .doc()
+            .presets
+            .iter()
+            .find(|p| p.name == "管理系")
+            .unwrap()
+            .id;
+        app.start_connection(id);
+        let device = |app: &mut App, name: &str, icon: &str, x, y, side, offset| {
+            let mut shape = Shape::new(Kind::Device, name, rect(x, y, 9, 4));
+            shape.icon = icon.into();
+            let shape_id = shape.id;
+            assert!(app.exec(Command::AddShape { shape }));
+            Endpoint::Anchor {
+                shape: shape_id,
+                side,
+                offset,
+            }
+        };
+        for (index, (vlan, suffix, y)) in
+            [("100", "A", 5), ("200", "B", 19)].into_iter().enumerate()
+        {
+            app.lib.wire_fields.insert("vlan".into(), vlan.into());
+            let left = device(
+                app,
+                &format!("管理 SW-{suffix}"),
+                "switch",
+                2,
+                y - 2,
+                Side::Right,
+                2,
+            );
+            let right = device(
+                app,
+                &format!("運用端末 {suffix}"),
+                "pc",
+                23,
+                y - 2,
+                Side::Left,
+                2,
+            );
+            app.connect(left, right, PathMode::Orthogonal);
+            if index == 0 {
+                let monitor = device(app, "監視サーバー", "server", 11, 10, Side::Top, 4);
+                let tap = app.sheet().links[0].tap_at(pt(15, y)).unwrap();
+                app.connect(tap, monitor, PathMode::Orthogonal);
+            }
+        }
+        assert_eq!(app.sheet().links.len(), 3);
+        app.view.fit = true;
+    }
+
     fn campus(&mut self, labeled: bool) {
         let mut app = App::default();
         let (commands, _) = if labeled {
@@ -811,6 +868,51 @@ impl eframe::App for Capture {
                         .id;
                     self.app.objects(vec![lif], None);
                     self.app.view.fit = true;
+                }
+                77 => self.management_networks(),
+                78 => self.app.legend_dialog(None, false),
+                79 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    let id = self
+                        .app
+                        .catalog
+                        .all
+                        .parts
+                        .iter()
+                        .find(|p| p.name() == "ESXi 内部ネットワーク")
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(2, 2), None);
+                    let mut shape = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.container && s.parent.is_none())
+                        .unwrap()
+                        .clone();
+                    let id = shape.id;
+                    shape.heading_bottom = true;
+                    assert!(self.app.exec(Command::UpdateShape { shape }));
+                    self.app.objects(vec![id], None);
+                    self.app.change_parts(Parts::Products);
+                    self.app.view.fit = true;
+                }
+                80 | 81 => {
+                    if self.step == 81 {
+                        ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    }
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    eg::Popup::open_id(ctx, eg::Id::new("shape-gallery"));
+                }
+                82 => {
+                    eg::Popup::close_all(ctx);
+                    self.management_networks();
+                }
+                83 => {
+                    self.app.legend_dialog(None, false);
                 }
                 COMPOSITE => {
                     self.app = App::default();

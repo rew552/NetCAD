@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     AddPreset {
@@ -268,24 +268,26 @@ impl State {
                 | ApplyPreset { .. }
                 | FormatObjects { .. }
         );
-        let previous = layout.then(|| {
+        let rewire = matches!(c, SetPath { .. } | UpdateLink { .. }) && doc.sheets[i].has_taps();
+        let previous = (layout || rewire).then(|| {
             routing::Before::new(
                 &doc.sheets[i],
-                matches!(
-                    c,
-                    Move { .. }
-                        | PlacePart { .. }
-                        | PlacePartConnected { .. }
-                        | UpdateShape { .. }
-                        | Resize { .. }
-                        | SetParent { .. }
-                        | Arrange { .. }
-                        | Space { .. }
-                        | Paste { .. }
-                        | Copy { .. }
-                        | Cut { .. }
-                        | Repeat { .. }
-                ),
+                rewire
+                    || matches!(
+                        c,
+                        Move { .. }
+                            | PlacePart { .. }
+                            | PlacePartConnected { .. }
+                            | UpdateShape { .. }
+                            | Resize { .. }
+                            | SetParent { .. }
+                            | Arrange { .. }
+                            | Space { .. }
+                            | Paste { .. }
+                            | Copy { .. }
+                            | Cut { .. }
+                            | Repeat { .. }
+                    ),
             )
         });
         match c {
@@ -377,20 +379,7 @@ impl State {
             }
             AddLink { link } => {
                 let mut link = link.clone();
-                if link.preset.is_none() && link.style == Style::default() {
-                    let networks: std::collections::HashSet<_> = [&link.start, &link.end]
-                        .iter()
-                        .filter_map(|e| e.owner())
-                        .filter_map(|id| doc.sheets[i].shape(id).ok()?.preset)
-                        .filter(|id| {
-                            doc.preset(*id)
-                                .is_ok_and(|p| p.category == Category::Network)
-                        })
-                        .collect();
-                    if networks.len() == 1 {
-                        link.preset = networks.into_iter().next();
-                    }
-                }
+                doc.inherit_network(&doc.sheets[i], &mut link);
                 doc.sheets[i].upsert_link(link, true)?;
             }
             UpdateLink { link } => doc.sheets[i].upsert_link(link.clone(), false)?,
@@ -569,7 +558,19 @@ impl State {
                 if shape.kind.is_bundle() && shape.bounds != prev.bounds {
                     shape.manual_bundle = true;
                 }
-                let delta = shape.bounds.origin().delta(prev.bounds.origin());
+                let mut delta = shape.bounds.origin().delta(prev.bounds.origin());
+                if prev.container && shape.container {
+                    if prev.heading_bottom != shape.heading_bottom {
+                        delta.y += if shape.heading_bottom {
+                            -prev.heading_rows()
+                        } else {
+                            prev.heading_rows()
+                        };
+                    } else if prev.heading_bottom && shape.bounds.bottom() == prev.bounds.bottom() {
+                        // Dragging the upper edge resizes the frame, not its contents.
+                        delta.y = 0;
+                    }
+                }
                 if delta != Point::default() {
                     s.translate(&[shape.id], delta)?;
                 }
@@ -598,8 +599,10 @@ impl State {
             }
             Delete { ids, confirm } => doc.sheets[i].delete_objects(ids, *confirm)?,
         }
-        if let Some(previous) = previous {
-            doc.fit_sheet(i, &previous)?;
+        if let Some(previous) = &previous
+            && layout
+        {
+            doc.fit_sheet(i, previous)?;
         } else if matches!(
             c,
             AddLink { .. }
@@ -608,7 +611,7 @@ impl State {
                 | AddBreakout { .. }
                 | UpdateBreakout { .. }
         ) {
-            doc.sheets[i].refresh(None, &doc.presets)?;
+            doc.sheets[i].refresh(previous.as_ref(), &doc.presets)?;
         }
         Ok(())
     }
@@ -672,6 +675,8 @@ pub struct Editor {
     redo: Vec<State>,
     saved: Arc<Document>,
     serial: u64,
+    // Only the current gesture. Never part of the document, history or a save.
+    wire: Option<Box<(Command, State)>>,
 }
 
 impl Default for Editor {
@@ -698,6 +703,7 @@ impl Editor {
             redo: vec![],
             saved,
             serial: 0,
+            wire: None,
         })
     }
     pub fn doc(&self) -> &Document {
@@ -724,11 +730,49 @@ impl Editor {
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
+    /// Simulate the very same edit that will run on release, including
+    /// port normals, manual bends, shared paths and dependent branches.
+    pub fn preview_wire(&mut self, command: Option<Command>) -> Result<()> {
+        let Some(op) = command else {
+            self.wire = None;
+            return Ok(());
+        };
+        if self.wire.as_ref().is_some_and(|w| w.0 == op) {
+            return Ok(());
+        }
+        self.wire = None;
+        ensure!(
+            matches!(
+                op,
+                Command::AddLink { .. }
+                    | Command::UpdateLink { .. }
+                    | Command::SetPath { .. }
+                    | Command::UpdateBreakout { .. }
+            ),
+            "配線の操作を指定してください"
+        );
+        let mut next = self.state.clone();
+        next.run(&op)?;
+        self.wire = Some(Box::new((op, next)));
+        Ok(())
+    }
+
+    pub fn wire_preview(&self) -> Option<(&Command, &Document)> {
+        self.wire.as_ref().map(|w| (&w.0, w.1.doc.as_ref()))
+    }
+
     pub fn apply(&mut self, commands: &[Command]) -> Result<()> {
         ensure!(commands.len() <= 4096, "一括操作の上限を超えています");
-        let mut next = self.state.clone();
+        let prepared = self
+            .wire
+            .take()
+            .filter(|w| matches!(commands, [c] if c == &w.0));
+        let reuse = prepared.is_some();
+        let mut next = prepared.map_or_else(|| self.state.clone(), |w| w.1);
         for c in commands {
-            next.run(c)?;
+            if !reuse {
+                next.run(c)?;
+            }
             // Reject bad intermediate states before an ensuing command can use them.
             if !matches!(c, Command::SelectSheet { .. }) {
                 next.doc.validate()?;
@@ -763,6 +807,7 @@ impl Editor {
         Ok(())
     }
     pub fn undo(&mut self) -> bool {
+        self.wire = None;
         if let Some(prev) = self.undo.pop_back() {
             self.redo.push(std::mem::replace(&mut self.state, prev));
             self.serial = self.serial.wrapping_add(1);
@@ -772,6 +817,7 @@ impl Editor {
         }
     }
     pub fn redo(&mut self) -> bool {
+        self.wire = None;
         if let Some(next) = self.redo.pop() {
             self.undo
                 .push_back(std::mem::replace(&mut self.state, next));

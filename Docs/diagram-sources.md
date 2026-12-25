@@ -22,3 +22,8 @@
 - 「SAN 二重化」は [2 つの FC ファブリックの構成例](https://docs.netapp.com/us-en/ontap/san-config/fc-fcoe-recommended-zoning-configuration.html)を参考に、A と B を独立させています。筐体とコントローラーの配線を示し、LUN 利用は「SAN の LUN 利用」で確認できます。実機のポート互換性、ゾーニング、マルチパスの設定は扱いません。
 - 「電源 A・B 二系統」では [Dell の PDU 配置例](https://i.dell.com/sites/content/shared-content/data-sheets/en/Documents/del-pdu-buyers-guide.pdf#page=6)を参考に、別々の PSU を異なる PDU と UPS に接続しました。電源容量や上流の電気設備は省略しています。
 - 「冗長ネットワーク」は上流の二重化と同期接続、「冗長ファイアウォール」は専用線で制御と状態同期を分ける場合の抜粋です。どちらも製品ごとの HA 要件や通信可能性の判定は行いません。
+
+## 接続と基本図形の参考資料
+
+- draw.io の[折れ点と線分の調整](https://www.drawio.com/docs/manual/connectors/waypoints-connectors/)と[線同士の接続](https://www.drawio.com/docs/manual/connectors/connectors-join/)を参考にしました。NetCAD では配線中のドラッグで経路を動かし、線上のクリックで接続する操作にまとめました。
+- Excel の[図形の種類と位置・寸法](https://learn.microsoft.com/en-us/office/vba/api/excel.shapes.addshape)、[Office の図形の分類](https://learn.microsoft.com/en-us/office/vba/api/office.msoautoshapetype)、[DrawingML の図形名](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.shapetypevalues?view=openxml-3.0.1)を参照しました。画面と SVG・PNG には [NetCAD の輪郭](../src/autoshape/catalog.rs)を使い、XLSX では対応する図形名を指定します。

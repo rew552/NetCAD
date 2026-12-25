@@ -53,10 +53,13 @@ impl Sheet {
                 *at = at.shifted(delta);
             }
         };
-        for l in &mut self.links {
+        let mut moved = ids.clone();
+        for i in self.link_order()? {
+            let l = &mut self.links[i];
             let direct = ids.contains(&l.id);
-            let follows = |e: &Endpoint| e.owner().map_or(direct, |id| ids.contains(&id));
+            let follows = |e: &Endpoint| e.target_id().map_or(direct, |id| moved.contains(&id));
             if follows(&l.start) && follows(&l.end) {
+                moved.insert(l.id);
                 shift(&mut l.start);
                 shift(&mut l.end);
                 super::copy::offset_path(&mut l.route, delta);
@@ -79,7 +82,7 @@ impl Sheet {
             let direct = ids.contains(&b.id);
             if direct
                 || b.ends()
-                    .all(|e| e.end.owner().is_some_and(|id| ids.contains(&id)))
+                    .all(|e| e.end.target_id().is_some_and(|id| moved.contains(&id)))
             {
                 b.junction = b.junction.shifted(delta);
                 for leg in b.ends_mut() {
@@ -93,7 +96,7 @@ impl Sheet {
     pub(super) fn delete_objects(&mut self, ids: &[Id], confirm: bool) -> Result<()> {
         self.require_ids(ids, true)?;
         let mut removed = self.with_contents(ids);
-        self.protect_cables(|e| e.owner().is_some_and(|id| removed.contains(&id)))?;
+
         // Only wiring contained in one removed assembly follows its owner.
         // Selecting an unrelated chassis must not remove external cables.
         let parents: HashMap<_, _> = self
@@ -113,11 +116,15 @@ impl Sheet {
             assembly.insert(child, root);
             assembly.insert(root, root);
         }
-        let owner = |e: &Endpoint| e.owner().and_then(|id| assembly.get(&id));
         let mut relations = 0;
-        for link in &self.links {
+        for i in self.link_order()? {
+            let link = &self.links[i];
             let touches = |e: &Endpoint| e.owner().is_some_and(|id| removed.contains(&id));
-            if owner(&link.start).is_some_and(|root| owner(&link.end) == Some(root)) {
+            let owner = |e: &Endpoint| assembly.get(&e.target_id()?).copied();
+            if let Some(root) = owner(&link.start)
+                && owner(&link.end) == Some(root)
+            {
+                assembly.insert(link.id, root);
                 removed.insert(link.id);
             } else if link.relation != Relation::Physical
                 && (touches(&link.start) || touches(&link.end))
@@ -126,6 +133,7 @@ impl Sheet {
                 relations += 1;
             }
         }
+        let owner = |e: &Endpoint| assembly.get(&e.target_id()?).copied();
         for b in &self.breakouts {
             if let Some(root) = owner(&b.input.end)
                 && b.outputs.iter().all(|leg| owner(&leg.end) == Some(root))
@@ -149,6 +157,7 @@ impl Sheet {
                 }
             }
         }
+        self.protect_cables(|e| e.target_id().is_some_and(|id| removed.contains(&id)))?;
         let connected = self
             .links
             .iter()
@@ -160,7 +169,7 @@ impl Sheet {
                     .filter(|b| !removed.contains(&b.id))
                     .flat_map(|b| b.ends().map(|e| &e.end)),
             )
-            .filter(|e| e.owner().is_some_and(|id| removed.contains(&id)))
+            .filter(|e| e.target_id().is_some_and(|id| removed.contains(&id)))
             .count();
         if relations > 0 && !confirm {
             return Err(Error::confirm(format!(
@@ -173,7 +182,7 @@ impl Sheet {
             )));
         }
         let detach = |e: &mut Endpoint, p: Point| {
-            if e.owner().is_some_and(|id| removed.contains(&id)) {
+            if e.target_id().is_some_and(|id| removed.contains(&id)) {
                 *e = Endpoint::Free { at: p };
             }
         };

@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 const MAX_DEPTH: usize = 32;
 
 impl Shape {
-    /// Leading rows reserved for the title, excluding any physical port bands.
+    /// Rows reserved for the title, excluding any physical port bands.
     pub fn heading_rows(&self) -> i32 {
         if !self.container {
             return 0;
@@ -29,14 +29,93 @@ impl Shape {
         (rows != self.label_rows(None)).then_some(rows)
     }
 
+    pub fn heading_box(&self) -> Rect {
+        let c = self.center_box();
+        if !self.container {
+            return c;
+        }
+        let h = self.heading_rows().min(c.h);
+        rect(
+            c.x,
+            if self.heading_bottom {
+                c.bottom() - h
+            } else {
+                c.y
+            },
+            c.w,
+            h,
+        )
+    }
+
+    pub fn resize_handle(&self) -> Point {
+        if self.heading_bottom {
+            pt(self.bounds.right(), self.bounds.y)
+        } else {
+            self.bounds.end()
+        }
+    }
+
     pub fn content_area(&self) -> Rect {
         let c = self.center_box();
         let h = self.heading_rows();
-        rect(c.x, c.y + h, c.w, (c.h - h).max(0))
+        rect(
+            c.x,
+            if self.heading_bottom { c.y } else { c.y + h },
+            c.w,
+            (c.h - h).max(0),
+        )
     }
 }
 
 impl Sheet {
+    /// Pin the header while the free edge moves through it. On a flip, keep
+    /// the entire contents together, in their original reading order.
+    pub fn resize_container(&self, s: &Shape, to: Point, preset: Option<&Preset>) -> Shape {
+        let mut next = s.clone();
+        let heading = s.heading_box();
+        let b = s.bounds;
+        let [t, bottom, _, right] = s.depths;
+        let above = if s.heading_bottom {
+            to.y < heading.bottom()
+        } else {
+            to.y <= heading.y
+        };
+        let min = s.min_size(preset);
+        let mut w = min.x.max(to.x - b.x);
+        let mut h = min.y;
+        if above != s.heading_bottom {
+            // At the sheet edge the pointer cannot pass the header. Keep the
+            // existing interior and move the header to the opposite side.
+            let at_limit = if above { b.y == 0 } else { b.bottom() == ROWS };
+            h = h.max(if at_limit {
+                b.h
+            } else {
+                t + heading.h + bottom + 1
+            });
+        }
+        for child in self.children(s.id) {
+            w = w.max(child.bounds.right() + right - b.x);
+            let body = if above && s.heading_bottom {
+                heading.y - child.bounds.y
+            } else {
+                child.bounds.bottom() - s.content_area().y
+            };
+            h = h.max(t + body + heading.h + bottom);
+        }
+        let (y, height) = if above {
+            let edge = heading.bottom() + bottom;
+            let h = h.max(edge - to.y);
+            ((edge - h).max(0), h)
+        } else {
+            let start = heading.y - t;
+            let h = h.max(to.y - start);
+            (start.min(ROWS - h), h)
+        };
+        next.bounds = rect(b.x, y, w, height);
+        next.heading_bottom = above;
+        next
+    }
+
     pub fn children(&self, owner: Id) -> impl Iterator<Item = &Shape> {
         self.shapes.iter().filter(move |s| s.parent == Some(owner))
     }
@@ -139,7 +218,14 @@ impl Sheet {
                 old.x,
                 old.y,
                 children.right() - old.x + right + 1,
-                children.bottom() - old.y + bottom + 1,
+                children.bottom() - old.y
+                    + bottom
+                    + 1
+                    + if parent.heading_bottom {
+                        parent.heading_rows()
+                    } else {
+                        0
+                    },
             ));
             if old == expanded {
                 return Ok(());
@@ -297,13 +383,13 @@ impl Sheet {
             let header = parent.heading_rows();
             let needed = rect(
                 child.x - left,
-                child.y - top - header,
+                child.y - top - if parent.heading_bottom { 0 } else { header },
                 child.w + left + right,
                 child.h + top + header + bottom,
             );
             ensure!(
                 needed.valid(),
-                "部品をシート内の見出しより下に置いてください"
+                "部品をシート内の見出しと重ならない位置に置いてください"
             );
             let next = parent.bounds.union(needed);
             ensure!(

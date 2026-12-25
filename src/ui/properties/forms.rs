@@ -285,8 +285,14 @@ pub(in crate::ui) fn attributes(
 ) -> bool {
     let mut changed = false;
     for &(key, title) in keys {
-        let hint = preset.and_then(|p| p.attrs.get(key));
-        let value = attrs.get(key).or(hint).map_or("", String::as_str);
+        let hint = preset.and_then(|p| {
+            if key == "network" {
+                p.network_name()
+            } else {
+                p.attrs.get(key).map(String::as_str)
+            }
+        });
+        let value = attrs.get(key).map(String::as_str).or(hint).unwrap_or("");
         let choices: &[&str] = match key {
             "speed" => &[
                 "1GbE", "10GbE", "25GbE", "40GbE", "100GbE", "200GbE", "400GbE", "800GbE",

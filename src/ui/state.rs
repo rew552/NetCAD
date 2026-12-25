@@ -8,6 +8,7 @@ pub(super) enum Tool {
     Select,
     Pan,
     Draw(Kind),
+    AutoShape(AutoShape),
     Part(Id),
     Asset(Id),
     Link(PathMode),
@@ -79,6 +80,40 @@ pub(super) struct ExamplePreview {
     pub key: &'static str,
     pub scene: render::Scene,
 }
+pub(super) struct LegendRow {
+    pub entry: Entry,
+    pub included: bool,
+    pub editing: bool,
+}
+pub(super) struct LegendDraft {
+    pub id: Option<Id>,
+    pub horizontal: bool,
+    pub rows: Vec<LegendRow>,
+}
+impl LegendDraft {
+    pub fn entries(&self) -> Vec<Entry> {
+        self.rows
+            .iter()
+            .filter(|row| row.included)
+            .map(|row| row.entry.clone())
+            .collect()
+    }
+    pub fn new(id: Option<Id>, entries: Vec<Entry>, horizontal: bool) -> Self {
+        let rows = entries
+            .into_iter()
+            .map(|entry| LegendRow {
+                entry,
+                included: true,
+                editing: false,
+            })
+            .collect();
+        Self {
+            id,
+            horizontal,
+            rows,
+        }
+    }
+}
 pub(super) enum Dialog {
     Examples(Box<ExamplePreview>),
     Library(LibraryAction),
@@ -89,7 +124,7 @@ pub(super) enum Dialog {
     Ports(Id, Vec<PortRow>),
     EditRow(Id, u32, PortRow, bool),
     Preset(Box<Preset>, bool),
-    Legend(Option<Id>, Vec<Entry>, bool),
+    Legend(LegendDraft),
     Trunk(Id, Vec<Id>),
     Bundle(Kind, Vec<Id>, String),
     Cable(CableConfig),
@@ -134,10 +169,10 @@ pub(super) struct Library {
     pub replace: String,
     pub replacing: bool,
     pub focus_search: bool,
-    pub show_all: bool,
     pub registered: Option<Id>,
     pub definitions: String,
     pub style: Option<Id>,
+    pub wire_fields: Attributes,
     pub cable: CableConfig,
     pub legend: Vec<Entry>,
     pub horizontal: bool,
@@ -147,6 +182,60 @@ pub(super) struct PartPreview {
     pub doc: Document,
     pub scene: render::Scene,
     pub images: canvas::paint::Images,
+}
+
+// Press and release can both arrive before egui reports drag_started.
+// Capture the actual button positions, including the originating popup layer.
+#[derive(Default)]
+pub(super) struct PrimaryDrag {
+    start: Option<(Pos2, eg::LayerId)>,
+    pub end: Option<Pos2>,
+}
+
+impl PrimaryDrag {
+    pub fn update(&mut self, ctx: &Context) {
+        if self.end.take().is_some() {
+            self.start = None;
+        }
+        let pressed = ctx.input(|input| {
+            if input.key_pressed(eg::Key::Escape) {
+                self.start = None;
+                return None;
+            }
+            let mut start = None;
+            for event in &input.events {
+                if let eg::Event::PointerButton {
+                    button: eg::PointerButton::Primary,
+                    pos,
+                    pressed,
+                    modifiers,
+                } = event
+                {
+                    if *pressed {
+                        self.start = None;
+                        start = (!modifiers.alt).then_some(*pos);
+                    } else {
+                        self.end = Some(*pos);
+                        break;
+                    }
+                }
+            }
+            start
+        });
+        if let Some(p) = pressed {
+            self.start = ctx.layer_id_at(p).map(|layer| (p, layer));
+        }
+    }
+    pub fn release_from(&self, r: &eg::Response) -> Option<(Pos2, Pos2)> {
+        let end = self.end?;
+        let (start, layer) = self.start?;
+        (r.layer_id == layer && r.enabled() && r.interact_rect.contains(start))
+            .then_some((start, end))
+    }
+    pub fn drag_started(&self, r: &eg::Response) -> bool {
+        r.drag_started_by(eg::PointerButton::Primary)
+            || (self.release_from(r).is_some() && !r.ctx.input(|i| i.pointer.any_click()))
+    }
 }
 
 #[derive(Default)]
@@ -159,7 +248,8 @@ pub(super) struct View {
     pub jump: Option<Rect>,
     pub drag: Option<canvas::Gesture>,
     pub wire: Option<Endpoint>,
-    pub wire_press: Option<Pos2>,
+    pub primary: PrimaryDrag,
+    pub wire_scene: Option<Arc<render::Scene>>,
     pub inline: Option<Inline>,
     pub scene: Option<(u64, Arc<render::Scene>)>,
     pub images: canvas::paint::Images,
@@ -401,14 +491,17 @@ impl App {
         }
     }
     fn reset_pointer(&mut self) {
+        let _ = self.ws.editor.preview_wire(None);
+        self.view.wire_scene = None;
         self.view.drag = None;
         self.view.wire = None;
-        self.view.wire_press = None;
+        self.view.primary.start = None;
     }
     pub fn cancel(&mut self) {
         self.reset_pointer();
         self.view.inline = None;
         self.lib.style = None;
+        self.lib.wire_fields.clear();
         self.extending = false;
         self.end_mode = false;
         self.view.drop = None;

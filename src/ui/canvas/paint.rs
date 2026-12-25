@@ -112,6 +112,7 @@ pub(in crate::ui) fn primitive(
             text: contents,
             angle,
         } => text(p, map, part, contents, *angle),
+        Geometry::AutoShape(auto) => preset(p, r, *auto, fill, stroke, dashed),
         Geometry::Oval => {
             p.add(eg::epaint::EllipseShape {
                 center: r.center(),
@@ -145,6 +146,56 @@ pub(in crate::ui) fn primitive(
                     Stroke::NONE,
                 ));
             }
+        }
+    }
+}
+
+pub(in crate::ui) fn preset(
+    p: &Painter,
+    r: eg::Rect,
+    auto: AutoShape,
+    fill: Color,
+    stroke: Stroke,
+    dashed: bool,
+) {
+    let point = |(x, y): autoshape::Vertex| r.min + vec2(r.width() * x, r.height() * y);
+    let outline = auto.outline();
+    if fill != Color::TRANSPARENT && !outline.triangles.is_empty() {
+        let mut mesh = eg::Mesh::default();
+        for tri in &outline.triangles {
+            let i = mesh.vertices.len() as u32;
+            for &pt in tri {
+                mesh.colored_vertex(point(pt), fill);
+            }
+            mesh.add_triangle(i, i + 1, i + 2);
+        }
+        p.add(eg::Shape::mesh(mesh));
+    }
+    for contour in &outline.contours {
+        let mut pts = contour
+            .points
+            .iter()
+            .copied()
+            .map(point)
+            .collect::<Vec<_>>();
+        if pts.len() < 2 {
+            continue;
+        }
+        if dashed {
+            if contour.closed {
+                pts.push(pts[0]);
+            }
+            if r.size().max_elem() < 8192. {
+                p.extend(eg::Shape::dashed_line(&pts, stroke, 7., 5.));
+            } else {
+                for w in pts.windows(2) {
+                    line(p, w[0], w[1], stroke, true);
+                }
+            }
+        } else if contour.closed {
+            p.add(eg::Shape::closed_line(pts, stroke));
+        } else {
+            p.add(eg::Shape::line(pts, stroke));
         }
     }
 }

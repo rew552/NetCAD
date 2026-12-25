@@ -301,6 +301,10 @@ impl Shape {
 impl Sheet {
     pub fn resolve(&self, e: &Endpoint) -> Result<(Point, Option<Side>)> {
         match e {
+            Endpoint::Tap { link, position } => {
+                let (x, y) = self.link(*link)?.tap_xy(*position)?;
+                Ok((pt(x.round() as i32, y.round() as i32), None))
+            }
             Endpoint::Free { at } => {
                 ensure!(at.inside(), "端点が範囲外です");
                 Ok((*at, None))

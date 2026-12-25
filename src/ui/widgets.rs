@@ -19,6 +19,7 @@ pub(super) enum Mark {
     Save,
     Export,
     Legend,
+    Library,
     Merge,
     Grid,
     Search,
@@ -210,6 +211,12 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
             path(&[(2., 13.), (2., 18.), (18., 18.), (18., 13.)]);
             wire(10., 1., 10., 13.);
             path(&[(5., 8.), (10., 13.), (15., 8.)]);
+        }
+        Mark::Library => {
+            path(&[(2., 6.), (10., 2.), (18., 6.), (10., 10.), (2., 6.)]);
+            for y in [10., 14.] {
+                path(&[(2., y), (10., y + 4.), (18., y)]);
+            }
         }
         Mark::Legend => {
             for y in [4., 10., 16.] {

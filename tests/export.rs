@@ -1073,3 +1073,52 @@ fn all_infrastructure_sheets_export_editable_objects_and_labels() {
         compare_drawing(&render(s, &doc), &doc, &mut zip, i + 1);
     }
 }
+
+#[test]
+fn every_gallery_shape_has_distinct_editable_excel_geometry_and_vector_output() {
+    let mut e = Editor::new();
+    let mut ids = HashSet::new();
+    assert!(AutoShape::ALL.len() >= 160);
+    let mut commands = vec![];
+    for (i, &auto) in AutoShape::ALL.iter().enumerate() {
+        assert!(ids.insert(auto.office()));
+        assert!(!auto.name().is_empty());
+        let mut s = Shape::new(
+            Kind::AutoShape,
+            "",
+            rect((i % 14) as i32 * 7 + 1, (i / 14) as i32 * 5 + 1, 5, 3),
+        );
+        s.auto_shape = Some(auto);
+        s.style.fill = Some("#E2F4FB".into());
+        commands.push(AddShape { shape: s });
+    }
+    e.apply(&commands).unwrap();
+    let d = e.doc();
+    assert_eq!(storage::decode(&storage::encode(d).unwrap()).unwrap(), *d);
+    let scene = render(e.sheet(), d);
+    let image = svg(&scene, d).unwrap();
+    assert!(!image.contains("NaN") && image.matches("<path").count() >= ids.len());
+    let pixmap = raster(&image, None).unwrap();
+    assert!(pixmap.width() > 1000);
+    let workbook = xlsx(d).unwrap().bytes;
+    if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
+        let path = std::path::Path::new(&dir);
+        std::fs::create_dir_all(path).unwrap();
+        std::fs::write(path.join("gallery.ncad"), storage::encode(d).unwrap()).unwrap();
+        std::fs::write(path.join("gallery.xlsx"), &workbook).unwrap();
+        pixmap.save_png(path.join("gallery.png")).unwrap();
+    }
+    let mut zip = ZipArchive::new(Cursor::new(workbook)).unwrap();
+    let raw = part(&mut zip, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&raw).unwrap();
+    assert_eq!(count(&xml, "pic"), 0);
+    let actual: HashSet<_> = xml
+        .descendants()
+        .filter(|n| n.tag_name().name() == "prstGeom")
+        .filter_map(|n| n.attribute("prst"))
+        .collect();
+    assert_eq!(actual, ids);
+    let mut bad = e.sheet().shapes[0].clone();
+    bad.auto_shape = None;
+    assert!(e.apply(&[UpdateShape { shape: bad }]).is_err());
+}

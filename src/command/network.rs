@@ -1,5 +1,56 @@
 use crate::*;
 use std::collections::HashSet;
+impl Document {
+    /// A wire has at most two sources of defaults. Compare their local
+    /// network values as well as the definition ID before inheriting them.
+    pub(super) fn inherit_network(&self, sheet: &Sheet, link: &mut Link) {
+        if link.preset.is_some() || link.style != Style::default() {
+            return;
+        }
+        let source = |end: &Endpoint| {
+            let (id, attrs) = if let Some(id) = end.tap_link() {
+                let other = sheet.link(id).ok()?;
+                if other.relation != Relation::Network || link.relation != Relation::Network {
+                    return None;
+                }
+                (other.preset?, &other.attrs)
+            } else {
+                let shape = sheet.shape(end.owner()?).ok()?;
+                (shape.preset?, &shape.attrs)
+            };
+            let preset = self.preset(id).ok()?;
+            if preset.category != Category::Network {
+                return None;
+            }
+            let mut local = Attributes::new();
+            for key in ["network", "vlan", "subnet"] {
+                let default = if key == "network" {
+                    preset.network_name()
+                } else {
+                    preset.attrs.get(key).map(String::as_str)
+                };
+                if let Some(value) = attrs.get(key)
+                    && Some(value.as_str()) != default
+                {
+                    local.insert(key.into(), value.clone());
+                }
+            }
+            Some((id, local))
+        };
+        let mut candidates = [&link.start, &link.end].into_iter().filter_map(source);
+        let Some(first) = candidates.next() else {
+            return;
+        };
+        if candidates.next().is_some_and(|other| other != first) {
+            return;
+        }
+        link.preset = Some(first.0);
+        for (key, value) in first.1 {
+            link.attrs.entry(key).or_insert(value);
+        }
+    }
+}
+
 impl Sheet {
     pub(super) fn set_ports(&mut self, id: Id, mut ports: Vec<Port>, confirm: bool) -> Result<()> {
         let device = self.shape(id)?;
@@ -106,6 +157,7 @@ impl Sheet {
                 .find(|l| l.id == link.id)
                 .ok_or_else(|| Error::invalid("リンクが見つかりません"))?;
             ensure!(!old.locked && !link.locked, "リンクがロックされています");
+            let reversed = old.start != old.end && old.start == link.end && old.end == link.start;
             if old.mode != link.mode
                 || old.route.via != link.route.via
                 || old.start != link.start
@@ -115,7 +167,11 @@ impl Sheet {
             } else {
                 link.route.clone_from(&old.route);
             }
+            let id = link.id;
             *old = link;
+            if reversed {
+                self.reverse_taps(id);
+            }
         }
         Ok(())
     }
@@ -243,7 +299,7 @@ impl Sheet {
                 .outputs
                 .iter()
                 .skip(b.outputs.len())
-                .filter(|l| l.end.owner().is_some())
+                .filter(|l| l.end.target_id().is_some())
                 .count();
             if lost > 0 && !confirm {
                 return Err(Error::confirm(format!(

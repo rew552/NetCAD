@@ -28,9 +28,7 @@ impl Sheet {
         let mut taken = Vec::new();
         for s in &self.shapes {
             if s.container {
-                let mut title = s.center_box();
-                title.h = s.heading_rows();
-                taken.push(title);
+                taken.push(s.heading_box());
                 taken.extend(s.port_layout().iter().map(|p| p.bounds));
             } else if s.kind == Kind::Region {
                 taken.push(Rect { h: 1, ..s.bounds });
