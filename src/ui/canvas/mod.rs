@@ -5,6 +5,25 @@ use netcad::{
     geometry::PITCH as U,
     render::{Frame, Geometry, Scene},
 };
+
+/// Both the drag preview and the command pin the opposite end of the LAN.
+fn lan_bounds(shape: &Shape, start: bool, to: Point) -> Rect {
+    let mut r = shape.bounds;
+    let (origin, length, at) = if shape.vertical {
+        (&mut r.y, &mut r.h, to.y)
+    } else {
+        (&mut r.x, &mut r.w, to.x)
+    };
+    if start {
+        let end = *origin + *length;
+        *origin = at.min(end - 1);
+        *length = end - *origin;
+    } else {
+        *length = (at - *origin).max(1);
+    }
+    r
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Hit {
     Cell,
@@ -136,6 +155,9 @@ impl Map {
             if let Some(edge) = s.edge_target(at) {
                 return edge;
             }
+            if s.kind == Kind::Segment && s.thin {
+                continue;
+            }
             if s.container && self.rect(s.content_area().into()).shrink(5.).contains(pos) {
                 continue;
             }
@@ -211,7 +233,7 @@ impl Map {
         }
         let near = |p| self.point(p).distance(pos) < 7.;
         if let Ok(s) = sheet.shape(id) {
-            if matches!(s.kind, Kind::Line | Kind::Arrow) {
+            if matches!(s.kind, Kind::Line | Kind::Arrow) || s.is_lan_line() {
                 let (a, b) = s.line_points();
                 if near(a) || near(b) {
                     return Some(Hit::End(

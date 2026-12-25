@@ -43,7 +43,7 @@ cargo run --locked --offline --no-default-features --example acceptance -- targe
 cargo run --locked --offline --no-default-features --example infrastructure -- target/infra-check
 ```
 
-通常例と四面・48ポートの検証例が、それぞれ編集用 .ncad、XLSX、シート別PNGで作られる。通常例にはSVGも含む。追加の14シート作例には Infrastructure.ncad、Infrastructure.xlsx、Modules.ncadlib、各シートのPNGとSVGが含まれる。Templates.ncad と Templates.xlsx には汎用の構成テンプレート全 17 種が 1 シートずつ入る。作例とテンプレートの PNG・SVG を開き、[図の狙い](parts.md)と照合する。次のオプション検査は.NET 10 SDK、Microsoft Open XML SDK 3.3.0、[ibisOffice 0.8.13](https://github.com/ibisjp/ibis-office/tree/v0.8.13) を使用した。ibisOfficeは実行ファイルの場所を指定する。
+通常例と四面・48ポートの検証例が、それぞれ編集用 .ncad、XLSX、シート別PNGで作られる。通常例にはSVGも含む。追加の14シート作例には Infrastructure.ncad、Infrastructure.xlsx、Modules.ncadlib、各シートのPNGとSVGが含まれる。Templates.ncad と Templates.xlsx には汎用の構成テンプレート全 18 種が 1 シートずつ入る。作例とテンプレートの PNG・SVG を開き、[図の狙い](parts.md)と照合する。次のオプション検査は.NET 10 SDK、Microsoft Open XML SDK 3.3.0、[ibisOffice 0.8.13](https://github.com/ibisjp/ibis-office/tree/v0.8.13) を使用した。ibisOfficeは実行ファイルの場所を指定する。
 
 ```sh
 dotnet restore tests/validate/Validate.csproj --locked-mode

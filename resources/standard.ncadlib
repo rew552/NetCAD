@@ -186,14 +186,14 @@
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["svi","svi","論理","SVI"],
+      "category": "ネットワーク", "aliases": ["svi","論理インターフェース","論理IF","VLANIF","VLAN インターフェイス","SVI"],
       "uses": ["logical"],
       "additions": [],
       "drawing": {
         "id": "f42c3ec1-f684-50ec-9322-c9d083723981", "name": "VLAN インターフェース",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "f6bbd8df-ac28-5837-895f-5768030459c6","kind": "device","name": "SVI","bounds": {"x": 0,"y": 0,"w": 14,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"}}
+        {"id": "f6bbd8df-ac28-5837-895f-5768030459c6","kind": "device","name": "SVI","show_details": true,"bounds": {"x": 0,"y": 0,"w": 14,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"}}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["f6bbd8df-ac28-5837-895f-5768030459c6"]
@@ -291,6 +291,35 @@
           {"id": "99603276-26b6-5b6b-9fed-d8e5f10653d8","name": "HA","relation": "physical","start": {"kind": "port","shape": "cc50cbd9-733a-5ecd-b55b-ffd43ab5cbc3","port": "0dffa6f6-f746-532d-b6b0-3762967aa411"},"end": {"kind": "port","shape": "93c21e1f-3815-5e01-9540-73eaeb7b3838","port": "fbebd1eb-8a30-5972-a6ed-55ccc80a0e62"},"route": {"points": [{"x": 15,"y": 23},{"x": 33,"y": 23}]},"attrs": {"medium": "銅線","speed": "1GbE","standard": "1000BASE-T","role": "HA 同期"},"style": {"stroke": "#334A65","dashed": false,"width": 2}}
         ], "breakouts": [], "groups": [],
         "order": ["99603276-26b6-5b6b-9fed-d8e5f10653d8","23325e7e-1804-5a8a-a614-71eaa3365da6","79f3c326-f293-5c12-8b93-aeb5a50f5194","fe14f08f-f432-5504-9603-c841fe3cd5b2","5a4db821-b23f-5019-ab2f-7825a30c97f8","80f967d7-288c-5900-a1b1-511d1b13aec9","f1690ce8-bb73-5f63-82e1-c456016eed15","cc50cbd9-733a-5ecd-b55b-ffd43ab5cbc3","93c21e1f-3815-5e01-9540-73eaeb7b3838"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["l3_segments","L3","L2","スイッチ","VLAN","SVI","2 セグメント","共通 LAN","横線","IP","サブネット","構成","テンプレート"],
+      "uses": ["logical"], "template": true,
+      "additions": [],
+      "presets": [{"id": "ce884754-1f69-5d41-9d6c-e94866ae69b4","category": "network","name": "サーバー系","attrs": {"vlan": "100","subnet": "198.51.100.0/24"},"style": {"stroke": "#2563EB","width": 2,"dashed": false}},{"id": "5548d689-d650-5e21-b65c-f62e68258181","category": "network","name": "運用管理系","attrs": {"vlan": "200","subnet": "203.0.113.0/24"},"style": {"stroke": "#16803D","width": 2,"dashed": false}}],
+      "drawing": {
+        "id": "9690d295-2942-522a-b429-b1d16b9c0ada", "name": "L3 スイッチと VLAN",
+        "cells": [], "merges": [],
+        "shapes": [
+          {"id": "b40cd7d4-a891-5e81-bbef-498d4d1e955c","kind": "device","name": "L3 SW-01","bounds": {"x": 0,"y": 12,"w": 12,"h": 4},"icon": "switch","style": {"stroke": "#265C9B","fill": "#EFF6FF"},"part": "d1730154-64d4-50d7-984c-7c680717dfdf"},
+          {"id": "59e7f154-eba3-563e-aa2e-2ba0109339bd","kind": "segment","name": "","bounds": {"x": 0,"y": 8,"w": 38,"h": 1},"thin": true,"show_details": true,"preset": "ce884754-1f69-5d41-9d6c-e94866ae69b4"},
+          {"id": "9067d60b-cfc9-580f-a0ae-4b9282fe2758","kind": "segment","name": "","bounds": {"x": 0,"y": 20,"w": 38,"h": 1},"thin": true,"show_details": true,"preset": "5548d689-d650-5e21-b65c-f62e68258181"},
+          {"id": "9554db35-7be9-5348-a381-9f89b8e22386","kind": "device","name": "Web-01","bounds": {"x": 14,"y": 0,"w": 10,"h": 4},"icon": "server","style": {"stroke": "#265C9B","fill": "#EFF6FF"},"part": "9f51c18b-3830-5bf0-be81-ee71762d5104"},
+          {"id": "3feb77af-6acd-570b-bb92-e35c4f43c63f","kind": "device","name": "Web-02","bounds": {"x": 27,"y": 0,"w": 10,"h": 4},"icon": "server","style": {"stroke": "#265C9B","fill": "#EFF6FF"},"part": "9f51c18b-3830-5bf0-be81-ee71762d5104"},
+          {"id": "058f6c1c-2c14-5f1b-aa46-c398f9bf38bc","kind": "device","name": "L2 SW-01","bounds": {"x": 14,"y": 24,"w": 10,"h": 4},"icon": "switch","style": {"stroke": "#265C9B","fill": "#EFF6FF"},"part": "7ee36759-01ca-5a61-b253-2662b47b53a9"},
+          {"id": "f1e927c4-e852-59a6-b7a7-a317a7a92e71","kind": "device","name": "監視サーバー","bounds": {"x": 27,"y": 24,"w": 10,"h": 4},"icon": "server","style": {"stroke": "#265C9B","fill": "#EFF6FF"},"part": "9f51c18b-3830-5bf0-be81-ee71762d5104"},
+          {"id": "002f770f-c256-58df-a352-0da33237f687","kind": "legend","name": "凡例","bounds": {"x": 16,"y": 11,"w": 22,"h": 5},"style": {"stroke": "#AFC5D6"},"entries": [{"preset": "ce884754-1f69-5d41-9d6c-e94866ae69b4","sample": {"kind": "link","relation": "network"}},{"preset": "5548d689-d650-5e21-b65c-f62e68258181","sample": {"kind": "link","relation": "network"}}]}
+        ],
+        "links": [
+          {"id": "a101835c-de12-5f73-a82d-8b013a8d2cb7","relation": "network","start": {"kind": "anchor","shape": "b40cd7d4-a891-5e81-bbef-498d4d1e955c","side": "top","offset": 6},"end": {"kind": "anchor","shape": "59e7f154-eba3-563e-aa2e-2ba0109339bd","side": "top","offset": 6},"preset": "ce884754-1f69-5d41-9d6c-e94866ae69b4","attrs": {"start_ip": ".254"},"route": {"points": [{"x": 6,"y": 12},{"x": 6,"y": 8}]}},
+          {"id": "4f232f0a-51f9-5122-872f-0a02a44b282d","relation": "network","start": {"kind": "anchor","shape": "b40cd7d4-a891-5e81-bbef-498d4d1e955c","side": "bottom","offset": 6},"end": {"kind": "anchor","shape": "9067d60b-cfc9-580f-a0ae-4b9282fe2758","side": "top","offset": 6},"preset": "5548d689-d650-5e21-b65c-f62e68258181","attrs": {"start_ip": ".254"},"route": {"points": [{"x": 6,"y": 16},{"x": 6,"y": 20}]}},
+          {"id": "66aefec4-a9cd-5c88-a7ae-d386e5b86bb1","relation": "network","start": {"kind": "anchor","shape": "59e7f154-eba3-563e-aa2e-2ba0109339bd","side": "top","offset": 19},"end": {"kind": "anchor","shape": "9554db35-7be9-5348-a381-9f89b8e22386","side": "bottom","offset": 5},"preset": "ce884754-1f69-5d41-9d6c-e94866ae69b4","attrs": {"end_ip": ".11"},"route": {"points": [{"x": 19,"y": 8},{"x": 19,"y": 4}]}},
+          {"id": "ebd62ad6-6baa-548f-ab4f-b2c151bb4cf9","relation": "network","start": {"kind": "anchor","shape": "59e7f154-eba3-563e-aa2e-2ba0109339bd","side": "top","offset": 32},"end": {"kind": "anchor","shape": "3feb77af-6acd-570b-bb92-e35c4f43c63f","side": "bottom","offset": 5},"preset": "ce884754-1f69-5d41-9d6c-e94866ae69b4","attrs": {"end_ip": ".12"},"route": {"points": [{"x": 32,"y": 8},{"x": 32,"y": 4}]}},
+          {"id": "5e7ea4cc-1ad1-5b6e-809a-e274e43b843e","relation": "network","start": {"kind": "anchor","shape": "9067d60b-cfc9-580f-a0ae-4b9282fe2758","side": "top","offset": 19},"end": {"kind": "anchor","shape": "058f6c1c-2c14-5f1b-aa46-c398f9bf38bc","side": "top","offset": 5},"preset": "5548d689-d650-5e21-b65c-f62e68258181","attrs": {"end_ip": ".2"},"route": {"points": [{"x": 19,"y": 20},{"x": 19,"y": 24}]}},
+          {"id": "834dd617-d5b1-52b9-bf75-6361b4bdf7bd","relation": "network","start": {"kind": "anchor","shape": "9067d60b-cfc9-580f-a0ae-4b9282fe2758","side": "top","offset": 32},"end": {"kind": "anchor","shape": "f1e927c4-e852-59a6-b7a7-a317a7a92e71","side": "top","offset": 5},"preset": "5548d689-d650-5e21-b65c-f62e68258181","attrs": {"end_ip": ".10"},"route": {"points": [{"x": 32,"y": 20},{"x": 32,"y": 24}]}}
+        ], "breakouts": [], "groups": [],
+        "order": ["a101835c-de12-5f73-a82d-8b013a8d2cb7","4f232f0a-51f9-5122-872f-0a02a44b282d","66aefec4-a9cd-5c88-a7ae-d386e5b86bb1","ebd62ad6-6baa-548f-ab4f-b2c151bb4cf9","5e7ea4cc-1ad1-5b6e-809a-e274e43b843e","834dd617-d5b1-52b9-bf75-6361b4bdf7bd","b40cd7d4-a891-5e81-bbef-498d4d1e955c","59e7f154-eba3-563e-aa2e-2ba0109339bd","9067d60b-cfc9-580f-a0ae-4b9282fe2758","9554db35-7be9-5348-a381-9f89b8e22386","3feb77af-6acd-570b-bb92-e35c4f43c63f","058f6c1c-2c14-5f1b-aa46-c398f9bf38bc","f1e927c4-e852-59a6-b7a7-a317a7a92e71","002f770f-c256-58df-a352-0da33237f687"]
       }
     },
     {

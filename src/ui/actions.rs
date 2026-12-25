@@ -19,7 +19,7 @@ pub(super) fn kind_name(kind: Kind) -> &'static str {
         Kind::Region => "領域",
         Kind::Device => "機器",
         Kind::Icon => "アイコン",
-        Kind::Segment => "セグメント",
+        Kind::Segment => "LAN",
         Kind::Lag => "LAG",
         Kind::Team => "チーミング",
         Kind::Legend => "凡例",
@@ -50,10 +50,22 @@ pub(super) fn grid_address(at: Point) -> String {
     cell_name(pt(at.x.min(COLS - 1), at.y.min(ROWS - 1))) + suffix
 }
 
+// One grid interval has a 1x1 selection box in either direction.
+pub(super) fn vertical_lan(at: Point, to: Option<Point>) -> bool {
+    to.is_some_and(|p| p.y.abs_diff(at.y) > p.x.abs_diff(at.x))
+}
+
 pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
     if let Some(end) = to
         && end != at
     {
+        if tool == Tool::Draw(Kind::Segment) {
+            return if vertical_lan(at, to) {
+                rect(at.x, at.y.min(end.y), 1, (end.y - at.y).abs())
+            } else {
+                rect(at.x.min(end.x), at.y, (end.x - at.x).abs(), 1)
+            };
+        }
         return rect(
             at.x.min(end.x),
             at.y.min(end.y),
@@ -66,7 +78,7 @@ pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
     let (w, h) = match tool {
         Tool::Draw(Kind::Device) => (6, 2),
         Tool::Draw(Kind::Region) => (12, 8),
-        Tool::Draw(Kind::Segment) => (12, 1),
+        Tool::Draw(Kind::Segment) => (18, 1),
         Tool::Draw(Kind::Legend) => (1, 1),
         Tool::Draw(Kind::Text) => (4, 1),
         Tool::Asset(_) => (4, 4),
@@ -133,7 +145,7 @@ impl App {
             _ => return,
         };
         let label = match drawing {
-            Kind::Device | Kind::Region | Kind::Legend | Kind::Segment => kind_name(drawing),
+            Kind::Device | Kind::Region | Kind::Legend => kind_name(drawing),
             _ => "",
         };
         let mut shape = Shape::new(drawing, label, r);
@@ -141,15 +153,14 @@ impl App {
             Tool::Asset(id) => shape.asset = Some(id),
             Tool::AutoShape(preset) => shape.auto_shape = Some(preset),
             Tool::Draw(Kind::Segment) => {
-                shape.vertical = r.h > r.w;
+                shape.thin = true;
+                shape.vertical = vertical_lan(at, to);
+                shape.show_details = true;
                 let preset = self
                     .wire_definition()
                     .filter(|p| p.category == Category::Network);
                 if preset.is_some() || self.manual_network() {
                     shape.preset = preset.map(|p| p.id);
-                    // Keep a user title separate from the live network caption.
-                    shape.name.clear();
-                    shape.show_details = true;
                     shape.attrs.clone_from(&self.lib.wire_fields);
                 }
             }
@@ -350,7 +361,7 @@ impl App {
         }
         if let Some(&id) = self.selection.ids().first() {
             if let Ok(x) = s.shape(id) {
-                return d.style(x.preset, &x.style);
+                return x.display_style(d);
             }
             if let Ok(x) = s.link(id) {
                 return x.display_style(d);

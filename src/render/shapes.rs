@@ -84,6 +84,17 @@ fn icon(item: &mut Item, s: &Shape, r: Frame, color: &str) {
     }
 }
 
+impl Shape {
+    pub fn display_style(&self, doc: &Document) -> Style {
+        let mut style = doc.style(self.preset, &self.style);
+        if self.is_lan_line() && self.style.width.is_none() {
+            // A shared LAN has more weight than an individual connection.
+            style.width = Some(style.width.unwrap_or(2).max(4));
+        }
+        style
+    }
+}
+
 pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item {
     let r = Frame::from(marks.first().map_or(s.bounds, |m| m.area));
     let mut body = Item::new(
@@ -95,7 +106,7 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
         },
         r,
     );
-    let style = doc.style(s.preset, &s.style);
+    let style = s.display_style(doc);
     let color = style.stroke.as_deref().unwrap_or(EDGE);
     let mut outline = stroke(color, 1).with(&style);
     let face = label(14, s.kind == Kind::Device).with(&style);
@@ -278,7 +289,6 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
         }
         Kind::Segment => {
             if s.thin {
-                outline.width.get_or_insert(3);
                 let end = if s.vertical {
                     (r.x, r.bottom())
                 } else {
@@ -289,7 +299,9 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                 outline.fill.get_or_insert_with(|| tint(color, 0.12));
                 body.add(Primitive::new("セグメント", Geometry::Box, r, outline));
             }
-            if !name.is_empty() {
+            // The label of a line has to avoid incoming connections, which
+            // are only known once the whole sheet has been assembled.
+            if !s.thin && !name.is_empty() {
                 body.add(Primitive::text(
                     "セグメント名",
                     r,

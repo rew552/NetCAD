@@ -25,6 +25,7 @@ pub(super) enum Mark {
     Undo,
     Redo,
     Connect,
+    Segment,
     Direct,
     Arrow,
     Text,
@@ -198,6 +199,15 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
             } else {
                 wire(3., 4., 17., 16.)
             }
+        }
+        Mark::Segment => {
+            p.line_segment([q(1., 9.), q(19., 9.)], (2.8 * unit, color));
+            for x in [4., 16.] {
+                wire(x, 9., x, 17.);
+                dot(x, 17.);
+            }
+            wire(10., 9., 10., 2.);
+            dot(10., 2.);
         }
         Mark::Text => {
             path(&[(3., 6.), (3., 3.), (17., 3.), (17., 6.)]);

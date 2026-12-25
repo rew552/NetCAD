@@ -1035,6 +1035,9 @@ fn right_menu_distinguishes_vlan_defaults_before_applying_them() {
         Relation::Network,
     );
     label_position(&mut app, &ctx, "VLAN 200", |q| q.x < 280.);
+    let labels = left_text(&mut app, &ctx);
+    assert!(!labels.iter().any(|s| s == "VLAN 未指定"));
+    assert_eq!(labels.iter().filter(|s| *s == "管理系").count(), 2);
     click_label(&mut app, &ctx, "定義を適用…", |q| q.x > 1100.);
     for n in ["未指定", "100", "200"] {
         label_position(&mut app, &ctx, &format!("管理系  VLAN {n}"), |q| {
@@ -1493,6 +1496,167 @@ fn registering_from_selection_keeps_only_fields_of_the_chosen_kind() {
 }
 
 #[test]
+fn drawing_a_lan_or_a_link_needs_neither_a_system_name_nor_a_saved_preset() {
+    for (label, lan) in [("LANを横線で描く", true), ("機器を接続", false)] {
+        let (mut app, ctx, [a, b, ..]) = wire_fixture();
+        app.switch_mode(&ctx, Mode::Logical);
+        click_label(&mut app, &ctx, label, |p| p.x < 270.);
+        let input = label_position(&mut app, &ctx, "VLAN ID", |p| p.x < 270.);
+        click(&mut app, &ctx, input + vec2(57., 0.));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                eg::Event::Text("310".into()),
+                pressed(eg::Key::Enter, Default::default()),
+            ],
+        );
+        let (preset, attrs) = if lan {
+            let map = app.view.map.unwrap();
+            click(&mut app, &ctx, map.point(pt(3, 19)));
+            let s = app.sheet().shapes.last().unwrap();
+            assert_eq!(s.kind, Kind::Segment);
+            (s.preset, &s.attrs)
+        } else {
+            let (p, q) = wire_points(&app, &a, &b);
+            click(&mut app, &ctx, p);
+            click(&mut app, &ctx, q);
+            let link = app.sheet().links.last().unwrap();
+            assert_eq!(link.relation, Relation::Network);
+            (link.preset, &link.attrs)
+        };
+        assert_eq!(preset, None);
+        assert_eq!(attrs["vlan"], "310");
+        assert!(!attrs.contains_key("network"));
+        assert!(!left_text(&mut app, &ctx).iter().any(|s| s == "VLAN 未指定"));
+    }
+}
+
+#[test]
+fn subnet_line_is_drawn_from_the_wiring_palette_in_either_selection_order() {
+    for pick_network_first in [true, false] {
+        let (mut app, ctx, _) = wire_fixture();
+        app.switch_mode(&ctx, Mode::Logical);
+        let left = |p: Pos2| p.x < 270.;
+        if !pick_network_first {
+            click_label(&mut app, &ctx, "LANを横線で描く", left);
+        }
+        click_label(&mut app, &ctx, "管理系", left);
+        let field = label_position(&mut app, &ctx, "VLAN ID", left);
+        click(&mut app, &ctx, field + vec2(47., 0.));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                eg::Event::Text("123".into()),
+                pressed(eg::Key::Enter, Default::default()),
+            ],
+        );
+        if pick_network_first {
+            click_label(&mut app, &ctx, "LANを横線で描く", left);
+        }
+        assert_eq!(app.tool, Tool::Draw(Kind::Segment));
+        assert_eq!(app.lib.wire_fields["vlan"], "123");
+        let map = app.view.map.unwrap();
+        let start = map.point(pt(24, 20));
+        let end = map.point(pt(2, 19));
+        draw_fast_drag(&mut app, &ctx, start, end, end, 3);
+        let scene = app.scene();
+        let lan = app.sheet().shapes.last().unwrap();
+        assert_eq!(lan.kind, Kind::Segment);
+        assert!(lan.thin && !lan.vertical && lan.show_details);
+        assert_eq!(lan.bounds, rect(2, 20, 22, 1));
+        let p = app.edit().doc().preset(lan.preset.unwrap()).unwrap();
+        assert_eq!(p.name, "管理系");
+        assert_eq!(lan.central_label(Some(p)), "VLAN 123");
+        assert_eq!(app.current_style().width, Some(4));
+        let target = pt(8, 20);
+        assert_eq!(
+            map.target(app.sheet(), &scene, map.point(target)),
+            lan.anchor_at(target)
+        );
+        assert_eq!(app.tool, Tool::Select);
+        click_label(&mut app, &ctx, "LANを横線で描く", left);
+        click_label(&mut app, &ctx, "機器を接続", left);
+        assert!(matches!(app.tool, Tool::Link(_)));
+    }
+}
+
+#[test]
+fn lan_end_handles_resize_along_the_line_without_sliding_existing_drops() {
+    for vertical in [false, true] {
+        let dir = tempdir().unwrap();
+        let (mut app, ctx) = isolated(dir.path());
+        app.switch_mode(&ctx, Mode::Logical);
+        app.prefs.zoom = 1.;
+        app.view.fit = false;
+        app.view.offset = Vec2::ZERO;
+        let pos = |a, b| if vertical { pt(b, a) } else { pt(a, b) };
+        app.place(Tool::Draw(Kind::Segment), pos(6, 9), Some(pos(19, 9)));
+        let id = app.single().unwrap();
+        let end = app.sheet().shape(id).unwrap().anchor_at(pos(12, 9));
+        let mut link = Link::new(Endpoint::Free { at: pos(12, 4) }, end);
+        link.relation = Relation::Network;
+        assert!(app.exec(Command::AddLink { link }));
+        app.objects(vec![id], None);
+        draw_ui(&mut app, &ctx, vec![]);
+        let before = app.edit().snapshot();
+        let m = app.view.map.unwrap();
+        let q = |a, b| m.point(pos(a, b));
+        for (from, to, lo, hi, attached) in [
+            (6, 2, 2, 19, 12),
+            (19, 21, 2, 21, 12),
+            (2, 13, 13, 21, 13),
+            (21, 10, 13, 14, 13),
+        ] {
+            drag_between(&mut app, &ctx, q(from, 9), q(to, 11));
+            let s = app.sheet();
+            let r = s.shape(id).unwrap().bounds;
+            assert_eq!(r.origin(), pos(lo, 9));
+            assert_eq!(r.end(), pos(hi, 10));
+            assert_eq!(s.links.len(), 1);
+            assert_eq!(s.resolve(&s.links[0].end).unwrap().0, pos(attached, 9));
+            assert_eq!(app.single(), Some(id));
+        }
+        for _ in 0..4 {
+            app.history(false);
+        }
+        assert_eq!(app.edit().snapshot(), before);
+        // The body of a selected LAN moves it. The wiring tool still
+        // connects anywhere along the line.
+        app.objects(vec![id], None);
+        drag_between(&mut app, &ctx, q(16, 9), q(16, 12));
+        assert_eq!(app.sheet().shape(id).unwrap().bounds.origin(), pos(6, 12));
+        assert_eq!(app.sheet().links.len(), 1);
+        assert_eq!(
+            app.sheet().resolve(&app.sheet().links[0].end).unwrap().0,
+            pos(12, 12)
+        );
+        app.use_tool(Tool::Link(PathMode::Orthogonal));
+        drag_between(&mut app, &ctx, q(16, 12), q(16, 17));
+        assert_eq!(app.sheet().links.len(), 2);
+        assert_eq!(app.sheet().links[1].start.owner(), Some(id));
+    }
+}
+
+#[test]
+fn a_single_cell_lan_keeps_the_drag_direction() {
+    let mut app = App::default();
+    for to in [pt(3, 3), pt(4, 4)] {
+        app.place(Tool::Draw(Kind::Segment), pt(3, 4), Some(to));
+        let s = app.sheet().shape(app.single().unwrap()).unwrap();
+        assert_eq!(
+            s.line_points(),
+            if to.y == 3 {
+                (to, pt(3, 4))
+            } else {
+                (pt(3, 4), to)
+            }
+        );
+    }
+}
+
+#[test]
 fn a_network_definition_can_also_place_a_shared_lan_without_starting_a_wire() {
     let (mut app, ctx, _) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);
@@ -1512,7 +1676,7 @@ fn a_network_definition_can_also_place_a_shared_lan_without_starting_a_wire() {
             ],
         );
     }
-    click_label(&mut app, &ctx, "この定義で共通 LAN を置く", |_| true);
+    click_label(&mut app, &ctx, "この定義でLANを横線で描く", |_| true);
     assert_eq!(app.tool, Tool::Draw(Kind::Segment));
     let at = app.view.map.unwrap().point(pt(2, 20));
     click(&mut app, &ctx, at);
@@ -2525,7 +2689,12 @@ fn palette_default_width_centres_on_a_grid_line_but_a_drag_sets_the_exact_size()
         let r = actions::bounds(tool, at, None);
         assert_eq!(r.w % 2, 0, "{tool:?}");
         assert_eq!(r, actions::bounds(tool, at, Some(at)));
-        assert_eq!(actions::bounds(tool, at, Some(pt(10, 7))), rect(3, 4, 7, 3));
+        if tool == Tool::Draw(Kind::Segment) {
+            assert_eq!(actions::bounds(tool, at, Some(pt(10, 7))), rect(3, 4, 7, 1));
+            assert_eq!(actions::bounds(tool, at, Some(pt(4, 13))), rect(3, 4, 1, 9));
+        } else {
+            assert_eq!(actions::bounds(tool, at, Some(pt(10, 7))), rect(3, 4, 7, 3));
+        }
     }
 }
 
@@ -2680,7 +2849,7 @@ fn paste_and_field_switch_in_one_frame_edit_just_the_intended_network_field() {
                 Endpoint::free(15, 3),
                 PathMode::Orthogonal,
             );
-            let mut fields = ["系統", "VLAN ID"]
+            let mut fields = ["用途", "VLAN ID"]
                 .map(|name| label_position(&mut app, &ctx, name, |p| p.x > 1100.) + vec2(67., 0.));
             if reverse {
                 fields.reverse();
@@ -2715,7 +2884,7 @@ fn switching_to_vlan_during_an_ime_commit_finishes_the_network_name_only() {
         Endpoint::free(15, 3),
         PathMode::Orthogonal,
     );
-    let [name, vlan] = ["系統", "VLAN ID"]
+    let [name, vlan] = ["用途", "VLAN ID"]
         .map(|field| label_position(&mut app, &ctx, field, |p| p.x > 1100.) + vec2(67., 0.));
     click(&mut app, &ctx, name);
     draw_ui(&mut app, &ctx, vec![Event::Text("支店".into())]);
@@ -2825,7 +2994,7 @@ fn network_definition_shows_a_single_name_and_previews_the_actual_combination() 
     };
     p.name = "検証用管理系".into();
     p.attrs.insert("vlan".into(), "222".into());
-    label_position(&mut app, &ctx, "系統名", |p| p.x > 320.);
+    label_position(&mut app, &ctx, "用途名", |p| p.x > 320.);
     label_position(&mut app, &ctx, "検証用管理系  VLAN 222", |p| {
         p.x > 320.
     });
@@ -3058,7 +3227,7 @@ fn vlan_only_definition_has_no_stale_system_name_while_editing_the_number() {
     assert_eq!(app.wiring_title().as_deref(), Some("論理線  VLAN100"));
     app.lib.wire_fields.insert("vlan".into(), "200".into());
     assert_eq!(app.wiring_title().as_deref(), Some("論理線  VLAN 200"));
-    label_position(&mut app, &ctx, "系統なし", |p| p.x < 270.);
+    label_position(&mut app, &ctx, "VLAN ID", |p| p.x < 270.);
     app.lib.wire_fields.insert("vlan".into(), String::new());
     assert_eq!(app.wiring_title().as_deref(), Some("論理線  VLAN 未指定"));
     label_position(&mut app, &ctx, "VLAN 未指定", |p| p.x < 270.);
@@ -3120,7 +3289,7 @@ fn shared_lans_show_their_network_as_wire_targets_and_follow_new_definitions() {
         let lan = app.sheet().shapes.last().unwrap();
         let end = lan.anchor_at(pt(6, y + 3));
         let label = properties::links::endpoint_label(app.edit().doc(), app.sheet(), &end);
-        assert!(label.contains(&format!("管理系  VLAN {number}")), "{label}");
+        assert_eq!(label, format!("管理系  VLAN {number}"));
     }
     let id = app.single().unwrap();
     let format = app
@@ -3436,6 +3605,46 @@ fn endpoint_menu_can_switch_from_a_port_to_another_device_and_back() {
     click_label(&mut app, &ctx, "接続を外す", |_| true);
     assert_eq!(app.sheet().link(id).unwrap().start, a);
     assert_eq!(app.sheet().link(id).unwrap().end.owner(), None);
+}
+
+#[test]
+fn logical_line_density_is_a_local_choice_and_the_legend_keeps_all_values() {
+    let (mut app, ctx, a, b) = switches_three_rows_apart(1.);
+    let mut l = Link::new(a, b);
+    l.relation = Relation::Network;
+    l.attrs = [
+        ("network".into(), "管理系".into()),
+        ("vlan".into(), "101".into()),
+        ("subnet".into(), "192.0.2.0/24".into()),
+        ("start_ip".into(), ".254".into()),
+    ]
+    .into();
+    let id = l.id;
+    assert!(app.exec(Command::AddLink { link: l }));
+    app.objects(vec![id], None);
+    let rendered = |app: &App| render::link_label(app.edit().doc(), app.sheet().link(id).unwrap());
+    let right = |p: Pos2| p.x > 1100.;
+    assert_eq!(rendered(&app), "VLAN 101");
+    for (current, choice, text) in [
+        ("自動（VLAN ID）", "IPセグメント", "192.0.2.0/24"),
+        (
+            "IPセグメント",
+            "VLAN ID と IPセグメント",
+            "VLAN 101  192.0.2.0/24",
+        ),
+        ("VLAN ID と IPセグメント", "表示しない", ""),
+    ] {
+        click_label(&mut app, &ctx, current, right);
+        click_label(&mut app, &ctx, choice, right);
+        assert_eq!(rendered(&app), text);
+    }
+    let doc = app.edit().doc();
+    let legend = doc.legend_candidates(app.sheet(), &[]);
+    assert_eq!(
+        doc.entry_info(&legend[0]).0,
+        "管理系  VLAN 101  192.0.2.0/24"
+    );
+    assert_eq!(app.sheet().link(id).unwrap().attrs["start_ip"], ".254");
 }
 
 #[test]

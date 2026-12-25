@@ -209,7 +209,7 @@ impl Shape {
                 )
             }
             Kind::Text => pt(label_width.max(1), label_height.max(1)),
-            Kind::Segment if self.show_details && !label.is_empty() => {
+            Kind::Segment if !self.thin && self.show_details && !label.is_empty() => {
                 let across = ((label.lines().count().max(1) as f32 * size as f32 * 1.4 + 4.)
                     / PITCH)
                     .ceil() as i32;

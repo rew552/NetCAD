@@ -41,6 +41,9 @@ fn endpoint_parts(doc: &Document, sheet: &Sheet, e: &Endpoint) -> (Option<String
             .port(*port)
             .map(|p| format!("{name} / {}", p.name))
             .unwrap_or_default(),
+        // A line has no upper or lower face. Its storage anchor is also
+        // used for connections approaching it from the opposite direction.
+        Endpoint::Anchor { .. } if owner.is_lan_line() => name,
         Endpoint::Anchor { side, .. } => format!("{name} / {}面", side_name(*side)),
         Endpoint::Free { .. } | Endpoint::Tap { .. } => unreachable!(),
     };
@@ -122,6 +125,68 @@ fn endpoint_menu(
         {
             *endpoint = Endpoint::Free { at };
         }
+    }
+}
+
+fn wire_summary(ui: &mut Ui, doc: &Document, sheet: &Sheet, edit: &mut Link, attrs: &Attributes) {
+    let has = |k| attrs.get(k).is_some_and(|v| !v.trim().is_empty());
+    let (vlan, subnet) = (has("vlan"), has("subnet"));
+    if edit.relation == Relation::Network
+        && edit.trunk.is_empty()
+        && !has("speed")
+        && !has("medium")
+    {
+        if !vlan && !subnet {
+            return;
+        }
+        let shared = render::NetworkLabels::new(sheet).shared(doc, edit);
+        let auto = if shared {
+            "自動（省略）"
+        } else if vlan {
+            "自動（VLAN ID）"
+        } else {
+            "自動（IPセグメント）"
+        };
+        let mut options = vec![(false, None, auto)];
+        if vlan && (subnet || shared) {
+            options.push((false, Some(NetworkLabel::Vlan), "VLAN ID"));
+        }
+        if subnet && (vlan || shared) {
+            options.push((false, Some(NetworkLabel::Subnet), "IPセグメント"));
+        }
+        if vlan && subnet {
+            options.push((false, Some(NetworkLabel::Both), "VLAN ID と IPセグメント"));
+        }
+        options.push((true, None, "表示しない"));
+        let selected = options
+            .iter()
+            .position(|(hidden, choice, _)| {
+                *hidden == edit.hide_summary && (*hidden || *choice == edit.network_label)
+            })
+            .unwrap_or(0);
+        ui.horizontal(|ui| {
+            ui.add_sized([56., 24.],eg::Label::new(subtle("線の表示")).halign(eg::Align::Center));
+            eg::ComboBox::from_id_salt("wire-summary").width(ui.available_width() - 4.).truncate()
+                .selected_text(options[selected].2).show_ui(ui, |ui| {
+                    for (i,(hidden,choice,title)) in options.into_iter().enumerate() {
+                        if ui.selectable_label(i == selected,title).clicked() {
+                            edit.hide_summary = hidden;
+                            edit.network_label = choice;
+                        }
+                    }
+                }).response.on_hover_text("自動では接続先の LAN と同じ情報を省き、直結線は VLAN ID を優先します。凡例と端点の IP は変わりません。");
+        });
+        return;
+    }
+    let mut visible = !edit.hide_summary;
+    let description = match edit.relation {
+        Relation::Physical if edit.trunk.is_empty() && !vlan => "速度・媒体を表示",
+        Relation::Storage => "方式と利用先を表示",
+        Relation::Network if !has("speed") && !has("medium") => "トランクの VLAN を表示",
+        _ => "速度・媒体・VLAN を表示",
+    };
+    if ui.checkbox(&mut visible, description).changed() {
+        edit.hide_summary = !visible;
     }
 }
 
@@ -330,19 +395,8 @@ impl App {
                 }
             }
         });
-        let mut visible = !edit.hide_summary;
-        let description = match edit.relation {
-            Relation::Physical if l.trunk.is_empty() && !edit.attrs.contains_key("vlan") => {
-                "速度・媒体を表示"
-            }
-            Relation::Storage => "方式と利用先を表示",
-            Relation::Network if !edit.attrs.contains_key("speed") => "VLAN・IPセグメントを表示",
-            _ => "速度・媒体・VLAN を表示",
-        };
-        if ui.checkbox(&mut visible, description).changed() {
-            edit.hide_summary = !visible;
-        }
         let attributes = doc.attributes(edit.preset, &edit.attrs);
+        wire_summary(ui, doc, self.sheet(), &mut edit, &attributes);
         // Prioritise VLAN controls for Ethernet and untyped links. The
         // network section remains available for any kind of physical medium.
         let show_trunk = !l.trunk.is_empty()

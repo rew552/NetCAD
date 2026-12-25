@@ -75,19 +75,41 @@ enum Caption {
     Inventory,
 }
 
-fn repeats_lan(doc: &Document, link: &Link, lan: &Shape) -> bool {
-    if lan.kind != Kind::Segment || !lan.show_details || link.relation != Relation::Network {
-        return false;
+/// Visible network labels which can be shared by all attached branches.
+pub struct NetworkLabels<'a>(HashMap<Id, (Option<Id>, &'a Attributes)>);
+impl<'a> NetworkLabels<'a> {
+    pub fn new(sheet: &'a Sheet) -> Self {
+        let lans = sheet
+            .shapes
+            .iter()
+            .filter(|s| s.kind == Kind::Segment && s.show_details)
+            .map(|s| (s.id, (s.preset, &s.attrs)));
+        let wires = sheet
+            .links
+            .iter()
+            .filter(|l| l.relation == Relation::Network && !l.hide_summary)
+            .map(|l| (l.id, (l.preset, &l.attrs)));
+        Self(lans.chain(wires).collect())
     }
-    let preset = |id: Option<Id>| id.and_then(|id| doc.preset(id).ok());
-    ["network", "vlan", "subnet"].iter().all(|k| {
-        palette::network_value(preset(link.preset), &link.attrs, k)
-            .unwrap_or("")
-            .trim()
-            == palette::network_value(preset(lan.preset), &lan.attrs, k)
-                .unwrap_or("")
-                .trim()
-    })
+    pub fn shared(&self, doc: &Document, link: &Link) -> bool {
+        if link.relation != Relation::Network {
+            return false;
+        }
+        let preset = |id: Option<Id>| id.and_then(|id| doc.preset(id).ok());
+        let own = preset(link.preset);
+        [&link.start, &link.end]
+            .into_iter()
+            .filter_map(|e| self.0.get(&e.target_id()?))
+            .any(|&(id, attrs)| {
+                let other = preset(id);
+                ["network", "vlan", "subnet"].iter().all(|k| {
+                    palette::network_value(own, &link.attrs, k)
+                        .unwrap_or("")
+                        .trim()
+                        == palette::network_value(other, attrs, k).unwrap_or("").trim()
+                })
+            })
+    }
 }
 
 pub fn link_label(doc: &Document, l: &Link) -> String {
@@ -110,7 +132,7 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
     let value = |key: &str| a.get(key).map(|s| s.trim()).filter(|v| !v.is_empty());
     let explicit = l.name.trim();
     push(l.name.clone());
-    if !l.hide_summary {
+    if !l.hide_summary || context == Caption::Inventory {
         if l.relation == Relation::Storage {
             if let Some(protocol) = value("protocol") {
                 push(protocol.to_owned());
@@ -136,12 +158,20 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
         {
             push(v.into());
         }
+        let vlan = value("vlan");
+        let subnet = value("subnet");
+        let choice = if l.relation == Relation::Network {
+            l.network_label
+        } else {
+            Some(NetworkLabel::Both)
+        };
         if context == Caption::Inventory {
             for label in doc.network_labels(l.preset, &a) {
                 push(label);
             }
         } else if context == Caption::Wire
-            && let Some(vlan) = value("vlan")
+            && let Some(vlan) = vlan
+            && (choice != Some(NetworkLabel::Subnet) || subnet.is_none())
         {
             let mut tag = format!("VLAN {vlan}");
             if let Some(p) = l.preset.and_then(|id| doc.preset(id).ok())
@@ -154,7 +184,10 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
             push(tag);
         }
         if context != Caption::SharedLan
-            && let Some(subnet) = value("subnet")
+            && let Some(subnet) = subnet
+            && (vlan.is_none()
+                || context == Caption::Inventory
+                || matches!(choice, Some(NetworkLabel::Subnet | NetworkLabel::Both)))
         {
             push(subnet.to_owned());
         }
@@ -176,7 +209,7 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
             }
             if !matches!(
                 k.as_str(),
-                "medium" | "speed" | "vlan" | "network" | "subnet"
+                "medium" | "speed" | "vlan" | "network" | "subnet" | "role"
             ) && !(k == "protocol" && l.relation == Relation::Storage)
             {
                 push(v);
@@ -251,7 +284,13 @@ impl Layout {
         );
         for s in &sheet.shapes {
             let r = Frame::from(s.bounds);
-            if s.kind.is_bundle() {
+            if s.kind == Kind::Segment && s.thin {
+                let line = &items[&s.id].parts[0];
+                layout.taken.push(
+                    line.frame
+                        .grow(f32::from(line.style.width.unwrap_or(4)) * 0.5),
+                );
+            } else if s.kind.is_bundle() {
                 layout.taken.extend(items[&s.id].bundle_frames());
             } else if s.container {
                 layout.taken.push(s.heading_box().into());
@@ -372,6 +411,53 @@ impl Layout {
         ));
         item.add(Primitive::text(name, r, text, face, 0));
         self.taken.push(r);
+    }
+
+    // Place a subnet once, next to its line. Start near the ends so the
+    // middle remains available for devices above and below the segment.
+    fn segment(&mut self, doc: &Document, lan: &Shape, item: &mut Item) {
+        let text = lan.central_label(lan.preset.and_then(|id| doc.preset(id).ok()));
+        if text.is_empty() {
+            return;
+        }
+        let line = &item.parts[0];
+        let rail = line.frame;
+        let gap = f32::from(line.style.width.unwrap_or(4)) * 0.5 + 4.;
+        let mut face = label(14, false).with(&doc.style(lan.preset, &lan.style));
+        face.wrap = Some(false);
+        let size = face.size.unwrap_or(14);
+        let length = if lan.vertical { rail.h } else { rail.w };
+        let stacked = text.split_once("  ").map(|(a, b)| format!("{a}\n{b}"));
+        for title in std::iter::once(text.as_str()).chain(stacked.as_deref()) {
+            let dims = measure(title, size);
+            let slack = length - dims.w;
+            if slack < 0. {
+                continue;
+            }
+            for frac in [0., 1., 0.5, 0.25, 0.75, 0.125, 0.875, 0.375, 0.625] {
+                for side in [-1., 1.] {
+                    let along = slack * frac;
+                    let across = if side < 0. { -dims.h - gap } else { gap };
+                    let r = if lan.vertical {
+                        frame(rail.x + across, rail.y + along, dims.h, dims.w)
+                    } else {
+                        frame(rail.x + along, rail.y + across, dims.w, dims.h)
+                    };
+                    if self.clear(r, None) {
+                        item.add(Primitive::text(
+                            "セグメント名",
+                            r,
+                            title,
+                            &face,
+                            if lan.vertical { -90 } else { 0 },
+                        ));
+                        self.taken.push(r);
+                        return;
+                    }
+                }
+            }
+        }
+        self.leader(item, rail.mid(), "セグメント名", &text, &face);
     }
 
     fn callout(&mut self, item: &mut Item, spans: &[Span], title: &str, key: &str, face: &Style) {
@@ -526,6 +612,43 @@ pub(super) fn place(
     items: &mut HashMap<Id, Item>,
 ) {
     let mut layout = Layout::new(sheet, cells, items);
+    let lans: HashMap<_, _> = sheet
+        .shapes
+        .iter()
+        .filter(|s| s.kind == Kind::Segment)
+        .map(|s| (s.id, s))
+        .collect();
+    if !lans.is_empty() {
+        let mut dots = HashSet::new();
+        for end in sheet.links.iter().flat_map(|l| [&l.start, &l.end]) {
+            if let Endpoint::Anchor {
+                shape,
+                side,
+                offset,
+            } = end
+                && let Some(lan) = lans.get(shape)
+                && lan.thin
+                && dots.insert((*shape, *offset))
+                && let Ok(at) = lan.anchor(*side, *offset)
+            {
+                let item = items.get_mut(shape).unwrap();
+                let color = item.parts[0]
+                    .style
+                    .stroke
+                    .clone()
+                    .unwrap_or_else(|| EDGE.into());
+                item.junction(xy(at), &color);
+                layout.taken.push(item.parts.last().unwrap().frame);
+            }
+        }
+        for s in sheet
+            .shapes
+            .iter()
+            .filter(|s| s.kind == Kind::Segment && s.thin)
+        {
+            layout.segment(doc, s, items.get_mut(&s.id).unwrap());
+        }
+    }
     // End annotations have less freedom than a centre caption. Reserve their
     // places first, independently of whether the line has a caption.
     for l in &sheet.links {
@@ -552,17 +675,9 @@ pub(super) fn place(
             }
         }
     }
-    let lans: HashMap<_, _> = sheet
-        .shapes
-        .iter()
-        .filter(|s| s.kind == Kind::Segment && s.show_details)
-        .map(|s| (s.id, s))
-        .collect();
+    let networks = NetworkLabels::new(sheet);
     for (i, l) in sheet.links.iter().enumerate() {
-        let already_labelled = [&l.start, &l.end]
-            .iter()
-            .filter_map(|e| e.owner().and_then(|id| lans.get(&id)))
-            .any(|lan| repeats_lan(doc, l, lan));
+        let already_labelled = l.network_label.is_none() && networks.shared(doc, l);
         let title = if already_labelled {
             caption(doc, l, Caption::SharedLan)
         } else {
@@ -582,7 +697,7 @@ pub(super) fn place(
                 layout.note(item, r, "配線ラベル", &title, &face);
                 continue;
             }
-            // Keep the purpose and VLAN (or speed and medium) together
+            // Keep the VLAN and subnet (or speed and medium) together
             // without splitting a value or changing the saved name.
             if !title.contains('\n') && !l.name.contains("  ") && title.matches("  ").count() == 1 {
                 let stacked = title.replace("  ", "\n");

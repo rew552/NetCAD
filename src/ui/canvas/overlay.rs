@@ -269,6 +269,17 @@ impl App {
                 TARGET
             };
             if let Ok(shape) = s.shape(item.id) {
+                if shape.is_lan_line() {
+                    let (a, b) = shape.line_points();
+                    let ends = [m.point(a), m.point(b)];
+                    p.line_segment(ends, (7., color.gamma_multiply(0.25)));
+                    if chosen && selected.is_some() && !shape.locked && self.tool == Tool::Select {
+                        for point in ends {
+                            handle(p, point, color);
+                        }
+                    }
+                    continue;
+                }
                 if shape.kind.is_bundle() {
                     for area in item.bundle_frames() {
                         let r = m.rect(area);
@@ -515,6 +526,25 @@ impl App {
                 line(p, a, b, stroke, true);
             }
         };
+        let preview_segment = |at, end| {
+            let r = bounds(Tool::Draw(Kind::Segment), at, end);
+            let a = m.point(r.origin());
+            let b = m.point(if actions::vertical_lan(at, end) {
+                pt(r.x, r.bottom())
+            } else {
+                pt(r.right(), r.y)
+            });
+            let preset = self
+                .wire_definition()
+                .filter(|p| p.category == Category::Network);
+            let color = preset
+                .and_then(|p| p.style.stroke.as_deref())
+                .map_or(rgb(render::EDGE), rgb);
+            let width = preset.and_then(|p| p.style.width).unwrap_or(4).max(4);
+            p.line_segment([a, b], (f32::from(width) * m.zoom, color));
+            handle(p, a, color);
+            handle(p, b, color);
+        };
         let shadow = |r: eg::Rect| {
             p.rect_filled(r, 1., Color::from_rgba_unmultiplied(28, 119, 180, 24));
             dashed_box(p, r, stroke);
@@ -607,13 +637,19 @@ impl App {
                             path(&leg.route);
                         }
                     } else if let Ok(shape) = s.shape(*id) {
-                        shadow(m.rect(shape.bounds.into()).translate(d));
+                        if shape.is_lan_line() {
+                            let (a, b) = shape.line_points();
+                            preview_line(shape.kind, m.point(a) + d, m.point(b) + d);
+                        } else {
+                            shadow(m.rect(shape.bounds.into()).translate(d));
+                        }
                     }
                 }
             }
             Some(Gesture::Draw(Tool::Draw(k @ (Kind::Arrow | Kind::Line)), a)) => {
                 preview_line(*k, m.point(*a), pointer)
             }
+            Some(Gesture::Draw(Tool::Draw(Kind::Segment), a)) => preview_segment(*a, Some(to)),
             Some(Gesture::Draw(Tool::Part(id), a)) => {
                 if let Some(part) = self.catalog.all.get(*id) {
                     let r = part.bounds();
@@ -650,6 +686,14 @@ impl App {
                 }
                 Hit::End(id, start) => {
                     if let Ok(shape) = s.shape(id) {
+                        if shape.is_lan_line() {
+                            let mut next = shape.clone();
+                            next.bounds = lan_bounds(shape, start, to);
+                            let (a, b) = next.line_points();
+                            preview_line(shape.kind, m.point(a), m.point(b));
+                            handle(p, m.point(if start { a } else { b }), BLUE);
+                            return;
+                        }
                         let (a, b) = shape.line_points();
                         if start {
                             preview_line(shape.kind, pointer, m.point(b));
@@ -662,6 +706,7 @@ impl App {
             },
             None if m.zone.contains(pos) && self.view.inline.is_none() => {
                 match self.view.drop.unwrap_or(self.tool) {
+                    Tool::Draw(Kind::Segment) => preview_segment(to, None),
                     t @ Tool::Draw(k @ (Kind::Arrow | Kind::Line)) => {
                         let r = bounds(t, to, None);
                         preview_line(k, m.point(pt(r.x, r.bottom())), m.point(pt(r.right(), r.y)));

@@ -331,11 +331,13 @@ impl Example {
             ("業務", "20", 2, Left, "#265C9B"),
             ("管理", "10", 53, Right, "#157049"),
         ] {
-            let mut segment = Shape::new(Kind::Segment, format!("{name} LAN"), rect(x, 25, 13, 4));
-            segment
-                .attrs
-                .insert("subnet".into(), format!("10.{vlan}.0.0/24"));
-            segment.attrs.insert("vlan".into(), vlan.into());
+            let network = Attributes::from([
+                ("network".into(), format!("{name}系")),
+                ("vlan".into(), vlan.into()),
+                ("subnet".into(), format!("10.{vlan}.0.0/24")),
+            ]);
+            let mut segment = Shape::new(Kind::Segment, "", rect(x, 25, 12, 4));
+            segment.attrs.clone_from(&network);
             segment.show_details = true;
             segment.style.stroke = Some(ink.into());
             let id = segment.id;
@@ -362,7 +364,7 @@ impl Example {
             ] {
                 let mut link = Link::new(a, b);
                 link.relation = Network;
-                link.attrs.insert("vlan".into(), vlan.into());
+                link.attrs.clone_from(&network);
                 link.style.stroke = Some(ink.into());
                 self.e.apply(&[AddLink { link }])?;
             }

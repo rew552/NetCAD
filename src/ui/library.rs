@@ -66,18 +66,7 @@ fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
                 stroke: edge,
             });
         }
-        Tool::Draw(Kind::Segment) => {
-            p.rect(
-                eg::Rect::from_center_size(c, vec2(29., 8.)),
-                1.,
-                ACTIVE,
-                (1.3, ACCENT),
-                StrokeKind::Middle,
-            );
-            for x in [-8., 0., 8.] {
-                p.line_segment([c + vec2(x, 4.), c + vec2(x, 10.)], edge);
-            }
-        }
+        Tool::Draw(Kind::Segment) => glyph(p, Mark::Segment, c, 24., color),
         Tool::Draw(k) => {
             p.rect(
                 eg::Rect::from_center_size(c, vec2(26., 18.) * scale),
@@ -329,7 +318,7 @@ const COMMON: [Kind; 7] = [
 ];
 const SPECIAL: [(Tool, &str); 6] = [
     (Tool::Draw(Kind::Device), "機器"),
-    (Tool::Draw(Kind::Segment), "共通 LAN（セグメント）"),
+    (Tool::Draw(Kind::Segment), "LANを横線で描く（セグメント）"),
     (Tool::Link(PathMode::Orthogonal), "接続"),
     (Tool::Link(PathMode::Straight), "直線接続"),
     (Tool::Cable, "分岐"),
@@ -516,7 +505,6 @@ impl App {
         ui.spacing_mut().item_spacing.y = 2.;
         let equipment = match mode {
             Mode::Rough => "アイコンを置く",
-            Mode::Logical => "機器・LAN を置く",
             _ => "機器を置く",
         };
         let wiring = if mode == Mode::Logical {
@@ -555,7 +543,10 @@ impl App {
                     Category::Physical
                 };
                 if cat == Category::Network {
+                    self.logical_tools(ui);
                     self.wiring_vlan(ui);
+                    ui.add_space(3.);
+                    ui.label(subtle("用途・VLANから選ぶ（任意）"));
                 }
                 let room = ui.available_height() - 43.;
                 let height = if palette_open(ui, ui.id().with(("expanded", equipment))) {
@@ -567,14 +558,21 @@ impl App {
                 } else {
                     room
                 };
+                // Keep two complete rows visible, including the subnet under
+                // each VLAN. Do not inherit a partial scroll from another sheet.
+                let min_rows = if cat == Category::Network && room >= 138. {
+                    3.
+                } else {
+                    2.
+                };
                 eg::ScrollArea::vertical()
                     .scroll_source(eg::scroll_area::ScrollSource {
                         drag: false,
                         ..Default::default()
                     })
-                    .id_salt("wiring")
+                    .id_salt(("wiring", wiring, self.sheet().id))
                     .auto_shrink([false, true])
-                    .max_height(((height + 2.) / 30.).round().max(2.) * 30. - 2.)
+                    .max_height(((height + 2.) / 30.).round().max(min_rows) * 30. - 2.)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width() - 6.);
                         self.preset_choices(ui, cat, "", false);
@@ -984,16 +982,6 @@ impl App {
                         header.rect.center().y,
                         (1., LINE),
                     );
-                    if i == 0 && mode == Mode::Logical {
-                        let active = self.tool == Tool::Draw(Kind::Segment);
-                        if ui
-                            .selectable_label(active, "共通 LAN（セグメント）")
-                            .on_hover_text("サーバーやルーターを同じ帯に接続できます。")
-                            .clicked()
-                        {
-                            self.use_tool(Tool::Draw(Kind::Segment));
-                        }
-                    }
                     for p in items {
                         self.part_row(ui, p);
                     }
@@ -1060,11 +1048,90 @@ impl App {
             });
         }
     }
+    fn logical_tools(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.;
+            let line = Tool::Draw(Kind::Segment);
+            let join = Tool::Link(PathMode::Orthogonal);
+            let mut next = None;
+            let room = ui.available_width() - 4.;
+            for (tool, mark, name, hint, fraction) in [
+                (
+                    join,
+                    Mark::Connect,
+                    "機器を接続",
+                    "機器どうし、または機器と LAN をつなぎます",
+                    0.42,
+                ),
+                (
+                    line,
+                    Mark::Segment,
+                    if room < 175. {
+                        "LANを描く"
+                    } else {
+                        "LANを横線で描く"
+                    },
+                    "複数の機器がつながる共通 LAN。横または縦にドラッグして長さを決めます",
+                    0.58,
+                ),
+            ] {
+                let active =
+                    self.tool == tool || tool == join && matches!(self.tool, Tool::Link(_));
+                let (r, action) =
+                    ui.allocate_exact_size(vec2(room * fraction, 30.), eg::Sense::click());
+                let p = ui.painter();
+                if let Some(fill) = control_fill(&action, active) {
+                    p.rect_filled(r, 4., fill);
+                }
+                let color = if active { ACCENT } else { INK };
+                let font = if active {
+                    bold(12.)
+                } else {
+                    FontId::proportional(12.)
+                };
+                let text = p.layout_no_wrap(name.into(), font, color);
+                let icon = if room >= 202. { 20. } else { 0. };
+                let start = r.center() - vec2((text.size().x + icon) * 0.5, 0.);
+                if icon > 0. {
+                    glyph(p, mark, start + vec2(8., 0.), 16., color);
+                }
+                p.galley(start + vec2(icon, -text.size().y * 0.5), text, color);
+                focus_ring(p, &action);
+                if action
+                    .on_hover_text(hint)
+                    .on_hover_cursor(eg::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    next = Some(tool);
+                }
+            }
+            if let Some(tool) = next {
+                let network = self
+                    .wire_definition()
+                    .filter(|p| p.category == Category::Network)
+                    .map(|p| p.id);
+                let fields = self.lib.wire_fields.clone();
+                self.use_tool(tool);
+                if self.tool == tool && self.view.inline.is_none() {
+                    self.lib.style = network;
+                    self.lib.wire_fields = fields;
+                }
+            }
+        });
+    }
     fn wiring_vlan(&mut self, ui: &mut Ui) {
+        let segment = self.tool == Tool::Draw(Kind::Segment);
+        if !segment && !matches!(self.tool, Tool::Link(_)) {
+            return;
+        }
         let preset = self
-            .active_wiring()
+            .wire_definition()
             .filter(|p| p.category == Category::Network);
-        if preset.is_none() && !(matches!(self.tool, Tool::Link(_)) && self.manual_network()) {
+        if preset.is_none()
+            && !segment
+            && !self.manual_network()
+            && (self.prefs.mode != Mode::Logical || self.lib.style.is_some())
+        {
             return;
         }
         let id = preset.map(|p| p.id);
@@ -1074,22 +1141,8 @@ impl App {
             .unwrap_or_default();
         let mut value = self.lib.wire_fields.get("vlan").unwrap_or(&default).clone();
         let has_subnet = preset.is_some_and(|p| p.attrs.contains_key("subnet"));
-        let name = palette::network_value(preset, &self.lib.wire_fields, "network")
-            .filter(|v| !v.trim().is_empty())
-            .unwrap_or(if default.is_empty() && id.is_some() {
-                "標準"
-            } else {
-                "系統なし"
-            })
-            .to_owned();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 5.;
-            let space = (ui.available_width() - 116.).max(42.);
-            ui.add_sized(
-                [space, 28.],
-                eg::Label::new(eg::RichText::new(&name).color(ACCENT).size(13.)).truncate(),
-            )
-            .on_hover_text(&name);
             ui.label(subtle("VLAN ID"));
             let field = ui.make_persistent_id(("drawing-vlan", id));
             let response = text_input(ui, field, |ui| {
@@ -1108,9 +1161,7 @@ impl App {
                 if value != default && has_subnet {
                     self.lib.wire_fields.insert("subnet".into(), String::new());
                 }
-                if value == default
-                    && (id.is_some() || self.lib.wire_fields.contains_key("network"))
-                {
+                if value == default {
                     self.lib.wire_fields.remove("vlan");
                 } else {
                     self.lib.wire_fields.insert("vlan".into(), value);
@@ -1212,8 +1263,11 @@ impl App {
             return 0;
         }
         let suggested = ["業務系", "管理系", "ストレージ系", "外部接続系"];
-        // The number field already lets users clear a VLAN. Suppress the
-        // extra bare row, but never hide a distinct definition or subnet.
+        // Only the drawing palette folds the bare row into its numbered
+        // variants. Keep a different style, title or subnet separately.
+        fn family(p: &Preset) -> (&str, &Style) {
+            (p.name.trim(), &p.style)
+        }
         let mut numbered = std::collections::HashMap::new();
         if cat == Category::Network {
             for (i, (p, fields)) in items.iter().enumerate() {
@@ -1223,7 +1277,7 @@ impl App {
                         .is_some_and(|v| !v.trim().is_empty())
                 {
                     numbered
-                        .entry(p.map(|p| p.id))
+                        .entry(p.map(family))
                         .or_insert_with(std::collections::HashMap::new)
                         .entry(name.trim().to_owned())
                         .or_insert(i);
@@ -1232,7 +1286,7 @@ impl App {
         }
         let group = |p: Option<&Preset>, fields: &Attributes| {
             let name = palette::network_value(p, fields, "network")?;
-            numbered.get(&p.map(|p| p.id))?.get(name.trim()).copied()
+            numbered.get(&p.map(family))?.get(name.trim()).copied()
         };
         items.retain(|(p, fields)| {
             group(*p, fields).is_none()
@@ -1398,7 +1452,7 @@ impl App {
                 String::new()
             };
             let name = if parts.is_empty() {
-                "系統なし".into()
+                "用途なし".into()
             } else {
                 parts.join("  ")
             };
@@ -1446,9 +1500,9 @@ impl App {
                 if menu(
                     ui,
                     if preset.is_some() {
-                        "この定義で共通 LAN を置く"
+                        "この定義でLANを横線で描く"
                     } else {
-                        "この設定で共通 LAN を置く"
+                        "この設定でLANを横線で描く"
                     },
                     "",
                 ) {
@@ -1460,8 +1514,12 @@ impl App {
                 }
             });
         }
+        let segment = self.tool == Tool::Draw(Kind::Segment)
+            && preset.is_none_or(|p| p.category == Category::Network);
         let help = if manage {
             "定義を編集"
+        } else if segment {
+            "このネットワークの LAN を横線で描きます"
         } else {
             "始点と終点を順に選んで連続配線。Esc で終了"
         };
@@ -1474,7 +1532,11 @@ impl App {
             {
                 self.modal(Dialog::Preset(Box::new(preset.clone()), false));
             } else {
-                self.start_connection(id);
+                if segment {
+                    self.lib.style = id;
+                } else {
+                    self.start_connection(id);
+                }
                 if self.view.inline.is_none() && self.lib.style == id {
                     self.lib.wire_fields.clone_from(fields);
                 }

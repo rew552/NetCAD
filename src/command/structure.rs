@@ -87,7 +87,34 @@ impl Sheet {
                 delta.y = 0;
             }
         }
-        if delta != Point::default() {
+        // Dragging the leading end of a LAN changes the origin of every
+        // offset. Preserve the drop positions along the remaining line.
+        if prev.is_lan_line()
+            && shape.is_lan_line()
+            && shape.vertical == prev.vertical
+            && shape.bounds.valid()
+            && shape.line_points().1 == prev.line_points().1
+            && delta != Point::default()
+        {
+            let shift = if shape.vertical { delta.y } else { delta.x };
+            let ends = self
+                .links
+                .iter_mut()
+                .flat_map(|l| [&mut l.start, &mut l.end]);
+            let legs = self
+                .breakouts
+                .iter_mut()
+                .flat_map(|b| b.ends_mut().map(|leg| &mut leg.end));
+            for end in ends.chain(legs) {
+                if let Endpoint::Anchor {
+                    shape: id, offset, ..
+                } = end
+                    && *id == shape.id
+                {
+                    *offset = (*offset - shift).max(0);
+                }
+            }
+        } else if delta != Point::default() {
             self.translate(&[shape.id], delta)?;
         }
         let target = self.shapes.iter_mut().find(|x| x.id == shape.id).unwrap();

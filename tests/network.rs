@@ -2182,6 +2182,137 @@ fn unnamed_storage_destination_keeps_the_usage_label() {
 }
 
 #[test]
+fn tapping_an_already_labelled_wire_does_not_repeat_the_vlan_but_keeps_the_device_address() {
+    let mut e = Editor::new();
+    let mut trunk = Link::new(Endpoint::free(3, 3), Endpoint::free(27, 3));
+    trunk.relation = Relation::Network;
+    trunk.attrs = [
+        ("network".into(), "管理系".into()),
+        ("vlan".into(), "100".into()),
+        ("start_ip".into(), ".254".into()),
+    ]
+    .into();
+    e.apply(&[link(&trunk)]).unwrap();
+    let mut branch = Link::new(
+        e.sheet().link(trunk.id).unwrap().tap_at(pt(15, 3)).unwrap(),
+        Endpoint::free(15, 10),
+    );
+    branch.relation = Relation::Network;
+    branch.attrs.insert("end_ip".into(), ".12".into());
+    e.apply(&[link(&branch)]).unwrap();
+    let scene = render::render(e.sheet(), e.doc());
+    assert!(link_text(&scene, trunk.id).contains("VLAN 100"));
+    assert_eq!(link_text(&scene, branch.id), ".12");
+    let mut root = e.sheet().link(trunk.id).unwrap().clone();
+    root.hide_summary = true;
+    e.apply(&[UpdateLink { link: root }]).unwrap();
+    assert!(link_text(&render::render(e.sheet(), e.doc()), branch.id).contains("VLAN 100"));
+    assert_eq!(e.doc().legend_candidates(e.sheet(), &[]).len(), 1);
+}
+
+#[test]
+fn the_segment_is_a_heavier_line_with_one_caption_clear_of_all_shared_drops() {
+    for vertical in [false, true] {
+        let mut e = Editor::new();
+        let point = |x, y| if vertical { pt(y, x) } else { pt(x, y) };
+        let mut lan = Shape::new(
+            Kind::Segment,
+            "",
+            if vertical {
+                rect(10, 2, 1, 30)
+            } else {
+                rect(2, 10, 30, 1)
+            },
+        );
+        lan.thin = true;
+        lan.vertical = vertical;
+        lan.show_details = true;
+        lan.preset = Some(e.doc().presets[1].id);
+        lan.attrs = [
+            ("vlan".into(), "100".into()),
+            ("subnet".into(), "198.51.100.0/24".into()),
+        ]
+        .into();
+        e.apply(&[add(&lan)]).unwrap();
+        // Include crossings. Only the connected drops should get a dot.
+        for (x, y) in [(4, 2), (17, 2), (10, 18), (26, 18)] {
+            let mut l = Link::new(
+                Endpoint::Free { at: point(x, y) },
+                lan.anchor_at(point(x, 10)),
+            );
+            l.relation = Relation::Network;
+            e.apply(&[link(&l)]).unwrap();
+        }
+        let mut crossing = Link::new(
+            Endpoint::Free { at: point(18, 3) },
+            Endpoint::Free { at: point(18, 17) },
+        );
+        crossing.relation = Relation::Network;
+        e.apply(&[link(&crossing)]).unwrap();
+        let scene = render::render(e.sheet(), e.doc());
+        let item = scene.items.iter().find(|i| i.id == lan.id).unwrap();
+        let bus = item.parts.iter().find(|p| p.name == "セグメント").unwrap();
+        assert!(bus.style.width.unwrap() >= 4);
+        let notes: Vec<_> = scene
+            .items
+            .iter()
+            .flat_map(|i| &i.parts)
+            .filter(|p| matches!(p.geom, render::Geometry::Text { .. }))
+            .collect();
+        assert_eq!(notes.len(), 1);
+        assert!(
+            matches!(&notes[0].geom, render::Geometry::Text{text,..} if text.replace('\n',"  ")=="VLAN 100  198.51.100.0/24")
+        );
+        let text = notes[0].frame;
+        let mut dots = vec![];
+        for p in scene.items.iter().flat_map(|i| &i.parts) {
+            if p.name == "接続点" {
+                dots.push(p.frame.mid());
+            }
+            if matches!(p.geom, render::Geometry::Line { .. }) {
+                assert!(!p.frame.grow(1.).overlaps(text), "{:?} {:?}", p.frame, text);
+            }
+        }
+        assert_eq!(dots.len(), 4);
+        for x in [4, 17, 10, 26] {
+            let a = point(x, 10);
+            assert!(dots.contains(&(a.x as f32 * PITCH, a.y as f32 * PITCH)));
+        }
+        assert_eq!(
+            e.doc()
+                .legend_candidates(e.sheet(), &[lan.id, e.sheet().links[0].id])
+                .len(),
+            1
+        );
+    }
+}
+
+#[test]
+fn a_manual_subnet_line_gives_new_logical_branches_its_network_but_no_endpoint_notes() {
+    let mut e = Editor::new();
+    let mut lan = Shape::new(Kind::Segment, "", rect(1, 10, 18, 1));
+    lan.thin = true;
+    lan.show_details = true;
+    lan.attrs = [
+        ("network".into(), "運用".into()),
+        ("vlan".into(), "222".into()),
+        ("subnet".into(), "203.0.113.0/24".into()),
+        ("notes".into(), "限定".into()),
+    ]
+    .into();
+    let mut branch = Link::new(Endpoint::free(8, 3), lan.anchor_at(pt(8, 10)));
+    branch.relation = Relation::Network;
+    branch.attrs.insert("start_ip".into(), ".12".into());
+    e.apply(&[add(&lan), link(&branch)]).unwrap();
+    let saved = e.sheet().link(branch.id).unwrap();
+    assert_eq!(saved.attrs.get("vlan"), lan.attrs.get("vlan"));
+    assert_eq!(saved.attrs["subnet"], "203.0.113.0/24");
+    assert_eq!(saved.attrs["start_ip"], ".12");
+    assert!(!saved.attrs.contains_key("notes"));
+    assert_eq!(e.doc().legend_candidates(e.sheet(), &[]).len(), 1);
+}
+
+#[test]
 fn a_shared_lan_labels_the_subnet_once_and_the_legend_keeps_the_full_mapping() {
     let mut e = Editor::new();
     let mut preset = numbered_vlan(100);
@@ -2208,6 +2339,17 @@ fn a_shared_lan_labels_the_subnet_once_and_the_legend_keeps_the_full_mapping() {
     let mut direct = wire.clone();
     direct.end = Endpoint::free(30, 3);
     direct.attrs.insert("network".into(), "管理系".into());
+    direct
+        .attrs
+        .insert("role".into(), "監視ネットワーク".into());
+    assert_eq!(render::link_label(e.doc(), &direct), "VLAN 100");
+    assert!(render::link_description(e.doc(), &direct).contains("192.0.2.0/24"));
+    direct.attrs.insert("vlan".into(), "".into());
+    assert_eq!(render::link_label(e.doc(), &direct), "192.0.2.0/24");
+    direct.attrs.remove("vlan");
+    direct.network_label = Some(NetworkLabel::Subnet);
+    assert_eq!(render::link_label(e.doc(), &direct), "192.0.2.0/24");
+    direct.network_label = Some(NetworkLabel::Both);
     assert_eq!(
         render::link_label(e.doc(), &direct),
         "VLAN 100  192.0.2.0/24"
@@ -2215,6 +2357,14 @@ fn a_shared_lan_labels_the_subnet_once_and_the_legend_keeps_the_full_mapping() {
     direct.hide_summary = true;
     direct.name = "専用線".into();
     assert_eq!(render::link_label(e.doc(), &direct), "専用線");
+    assert!(render::link_description(e.doc(), &direct).contains("管理系"));
+    wire.network_label = Some(NetworkLabel::Vlan);
+    e.apply(&[UpdateLink { link: wire.clone() }]).unwrap();
+    assert_eq!(
+        link_text(&render::render(e.sheet(), e.doc()), wire.id),
+        "VLAN 100"
+    );
+    wire.network_label = None;
     wire.attrs.insert("vlan".into(), "200".into());
     e.apply(&[UpdateLink { link: wire.clone() }]).unwrap();
     assert!(link_text(&render::render(e.sheet(), e.doc()), wire.id).contains("VLAN 200"));
@@ -2256,7 +2406,7 @@ fn logical_interface_and_ip_follow_each_end_and_stay_out_of_the_legend() {
     assert_eq!(texts.len(), 3, "{texts:?}");
     let a = texts["ge-0/0/0.100  .1"];
     let b = texts["Vlan100  .254"];
-    let vlan = texts["VLAN 100  192.0.2.0/24"];
+    let vlan = texts["VLAN 100"];
     assert!(
         a.y > 8. * PITCH && a.bottom() < vlan.y && vlan.bottom() < b.y && b.bottom() < 11. * PITCH
     );
@@ -2366,7 +2516,7 @@ fn vertical_network_legend_aligns_system_vlan_and_address_columns_and_keeps_desc
         .collect::<std::collections::HashMap<_, _>>();
     let outer = render::Frame::from(legend.bounds);
     for group in [
-        ["系統", "業務系", "拠点間バックアップ"],
+        ["用途", "業務系", "拠点間バックアップ"],
         ["VLAN ID", "100", "200"],
         ["IPセグメント", "198.51.100.0/24", "2001:db8:100::/64"],
     ] {

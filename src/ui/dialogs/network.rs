@@ -256,7 +256,7 @@ impl App {
             p.attrs.clear();
         }
         let network = p.category == Category::Network;
-        let name = if network { "系統名" } else { "定義名" };
+        let name = if network { "用途名" } else { "定義名" };
         field(ui, name, &mut p.name, first);
         let keys = properties::definition_keys(p.category);
         for &(k, title) in keys {
@@ -276,7 +276,7 @@ impl App {
         }
         if network {
             ui.label(subtle("VLAN ID は空欄で登録して、配線時に指定できます。"));
-            eg::CollapsingHeader::new("図面で別の表示名を使う")
+            eg::CollapsingHeader::new("凡例と一覧で別の用途名を使う")
                 .default_open(p.attrs.contains_key("network"))
                 .show_unindented(ui, |ui| {
                     let mut other = p.attrs.get("network").cloned().unwrap_or_default();

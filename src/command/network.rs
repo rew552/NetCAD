@@ -12,41 +12,50 @@ impl Document {
             return;
         }
         let source = |end: &Endpoint| {
-            let (id, attrs) = if let Some(id) = end.tap_link() {
+            let (id, attrs, shared) = if let Some(id) = end.tap_link() {
                 let other = sheet.link(id).ok()?;
                 if other.relation != Relation::Network || link.relation != Relation::Network {
                     return None;
                 }
-                (other.preset, &other.attrs)
+                (other.preset, &other.attrs, true)
             } else {
                 let shape = sheet.shape(end.owner()?).ok()?;
-                (shape.preset, &shape.attrs)
+                (shape.preset, &shape.attrs, shape.kind == Kind::Segment)
             };
             let preset = id
                 .and_then(|id| self.preset(id).ok())
                 .filter(|p| p.category == Category::Network);
             // An unstyled end may still contradict the other end.
             (preset.is_some() || keys.iter().any(|key| attrs.contains_key(*key)))
-                .then_some((preset, attrs))
+                .then_some((preset, attrs, shared))
         };
         let ends = [&link.start, &link.end].map(source);
-        let Some((preset, attrs)) = ends.iter().flatten().find_map(|&(p, a)| Some((p?, a))) else {
+        // An ad-hoc LAN can supply VLAN/subnet values without first being
+        // registered as a preset. An ordinary device is not such a source.
+        let Some(&(preset, attrs, _)) = ends
+            .iter()
+            .flatten()
+            .filter(|(p, _, shared)| p.is_some() || *shared && link.relation == Relation::Network)
+            .max_by_key(|(p, _, _)| p.is_some())
+        else {
             return;
         };
         let value = |p, a, key| palette::network_value(p, a, key).unwrap_or("").trim();
-        for (other, local) in ends.into_iter().flatten() {
-            if other.is_some_and(|p| p.id != preset.id)
+        for (other, local, _) in ends.into_iter().flatten() {
+            if other.is_some_and(|p| Some(p.id) != preset.map(|p| p.id))
                 || keys
                     .iter()
-                    .any(|key| value(other, local, key) != value(Some(preset), attrs, key))
+                    .any(|key| value(other, local, key) != value(preset, attrs, key))
             {
                 return;
             }
         }
-        link.preset = Some(preset.id);
+        link.preset = preset.map(|p| p.id);
         for key in keys {
             if let Some(v) = attrs.get(key)
-                && preset.attribute(key) != Some(v.as_str())
+                && preset.map_or(!v.trim().is_empty(), |p| {
+                    p.attribute(key) != Some(v.as_str())
+                })
             {
                 link.attrs.insert(key.into(), v.clone());
             }

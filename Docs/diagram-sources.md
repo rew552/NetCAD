@@ -5,7 +5,7 @@
 ## VLAN とアドレスの書き分け
 
 - [日経BOOKプラスの作図例](https://bookplus.nikkei.com/atcl/column/011300641/031300010/)を参考に、複数の機器が共有するセグメントを太い横線、個別の機器からの接続を細い枝線で区別します。
-- [Packet Pushers の L3 構成図](https://packetpushers.net/blog/how-to-draw-clear-l3-logical-network-diagrams/)では、一つのサブネットに複数の機器がつながり、機器側には短い IP が並びます。[端点の表記例](https://packetpushers.net/blog/network-documentation-series-logical-diagram/)も参考に、VLAN ID と CIDR はセグメントに一度だけ記載し、機器側に必要な IP や IF 名を添えます。系統名を凡例にまとめるのは NetCAD での選択です。
+- [Packet Pushers の L3 構成図](https://packetpushers.net/blog/how-to-draw-clear-l3-logical-network-diagrams/)では、一つのサブネットに複数の機器がつながり、機器側には短い IP が並びます。[端点の表記例](https://packetpushers.net/blog/network-documentation-series-logical-diagram/)も参考に、VLAN ID と CIDR はセグメントに一度だけ記載し、機器側に必要な IP や IF 名を添えます。用途名を凡例にまとめるのは NetCAD での選択です。
 
 ## 仮想基盤
 

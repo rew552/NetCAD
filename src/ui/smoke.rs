@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 92;
+const CAMPUS: usize = 95;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -102,6 +102,15 @@ impl Capture {
             [("100", "A", 5), ("200", "B", 19)].into_iter().enumerate()
         {
             app.lib.wire_fields.insert("vlan".into(), vlan.into());
+            app.lib.wire_fields.insert(
+                "subnet".into(),
+                if index == 0 {
+                    "198.51.100.0/24"
+                } else {
+                    "203.0.113.0/24"
+                }
+                .into(),
+            );
             let left = device(
                 app,
                 &format!("管理 SW-{suffix}"),
@@ -121,6 +130,10 @@ impl Capture {
                 2,
             );
             app.connect(left, right, PathMode::Orthogonal);
+            let mut link = app.sheet().links.last().unwrap().clone();
+            link.attrs.insert("start_ip".into(), ".254".into());
+            link.attrs.insert("end_ip".into(), ".11".into());
+            assert!(app.exec(Command::UpdateLink { link }));
             if index == 0 {
                 let monitor = device(app, "監視サーバー", "server", 11, 10, Side::Top, 4);
                 let tap = app.sheet().links[0].tap_at(pt(15, y)).unwrap();
@@ -1011,6 +1024,41 @@ impl eframe::App for Capture {
                 }
                 91 => {
                     self.app.lib.find = "NIC 2 p1".into();
+                }
+                92 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.parts = Parts::Templates;
+                    let id = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.matches("l3_segments"))
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(2, 2), None);
+                    self.app.view.fit = true;
+                    let id = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.kind == Kind::Segment)
+                        .unwrap()
+                        .id;
+                    self.app.objects(vec![id], None);
+                }
+                93 => {
+                    self.app.lib.parts = Parts::All;
+                    let id = self.app.sheet().links[0].id;
+                    self.app.objects(vec![id], None);
+                }
+                94 => {
+                    self.app.cell(pt(0, 0), false);
+                    self.app.use_tool(Tool::Draw(Kind::Segment));
+                    self.app.lib.style = self.app.sheet().links[1].preset;
                 }
                 COMPOSITE => {
                     self.app = App::default();

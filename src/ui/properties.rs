@@ -8,7 +8,7 @@ mod ports;
 pub(super) mod structure;
 
 pub(super) const NET_KEYS: &[(&str, &str)] = &[
-    ("network", "系統"),
+    ("network", "用途"),
     ("vlan", "VLAN ID"),
     ("subnet", "サブネット"),
 ];
@@ -243,20 +243,22 @@ impl App {
                                     self.format(patch);
                                 }
                             });
+                        let stroke_only = link.is_some()
+                            || id.is_some_and(|id| sheet.shape(id).is_ok_and(Shape::is_lan_line));
                         group(
                             ui,
-                            if link.is_some() {
+                            if stroke_only {
                                 "線種・太さ"
                             } else {
                                 "塗りと線"
                             },
-                            link.is_none()
+                            !stroke_only
                                 && !cells
                                 && !id.is_some_and(|id| {
                                     sheet.shape(id).is_ok_and(|s| s.kind == Kind::Device)
                                 }),
                             |ui| {
-                                let patch = forms::line_fields(ui, &style, link.is_none());
+                                let patch = forms::line_fields(ui, &style, !stroke_only);
                                 if patch != Style::default() {
                                     self.format(patch);
                                 }
@@ -356,7 +358,7 @@ impl App {
         group(
             ui,
             "位置とサイズ",
-            s.kind != Kind::Device && !s.kind.is_bundle(),
+            !matches!(s.kind, Kind::Device | Kind::Segment) && !s.kind.is_bundle(),
             |ui| {
                 let mut r = s.bounds;
                 ui.label(subtle("セル単位"));
@@ -396,7 +398,10 @@ impl App {
             }
             Kind::Segment => {
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut edit.thin, "線状");
+                    let mut band = !edit.thin;
+                    if ui.checkbox(&mut band, "帯で表示").changed() {
+                        edit.thin = !band;
+                    }
                     if ui.checkbox(&mut edit.vertical, "縦向き").changed() {
                         std::mem::swap(&mut edit.bounds.w, &mut edit.bounds.h);
                     }
@@ -408,7 +413,7 @@ impl App {
                         s.preset.and_then(|id| doc.preset(id).ok()),
                         NET_KEYS,
                     );
-                    ui.checkbox(&mut edit.show_details, "図中にも表示");
+                    ui.checkbox(&mut edit.show_details, "VLAN・IPセグメントを表示");
                 });
             }
             Kind::Line | Kind::Arrow => {

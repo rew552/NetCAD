@@ -2,7 +2,7 @@
 use std::collections::{HashMap, HashSet};
 mod icons;
 mod labels;
-pub use labels::{link_description, link_label};
+pub use labels::{NetworkLabels, link_description, link_label};
 mod shapes;
 use crate::{
     geometry::{PITCH as U, text_width},
@@ -249,6 +249,9 @@ impl Item {
                 &stroke("#202D40", 2),
             ));
         }
+        self.junction(actual, "#202D40");
+    }
+    fn junction(&mut self, actual: (f32, f32), color: &str) {
         let size = 8.;
         self.add(Primitive::new(
             "接続点",
@@ -259,7 +262,7 @@ impl Item {
                 size,
                 size,
             ),
-            fill("#202D40"),
+            fill(color),
         ));
     }
     fn polyline(&mut self, points: &[Point], style: &Style) {

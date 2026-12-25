@@ -113,6 +113,13 @@ impl App {
                     {
                         CursorIcon::Copy
                     }
+                    Hit::End(id, _) if self.sheet().shape(id).is_ok_and(Shape::is_lan_line) => {
+                        if self.sheet().shape(id).unwrap().vertical {
+                            CursorIcon::ResizeVertical
+                        } else {
+                            CursorIcon::ResizeHorizontal
+                        }
+                    }
                     Hit::Object(_) => CursorIcon::Move,
                     Hit::Segment(_, _) | Hit::Bend(_, _) | Hit::Junction(_) => CursorIcon::Grab,
                     _ => CursorIcon::Crosshair,
@@ -286,6 +293,7 @@ impl App {
                         && let Ok(s) = self.sheet().shape(id)
                         && s.kind.connectable()
                         && !matches!(s.kind, Kind::Line | Kind::Arrow)
+                        && !(s.is_lan_line() && self.selection.ids().contains(&id))
                     {
                         let anchor = s.anchor_at(at);
                         if let Some(point) = m.endpoint(self.sheet(), &anchor)
@@ -460,6 +468,10 @@ impl App {
             }
             Hit::End(id, start) => {
                 if let Ok(mut shape) = sheet.shape(id).cloned() {
+                    if shape.is_lan_line() {
+                        let bounds = lan_bounds(&shape, start, to);
+                        return (shape.bounds != bounds).then_some(Command::Resize { id, bounds });
+                    }
                     let (a, b) = shape.line_points();
                     if start {
                         shape.set_line(to, b)

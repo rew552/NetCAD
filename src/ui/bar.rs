@@ -166,7 +166,7 @@ impl App {
                     ui,
                     Mark::Edit,
                     "定義を登録・編集",
-                    "VLAN・系統、速度・媒体、共通書式を登録・編集",
+                    "VLAN・用途、速度・媒体、共通書式を登録・編集",
                     definitions,
                 )
                 .clicked()
@@ -682,12 +682,15 @@ impl App {
                     }
                     Tool::Select if self.single().is_some_and(|id| s.link(id).is_ok() || s.cable(id).is_ok()) =>
                         "Ctrl+ドラッグで線をコピー   端点をドラッグして接続",
+                    Tool::Select if self.single().is_some_and(|id| s.shape(id).is_ok_and(Shape::is_lan_line)) =>
+                        "両端で長さを調整   線をドラッグして移動   「機器を接続」でこの LAN につなぐ",
                     Tool::Select if !self.selection.ids().is_empty() =>
                         "Ctrl+ドラッグでコピー   Shift で縦横に固定   F2 で編集",
                     Tool::Select => {
                         "文字入力で編集   ドラッグで範囲選択   Alt+ドラッグで図形を選択"
                     }
                     Tool::Draw(Kind::Legend) => "クリックで凡例を配置   ドラッグで範囲を指定   Esc で中止",
+                    Tool::Draw(Kind::Segment) => "ドラッグで LAN の長さを指定   縦方向も可   配置後に「機器を接続」でつなぐ",
                     Tool::Part(_) => "クリックで配置   内部部品は配置後に右の「部品を追加」で選べます   Esc で中止",
                     Tool::Pan => "ドラッグで表示位置を移動   Esc で選択に戻る",
                     Tool::Link(_) if self.prefs.mode==Mode::Rough => "始点から終点へドラッグ、または順にクリック   矢印はアイコンの移動に追従します",

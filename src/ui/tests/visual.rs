@@ -778,7 +778,7 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
     app.lib.wire_fields.insert("vlan".into(), "200".into());
     let after = labels(&mut app);
     assert!(after.contains_key("VLAN 200"), "{after:?}");
-    assert_eq!(after["機器・LAN を置く"], initial["機器・LAN を置く"]);
+    assert_eq!(after["機器を置く"], initial["機器を置く"]);
 }
 
 #[test]

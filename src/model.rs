@@ -152,6 +152,7 @@ values!(
 );
 values!(Category, Network, Physical, Format);
 values!(PathMode, Orthogonal, Straight);
+values!(NetworkLabel, Vlan, Subnet, Both);
 // A logical association and the physical cable carrying it have separate lifecycles.
 values!(Relation, Physical, Network, Storage);
 impl Relation {
@@ -339,12 +340,19 @@ pub struct Shape {
     pub entries: Vec<Entry>,
 }
 impl Shape {
+    pub fn is_lan_line(&self) -> bool {
+        self.kind == Kind::Segment && self.thin
+    }
+
     /// Axis-aligned lines occupy one row/column for selection and layout.
     /// Their actual endpoints lie on the first grid line of that row/column.
     pub fn line_points(&self) -> (Point, Point) {
         use LineDirection::*;
         let r = self.bounds;
         let (tl, tr, bl, br) = (r.origin(), pt(r.right(), r.y), pt(r.x, r.bottom()), r.end());
+        if self.is_lan_line() {
+            return (tl, if self.vertical { bl } else { tr });
+        }
         match self.line_direction.unwrap_or_default() {
             DownRight => (tl, br),
             DownLeft => (tr, bl),
@@ -480,6 +488,9 @@ pub struct Link {
     /// Suppress the generated route summary while retaining the user's name.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hide_summary: bool,
+    /// Automatic when omitted. An explicit choice can also label a LAN branch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub network_label: Option<NetworkLabel>,
     pub locked: bool,
     pub show_details: bool,
 }

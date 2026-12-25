@@ -417,7 +417,7 @@ impl Document {
                 parts.push(
                     network_value(Some(p), &attrs, "network")
                         .filter(|v| !v.trim().is_empty())
-                        .unwrap_or("系統なし")
+                        .unwrap_or("用途なし")
                         .to_owned(),
                 );
             }
@@ -562,7 +562,20 @@ impl Document {
                     } else {
                         String::new()
                     },
-                    (s.kind == Kind::Region).then_some(LegendSample::Region {}),
+                    match s.kind {
+                        Kind::Region => Some(LegendSample::Region {}),
+                        Kind::Segment
+                            if s.preset.is_none()
+                                && ["network", "vlan", "subnet"]
+                                    .iter()
+                                    .any(|k| s.attrs.contains_key(*k)) =>
+                        {
+                            Some(LegendSample::Link {
+                                relation: Relation::Network,
+                            })
+                        }
+                        _ => None,
+                    },
                 );
             }
         }
@@ -629,7 +642,7 @@ impl Document {
             return None;
         }
         let mut rows = vec![[
-            "系統".into(),
+            "用途".into(),
             "VLAN ID".into(),
             "IPセグメント".into(),
             "説明".into(),

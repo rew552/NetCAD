@@ -1497,6 +1497,84 @@ fn examples_convey_declared_purpose() {
 }
 
 #[test]
+fn logical_switch_template_shares_the_two_lans_with_their_branches_and_legend() {
+    let lib = Library::standard().unwrap();
+    let template = named(&lib, "L3 スイッチと VLAN");
+    assert!(template.is_template() && template.matches("VLAN L2"));
+    assert_eq!(template.uses, [parts::DiagramUse::Logical]);
+    let mut e = Editor::new();
+    place(&mut e, template, pt(3, 3), None);
+    let lan = |s: &Shape| s.kind == Kind::Segment && s.thin && !s.vertical && s.show_details;
+    assert_eq!(e.sheet().shapes.iter().filter(|s| lan(s)).count(), 2);
+    let legend = e
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.kind == Kind::Legend)
+        .unwrap();
+    assert_eq!(legend.entries.len(), 2);
+    assert_eq!(e.doc().legend_candidates(e.sheet(), &[]).len(), 2);
+    for s in e.sheet().shapes.iter().filter(|s| lan(s)) {
+        let id = s.preset.unwrap();
+        assert!(legend.entries.iter().any(|r| r.preset == Some(id)));
+        let drops: Vec<_> = e
+            .sheet()
+            .links
+            .iter()
+            .filter(|l| l.start.owner() == Some(s.id) || l.end.owner() == Some(s.id))
+            .collect();
+        assert_eq!(drops.len(), 3);
+        assert!(
+            drops
+                .iter()
+                .all(|l| l.preset == s.preset && l.route.points.len() == 2 && !l.route.unresolved)
+        );
+        assert_eq!(
+            drops
+                .iter()
+                .filter(|l| l.interface_labels().iter().any(|a| a == ".254"))
+                .count(),
+            1
+        );
+    }
+    let before = e.snapshot();
+    let mut preset = e
+        .doc()
+        .preset(legend.entries[0].preset.unwrap())
+        .unwrap()
+        .clone();
+    preset.attrs.insert("vlan".into(), "110".into());
+    preset.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+    e.apply(&[Command::UpdatePreset {
+        preset,
+        confirm: true,
+    }])
+    .unwrap();
+    let scene = render::render(e.sheet(), e.doc());
+    let notes: Vec<_> = scene
+        .items
+        .iter()
+        .flat_map(|i| &i.parts)
+        .filter_map(|p| match &p.geom {
+            render::Geometry::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes.iter().filter(|s| s.contains("VLAN 110")).count(), 1);
+    assert_eq!(
+        notes.iter().filter(|s| s.contains("192.0.2.0/24")).count(),
+        2
+    );
+    assert!(
+        !notes
+            .iter()
+            .any(|s| s.contains("VLAN 100") || s.contains("198.51.100.0/24"))
+    );
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
 fn template_connections_are_individually_traceable() {
     let lib = parts::Bundled::load().unwrap().all;
     for p in lib.parts.iter().filter(|p| p.is_template()) {
