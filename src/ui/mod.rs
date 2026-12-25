@@ -200,6 +200,7 @@ impl App {
                 .width_range(180.0..=(width * 0.218).clamp(196., 350.))
                 .frame(white.inner_margin(eg::Margin::symmetric(if compact { 9 } else { 12 }, 10)))
                 .show(ctx, |ui| {
+                    ui.set_min_width(ui.available_width().floor());
                     ui.scope_builder(eg::UiBuilder::new().id("library-content"), |ui| {
                         self.library(ui)
                     });

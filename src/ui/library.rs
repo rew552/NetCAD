@@ -139,7 +139,15 @@ fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Respons
                 ui.set_width(w - 16.);
                 let (area, _) = ui.allocate_exact_size(Vec2::splat(16.), eg::Sense::hover());
                 glyph(ui.painter(), Mark::Search, area.center(), 15., MUTED);
-                let available = ui.available_width() - if query.is_empty() { 0. } else { 26. };
+                // TextEdit changes the query mid-frame. Use the same layout on both
+                // sides of the edit so the first keystroke cannot widen the panel.
+                let show_clear = !query.is_empty();
+                let available = ui.available_width()
+                    - if show_clear {
+                        20. + ui.spacing().item_spacing.x
+                    } else {
+                        0.
+                    };
                 let hint = match placeholder {
                     "図形・機器・配線を検索" if available < 108. => "検索",
                     "図形・機器・配線を検索" if available < 134. => "図形・機器・配線",
@@ -147,20 +155,27 @@ fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Respons
                     _ => placeholder,
                 };
                 let id = ui.make_persistent_id(("search", placeholder));
-                let text = text_input(ui, id, |ui| {
+                let margin = eg::Margin::symmetric(1, 2);
+                let mut text = text_input(ui, id, |ui| {
                     ui.add(
                         eg::TextEdit::singleline(query)
                             .id(id)
-                            .desired_width(available.max(50.))
-                            .margin(eg::Margin::symmetric(1, 2))
+                            .desired_width((available - margin.sum().x).floor().max(50.))
+                            .margin(margin)
                             .frame(false)
                             .hint_text(hint),
                     )
                 })
                 .on_hover_text(placeholder);
-                if !query.is_empty() && ui.add(eg::Button::new("×").frame(false).small()).clicked()
+                if show_clear
+                    && ui
+                        .add_sized([20., 20.], eg::Button::new("×").frame(false).small())
+                        .on_hover_text("検索をクリア")
+                        .clicked()
                 {
                     query.clear();
+                    text.mark_changed();
+                    text.request_focus();
                 }
                 text
             })
@@ -336,7 +351,7 @@ impl App {
     pub fn library(&mut self, ui: &mut Ui) {
         // Reserve a constant gutter: animated scroll bars must not move
         // the sheet by a fraction of a pixel while editing a label.
-        ui.set_width(ui.available_width().floor());
+        ui.set_width(ui.available_width().floor() - 1.);
         ui.spacing_mut().scroll.floating_allocated_width = 0.;
         let panel = self.lib.panel;
         if panel != Panel::Parts {

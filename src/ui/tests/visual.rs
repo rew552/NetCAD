@@ -24,7 +24,10 @@ fn visual_states_at_window_sizes() {
     assert!(app.exec(Command::AddShape { shape: s }));
     app.objects(vec![id], None);
     let before = app.edit().snapshot();
-    for w in [1440., 1170., 1169., 1051., 1050., 900., 1440.] {
+    for w in [
+        1440., 1400., 1399., 1170., 1169., 1150., 1149., 1111., 1110., 1055., 1054., 1051., 1050.,
+        900., 1440.,
+    ] {
         let size = vec2(w, if w == 900. { 600. } else { 900. });
         let paint = |app: &mut App, events| draw_ui_size(app, &ctx, size, events);
         for (mode, label) in [
@@ -286,6 +289,58 @@ fn mixed_script_labels_do_not_jump_on_f2_or_commit() {
             );
             let (after, end_font) = read(&mut app);
             assert_eq!((pos, font), (after, end_font));
+        }
+    }
+}
+
+#[test]
+fn typing_and_clearing_never_shifts_the_canvas() {
+    for size in [vec2(1440., 900.), vec2(900., 600.)] {
+        for panel in [Panel::Objects, Panel::Parts, Panel::Definitions] {
+            let ctx = Context::default();
+            install(&ctx);
+            let mut app = App::default();
+            app.lib.panel = panel;
+            app.focus = Focus::Left;
+            app.focus_next = true;
+            let paint = |app: &mut App, events| draw_ui_size(app, &ctx, size, events);
+            for _ in 0..4 {
+                paint(&mut app, vec![]);
+            }
+            let left = app.view.map.unwrap().zone.left();
+            assert!(ctx.wants_keyboard_input());
+            for input in ["S", "V-01 NIC 2 p1"] {
+                paint(&mut app, vec![eg::Event::Text(input.into())]);
+                for _ in 0..3 {
+                    paint(&mut app, vec![]);
+                    assert_eq!(
+                        app.view.map.unwrap().zone.left(),
+                        left,
+                        "{size:?} {panel:?}"
+                    );
+                }
+            }
+            let out = paint(&mut app, vec![]);
+            let clear = control(&out, "×", |p| {
+                p.x < left && p.y > if panel == Panel::Parts { 100. } else { 135. } && p.y < 185.
+            });
+            paint(
+                &mut app,
+                vec![eg::Event::PointerMoved(clear), pointer(clear, true)],
+            );
+            paint(&mut app, vec![pointer(clear, false)]);
+            paint(&mut app, vec![]);
+            assert!(
+                app.lib.find.is_empty()
+                    && app.lib.query.is_empty()
+                    && app.lib.definitions.is_empty()
+            );
+            assert_eq!(
+                app.view.map.unwrap().zone.left(),
+                left,
+                "{size:?} {panel:?}"
+            );
+            assert!(ctx.wants_keyboard_input());
         }
     }
 }
