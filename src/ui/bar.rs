@@ -434,12 +434,8 @@ impl App {
                 if button(
                     ui,
                     Mark::Search,
-                    if width > 1150. {
-                        "シート内を検索"
-                    } else {
-                        ""
-                    },
-                    "シート内を検索  ⌘F / Ctrl+F",
+                    "機器・配線一覧",
+                    "このシートの機器・配線・ポートを一覧表示して検索  ⌘F / Ctrl+F",
                     searching,
                 )
                 .clicked()

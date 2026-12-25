@@ -372,7 +372,7 @@ fn drawing_from_a_selected_dac_matches_the_rack_design() {
     );
     assert_eq!(app.sheet().links[..3], original.sheets[0].links);
     let out = paint(&mut app, vec![]);
-    let pos = control(&out, "シート内を検索", |p| p.y < 106.);
+    let pos = control(&out, "機器・配線一覧", |p| p.y < 106.);
     tap(&mut app, pos);
     paint(&mut app, vec![eg::Event::Text("ESXi-02".into())]);
     let out = paint(&mut app, vec![]);

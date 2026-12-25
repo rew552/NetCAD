@@ -1334,7 +1334,7 @@ fn definitions_and_sheet_search_have_distinct_targets() {
     assert!(app.wiring_title().unwrap().contains("10GbE"));
     escape(&mut app, &ctx);
     app.lib.query = "10G".into();
-    click_label(&mut app, &ctx, "シート内を検索", |p| p.y < 105.);
+    click_label(&mut app, &ctx, "機器・配線一覧", |p| p.y < 105.);
     assert!(app.lib.find.is_empty());
     let name = app.sheet().shapes[0].name.clone();
     click_label(&mut app, &ctx, &name, |p| p.x < 275.);
@@ -2999,4 +2999,59 @@ fn editing_a_number_only_definition_updates_the_preview_before_confirmation() {
     p.name = "VLAN 200".into();
     p.attrs.insert("vlan".into(), "200".into());
     assert_eq!(app.edit().doc().preset(id).unwrap(), &p);
+}
+
+#[test]
+fn inventory_lists_devices_links_and_ports_even_without_a_search_term() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    let mut line = Link::new(a.clone(), b.clone());
+    line.attrs.insert("speed".into(), "25GbE".into());
+    let wire = line.id;
+    assert!(app.exec(Command::AddLink { link: line }));
+    app.prefs.left = false;
+    let before = app.edit().snapshot();
+    click_label(&mut app, &ctx, "機器・配線一覧", |p| {
+        p.y > 50. && p.y < 95.
+    });
+    assert!(app.prefs.left && app.lib.find.is_empty());
+    let left = |p: Pos2| p.x < 265. && p.y > 124.;
+    click_label(&mut app, &ctx, "機器", left);
+    label_position(&mut app, &ctx, "2 件", left);
+    // Both switches are still named SW-01. Their locations distinguish them.
+    label_position(&mut app, &ctx, "E12", left);
+    click_label(&mut app, &ctx, "B2", left);
+    assert_eq!(app.single(), a.owner());
+    click_label(&mut app, &ctx, "配線", left);
+    label_position(&mut app, &ctx, "1 件", left);
+    for end in [&a, &b] {
+        let name = properties::links::endpoint_label(app.edit().doc(), app.sheet(), end);
+        label_position(&mut app, &ctx, &name, left);
+    }
+    click_label(&mut app, &ctx, "25 GbE", left);
+    assert_eq!(app.single(), Some(wire));
+    click_label(&mut app, &ctx, "ポート", left);
+    label_position(&mut app, &ctx, "16 件", left);
+    click_label(&mut app, &ctx, "2", |p| left(p) && p.x < 175. && p.y < 380.);
+    assert_eq!(app.port, a.port_id());
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn inventory_keeps_keyboard_search_including_cells_and_breakouts() {
+    let (mut app, ctx, _) = wire_fixture();
+    app.set_text("回線予備".into());
+    let mut cable = Breakout::new(pt(30, 20), Side::Bottom, 4, "100G", "25G").unwrap();
+    cable.name = "分岐".into();
+    let id = cable.id;
+    assert!(app.exec(Command::AddBreakout { cable }));
+    app.search_panel(false);
+    let left = |p: Pos2| p.x < 265. && p.y > 124.;
+    click_label(&mut app, &ctx, "配線", left);
+    label_position(&mut app, &ctx, "1 件", left);
+    click_label(&mut app, &ctx, "分岐", left);
+    assert_eq!(app.single(), Some(id));
+    app.search_panel(false);
+    app.lib.find = "回線予備".into();
+    click_label(&mut app, &ctx, "回線予備", left);
+    assert!(app.selection.range().is_some());
 }

@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 84;
+const CAMPUS: usize = 90;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -913,6 +913,78 @@ impl eframe::App for Capture {
                 }
                 83 => {
                     self.app.legend_dialog(None, false);
+                }
+                84 => {
+                    self.app = App::default();
+                    self.app.proceed(Next::Sample);
+                    self.app.prefs.mode = Mode::Physical;
+                    let id = self.app.sheet().links[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.search_panel(false);
+                    self.app.lib.filter = ObjectFilter::Links;
+                }
+                85 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app.view.fit = true;
+                }
+                86 => {
+                    self.app.lib.filter = ObjectFilter::Devices;
+                    let id = self.app.sheet().shapes[0].id;
+                    self.app.objects(vec![id], None);
+                }
+                87 => {
+                    self.app.lib.filter = ObjectFilter::Ports;
+                }
+                88 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Rough;
+                    let icons: Vec<_> = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .filter(|p| p.drawing.shapes[0].kind == Kind::Icon && !p.is_template())
+                        .map(parts::Part::id)
+                        .collect();
+                    for (i, id) in icons.into_iter().enumerate() {
+                        self.app.place_part(
+                            id,
+                            pt(2 + (i % 5) as i32 * 8, 2 + (i / 5) as i32 * 6),
+                            None,
+                        );
+                    }
+                    self.app.cell(pt(0, 0), false);
+                    self.app.view.fit = true;
+                }
+                89 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let mut host = Shape::new(Kind::Device, "SV-01", rect(4, 4, 16, 11));
+                    host.container = true;
+                    host.heading_bottom = true;
+                    host.icon = "server".into();
+                    host.part = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.aliases[0] == "server")
+                        .map(parts::Part::id);
+                    let id = host.id;
+                    assert!(self.app.exec(Command::AddShape { shape: host }));
+                    for key in ["nic", "nic", "hba"] {
+                        let card = self
+                            .app
+                            .catalog
+                            .generic()
+                            .iter()
+                            .find(|p| p.aliases[0] == key)
+                            .unwrap()
+                            .id();
+                        self.app.place_part(card, Point::default(), Some(id));
+                    }
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
                 }
                 COMPOSITE => {
                     self.app = App::default();

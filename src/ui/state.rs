@@ -160,8 +160,18 @@ pub(super) struct Notice {
     pub error: bool,
     pub time: Instant,
 }
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum ObjectFilter {
+    #[default]
+    All,
+    Devices,
+    Links,
+    Ports,
+}
+
 #[derive(Default)]
 pub(super) struct Library {
+    pub filter: ObjectFilter,
     pub panel: Panel,
     pub parts: Parts,
     pub query: String,

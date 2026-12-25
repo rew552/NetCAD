@@ -147,9 +147,8 @@ impl App {
                     if self.prefs.left && self.lib.panel == Panel::Objects {
                         self.lib.panel = Panel::Parts;
                     } else {
-                        self.prefs.left = true;
-                        self.lib.panel = Panel::Objects;
-                        self.lib.replacing = false;
+                        self.search_panel(false);
+                        self.lib.focus_search = false;
                     }
                 }
                 (false, _, PageUp | PageDown) if cells => self.page(true, key == PageUp, extend),
@@ -308,6 +307,7 @@ impl App {
         }
         self.prefs.left = true;
         self.lib.panel = Panel::Objects;
+        self.lib.filter = ObjectFilter::All;
         self.lib.replacing = replacing;
         self.lib.focus_search = true;
     }
