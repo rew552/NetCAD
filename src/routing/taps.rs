@@ -137,7 +137,7 @@ impl Sheet {
                 .iter()
                 .any(|b| b.ends().any(|leg| leg.end.tap_link().is_some()))
     }
-    fn tap_positions(&mut self, id: Id) -> impl Iterator<Item = &mut u32> {
+    pub(crate) fn taps_mut(&mut self) -> impl Iterator<Item = (Id, &mut u32)> {
         self.links
             .iter_mut()
             .flat_map(|l| [&mut l.start, &mut l.end])
@@ -146,10 +146,15 @@ impl Sheet {
                     .iter_mut()
                     .flat_map(|b| b.ends_mut().map(|leg| &mut leg.end)),
             )
-            .filter_map(move |e| match e {
-                Endpoint::Tap { link, position } if *link == id => Some(position),
+            .filter_map(|e| match e {
+                Endpoint::Tap { link, position } => Some((*link, position)),
                 _ => None,
             })
+    }
+
+    fn tap_positions(&mut self, id: Id) -> impl Iterator<Item = &mut u32> {
+        self.taps_mut()
+            .filter_map(move |(link, position)| (link == id).then_some(position))
     }
 
     pub(crate) fn reverse_taps(&mut self, id: Id) {

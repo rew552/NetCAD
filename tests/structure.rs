@@ -178,6 +178,63 @@ fn xlsx_nests_port_cards_and_cable_inside_one_editable_device() {
 }
 
 #[test]
+fn excel_groups_internal_taps_and_breakouts_but_leaves_external_branches_outside() {
+    use std::io::{Cursor, Read};
+    let (mut e, _, a, b) = chassis();
+    let port = |e: &Editor, id, i: usize| Endpoint::Port {
+        shape: id,
+        port: e.sheet().shape(id).unwrap().ports[i].id,
+    };
+    let tap = e.sheet().links[0].tap_at(pt(5, 11)).unwrap();
+    let branch = Link::new(tap.clone(), port(&e, b, 2));
+    e.apply(&[AddLink { link: branch }]).unwrap();
+    let nested = e.sheet().links[1].tap_at(pt(8, 11)).unwrap();
+    let mut breakout = Breakout::new(pt(13, 12), Side::Right, 2, "100G", "25G").unwrap();
+    breakout.input.end = nested.clone();
+    breakout.outputs[0].end = port(&e, a, 6);
+    breakout.outputs[1].end = port(&e, b, 6);
+    e.apply(&[
+        AddLink {
+            link: Link::new(port(&e, a, 3), nested),
+        },
+        AddBreakout { cable: breakout },
+    ])
+    .unwrap();
+    let check = |e: &Editor, external: bool| {
+        let mut doc = e.doc().clone();
+        doc.sheets[0].links.reverse();
+        let mut zip = zip::ZipArchive::new(Cursor::new(export::xlsx(&doc).unwrap().bytes)).unwrap();
+        let mut xml = String::new();
+        zip.by_name("xl/drawings/drawing1.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        let drawing = roxmltree::Document::parse(&xml).unwrap();
+        let anchors = drawing
+            .descendants()
+            .filter(|n| n.has_tag_name("twoCellAnchor"))
+            .count();
+        assert_eq!(anchors == 1, !external);
+        let mut dots = [0, 0];
+        for dot in drawing.descendants().filter(|n| {
+            n.has_tag_name("cNvPr")
+                && n.attribute("name")
+                    .is_some_and(|name| name.starts_with("接続点 "))
+        }) {
+            let inside = dot.ancestors().any(|n| n.has_tag_name("grpSp"));
+            dots[usize::from(inside)] += 1;
+        }
+        assert_eq!(dots, [usize::from(external), 3]);
+    };
+    check(&e, false);
+    e.apply(&[AddLink {
+        link: Link::new(tap, Endpoint::free(30, 11)),
+    }])
+    .unwrap();
+    check(&e, true);
+}
+
+#[test]
 fn headers_and_port_bands_grow_at_a1_without_overlapping_the_cards() {
     let (mut e, parent, a, b) = chassis();
     let mut root = e.sheet().shape(parent).unwrap().clone();

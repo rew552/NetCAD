@@ -106,14 +106,14 @@ fn text(out: &mut String, contents: &str, angle: i16, s: &Style) {
 // Emit components in depth-first order. Only the root is anchored in cells.
 // Child transforms are relative to their immediate parent. An internal link
 // travels with the nearest enclosure shared by its two endpoints.
-fn layers<'a>(scene: &'a Scene, sheet: &Sheet) -> Vec<(&'a Item, usize)> {
+fn layers<'a>(scene: &'a Scene, sheet: &Sheet) -> Result<Vec<(&'a Item, usize)>> {
     let mut owner: HashMap<_, _> = sheet
         .shapes
         .iter()
         .filter_map(|s| s.parent.map(|p| (s.id, p)))
         .collect();
     if owner.is_empty() {
-        return scene.items.iter().map(|i| (i, 0)).collect();
+        return Ok(scene.items.iter().map(|i| (i, 0)).collect());
     }
     let containers: std::collections::HashSet<_> = sheet
         .shapes
@@ -138,13 +138,18 @@ fn layers<'a>(scene: &'a Scene, sheet: &Sheet) -> Vec<(&'a Item, usize)> {
             owner.insert(id, parent);
         }
     };
-    for link in &sheet.links {
-        add_cable(link.id, &[link.start.owner(), link.end.owner()]);
+    // A tap inherits the enclosure of its parent wire, regardless of z-order.
+    for index in sheet.link_order()? {
+        let link = &sheet.links[index];
+        add_cable(link.id, &[link.start.target_id(), link.end.target_id()]);
     }
     for cable in &sheet.breakouts {
         add_cable(
             cable.id,
-            &cable.ends().map(|leg| leg.end.owner()).collect::<Vec<_>>(),
+            &cable
+                .ends()
+                .map(|leg| leg.end.target_id())
+                .collect::<Vec<_>>(),
         );
     }
     let mut groups: HashMap<Option<Id>, Vec<&Item>> = HashMap::new();
@@ -168,7 +173,7 @@ fn layers<'a>(scene: &'a Scene, sheet: &Sheet) -> Vec<(&'a Item, usize)> {
             stack.extend(children.into_iter().rev().map(|c| (c, depth + 1)));
         }
     }
-    result
+    Ok(result)
 }
 
 /// Assign targets before writing any connectors. Port bands are shapes within the device group.
@@ -303,7 +308,7 @@ pub(super) fn write(
     let mut out = format!(
         r#"<xdr:wsDr xmlns:xdr="{BASE}/drawingml/2006/spreadsheetDrawing" xmlns:a="{BASE}/drawingml/2006/main" xmlns:r="{REL}">"#
     );
-    let layers = layers(scene, sheet);
+    let layers = layers(scene, sheet)?;
     ensure!(
         layers.len() == scene.items.len(),
         "描画要素の所属を確認してください"

@@ -59,6 +59,12 @@ impl Sheet {
             let direct = ids.contains(&l.id);
             let follows = |e: &Endpoint| e.target_id().map_or(direct, |id| moved.contains(&id));
             if follows(&l.start) && follows(&l.end) {
+                // Both ends can be taps, including on wires which themselves
+                // followed a parent. Check before moving the cached path.
+                ensure!(
+                    !l.locked || delta == Point::default(),
+                    "接続中の配線のロックを解除してください"
+                );
                 moved.insert(l.id);
                 shift(&mut l.start);
                 shift(&mut l.end);
@@ -84,6 +90,10 @@ impl Sheet {
                 || b.ends()
                     .all(|e| e.end.target_id().is_some_and(|id| moved.contains(&id)))
             {
+                ensure!(
+                    !b.locked || delta == Point::default(),
+                    "接続中の分岐配線のロックを解除してください"
+                );
                 b.junction = b.junction.shifted(delta);
                 for leg in b.ends_mut() {
                     shift(&mut leg.end);

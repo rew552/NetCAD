@@ -77,6 +77,18 @@ impl Transform {
         }
         route.points.dedup();
     }
+    fn tap(&self, (mut x, mut y): (f64, f64)) -> (f64, f64) {
+        // A diagonal may meet the branch between grid points.
+        let n = if self.axis == Axis::Column {
+            &mut x
+        } else {
+            &mut y
+        };
+        if *n >= f64::from(self.at) {
+            *n = (*n + f64::from(self.count)).max(f64::from(self.at));
+        }
+        (x, y)
+    }
     fn merged_edges(&self, sheet: &Sheet) -> Result<HashMap<Point, Style>> {
         let mut edges = HashMap::new();
         if sheet.merges.is_empty() {
@@ -244,6 +256,12 @@ impl Sheet {
             );
             s.bounds = next;
         }
+        // A tap stores distance as a fraction of the whole wire. Shift the
+        // actual join with its cell and recompute that fraction on the new path.
+        let mut taps: HashMap<Id, HashMap<u32, u32>> = HashMap::new();
+        for (id, position) in self.taps_mut() {
+            taps.entry(id).or_default().insert(*position, *position);
+        }
         for l in &mut self.links {
             ensure!(
                 !l.locked
@@ -256,7 +274,29 @@ impl Sheet {
             );
             shift.endpoint(&mut l.start);
             shift.endpoint(&mut l.end);
-            shift.route(&mut l.route);
+            if let Some(positions) = taps.get_mut(&l.id)
+                && let Some(&first) = l.route.points.first()
+                && l.route
+                    .points
+                    .iter()
+                    .any(|&p| shift.point(p).delta(p) != shift.point(first).delta(first))
+            {
+                let old = positions
+                    .keys()
+                    .map(|&pos| Ok((pos, shift.tap(l.tap_xy(pos)?))))
+                    .collect::<Result<Vec<_>>>()?;
+                shift.route(&mut l.route);
+                for (pos, (x, y)) in old {
+                    if let Some(Endpoint::Tap { position, .. }) = l.tap_near(x, y) {
+                        positions.insert(pos, position);
+                    }
+                }
+            } else {
+                shift.route(&mut l.route);
+            }
+        }
+        for (id, position) in self.taps_mut() {
+            *position = taps[&id][position];
         }
         for b in &mut self.breakouts {
             ensure!(

@@ -161,7 +161,13 @@ impl Sheet {
                 .ok_or_else(|| Error::invalid("リンクが見つかりません"))?;
             ensure!(!old.locked && !link.locked, "リンクがロックされています");
             let reversed = old.start != old.end && old.start == link.end && old.end == link.start;
-            if old.mode != link.mode
+            if reversed && old.mode == link.mode && old.route.via.iter().rev().eq(&link.route.via) {
+                // Swapping the ends is not a request for a different elbow.
+                // Only the editor's previously resolved route is trusted.
+                link.route.clone_from(&old.route);
+                link.route.via.reverse();
+                link.route.points.reverse();
+            } else if old.mode != link.mode
                 || old.route.via != link.route.via
                 || old.start != link.start
                 || old.end != link.end

@@ -483,9 +483,11 @@ impl Sheet {
             if mode == PathMode::Straight {
                 return false;
             }
-            let moved = before
-                .and_then(|p| p.paths.as_ref())
-                .is_some_and(|paths| paths.get(&id) != Some(&r.points));
+            let moved = before.and_then(|p| p.paths.as_ref()).is_some_and(|paths| {
+                paths
+                    .get(&id)
+                    .is_none_or(|old| *old != r.points && !old.iter().rev().eq(&r.points))
+            });
             if r.unresolved {
                 return moved
                     || vacated.iter().any(|r0| hits(&r.points, *r0))
@@ -533,8 +535,13 @@ impl Sheet {
                 let route = map.route(l.id, a, b, l.mode, &l.route)?;
                 map.lines.retain(|(id, _)| *id != l.id);
                 map.record(l.id, &route);
-                if let Some(old) = before.and_then(|prior| prior.paths.as_ref()?.get(&l.id)) {
-                    self.follow_segment(l.id, old, &route.points);
+                let id = l.id;
+                if let Some(old) = before.and_then(|prior| prior.paths.as_ref()?.get(&id)) {
+                    // A grid edit has already transformed the cached route and
+                    // its taps. A rewire instead cleared the cached points.
+                    let prior = std::mem::take(&mut self.links[i].route.points);
+                    let from = if prior.len() >= 2 { &prior } else { old };
+                    self.follow_segment(id, from, &route.points);
                 }
                 self.links[i].route = route;
             }

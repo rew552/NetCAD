@@ -51,6 +51,187 @@ fn branch_tracks_translation_reversal_bends_and_undo_across_save() {
 }
 
 #[test]
+fn locked_cross_wires_stop_the_whole_move_including_indirect_followers() {
+    let mut e = Editor::new();
+    let mut ids = vec![];
+    for x in [7, 15] {
+        let l = Link::new(Endpoint::free(x, 7), Endpoint::free(x, 18));
+        ids.push(l.id);
+        e.apply(&[AddLink { link: l }]).unwrap();
+    }
+    let mut bridges = vec![];
+    for y in [10, 14] {
+        let across = Link::new(
+            e.sheet().links[0].tap_at(pt(7, y)).unwrap(),
+            e.sheet().links[1].tap_at(pt(15, y)).unwrap(),
+        );
+        bridges.push(across.id);
+        e.apply(&[AddLink { link: across }]).unwrap();
+    }
+    let tap = |i: usize, x| {
+        e.sheet()
+            .link(bridges[i])
+            .unwrap()
+            .tap_at(pt(x, 10 + 4 * i as i32))
+            .unwrap()
+    };
+    let nested = Link::new(tap(0, 11), tap(1, 11));
+    let mut fan = Breakout::new(pt(12, 12), Side::Bottom, 2, "100G", "25G").unwrap();
+    fan.input.end = tap(0, 12);
+    fan.outputs[0].end = tap(1, 11);
+    fan.outputs[1].end = tap(1, 13);
+    let locks = [bridges[0], nested.id, fan.id];
+    e.apply(&[AddLink { link: nested }, AddBreakout { cable: fan }])
+        .unwrap();
+    let before = e.snapshot();
+    let move_both = || Move {
+        ids: ids.clone(),
+        delta: pt(2, 3),
+    };
+    for id in locks {
+        e.apply(&[SetLocked {
+            ids: vec![id],
+            value: true,
+        }])
+        .unwrap();
+        let locked = e.snapshot();
+        let serial = e.serial();
+        assert!(e.apply(&[move_both()]).is_err());
+        assert_eq!(e.snapshot(), locked);
+        assert_eq!(e.serial(), serial);
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+    e.apply(&[move_both()]).unwrap();
+    assert_eq!(
+        e.sheet().link(bridges[0]).unwrap().route.points,
+        [pt(9, 13), pt(17, 13)]
+    );
+    assert_eq!(e.sheet().breakouts[0].junction, pt(14, 15));
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn reversing_a_bent_wire_preserves_the_actual_path_and_taps() {
+    for via in [vec![], vec![pt(6, 4), pt(6, 2), pt(19, 2)]] {
+        let mut e = Editor::new();
+        let mut wire = Link::new(Endpoint::free(3, 4), Endpoint::free(19, 14));
+        wire.arrow = true;
+        wire.route.via = via;
+        let id = wire.id;
+        e.apply(&[AddLink { link: wire }]).unwrap();
+        let mut wire = e.sheet().link(id).unwrap().clone();
+        let tap = wire.tap_at(pt(9, 4)).unwrap();
+        e.apply(&[AddLink {
+            link: Link::new(tap, Endpoint::free(9, 18)),
+        }])
+        .unwrap();
+        let before = e.snapshot();
+        let branch = e.sheet().links[1].route.clone();
+        std::mem::swap(&mut wire.start, &mut wire.end);
+        wire.route.via.reverse();
+        wire.route.points.reverse();
+        let expected = wire.route.clone();
+        // CLI clients may omit the calculated points.
+        wire.route.points.clear();
+        e.apply(&[UpdateLink { link: wire }]).unwrap();
+        assert_eq!(e.sheet().link(id).unwrap().route, expected);
+        assert_eq!(e.sheet().links[1].route, branch);
+        let after = e.snapshot();
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+        assert!(e.redo());
+        assert_eq!(e.snapshot(), after);
+    }
+}
+
+#[test]
+fn grid_edits_transform_taps_on_either_side_and_round_trip() {
+    for axis in [Axis::Column, Axis::Row] {
+        let point = |a, b| {
+            if axis == Axis::Column {
+                pt(a, b)
+            } else {
+                pt(b, a)
+            }
+        };
+        let free = |a, b| Endpoint::Free { at: point(a, b) };
+        for (at, count, expected) in [(7, 8, 17), (9, 8, 17), (18, 8, 9), (5, -2, 7), (13, -4, 9)] {
+            let mut e = Editor::new();
+            let trunk = Link::new(free(4, 10), free(24, 10));
+            e.apply(&[AddLink { link: trunk }]).unwrap();
+            let tap = e.sheet().links[0].tap_at(point(9, 10)).unwrap();
+            let wire = Link::new(tap.clone(), free(9, 21));
+            let mut fan = Breakout::new(
+                point(9, 16),
+                if axis == Axis::Column {
+                    Side::Bottom
+                } else {
+                    Side::Right
+                },
+                2,
+                "100G",
+                "25G",
+            )
+            .unwrap();
+            fan.input.end = tap;
+            e.apply(&[AddLink { link: wire }, AddBreakout { cable: fan }])
+                .unwrap();
+            let before = e.snapshot();
+            let edit = |count| Space {
+                axis,
+                at,
+                count,
+                confirm: false,
+            };
+            e.apply(&[edit(count)]).unwrap();
+            let at = point(expected, 10);
+            assert_eq!(e.sheet().links[1].route.points, [at, point(expected, 21)]);
+            assert_eq!(
+                e.sheet()
+                    .resolve(&e.sheet().breakouts[0].input.end)
+                    .unwrap()
+                    .0,
+                at
+            );
+            assert_eq!(
+                storage::decode(&storage::encode(e.doc()).unwrap()).unwrap(),
+                *e.doc()
+            );
+            e.apply(&[edit(-count)]).unwrap();
+            assert_eq!(e.sheet().links, before.sheets[0].links);
+            assert!(e.undo() && e.undo());
+            assert_eq!(e.snapshot(), before);
+        }
+    }
+}
+
+#[test]
+fn a_grid_edit_can_lengthen_only_the_far_end_of_a_trunk_with_a_locked_branch() {
+    let (mut e, _, branch) = wired();
+    e.apply(&[SetLocked {
+        ids: vec![branch],
+        value: true,
+    }])
+    .unwrap();
+    let before = e.snapshot();
+    let insert = |at| Space {
+        axis: Axis::Column,
+        at,
+        count: 8,
+        confirm: false,
+    };
+    assert!(e.apply(&[insert(7)]).is_err());
+    assert_eq!(e.snapshot(), before);
+    e.apply(&[insert(18)]).unwrap();
+    assert_eq!(
+        e.sheet().link(branch).unwrap().route.points,
+        [pt(9, 10), pt(9, 21)]
+    );
+}
+
+#[test]
 fn branch_dependency_order_is_independent_of_layer_and_cycles_fail_atomically() {
     let (mut e, trunk, branch) = wired();
     let tap = e.sheet().link(branch).unwrap().tap_at(pt(9, 17)).unwrap();
