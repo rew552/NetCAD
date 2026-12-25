@@ -76,28 +76,34 @@ impl Shape {
             .or_else(|| preset.and_then(|p| p.style.size))
             .unwrap_or(fallback)
     }
+    /// The network label is derived at display time, including for connection
+    /// menus where a segment with no custom title still needs a name.
+    pub fn segment_label(&self, preset: Option<&Preset>) -> String {
+        let mut parts = palette::network_parts(preset, &self.attrs);
+        if parts.is_empty() && self.name.is_empty() {
+            if self.attrs.contains_key("vlan") || self.attrs.contains_key("network") {
+                return "VLAN 未指定".into();
+            }
+            if let Some(p) = preset.filter(|p| p.category == Category::Network) {
+                return p.name.clone();
+            }
+        }
+        if !self.name.is_empty() && !parts.contains(&self.name) && parts.join("  ") != self.name {
+            parts.insert(0, self.name.clone());
+        }
+        parts.join("  ")
+    }
     pub fn central_label(&self, preset: Option<&Preset>) -> String {
         let mut label = self.name.clone();
         if self.show_details {
-            let automatic = self.kind == Kind::Segment && self.name.is_empty();
-            if automatic {
-                label = palette::network_parts(preset, &self.attrs).join("  ");
-                if label.is_empty()
-                    && let Some(p) = preset.filter(|p| p.category == Category::Network)
-                {
-                    label = if self.attrs.contains_key("vlan") || self.attrs.contains_key("network")
-                    {
-                        "VLAN 未指定".into()
-                    } else {
-                        p.name.clone()
-                    };
-                }
+            if self.kind == Kind::Segment {
+                label = self.segment_label(preset);
             }
             for key in [
                 "role", "model", "network", "vlan", "subnet", "ip", "protocol", "path", "policy",
                 "lun", "notes",
             ] {
-                if automatic && matches!(key, "network" | "vlan") {
+                if self.kind == Kind::Segment && matches!(key, "network" | "vlan") {
                     continue;
                 }
                 if let Some(s) = self

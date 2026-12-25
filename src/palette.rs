@@ -591,26 +591,17 @@ impl Document {
         let category = p.category;
         let sheet = &mut self.sheets[i];
         sheet.require_ids(ids, true)?;
-        for s in &mut sheet.shapes {
-            if ids.contains(&s.id) {
-                s.preset = Some(preset);
-                s.style = Style::default();
-            }
-        }
-        for l in &mut sheet.links {
-            if !ids.contains(&l.id) {
-                continue;
-            }
-            if let Some(prev) = l
-                .preset
-                .and_then(|id| self.presets.iter().find(|p| p.id == id))
+        // A new network replaces the local network values. A change of
+        // format alone keeps the effective values of the previous definition.
+        let replace = |old: Option<Id>, attrs: &mut Attributes| {
+            if let Some(prev) = old.and_then(|id| self.presets.iter().find(|p| p.id == id))
                 && prev.category != category
             {
                 for (k, v) in &prev.attrs {
-                    l.attrs.entry(k.clone()).or_insert_with(|| v.clone());
+                    attrs.entry(k.clone()).or_insert_with(|| v.clone());
                 }
                 if let Some(name) = prev.network_name() {
-                    l.attrs
+                    attrs
                         .entry("network".into())
                         .or_insert_with(|| name.to_owned());
                 }
@@ -620,7 +611,22 @@ impl Document {
                 Category::Physical => &["speed", "medium", "standard"][..],
                 Category::Format => &[],
             };
-            l.attrs.retain(|key, _| !keys.contains(&key.as_str()));
+            attrs.retain(|key, _| !keys.contains(&key.as_str()));
+        };
+        for s in &mut sheet.shapes {
+            if ids.contains(&s.id) {
+                if s.kind == Kind::Segment {
+                    replace(s.preset, &mut s.attrs);
+                }
+                s.preset = Some(preset);
+                s.style = Style::default();
+            }
+        }
+        for l in &mut sheet.links {
+            if !ids.contains(&l.id) {
+                continue;
+            }
+            replace(l.preset, &mut l.attrs);
             l.preset = Some(preset);
             l.style = Style::default();
         }

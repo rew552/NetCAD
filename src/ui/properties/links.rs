@@ -1,6 +1,6 @@
 use super::*;
-pub(in crate::ui) fn endpoint_label(sheet: &Sheet, e: &Endpoint) -> String {
-    let (parent, name) = endpoint_parts(sheet, e);
+pub(in crate::ui) fn endpoint_label(doc: &Document, sheet: &Sheet, e: &Endpoint) -> String {
+    let (parent, name) = endpoint_parts(doc, sheet, e);
     if let Some(p) = parent {
         format!("{p} / {name}")
     } else {
@@ -8,7 +8,7 @@ pub(in crate::ui) fn endpoint_label(sheet: &Sheet, e: &Endpoint) -> String {
     }
 }
 
-fn endpoint_parts(sheet: &Sheet, e: &Endpoint) -> (Option<String>, String) {
+fn endpoint_parts(doc: &Document, sheet: &Sheet, e: &Endpoint) -> (Option<String>, String) {
     let Some(owner) = e.owner().and_then(|id| sheet.shape(id).ok()) else {
         return (
             None,
@@ -34,12 +34,8 @@ fn endpoint_parts(sheet: &Sheet, e: &Endpoint) -> (Option<String>, String) {
     let parent = owner
         .parent
         .and_then(|id| sheet.shape(id).ok())
-        .map(|s| structure::path_name(sheet, s));
-    let name = if owner.name.is_empty() {
-        shape_name(owner)
-    } else {
-        &owner.name
-    };
+        .map(|s| structure::path_name(doc, sheet, s));
+    let name = structure::display_name(doc, owner);
     let text = match e {
         Endpoint::Port { port, .. } => owner
             .port(*port)
@@ -101,7 +97,7 @@ impl App {
                 ui.label(subtle(label));
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.;
-                    let (parent, name) = endpoint_parts(self.sheet(), endpoint);
+                    let (parent, name) = endpoint_parts(doc, self.sheet(), endpoint);
                     if let Some(parent) = parent {
                         ui.label(subtle(&parent));
                     }
@@ -178,7 +174,7 @@ impl App {
                         }
                         ui.separator();
                     }
-                    if let Some(target) = structure::choose_target(ui, sheet, endpoint.owner())
+                    if let Some(target) = structure::choose_target(ui, doc, sheet, endpoint.owner())
                         && let Ok((p, _)) = sheet.resolve(other)
                     {
                         *endpoint = target.anchor_towards(p);
@@ -360,8 +356,8 @@ impl App {
                     let mut on = s.members.contains(&l.id);
                     let ends = format!(
                         "{}  ―  {}",
-                        endpoint_label(sheet, &l.start),
-                        endpoint_label(sheet, &l.end)
+                        endpoint_label(self.edit().doc(), sheet, &l.start),
+                        endpoint_label(self.edit().doc(), sheet, &l.end)
                     );
                     let text = if l.name.is_empty() {
                         ends
@@ -430,7 +426,7 @@ impl App {
                     } else {
                         format!("出力 {index}")
                     });
-                    ui.label(endpoint_label(self.sheet(), &leg.end));
+                    ui.label(endpoint_label(self.edit().doc(), self.sheet(), &leg.end));
                     if leg.end.target_id().is_some()
                         && ui.small_button("外す").clicked()
                         && let Ok((at, _)) = self.sheet().resolve(&leg.end)

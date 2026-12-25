@@ -2159,6 +2159,9 @@ fn hand_entered_networks_can_be_reused_without_a_definition_even_after_reopening
             doc.presets.retain(|p| p.category != Category::Network);
         }
         app.ws.editor = Editor::from_document(doc.clone()).unwrap();
+        if system == "管理系" {
+            label_position(&mut app, &ctx, "VLAN 未指定", |q| q.x < 270.);
+        }
         click_label(&mut app, &ctx, "VLAN 137", |q| q.x < 270.);
         assert_eq!(app.edit().doc(), &doc);
         assert_eq!(
@@ -2748,6 +2751,57 @@ fn common_lan_uses_the_current_vlan_and_keeps_a_user_title() {
     lan.attrs.insert("vlan".into(), "300".into());
     lan.name = "拠点間".into();
     assert_eq!(lan.central_label(Some(definition)), "拠点間  VLAN 300");
+}
+
+#[test]
+fn shared_lans_show_their_network_as_wire_targets_and_follow_new_definitions() {
+    let (mut app, ctx, _) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let [base, other] = ["100", "300"].map(|vlan| {
+        let preset = Preset {
+            id: Id::new_v4(),
+            name: "管理系".into(),
+            category: Category::Network,
+            attrs: [("vlan".into(), vlan.into())].into(),
+            ..Default::default()
+        };
+        let id = preset.id;
+        assert!(app.exec(Command::AddPreset { preset }));
+        id
+    });
+    for (y, number) in [(20, "100"), (28, "200")] {
+        app.use_tool(Tool::Draw(Kind::Segment));
+        app.lib.style = Some(base);
+        if number == "200" {
+            app.lib.wire_fields.insert("vlan".into(), number.into());
+        }
+        app.place(app.tool, pt(2, y), None);
+        let lan = app.sheet().shapes.last().unwrap();
+        let end = lan.anchor_at(pt(6, y + 3));
+        let label = properties::links::endpoint_label(app.edit().doc(), app.sheet(), &end);
+        assert!(label.contains(&format!("管理系  VLAN {number}")), "{label}");
+    }
+    let id = app.single().unwrap();
+    let format = app
+        .edit()
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "強調")
+        .unwrap()
+        .id;
+    for (preset, expected) in [(other, "管理系  VLAN 300"), (format, "管理系  VLAN 300")] {
+        assert!(app.exec(Command::ApplyPreset {
+            ids: vec![id],
+            preset
+        }));
+        let lan = app.sheet().shape(id).unwrap();
+        let p = app.edit().doc().preset(preset).unwrap();
+        assert_eq!(lan.central_label(Some(p)), expected);
+        let mut named = lan.clone();
+        named.name = "拠点間".into();
+        assert_eq!(named.central_label(Some(p)), format!("拠点間  {expected}"));
+    }
 }
 
 #[test]

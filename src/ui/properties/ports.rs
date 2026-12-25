@@ -95,7 +95,7 @@ impl App {
         let doc = self.edit().snapshot();
         let sheet = &doc.sheets[self.index()];
         if ui
-            .link(structure::path_name(sheet, s))
+            .link(structure::path_name(&doc, sheet, s))
             .on_hover_text("機器を選択")
             .clicked()
         {

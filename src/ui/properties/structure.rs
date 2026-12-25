@@ -1,14 +1,24 @@
 use super::*;
 
-pub(in crate::ui) fn path_name(sheet: &Sheet, shape: &Shape) -> String {
+pub(in crate::ui) fn display_name(doc: &Document, s: &Shape) -> String {
+    if s.kind == Kind::Segment && (s.name.is_empty() || s.show_details) {
+        let label = s.segment_label(s.preset.and_then(|id| doc.preset(id).ok()));
+        if !label.is_empty() {
+            return label;
+        }
+    }
+    if s.name.is_empty() {
+        shape_name(s).into()
+    } else {
+        s.name.clone()
+    }
+}
+
+pub(in crate::ui) fn path_name(doc: &Document, sheet: &Sheet, shape: &Shape) -> String {
     let mut names = vec![];
     let mut node = Some(shape);
     while let Some(s) = node {
-        names.push(if s.name.is_empty() {
-            shape_name(s)
-        } else {
-            &s.name
-        });
+        names.push(display_name(doc, s));
         node = s.parent.and_then(|id| sheet.shape(id).ok());
     }
     names.reverse();
@@ -52,6 +62,7 @@ pub(super) fn menu_filter(ui: &mut Ui, count: usize, hint: &str) -> String {
 
 pub(super) fn choose_target<'a>(
     ui: &mut Ui,
+    doc: &Document,
     sheet: &'a Sheet,
     except: Option<Id>,
 ) -> Option<&'a Shape> {
@@ -65,7 +76,7 @@ pub(super) fn choose_target<'a>(
             for shape in &sheet.shapes {
                 if Some(shape.id) != except
                     && shape.kind.connectable()
-                    && let Some(name) = matching_item(sheet, shape, &filter)
+                    && let Some(name) = matching_item(doc, sheet, shape, &filter)
                 {
                     any = true;
                     if menu(ui, &name, "") {
@@ -84,8 +95,8 @@ pub(super) fn choose_target<'a>(
     result
 }
 
-fn matching_item(sheet: &Sheet, shape: &Shape, query: &str) -> Option<String> {
-    let name = item_name(sheet, shape);
+fn matching_item(doc: &Document, sheet: &Sheet, shape: &Shape, query: &str) -> Option<String> {
+    let name = item_name(doc, sheet, shape);
     if query.is_empty() {
         return Some(name);
     }
@@ -97,15 +108,18 @@ fn matching_item(sheet: &Sheet, shape: &Shape, query: &str) -> Option<String> {
         .then_some(name)
 }
 
-fn item_name(sheet: &Sheet, shape: &Shape) -> String {
+fn item_name(doc: &Document, sheet: &Sheet, shape: &Shape) -> String {
     format!(
         "{}    ·    {}",
-        path_name(sheet, shape),
+        path_name(doc, sheet, shape),
         cell_name(shape.bounds.origin())
     )
 }
 
 fn target_name(doc: &Document, target: &Shape) -> String {
+    if target.kind == Kind::Segment {
+        return display_name(doc, target);
+    }
     let attrs = doc.attributes(target.preset, &target.attrs);
     if let Some(vlan) = attrs.get("vlan").filter(|v| !v.is_empty()) {
         format!("{}  /  VLAN {}", target.name, vlan)
@@ -123,7 +137,7 @@ fn target_choices(ui: &mut Ui, doc: &Document, sheet: &Sheet, candidates: &[&Sha
         .show(ui, |ui| {
             for &item in candidates {
                 let name = target_name(doc, item);
-                let path = item_name(sheet, item);
+                let path = item_name(doc, sheet, item);
                 let haystack = format!("{name} {path}").to_lowercase();
                 if !filter.split_whitespace().all(|s| haystack.contains(s)) {
                     continue;
@@ -132,7 +146,7 @@ fn target_choices(ui: &mut Ui, doc: &Document, sheet: &Sheet, candidates: &[&Sha
                     if let Some(parent) = item.parent.and_then(|id| sheet.shape(id).ok()) {
                         ui.label(subtle(&format!(
                             "{}　·　{}",
-                            path_name(sheet, parent),
+                            path_name(doc, sheet, parent),
                             cell_name(item.bounds.origin())
                         )));
                     }
@@ -222,7 +236,9 @@ impl App {
                 .and_then(|id| sheet.shape(id).ok());
             let name = match (existing, end) {
                 (Some(s), _) => target_name(self.edit().doc(), s),
-                (_, Some(endpoint)) => super::links::endpoint_label(sheet, endpoint),
+                (_, Some(endpoint)) => {
+                    super::links::endpoint_label(self.edit().doc(), sheet, endpoint)
+                }
                 _ => "未接続".into(),
             };
             ui.label(subtle(&format!("{} の接続先", nic.name)));
@@ -270,7 +286,7 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.label(subtle("所属"));
                 if ui
-                    .link(path_name(sheet, p))
+                    .link(path_name(self.edit().doc(), sheet, p))
                     .on_hover_text("所属先を選択")
                     .clicked()
                 {
@@ -356,7 +372,8 @@ impl App {
                                         && child.parent != Some(s.id)
                                         && child.kind == Kind::Device
                                         && !child.locked
-                                        && let Some(name) = matching_item(sheet, child, &filter)
+                                        && let Some(name) =
+                                            matching_item(self.edit().doc(), sheet, child, &filter)
                                     {
                                         any = true;
                                         if menu(ui, &name, "") {
@@ -395,7 +412,7 @@ impl App {
                                 .truncate();
                             if ui
                                 .add_sized([ui.available_width(), 25.], button)
-                                .on_hover_text(item_name(sheet, child))
+                                .on_hover_text(item_name(self.edit().doc(), sheet, child))
                                 .clicked()
                             {
                                 self.select_and_focus(child.id);
@@ -415,7 +432,9 @@ impl App {
                         ui.label(subtle(&format!("接続元　{}", s.name)));
                         for relation in [Relation::Network, Relation::Storage, Relation::Physical] {
                             ui.menu_button(relation.title(), |ui| {
-                                if let Some(other) = choose_target(ui, sheet, Some(s.id)) {
+                                if let Some(other) =
+                                    choose_target(ui, self.edit().doc(), sheet, Some(s.id))
+                                {
                                     self.connect_as(
                                         s.anchor_towards(other.bounds.center()),
                                         other.anchor_towards(s.bounds.center()),
@@ -452,9 +471,9 @@ impl App {
                 && let Endpoint::Anchor { shape, .. } = end
                 && let Ok(s) = sheet.shape(*shape)
             {
-                path_name(sheet, s)
+                path_name(self.edit().doc(), sheet, s)
             } else {
-                links::endpoint_label(sheet, end)
+                links::endpoint_label(self.edit().doc(), sheet, end)
             };
             let name = if link.name.trim().is_empty() {
                 target
@@ -465,7 +484,7 @@ impl App {
         }
         for cable in &sheet.breakouts {
             if matches(&cable.input.end) {
-                let first = links::endpoint_label(sheet, &cable.outputs[0].end);
+                let first = links::endpoint_label(self.edit().doc(), sheet, &cable.outputs[0].end);
                 rows.push((
                     cable.id,
                     "分岐",
@@ -477,7 +496,7 @@ impl App {
                     cable.id,
                     "分岐",
                     MUTED,
-                    links::endpoint_label(sheet, &cable.input.end),
+                    links::endpoint_label(self.edit().doc(), sheet, &cable.input.end),
                 ));
             }
         }

@@ -344,13 +344,13 @@ fn connection_label(
     p: &Painter,
     m: Map,
     pos: Pos2,
+    doc: &Document,
     sheet: &Sheet,
-    start: &Endpoint,
-    end: &Endpoint,
+    link: &Link,
     preset: Option<String>,
 ) {
-    let label = |endpoint| properties::links::endpoint_label(sheet, endpoint);
-    let caption = format!("{}   →   {}", label(start), label(end));
+    let label = |endpoint| properties::links::endpoint_label(doc, sheet, endpoint);
+    let caption = format!("{}   →   {}", label(&link.start), label(&link.end));
     wire_caption(p, m, pos, preset, caption);
 }
 
@@ -477,7 +477,7 @@ impl App {
                 } else {
                     None
                 };
-                connection_label(p, m, pos, s, &link.start, &link.end, title);
+                connection_label(p, m, pos, doc, s, link, title);
             }
             Command::SetPath { .. } | Command::UpdateBreakout { .. } => {
                 handle(p, m.point(m.snap(pos)), TARGET)

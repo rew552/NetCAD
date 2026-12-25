@@ -1144,18 +1144,43 @@ impl App {
         } else {
             ["業務系", "管理系", "ストレージ系", "外部接続系"]
         };
-        items.sort_by_key(|(p, _)| {
-            let Some(p) = p else {
-                return 1;
-            };
-            if self.lib.registered == Some(p.id) {
-                0
-            } else if !is_standard_name(&p.name)
-                || (cat == Category::Network && p.attrs.contains_key("vlan"))
+        // Group by the actual system, including manually entered wires with
+        // no definition ID. Keep an unnumbered choice beside its VLANs.
+        let mut numbered = std::collections::HashMap::new();
+        if cat == Category::Network {
+            for (i, (p, fields)) in items.iter().enumerate() {
+                if let Some(name) = palette::network_value(*p, fields, "network")
+                    && !name.trim().is_empty()
+                    && palette::network_value(*p, fields, "vlan")
+                        .is_some_and(|v| !v.trim().is_empty())
+                {
+                    numbered.entry(name.trim().to_owned()).or_insert(i);
+                }
+            }
+        }
+        let group = |p: Option<&Preset>, fields: &Attributes| {
+            palette::network_value(p, fields, "network")
+                .and_then(|name| numbered.get(name.trim()).copied())
+        };
+        items.sort_by_key(|(p, fields)| {
+            if p.is_some_and(|p| self.lib.registered == Some(p.id)) {
+                return (0, 0, false);
+            }
+            if let Some(i) = group(*p, fields) {
+                let tagged = palette::network_value(*p, fields, "vlan")
+                    .is_some_and(|v| !v.trim().is_empty());
+                return (1, i, tagged);
+            }
+            if let Some(p) = p
+                && is_standard_name(&p.name)
             {
-                1
+                (
+                    2 + suggested.iter().position(|n| *n == p.name).unwrap_or(4),
+                    0,
+                    false,
+                )
             } else {
-                2 + suggested.iter().position(|n| *n == p.name).unwrap_or(4)
+                (1, usize::MAX, false)
             }
         });
         if all {
@@ -1169,13 +1194,8 @@ impl App {
                 self.wiring_vlan(ui);
             }
         }
-        // Stable sort keeps the unmodified definition before its variants.
-        for (i, (p, fields)) in items.iter().enumerate() {
-            let has_variants = p.is_some()
-                && items
-                    .get(i + 1)
-                    .is_some_and(|(next, _)| p.map(|p| p.id) == next.map(|p| p.id));
-            self.preset_row(ui, *p, Some(fields), has_variants);
+        for (p, fields) in &items {
+            self.preset_row(ui, *p, Some(fields), group(*p, fields).is_some());
         }
         items.len()
     }
@@ -1266,7 +1286,9 @@ impl App {
             let mut parts = doc.network_labels(id, &attrs);
             let detail = if parts.len() > 1 {
                 parts.pop().unwrap()
-            } else if attrs.get("vlan").is_some_and(|v| v.is_empty()) {
+            } else if attrs.get("vlan").is_some_and(|v| v.is_empty())
+                || has_variants && !attrs.contains_key("vlan")
+            {
                 "VLAN 未指定".into()
             } else {
                 String::new()
@@ -1469,12 +1491,12 @@ impl App {
             values.join("  ")
         };
         for s in &sheet.shapes {
-            let path = properties::structure::path_name(sheet, s);
+            let path = properties::structure::path_name(&doc, sheet, s);
             let mut info = detail(s.preset, &s.attrs);
             if let Some(parent) = s.parent.and_then(|id| sheet.shape(id).ok()) {
                 info = format!(
                     "{}  {info}",
-                    properties::structure::path_name(sheet, parent)
+                    properties::structure::path_name(&doc, sheet, parent)
                 );
             }
             for entry in &s.entries {
@@ -1486,7 +1508,11 @@ impl App {
                 Some(s.id),
                 None,
                 s.bounds.origin(),
-                &s.name,
+                if s.kind == Kind::Segment {
+                    &path
+                } else {
+                    &s.name
+                },
                 info,
             );
             for (p, slot) in s.ports.iter().zip(s.port_layout()) {
@@ -1517,8 +1543,8 @@ impl App {
             }
             let ends = format!(
                 "{} → {}",
-                properties::links::endpoint_label(sheet, &l.start),
-                properties::links::endpoint_label(sheet, &l.end)
+                properties::links::endpoint_label(&doc, sheet, &l.start),
+                properties::links::endpoint_label(&doc, sheet, &l.end)
             );
             add(
                 l.relation.title(),
@@ -1539,7 +1565,7 @@ impl App {
                 format!(
                     "{}  {}",
                     b.ends()
-                        .map(|leg| properties::links::endpoint_label(sheet, &leg.end))
+                        .map(|leg| properties::links::endpoint_label(&doc, sheet, &leg.end))
                         .collect::<Vec<_>>()
                         .join("  /  "),
                     detail(b.preset, &b.attrs)
