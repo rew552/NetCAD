@@ -158,6 +158,13 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
         if wire {
             values.style.width = style.width;
         }
+        // Compare each line's resolved values before aggregating. Once a
+        // field differs within the group, a later line must not revive it
+        // from the first preset.
+        if let Some(p) = preset {
+            values.style.width = values.style.width.or(p.style.width);
+            values.style.dashed = values.style.dashed.or(p.style.dashed);
+        }
         let mut item = Network {
             preset,
             values,
@@ -180,8 +187,7 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
         // The same VLAN can be derived from several definitions. A shared
         // choice must not inherit the first wire's definition in that case.
         if choice.id() != item.id() {
-            choice.values.style = choice.definition_style();
-            item.values.style = item.definition_style();
+            choice.values.style.stroke = choice.style().stroke;
             choice.preset = None;
             choice.values.fields = KEYS
                 .into_iter()
@@ -198,6 +204,19 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
             common.dashed = None;
         }
         choice.objects.push(object);
+    }
+    // A group with a single shared definition keeps inheriting its defaults
+    // when the palette is used to draw the next wire.
+    for choice in &mut choices {
+        if let Some(p) = choice.preset {
+            let style = &mut choice.values.style;
+            if style.width == p.style.width {
+                style.width = None;
+            }
+            if style.dashed == p.style.dashed {
+                style.dashed = None;
+            }
+        }
     }
     choices
 }

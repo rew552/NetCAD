@@ -5265,6 +5265,74 @@ fn registering_a_used_vlan_keeps_inherited_width_live_and_manual_width_local() {
 }
 
 #[test]
+fn mixed_definition_and_override_styles_have_no_order_dependent_default() {
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let (mut app, ctx, _) = wire_fixture();
+        app.switch_mode(&ctx, Mode::Logical);
+        let mut p = net_fixture::network("受注");
+        p.attrs.insert("vlan".into(), "200".into());
+        p.style.width = Some(7);
+        p.style.dashed = Some(false);
+        let mut q = p.clone();
+        q.id = Id::new_v4();
+        q.attrs.insert("vlan".into(), "300".into());
+        let presets = [p.id, p.id, q.id];
+        assert!(app.batch(vec![
+            Command::AddPreset { preset: p },
+            Command::AddPreset { preset: q }
+        ]));
+        for (y, index) in [22, 24, 26].into_iter().zip(order) {
+            let mut l = Link::new(Endpoint::free(2, y), Endpoint::free(12, y));
+            l.relation = Relation::Network;
+            l.preset = Some(presets[index]);
+            l.attrs.insert("vlan".into(), "123".into());
+            if index == 1 {
+                l.style.width = Some(3);
+                l.style.dashed = Some(true);
+            }
+            assert!(app.exec(Command::AddLink { link: l }));
+        }
+        let styles = |app: &App| {
+            app.sheet()
+                .links
+                .iter()
+                .map(|l| l.display_style(app.edit().doc()))
+                .collect::<Vec<_>>()
+        };
+        let before = styles(&app);
+        let doc = app.edit().doc();
+        let mut usage = library::networks::choices(doc, app.sheet())
+            .into_iter()
+            .find(|n| !n.saved())
+            .unwrap()
+            .usage();
+        usage.register = true;
+        assert_eq!(usage.ids.len(), 3);
+        assert_eq!(
+            (usage.draft.style.width, usage.draft.style.dashed),
+            (None, None),
+            "{order:?}"
+        );
+        assert!(app.batch(usage.commands(doc, app.sheet())));
+        assert_eq!(styles(&app), before);
+        let mut next = Link::new(Endpoint::free(2, 28), Endpoint::free(12, 28));
+        next.relation = Relation::Network;
+        let plain = next.display_style(app.edit().doc());
+        next.preset = Some(usage.draft.id);
+        assert!(app.exec(Command::AddLink { link: next }));
+        let actual = &styles(&app)[3];
+        assert_eq!((actual.width, actual.dashed), (plain.width, plain.dashed));
+    }
+}
+
+#[test]
 fn registering_one_vlan_from_different_presets_keeps_each_lines_appearance() {
     for reverse in [false, true] {
         let (mut app, ctx, _) = wire_fixture();
