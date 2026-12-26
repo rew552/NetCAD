@@ -584,9 +584,12 @@ fn definition_style(ui: &mut Ui, preset: &mut Preset, width: bool) {
     });
     ui.horizontal(|ui| {
         ui.add_sized([100., 27.], eg::Label::new("線種"));
-        if let Some(dashed) = line_pattern(ui, sample.dashed.unwrap_or(false)) {
-            preset.style.dashed = Some(dashed);
-        }
+        line_pattern(
+            ui,
+            &sample,
+            &mut preset.style,
+            width && preset.category == Category::Network,
+        );
     });
 }
 

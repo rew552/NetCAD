@@ -128,10 +128,7 @@ impl App {
         if properties::forms::composing(ctx) || !self.commit_text() {
             return;
         }
-        let same = self.prefs.left
-            && self.lib.panel == Panel::Parts
-            && (self.lib.parts == view
-                || view == Parts::Templates && matches!(self.lib.parts, Parts::Product(_)));
+        let same = self.prefs.left && self.lib.panel == Panel::Parts && self.lib.parts == view;
         self.prefs.left = true;
         if same {
             self.close_left_view(ctx);
@@ -211,15 +208,11 @@ impl App {
                 ui.add_space(9.);
                 self.legend_button(ui);
                 ui.add_space(6.);
-                let templates = self.prefs.left
-                    && self.lib.panel == Panel::Parts
-                    && matches!(self.lib.parts, Parts::Templates | Parts::Product(_));
-                let r =
-                    Self::header_action(ui, Mark::Templates, "構成テンプレート", 145., templates);
-                if r.on_hover_text("汎用構成と vSphere・Hyper-V・ONTAP などの部品集")
+                let r = Self::header_action(ui, Mark::Segment, "NW定義", 98., false);
+                if r.on_hover_text("用途・VLAN ID・サブネットと線の見本を登録")
                     .clicked()
                 {
-                    self.open_parts(ui.ctx(), Parts::Templates);
+                    self.new_networks(ui.ctx());
                 }
                 ui.add_space(5.);
                 self.options_menu(ui);
@@ -448,13 +441,6 @@ impl App {
                 );
             }
             Mode::Physical | Mode::Logical => {
-                self.drawing_button(
-                    ui,
-                    Tool::Draw(Kind::Device),
-                    Mark::Device,
-                    if wide { "汎用機器" } else { "" },
-                    "ポートを追加できる汎用機器を置く",
-                );
                 self.drawing_button(
                     ui,
                     Tool::Link(PathMode::Orthogonal),
@@ -833,7 +819,7 @@ impl App {
                 match self.tool {
                     Tool::Draw(Kind::Trunk) => "ドラッグでトランク枠を描く   Esc で中止",
                     Tool::Select if self.port.is_some() => {
-                        "ドラッグで配線   Alt+ドラッグでポートを移動   F2 で名前を編集"
+                        "「線を引く」で配線   Alt+ドラッグでポートを移動   F2 で名前を編集"
                     }
                     Tool::Select if matches!(self.view.drag, Some(canvas::Gesture::Move(_))) => {
                         match ui.input(|i| (i.modifiers.ctrl || i.modifiers.command, i.modifiers.shift)) {
@@ -844,7 +830,7 @@ impl App {
                         }
                     }
                     Tool::Select if self.single().is_some_and(|id|s.shape(id).is_ok_and(|v|v.kind==Kind::Trunk)) =>
-                        "枠をドラッグして移動   右下でサイズ変更   F2 で枠名を編集",
+                        "枠をドラッグして移動   ハンドルでサイズ変更   F2 で枠名を編集",
                     Tool::Select if self.can_frame_links(self.selection.ids()) =>
                         "右クリックで「トランク枠を追加」   枠と線は別々に編集できます",
                     Tool::Select if self.single().is_some_and(|id| s.link(id).is_ok()) =>
@@ -854,12 +840,12 @@ impl App {
                     Tool::Select if self.single().is_some_and(|id| s.shape(id).is_ok_and(Shape::is_lan_line)) =>
                         "両端で長さを調整   線をドラッグして移動   「線を引く」でこの LAN につなぐ",
                     Tool::Select if self.single().is_some_and(|id| s.shape(id).is_ok_and(|v| v.kind.connectable())) =>
-                        "丸い点からドラッグで接続   本体をドラッグで移動   F2 で名前を編集",
+                        "四角いハンドルでサイズ変更   本体をドラッグで移動   F2 で名前を編集",
                     Tool::Select if !self.selection.ids().is_empty() =>
                         "Ctrl+ドラッグでコピー   Shift で縦横に固定   F2 で編集",
                     Tool::Select if self.prefs.mode != Mode::Table && self.selection.range().is_some_and(|r| r.w == 1 && r.h == 1)
                         && self.prefs.left && self.lib.panel == Panel::Parts =>
-                        "左からドラッグして配置   丸い点やポートからドラッグして接続",
+                        "左からドラッグして配置   配線は上の作図ツールを選択",
                     Tool::Select => {
                         "文字入力で編集   ドラッグで範囲選択   Alt+ドラッグで図形を選択"
                     }

@@ -266,16 +266,13 @@ impl App {
             }
         }
         let selected = self.single();
-        let mods = p.ctx().input(|i| i.modifiers);
-        let show_connections = self.tool == Tool::Select
-            && self.view.drag.is_none()
-            && self.view.drop.is_none()
-            && self.view.inline.is_none()
-            && self.dialog.is_none();
-        let origin = pos
-            .filter(|_| show_connections)
-            .and_then(|at| self.drag_connection(m, hover, at, mods))
-            .and_then(|end| m.endpoint(s, &end));
+        let grips = |shape: &Shape| {
+            if self.tool == Tool::Select {
+                for (_, at) in m.grips(shape) {
+                    handle(p, at, BLUE);
+                }
+            }
+        };
         for item in &scene.items {
             let chosen = ids.contains(&item.id);
             let hovered = hover.id() == Some(item.id) && self.view.inline.is_none();
@@ -301,7 +298,7 @@ impl App {
                         if chosen {
                             outline(p, r.expand(2.), color);
                             if selected.is_some() && area == Frame::from(shape.bounds) {
-                                handle(p, r.max, color);
+                                grips(shape);
                             }
                         } else {
                             p.rect_stroke(r.expand(1.), 1., (1., color), StrokeKind::Middle);
@@ -330,40 +327,13 @@ impl App {
                                 );
                             }
                         } else {
-                            handle(p, m.point(shape.resize_handle()), color);
+                            grips(shape);
                         }
                     }
                 } else {
                     p.rect_stroke(r.expand(1.), 1., (1., color), StrokeKind::Middle);
                 }
                 if shape.kind.connectable() {
-                    // Circles connect. Keep the square resize handle distinct,
-                    // and don't advertise covered or inactive anchors.
-                    if show_connections
-                        && hovered
-                        && origin.is_none()
-                        && !(mods.ctrl || mods.command || mods.shift)
-                    {
-                        for &side in Side::ALL {
-                            if shape.ports.iter().any(|port| port.side == side) {
-                                continue;
-                            }
-                            let Ok((x, y)) =
-                                render::anchor_xy(shape, side, side.length(shape.bounds) / 2)
-                            else {
-                                continue;
-                            };
-                            let at = m.xy(x, y);
-                            if m.zone.contains(at)
-                                && m.hit(s, scene, ids, at) == Hit::Object(item.id)
-                                && self
-                                    .drag_connection(m, Hit::Object(item.id), at, mods)
-                                    .is_some()
-                            {
-                                p.circle(at, 4., Color::WHITE, (1.5, TARGET));
-                            }
-                        }
-                    }
                     for port in shape.port_layout() {
                         if self.port == Some(port.id) || hover == Hit::Port(shape.id, port.id) {
                             let area = m.rect(port.bounds.into());
@@ -416,10 +386,6 @@ impl App {
                     }
                 }
             }
-        }
-        if let Some(at) = origin {
-            p.circle(at, 5., Color::WHITE, (2., TARGET));
-            p.circle_filled(at, 2.5, TARGET);
         }
         if let Some(pos) = pos {
             self.preview(p, m, scene, pos);
@@ -534,10 +500,9 @@ impl App {
             return None;
         }
         let wire = |start: &Endpoint, mode| {
-            let drag = self.tool == Tool::Select && start.port_id().is_some();
             let end = m.target(self.sheet(), scene, pos);
             Command::AddLink {
-                link: self.proposed_link(start.clone(), end, mode, drag),
+                link: self.proposed_link(start.clone(), end, mode),
             }
         };
         match &self.view.drag {
@@ -755,23 +720,24 @@ impl App {
                 }
             }
             Some(Gesture::Handle(hit, _)) => match *hit {
-                Hit::Resize(id) => {
+                Hit::Resize(id, grip) => {
                     if let Ok(shape) = s.shape(id) {
+                        let next = self.resize_preview(shape, grip, to);
+                        let bounds = m.rect(next.bounds.into());
+                        shadow(bounds);
                         if shape.container {
-                            let next = self.resized_container(shape, to);
-                            shadow(m.rect(next.bounds.into()));
                             p.rect_filled(
                                 m.rect(next.heading_box().into()),
                                 0.,
                                 BLUE.gamma_multiply(0.28),
                             );
-                            handle(p, m.point(next.resize_handle()), BLUE);
-                        } else {
-                            shadow(eg::Rect::from_two_pos(
-                                m.point(shape.bounds.origin()),
-                                pointer,
-                            ));
                         }
+                        let at = if shape.heading_bottom != next.heading_bottom {
+                            m.point(next.resize_handle())
+                        } else {
+                            grip.pos_in_rect(&bounds)
+                        };
+                        handle(p, at, BLUE);
                     }
                 }
                 Hit::End(id, start) => {

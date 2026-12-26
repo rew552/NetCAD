@@ -114,15 +114,20 @@ impl App {
             .wire
             .preview(self.wire_definition(), self.tool == LAN);
         let compact = ui.ctx().content_rect().height() < 690.;
-        let pattern = |ui: &mut Ui, value: &mut Option<bool>| {
-            if let Some(dashed) = line_pattern(ui, style.dashed.unwrap_or(false)) {
-                *value = Some(dashed);
-            }
-        };
+        let wire = self.tool != LAN;
         ui.horizontal(|ui| {
-            field_label(ui, "線の色");
+            if compact {
+                ui.spacing_mut().item_spacing.x = 4.;
+            } else {
+                field_label(ui, "線の色");
+            }
             let base = style.stroke.as_deref().unwrap_or(render::EDGE);
-            let w = if compact { 43. } else { ui.available_width() };
+            // Reserve a full text button for each pattern at the minimum pane width.
+            let w = if compact {
+                (ui.available_width() - 118.).clamp(39., 68.)
+            } else {
+                ui.available_width()
+            };
             let (r, res) = ui.allocate_exact_size(vec2(w, 27.), eg::Sense::click());
             let p = ui.painter();
             p.rect_stroke(
@@ -133,8 +138,10 @@ impl App {
             );
             let automatic = self.lib.wire.style.stroke.is_none();
             if compact {
-                let chip =
-                    eg::Rect::from_center_size(r.left_center() + vec2(13., 0.), Vec2::splat(15.));
+                let chip = eg::Rect::from_center_size(
+                    r.left_center() + vec2((w - 16.) * 0.5, 0.),
+                    vec2(w - 29., 15.),
+                );
                 p.rect(chip, 3., rgb(base), (1., LINE), StrokeKind::Middle);
             } else {
                 let end = r.right_center() - vec2(if automatic { 60. } else { 28. }, 0.);
@@ -182,13 +189,13 @@ impl App {
                     "これから描く線の色を選ぶ"
                 });
             if compact {
-                pattern(ui, &mut self.lib.wire.style.dashed);
+                line_pattern(ui, &style, &mut self.lib.wire.style, wire);
             }
         });
         if !compact {
             ui.horizontal(|ui| {
                 field_label(ui, "線種");
-                pattern(ui, &mut self.lib.wire.style.dashed);
+                line_pattern(ui, &style, &mut self.lib.wire.style, wire);
             });
         }
     }

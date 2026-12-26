@@ -84,7 +84,7 @@ fn screen_roundtrip_and_target_priority_survive_pan_zoom_and_grouping() {
         );
         assert_eq!(
             map.hit(sheet, &scene, &[dev.id], map.point(dev.bounds.end())),
-            Hit::Resize(dev.id)
+            Hit::Resize(dev.id, eg::Align2::RIGHT_BOTTOM)
         );
         let center = map.point(dev.center_box().center());
         assert_eq!(map.hit(sheet, &scene, &[], center), Hit::Object(dev.id));
@@ -526,7 +526,7 @@ fn label_position(app: &mut App, ctx: &Context, text: &str, area: impl Fn(Pos2) 
 }
 
 #[test]
-fn library_favorites_and_recent_tools_survive_restart_without_document_data() {
+fn library_favorites_survive_restart_without_storing_recent_tools_or_document_data() {
     let dir = tempdir().unwrap();
     let mut app = App::default();
     let ctx = Context::default();
@@ -568,7 +568,6 @@ fn library_favorites_and_recent_tools_survive_restart_without_document_data() {
     click_label(&mut app, &ctx, "★", |p| {
         p.x < 300. && p.y > 95. && p.y < 147.
     });
-    click_label(&mut app, &ctx, "お気に入り", |p| p.x < 400.);
     assert_eq!(app.lib.parts, Parts::Favorites);
     click_label(&mut app, &ctx, "スイッチ", |p| p.x < 300.);
     assert!(
@@ -577,9 +576,12 @@ fn library_favorites_and_recent_tools_survive_restart_without_document_data() {
     click_label(&mut app, &ctx, "★", |p| {
         p.x < 300. && p.y > 95. && p.y < 147.
     });
-    click_label(&mut app, &ctx, "最近", |p| p.x < 400.);
-    click_label(&mut app, &ctx, "機器", |p| p.x < 300.);
-    assert_eq!(app.tool, Tool::Draw(Kind::Device));
+    assert_eq!(app.lib.parts, Parts::All);
+    assert!(
+        !std::fs::read_to_string(dir.path().join("view.json"))
+            .unwrap()
+            .contains("recent")
+    );
     assert!(!app.ws.dirty());
 }
 
@@ -589,17 +591,19 @@ fn from_blank_through_port_dialog_drag_and_file_round_trip() {
     let ctx = Context::default();
     install(&ctx);
     click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
-    for x in [4, 21] {
-        click_label(&mut app, &ctx, "汎用機器", |p| p.y < 100.);
-        assert_eq!(app.tool, Tool::Draw(Kind::Device));
+    for x in [2, 31] {
+        click_label(&mut app, &ctx, "スイッチ", |p| p.x < 265.);
+        assert!(matches!(app.tool, Tool::Part(_)));
         let pos = app.view.map.unwrap().point(pt(x, 4));
         click(&mut app, &ctx, pos);
+        let count = app.sheet().shapes.last().unwrap().ports.len();
         click_label(&mut app, &ctx, "ポートを追加", |p| p.x > 1100.);
         assert!(matches!(app.dialog, Some(Dialog::Ports(..))));
         click_label(&mut app, &ctx, "追加", |p| p.x < 1100.);
         assert!(app.dialog.is_none());
-        assert_eq!(app.sheet().shapes.last().unwrap().ports.len(), 4);
+        assert_eq!(app.sheet().shapes.last().unwrap().ports.len(), count + 4);
     }
+    click_label(&mut app, &ctx, "線を引く", |p| p.y < 100.);
     for _ in 0..4 {
         draw_ui(&mut app, &ctx, vec![]);
     }

@@ -4,6 +4,7 @@ use widgets::*;
 mod examples;
 mod legend;
 mod network;
+pub(super) mod network_table;
 mod space;
 
 #[derive(Default)]
@@ -30,6 +31,7 @@ impl Dialog {
             Dialog::Ports(..) => ("ポートを追加", "追加"),
             Dialog::EditRow(..) => ("ポート設定行を編集", "変更"),
             Dialog::SheetNetwork(_) => ("使用中のネットワークを編集", "変更"),
+            Dialog::Networks(_) => ("ネットワークを定義", "登録"),
             Dialog::Preset(p, new) => match (p.category == Category::Network, new) {
                 (true, true) => ("ネットワークを定義", "登録"),
                 (true, false) => ("ネットワークを編集", "変更"),
@@ -80,17 +82,19 @@ impl App {
         let (label, ok) = dialog.title();
         let mut valid = true;
         let mut enter = false;
-        let esc = ctx.input(|i| {
-            i.key_pressed(eg::Key::Escape)
-                && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
-        });
+        // Esc may arrive a frame before the IME clears the preedit.
+        let esc = !forms::composing(ctx)
+            && ctx.input(|i| {
+                i.key_pressed(eg::Key::Escape)
+                    && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
+            });
         let id = eg::Id::new(("settings", label));
         let modal = eg::Modal::new(id)
             .backdrop_color(Color::from_rgba_unmultiplied(18,38,57,78))
             .frame(eg::Frame::window(&ctx.style()).inner_margin(eg::Margin::symmetric(18,14)))
             .show(ctx, |ui| {
             ui.set_width(
-                if matches!(dialog, Dialog::Examples(_) | Dialog::Legend(_)) { (ctx.content_rect().width()-80.).clamp(340.,780.) } else if matches!(
+                if matches!(dialog, Dialog::Examples(_) | Dialog::Legend(_) | Dialog::Networks(_)) { (ctx.content_rect().width()-80.).clamp(340.,780.) } else if matches!(
                     dialog,
                     Dialog::Help | Dialog::Ports(..) | Dialog::EditRow(..) | Dialog::Library(_)
                 ) {
@@ -154,6 +158,7 @@ impl App {
                     Dialog::EditRow(id, row, spec, renumber) => {
                         valid = self.row_dialog(ui, *id, *row, spec, renumber)
                     }
+                    Dialog::Networks(rows) => valid = network_table::editor(ui, self.edit().doc(), rows, first),
                     Dialog::SheetNetwork(usage) => valid=self.sheet_network_dialog(ui,usage,first),
                     Dialog::Preset(p, new) => {
                         valid = self.preset_dialog(ui, p, *new, first, &mut answer)
@@ -197,6 +202,14 @@ impl App {
             ui.separator();
             // The footer must shrink with the modal after a window resize.
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 32.), eg::Layout::right_to_left(eg::Align::Center), |ui| {
+                let count_label;
+                let ok = match &dialog {
+                    Dialog::Networks(rows) if rows.len() > 1 => {
+                        count_label = format!("{}件を登録",rows.len());
+                        &count_label
+                    }
+                    _ => ok,
+                };
                 if ui
                     .add_enabled_ui(valid, |ui| primary(ui, ok))
                     .inner
@@ -308,25 +321,13 @@ impl App {
                 }
                 return;
             }
+            Dialog::Networks(rows) => {
+                self.register_networks(rows);
+                return;
+            }
             Dialog::Preset(p, new) => {
-                let id = p.id;
-                let name = p.name.clone();
                 if new {
-                    let next = self.lib.panel == Panel::Parts
-                        && p.category == Category::Network
-                        && self.prefs.mode == Mode::Logical
-                        && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment));
-                    if self.exec(Command::AddPreset { preset: *p }) {
-                        if next {
-                            self.lib.style = Some(id);
-                            self.lib.wire = WireSettings::default();
-                        }
-                        self.lib.registered = Some(id);
-                        self.lib.panel = Panel::Parts;
-                        self.lib.parts = Parts::All;
-                        self.lib.query.clear();
-                        self.notify(format!("「{name}」をこの文書に登録しました"));
-                    }
+                    self.register_definitions(vec![*p]);
                     return;
                 }
                 Command::UpdatePreset {
@@ -436,7 +437,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "構成",
-                "上部の「構成テンプレート」から汎用構成や製品名を選び、図に配置",
+                "「ホーム」の「構成テンプレート」で図の種類か製品名を選び、図に配置",
             ),
             (
                 "作例",
@@ -452,7 +453,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "配線",
-                "ポートや丸い接続点からドラッグ。「線を引く」なら両端を順にクリック",
+                "「線を引く」を選び、始点と終点を順にクリック、またはドラッグ",
             ),
             (
                 "連続配線",

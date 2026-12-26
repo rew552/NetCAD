@@ -25,9 +25,6 @@ pub(super) enum Panel {
 pub(super) enum Parts {
     #[default]
     All,
-    Templates,
-    Product(&'static str),
-    Recent,
     Favorites,
     Mine,
 }
@@ -124,6 +121,7 @@ pub(super) enum Dialog {
     Ports(Id, Vec<PortRow>),
     EditRow(Id, u32, PortRow, bool),
     Preset(Box<Preset>, bool),
+    Networks(Vec<Preset>),
     SheetNetwork(Box<library::networks::Usage>),
     Legend(LegendDraft),
     Trunk(Id, Vec<Id>, bool),
@@ -197,8 +195,20 @@ impl WireSettings {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum TemplateGroup {
+    Diagram(parts::DiagramUse),
+    Product(&'static str),
+}
+impl Default for TemplateGroup {
+    fn default() -> Self {
+        Self::Diagram(parts::DiagramUse::Rough)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Library {
+    pub templates: TemplateGroup,
     pub filter: ObjectFilter,
     pub expanded: std::collections::HashSet<Id>,
     pub revealed: Option<Target>,
@@ -498,16 +508,11 @@ impl App {
             let addition = match ops.as_slice() {
                 [
                     Command::PlacePart {
-                        part,
                         parent: Some(owner),
                         ..
                     }
-                    | Command::PlacePartConnected {
-                        part,
-                        parent: owner,
-                        ..
-                    },
-                ] => Some((part.id(), *owner, self.sheet().shapes.len())),
+                    | Command::PlacePartConnected { parent: owner, .. },
+                ] => Some((*owner, self.sheet().shapes.len())),
                 _ => None,
             };
             let before = self.sheet().order.len();
@@ -516,8 +521,8 @@ impl App {
                     self.select_pasted_objects(before);
                     self.clip = None;
                 }
-                if let Some((part, owner, first)) = addition {
-                    self.select_placed_part(first, part, Some(owner));
+                if let Some((owner, first)) = addition {
+                    self.select_placed_part(first, Some(owner));
                     self.focus_selection();
                 }
             }
@@ -621,7 +626,10 @@ impl App {
         self.cancel();
         self.prefs.mode = mode;
         self.view.inspect_cells = false;
-        self.lib = Library::default();
+        self.lib = Library {
+            templates: self.lib.templates,
+            ..Default::default()
+        };
         self.focus = Focus::Canvas;
         self.focus_next = false;
         ctx.memory_mut(|m| m.stop_text_input());

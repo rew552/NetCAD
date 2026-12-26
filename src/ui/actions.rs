@@ -1,12 +1,4 @@
 use super::*;
-pub(super) fn default_link(mode: Mode, port_drag: bool) -> Option<Relation> {
-    match (mode, port_drag) {
-        (_, true) | (Mode::Physical, false) => Some(Relation::Physical),
-        (Mode::Logical | Mode::Rough, false) => Some(Relation::Network),
-        _ => None,
-    }
-}
-
 pub(super) fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::AutoShape => "基本図形",
@@ -140,7 +132,6 @@ impl App {
                             cable.attrs.insert("medium".into(), config.medium.clone());
                         }
                         if self.exec(Command::AddBreakout { cable }) {
-                            self.prefs.used(tool);
                             self.objects(vec![id], None);
                             self.use_tool(Tool::Select);
                         }
@@ -188,7 +179,6 @@ impl App {
         }
         let id = shape.id;
         if self.exec(Command::AddShape { shape }) {
-            self.prefs.used(tool);
             self.objects(vec![id], None);
             self.use_tool(Tool::Select);
             if drawing == Kind::Text {
@@ -295,6 +285,7 @@ impl App {
         self.lib.style.is_none()
             && (!self.lib.wire.fields.is_empty()
                 || self.lib.wire.style.stroke.is_some()
+                || self.lib.wire.style.width.is_some()
                 || self.lib.wire.style.dashed.is_some())
     }
     pub fn wire_definition(&self) -> Option<&Preset> {
@@ -310,13 +301,10 @@ impl App {
         }
     }
     pub fn connect(&mut self, a: Endpoint, b: Endpoint, mode: PathMode) {
-        self.connect_gesture(a, b, mode, false);
-    }
-    pub fn connect_gesture(&mut self, a: Endpoint, b: Endpoint, mode: PathMode, port_drag: bool) {
-        let link = self.proposed_link(a, b, mode, port_drag);
+        let link = self.proposed_link(a, b, mode);
         self.add_connection(link);
     }
-    pub fn proposed_link(&self, a: Endpoint, b: Endpoint, mode: PathMode, port_drag: bool) -> Link {
+    pub fn proposed_link(&self, a: Endpoint, b: Endpoint, mode: PathMode) -> Link {
         let preset = self.active_wiring();
         let segment = [&a, &b].into_iter().any(|end| {
             end.owner().is_some_and(|id| {
@@ -329,7 +317,8 @@ impl App {
             Some(Category::Network) => Relation::Network,
             Some(Category::Physical) => Relation::Physical,
             _ if segment || self.manual_network() => Relation::Network,
-            _ => default_link(self.prefs.mode, port_drag).unwrap_or(Relation::Physical),
+            _ if matches!(self.prefs.mode, Mode::Logical | Mode::Rough) => Relation::Network,
+            _ => Relation::Physical,
         };
         self.make_link(a, b, mode, relation, preset.map(|p| p.id))
     }
@@ -364,9 +353,8 @@ impl App {
         link
     }
     fn add_connection(&mut self, link: Link) {
-        let (id, mode, preset) = (link.id, link.mode, link.preset);
+        let (id, preset) = (link.id, link.preset);
         if self.exec(Command::AddLink { link }) {
-            self.prefs.used(Tool::Link(mode));
             self.objects(vec![id], None);
             if preset.is_none() && !self.manual_network() {
                 self.use_tool(Tool::Select);

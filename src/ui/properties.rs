@@ -112,6 +112,9 @@ fn numeric_pair(ui: &mut Ui, a: &str, b: &str, x: &mut i32, y: &mut i32, min: i3
 }
 impl App {
     pub fn properties(&mut self, ui: &mut Ui) {
+        // A transient scrollbar in the compact layout must not widen the
+        // inspector when we return to the normal window size.
+        ui.spacing_mut().scroll.floating_allocated_width = 0.;
         ui.set_min_width(ui.available_width());
         let doc = self.edit().snapshot();
         let sheet = &doc.sheets[self.index()];

@@ -72,6 +72,16 @@ impl Shape {
         ))
     }
 
+    /// Dragging the free corner through the heading switches which side holds the contents.
+    pub fn heading_bottom_at(&self, to: Point) -> bool {
+        let center = self.center_box();
+        if self.heading_bottom {
+            to.y < center.bottom()
+        } else {
+            to.y <= center.y
+        }
+    }
+
     pub fn resize_handle(&self) -> Point {
         if self.heading_bottom {
             pt(self.bounds.right(), self.bounds.y)
@@ -101,13 +111,17 @@ impl Sheet {
         }
         let mut delta = shape.bounds.origin().delta(prev.bounds.origin());
         if prev.container && shape.container {
+            // Resizing from the leading side leaves the contents in place.
+            if shape.bounds.right() == prev.bounds.right() {
+                delta.x = 0;
+            }
             if prev.heading_bottom != shape.heading_bottom {
                 delta.y += if shape.heading_bottom {
                     -prev.heading_rows()
                 } else {
                     prev.heading_rows()
                 };
-            } else if prev.heading_bottom && shape.bounds.bottom() == prev.bounds.bottom() {
+            } else if shape.bounds.bottom() == prev.bounds.bottom() {
                 // Dragging the upper edge resizes the frame, not its contents.
                 delta.y = 0;
             }
@@ -154,11 +168,7 @@ impl Sheet {
         let heading = s.heading_box();
         let b = s.bounds;
         let [t, bottom, _, right] = s.depths;
-        let above = if s.heading_bottom {
-            to.y < heading.bottom()
-        } else {
-            to.y <= heading.y
-        };
+        let above = s.heading_bottom_at(to);
         let min = s.min_size(preset);
         let mut w = min.x.max(to.x - b.x);
         let mut h = min.y;

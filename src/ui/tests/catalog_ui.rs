@@ -128,7 +128,7 @@ fn register_and_reopen_a_component_in_another_profile_then_add_two_cards() {
         click_label(&mut app, &ctx, "検証用本体", |p| p.x > 1100.);
         assert_eq!(app.single(), Some(sw));
     }
-    assert!(app.prefs.recent.contains(&format!("part/{custom}")));
+    app.prefs.favorites.push(format!("part/{custom}"));
     app.local.save_settings(&app.prefs).unwrap();
     let prefs = std::fs::read_to_string(remote.path().join("view.json")).unwrap();
     assert!(!prefs.contains("検証用本体") && !prefs.contains("塗装"));
@@ -138,7 +138,7 @@ fn register_and_reopen_a_component_in_another_profile_then_add_two_cards() {
     assert!(app.catalog.custom(custom));
     app.apply_library(&LibraryAction::Remove(custom)).unwrap();
     assert!(!app.catalog.custom(custom));
-    assert!(!app.prefs.recent.contains(&format!("part/{custom}")));
+    assert!(!app.prefs.favorites.contains(&format!("part/{custom}")));
     let independent = storage::decode(&bytes).unwrap();
     assert_eq!(independent.sheets[0].children(sw).count(), 2);
     assert!(export::xlsx(&independent).is_ok());
@@ -289,6 +289,7 @@ fn zoomed_drag_hits_stock_ports_and_inline_inspector_edits_the_selected_wire() {
         for _ in 0..4 {
             draw_ui(&mut app, &ctx, vec![]);
         }
+        click_label(&mut app, &ctx, "線を引く", |p| p.y < 100.);
         let map = app.view.map.unwrap();
         let endpoint = |i: usize, j: usize| {
             let s = &app.sheet().shapes[i];
@@ -612,7 +613,7 @@ fn product_shelves_offer_direct_placement_and_resolve_the_same_portable_pack() {
         let (mut app, ctx) = isolated(dir.path());
         let before = app.edit().snapshot();
         click_label(&mut app, &ctx, "論理構成図", |p| p.y < 54.);
-        click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 55.);
+        click_label(&mut app, &ctx, "ホーム", |p| p.y < 55.);
         click_label(&mut app, &ctx, pack.split_once(' ').unwrap().1, |p| {
             p.x < 270.
         });
@@ -649,7 +650,8 @@ fn generic_topology_is_one_click_undoable_with_editable_endpoints() {
     let (mut app, ctx) = isolated(dir.path());
     let empty = app.edit().snapshot();
     click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
-    click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 55.);
+    click_label(&mut app, &ctx, "ホーム", |p| p.y < 55.);
+    click_label(&mut app, &ctx, "物理構成図", left_diagram);
     for _ in 0..14 {
         draw_ui(&mut app, &ctx, vec![]);
     }
@@ -657,6 +659,8 @@ fn generic_topology_is_one_click_undoable_with_editable_endpoints() {
     let pos = app.view.map.unwrap().point(pt(1, 1));
     click(&mut app, &ctx, pos);
     assert!(app.dialog.is_none());
+    assert_eq!(app.prefs.mode, Mode::Table);
+    label_position(&mut app, &ctx, "冗長ネットワーク", left_diagram);
     assert_eq!(app.sheet().links.len(), 5);
     assert_eq!(app.selection.ids().len(), 4);
     let sheet = app.sheet();
@@ -673,11 +677,11 @@ fn generic_topology_is_one_click_undoable_with_editable_endpoints() {
     app.history(true);
     assert_eq!(app.sheet().links.len(), 5);
     let saved = app.edit().snapshot();
-    click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 55.);
+    click_label(&mut app, &ctx, "ホーム", |p| p.y < 55.);
     for _ in 0..14 {
         draw_ui(&mut app, &ctx, vec![]);
     }
-    for label in ["vSphere", "汎用", "戻る"] {
+    for label in ["vSphere", "汎用", "構成テンプレート"] {
         click_label(&mut app, &ctx, label, |p| p.x < 270.);
         assert_eq!(app.edit().snapshot(), saved);
     }
@@ -980,7 +984,7 @@ fn wire_context_prioritizes_trunks_for_ethernet_without_showing_them_for_sas_or_
         (Mode::Logical, "", true),
     ] {
         app.switch_mode(&ctx, mode);
-        let mut link = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal, false);
+        let mut link = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal);
         if !speed.is_empty() {
             link.attrs.insert("speed".to_owned(), speed.to_owned());
         }
@@ -1098,10 +1102,10 @@ fn toolsets_follow_mode_without_editing() {
     let before = app.edit().snapshot();
     let mut fixed = None;
     for (mode, section) in [
-        ("物理構成図", "配線を引く"),
+        ("物理構成図", "物理配線"),
         ("論理構成図", "論理配線"),
         ("汎用", "アイコンを置く"),
-        ("ホーム", "お気に入り"),
+        ("ホーム", "構成テンプレート"),
     ] {
         click_label(&mut app, &ctx, mode, |p| p.y < 54.);
         label_position(&mut app, &ctx, section, |p| p.x < 300.);
@@ -1115,7 +1119,8 @@ fn toolsets_follow_mode_without_editing() {
 
 #[test]
 fn logical_preset_swatches_agree_with_the_result_including_unspecified_dashes() {
-    for (override_dash, expected) in [(None, false), (Some(None), true), (Some(Some(true)), true)] {
+    for (override_dash, expected) in [(None, false), (Some(None), false), (Some(Some(true)), true)]
+    {
         let (mut app, ctx, [a, b, ..]) = wire_fixture();
         app.switch_mode(&ctx, Mode::Logical);
         app.new_preset(false);
@@ -1361,6 +1366,9 @@ fn fast_wire_drags_do_not_require_a_frame_between_moving_and_releasing() {
             }
             click_label(&mut app, &ctx, name, |p| p.x < 280.);
         }
+        if preset.is_none() {
+            click_label(&mut app, &ctx, "線を引く", |p| p.y < 100.);
+        }
         let expected = app.lib.style;
         let (p, q) = wire_points(&app, &a, &b);
         let (r, s) = wire_points(&app, &c, &d);
@@ -1379,6 +1387,10 @@ fn fast_wire_drags_do_not_require_a_frame_between_moving_and_releasing() {
             ],
         );
         assert_eq!(app.sheet().links.len(), 1, "{preset:?}");
+        if preset.is_none() {
+            assert_eq!(app.tool, Tool::Select);
+            click_label(&mut app, &ctx, "線を引く", |p| p.y < 100.);
+        }
         wire_button(&mut app, &ctx, r, true);
         wire_button(&mut app, &ctx, s, false);
         assert_eq!(app.sheet().links.len(), 2);
@@ -1552,18 +1564,13 @@ fn definitions_and_sheet_search_have_distinct_targets() {
 }
 
 #[test]
-fn dragging_a_port_logically_requires_an_explicit_definition_or_a_lan() {
+fn explicit_wiring_respects_the_diagram_even_on_ports_and_inherits_a_lan() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
     click_label(&mut app, &ctx, "論理構成図", |p| p.y < 54.);
+    click_label(&mut app, &ctx, "線を引く", left_diagram);
     let (p, q) = wire_points(&app, &a, &b);
-    draw_ui(
-        &mut app,
-        &ctx,
-        vec![eg::Event::PointerMoved(p), pointer(p, true)],
-    );
-    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
-    draw_ui(&mut app, &ctx, vec![pointer(q, false)]);
-    assert_eq!(app.sheet().links[0].relation, Relation::Physical);
+    drag_between(&mut app, &ctx, p, q);
+    assert_eq!(app.sheet().links[0].relation, Relation::Network);
     assert!(app.lib.style.is_none() && app.tool == Tool::Select);
     click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
     let seg = Shape::new(Kind::Segment, "共通 LAN", rect(20, 12, 12, 2));
@@ -1583,6 +1590,43 @@ fn dragging_a_port_logically_requires_an_explicit_definition_or_a_lan() {
 }
 
 #[test]
+fn home_exposes_templates_and_each_wiring_palette_has_the_same_network_action() {
+    let (mut app, ctx, _) = wire_fixture();
+    let before = app.edit().snapshot();
+    for (mode, heading) in [(Mode::Physical, "物理配線"), (Mode::Logical, "論理配線")] {
+        app.switch_mode(&ctx, mode);
+        let header = labels_in(&mut app, &ctx, |p| p.y < 94.);
+        assert!(header.iter().any(|s| s == "NW定義"), "{header:?}");
+        assert!(
+            !header
+                .iter()
+                .any(|s| matches!(s.as_str(), "汎用機器" | "構成テンプレート"))
+        );
+        for label in [heading, "NWを定義"] {
+            label_position(&mut app, &ctx, label, left_diagram);
+        }
+    }
+    click_label(&mut app, &ctx, "ホーム", |p| p.y < 54.);
+    for label in [
+        "構成テンプレート",
+        "汎用",
+        "物理構成図",
+        "論理構成図",
+        "vSphere",
+        "Hyper-V",
+        "ONTAP",
+    ] {
+        label_position(&mut app, &ctx, label, left_diagram);
+    }
+    assert!(
+        !labels_in(&mut app, &ctx, left_diagram)
+            .iter()
+            .any(|l| l.contains("最近"))
+    );
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
 fn header_names_document_operations_and_keeps_shortcuts_available() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
@@ -1598,7 +1642,7 @@ fn header_names_document_operations_and_keeps_shortcuts_available() {
     ] {
         assert!(!header.iter().any(|t| t == label), "{label}: {header:?}");
     }
-    for label in ["ファイル", "構成テンプレート", "凡例を挿入"] {
+    for label in ["ファイル", "NW定義", "凡例を挿入"] {
         assert!(header.iter().any(|t| t == label), "{label}: {header:?}");
     }
     click_label(&mut app, &ctx, "ファイル", |p| p.y < 52.);
@@ -2508,28 +2552,45 @@ fn rough_toolbar_arrow_connects_icons_follows_moves_and_can_reverse() {
 }
 
 #[test]
-fn template_menu_opens_the_current_diagram_after_switching_modes() {
+fn home_templates_stay_in_the_same_places_from_every_diagram() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
-    for (name, part) in [
-        ("物理構成図", "冗長ネットワーク"),
-        ("汎用", "負荷分散と DB"),
-        ("論理構成図", "拠点間 VPN"),
-    ] {
+    let mut positions = None;
+    for name in ["物理構成図", "汎用", "論理構成図"] {
         click_label(&mut app, &ctx, name, |p| p.y < 54.);
-        click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 54.);
-        assert!(matches!(app.lib.parts, Parts::Templates));
-        label_position(&mut app, &ctx, part, |p| p.x < 270. && p.y < 350.);
+        click_label(&mut app, &ctx, "ホーム", |p| p.y < 54.);
+        assert_eq!(app.prefs.mode, Mode::Table);
+        let now = [
+            "構成テンプレート",
+            "汎用",
+            "物理構成図",
+            "論理構成図",
+            "vSphere",
+            "Hyper-V",
+            "ONTAP",
+        ]
+        .map(|part| label_position(&mut app, &ctx, part, left_diagram));
+        assert_eq!(*positions.get_or_insert(now), now);
+        for (tab, example) in [
+            ("論理構成図", "拠点間 VPN"),
+            ("汎用", "負荷分散と DB"),
+            ("物理構成図", "冗長ネットワーク"),
+        ] {
+            click_label(&mut app, &ctx, tab, left_diagram);
+            label_position(&mut app, &ctx, example, left_diagram);
+            assert_eq!(app.prefs.mode, Mode::Table);
+        }
     }
     assert!(app.sheet().empty());
 }
 
 #[test]
-fn physical_palette_reveals_templates_and_prefers_tor_over_storage() {
+fn home_reveals_physical_templates_and_prefers_tor_over_storage() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
     click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
-    click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 55.);
+    click_label(&mut app, &ctx, "ホーム", |p| p.y < 55.);
+    click_label(&mut app, &ctx, "物理構成図", left_diagram);
     for _ in 0..26 {
         draw_ui(&mut app, &ctx, vec![]);
     }
@@ -2679,7 +2740,7 @@ fn switches_three_rows_apart(zoom: f32) -> (App, Context, Endpoint, Endpoint) {
 }
 
 #[test]
-fn direct_drag_uses_the_highlighted_connection_point_without_a_tool_change() {
+fn selection_never_suggests_wiring_on_an_edge_and_line_tool_still_snaps() {
     let (mut app, ctx, a, b) = switches_three_rows_apart(1.);
     let (from, to) = wire_points(&app, &a, &b);
     let center = app.view.map.unwrap().point(pt(13, 25));
@@ -2691,12 +2752,19 @@ fn direct_drag_uses_the_highlighted_connection_point_without_a_tool_change() {
         matches!(&s.shape, eg::Shape::Circle(c) if c.center.distance(at) < 0.1 && c.radius == radius)
     )
     };
-    assert!(dot(&out, to, 4.));
-    let near = from + vec2(3., 1.);
+    assert!(!dot(&out, to, 4.));
+    let near = from + vec2(3., -1.);
     let out = draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(near)]);
-    assert_eq!(out.platform_output.cursor_icon, eg::CursorIcon::Crosshair);
-    assert!(dot(&out, from, 5.));
+    assert_ne!(out.platform_output.cursor_icon, eg::CursorIcon::Crosshair);
+    assert!(!dot(&out, from, 5.));
     assert_eq!(app.edit().snapshot(), original);
+    drag_between(&mut app, &ctx, near, from - vec2(0., 32.));
+    assert!(app.sheet().links.is_empty());
+    assert!(app.view.wire.is_none());
+    assert_ne!(app.edit().snapshot(), original);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), original);
+    click_label(&mut app, &ctx, "線を引く", |p| p.y < 100.);
     drag_between(&mut app, &ctx, near, to);
     assert_eq!(app.sheet().links.len(), 1);
     let link = &app.sheet().links[0];
@@ -2867,7 +2935,7 @@ fn hand_entered_networks_can_be_reused_without_a_definition_even_after_reopening
             format!("論理線  {system}  VLAN 137")
         );
         for _ in 0..2 {
-            app.connect_gesture(a.clone(), b.clone(), PathMode::Orthogonal, true);
+            app.connect(a.clone(), b.clone(), PathMode::Orthogonal);
             let drawn = app.sheet().links.last().unwrap();
             assert_eq!(drawn.relation, Relation::Network);
             assert_eq!(drawn.preset, None);
@@ -2933,7 +3001,7 @@ fn palette_reuses_the_subnet_but_not_endpoint_notes_and_clearing_a_vlan_is_local
     assert!(app.exec(Command::AddShape { shape: lan }));
     let before = app.edit().snapshot();
     click_label(&mut app, &ctx, "192.0.2.0/24", |p| p.x < 240.);
-    let link = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal, false);
+    let link = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal);
     assert_eq!(link.preset, Some(p));
     assert_eq!(link.attrs.len(), 2);
     assert_eq!(link.attrs["subnet"], "192.0.2.0/24");
@@ -2948,7 +3016,7 @@ fn palette_reuses_the_subnet_but_not_endpoint_notes_and_clearing_a_vlan_is_local
             pressed(eg::Key::Backspace, Default::default()),
         ],
     );
-    let link = app.proposed_link(a, b, PathMode::Orthogonal, false);
+    let link = app.proposed_link(a, b, PathMode::Orthogonal);
     assert_eq!(link.preset, Some(p));
     assert!(link.attrs.is_empty(), "{:?}", link.attrs);
     assert_eq!(app.edit().snapshot(), before);
@@ -3106,7 +3174,8 @@ fn shape_gallery_and_search_create_sized_editable_objects_and_remember_the_prese
     );
     assert_eq!(shape.bounds, rect(2, 3, 8, 4));
     assert!(app.set_text("冗長？".into()));
-    app.change_parts(Parts::Recent);
+    app.prefs.favorites.push("preset/diamond".into());
+    app.change_parts(Parts::Favorites);
     click_label(&mut app, &ctx, "ひし形", |p| p.x < 270.);
     assert_eq!(app.tool, preset);
     assert_eq!(app.sheet().shapes.len(), 1);
@@ -3116,6 +3185,77 @@ fn drag_between(app: &mut App, ctx: &Context, from: Pos2, to: Pos2) {
     wire_button(app, ctx, from, true);
     draw_ui(app, ctx, vec![eg::Event::PointerMoved(to)]);
     wire_button(app, ctx, to, false);
+}
+
+#[test]
+fn port_tooltip_explains_how_to_start_wiring_in_selection_mode() {
+    let (mut app, ctx, [a, ..]) = wire_fixture();
+    app.objects(vec![a.owner().unwrap()], None);
+    assert_eq!(app.tool, Tool::Select);
+    let label = label_position(&mut app, &ctx, "2", |p| p.x > 1150. && p.y > 150.);
+    ctx.style_mut(|style| style.interaction.tooltip_delay = 0.);
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(label)]);
+    assert!(
+        labels_in(&mut app, &ctx, |_| true)
+            .iter()
+            .any(|txt| txt.contains("「線を引く」") && txt.contains("Alt+ドラッグ"))
+    );
+}
+
+#[test]
+fn selection_never_draws_from_ports_and_explicit_wiring_still_connects() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    let before = app.edit().snapshot();
+    let (p, q) = wire_points(&app, &a, &b);
+    drag_between(&mut app, &ctx, p, q);
+    assert!(app.sheet().links.is_empty());
+    assert!(app.view.wire.is_none());
+    if app.edit().doc() != &*before {
+        app.history(false);
+    }
+    assert_eq!(app.edit().snapshot(), before);
+    click_label(&mut app, &ctx, "線を引く", |p| p.y < 100.);
+    let (p, q) = wire_points(&app, &a, &b);
+    drag_between(&mut app, &ctx, p, q);
+    let link = &app.sheet().links[0];
+    assert_eq!((&link.start, &link.end), (&a, &b));
+    assert_eq!(link.relation, Relation::Physical);
+}
+
+#[test]
+fn selection_resizes_from_all_eight_grips_without_drawing_wires() {
+    let (mut app, ctx, _) = wire_fixture();
+    let s = Shape::new(Kind::Rectangle, "", rect(20, 6, 8, 6));
+    assert!(app.exec(Command::AddShape { shape: s.clone() }));
+    app.objects(vec![s.id], None);
+    let before = app.edit().snapshot();
+    for (x, y) in [
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+        (-1, 0),
+        (1, 0),
+        (-1, 1),
+        (0, 1),
+        (1, 1),
+    ] {
+        app.objects(vec![s.id], None);
+        draw_ui(&mut app, &ctx, vec![]);
+        let m = app.view.map.unwrap();
+        let grip = pt(24 + x * 4, 9 + y * 3);
+        let to = pt(grip.x + 2 * x, grip.y + 2 * y);
+        drag_between(&mut app, &ctx, m.point(grip), m.point(to));
+        assert!(app.sheet().links.is_empty(), "{x},{y}");
+        let expected = rect(
+            20 + x.min(0) * 2,
+            6 + y.min(0) * 2,
+            8 + x.abs() * 2,
+            6 + y.abs() * 2,
+        );
+        assert_eq!(app.sheet().shape(s.id).unwrap().bounds, expected, "{x},{y}");
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), before);
+    }
 }
 
 #[test]
@@ -3397,7 +3537,7 @@ fn network_definition_shows_a_single_name_and_previews_the_actual_combination() 
 }
 
 #[test]
-fn header_opens_named_packs_and_shows_the_relevant_template_first() {
+fn home_opens_named_packs_and_preserves_their_physical_and_logical_templates() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
     for (mode, pack, title) in [
@@ -3407,16 +3547,22 @@ fn header_opens_named_packs_and_shows_the_relevant_template_first() {
         (Mode::Physical, "ONTAP", "FAS8700 と DS224C 3 段"),
     ] {
         app.switch_mode(&ctx, mode);
-        app.prefs.left = false;
-        click_label(&mut app, &ctx, "構成テンプレート", |p| p.y < 54.);
+        click_label(&mut app, &ctx, "ホーム", |p| p.y < 54.);
         assert!(app.prefs.left);
-        for name in ["汎用", "vSphere", "Hyper-V", "ONTAP"] {
-            label_position(&mut app, &ctx, name, |p| p.x < 270. && p.y < 290.);
+        for name in [
+            "汎用",
+            "物理構成図",
+            "論理構成図",
+            "vSphere",
+            "Hyper-V",
+            "ONTAP",
+        ] {
+            label_position(&mut app, &ctx, name, |p| left_diagram(p) && p.y < 350.);
         }
         click_label(&mut app, &ctx, pack, |p| p.x < 270.);
-        label_position(&mut app, &ctx, title, |p| p.x < 270. && p.y < 390.);
+        label_position(&mut app, &ctx, title, left_diagram);
         assert!(app.sheet().empty());
-        assert_eq!(app.prefs.mode, mode);
+        assert_eq!(app.prefs.mode, Mode::Table);
     }
 }
 
@@ -4609,7 +4755,7 @@ fn logical_tool_accepts_free_purpose_vlan_or_neither_and_keeps_color_local() {
             type_network_input(&mut app, &ctx, "VLAN ID", vlan);
         }
         choose_line_color(&mut app, &ctx, "#7741BD");
-        let preview = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal, false);
+        let preview = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal);
         assert_eq!(preview.style.stroke.as_deref(), Some("#7741BD"));
         assert_eq!(app.edit().snapshot(), before);
         for (from, to) in [(&a, &b), (&c, &d)] {
@@ -4633,7 +4779,7 @@ fn logical_tool_accepts_free_purpose_vlan_or_neither_and_keeps_color_local() {
                 .any(|s| matches!(s.as_str(), "用途" | "VLAN ID" | "線の色"))
         );
         click_label(&mut app, &ctx, "線を引く", left_diagram);
-        let blank = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal, false);
+        let blank = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal);
         assert!(blank.attrs.is_empty() && blank.style.stroke.is_none() && blank.preset.is_none());
         if !vlan.is_empty() || !purpose.is_empty() {
             escape(&mut app, &ctx);
@@ -4645,7 +4791,7 @@ fn logical_tool_accepts_free_purpose_vlan_or_neither_and_keeps_color_local() {
                 if vlan.is_empty() { purpose } else { "VLAN 901" },
                 left_diagram,
             );
-            let again = app.proposed_link(a, b, PathMode::Orthogonal, false);
+            let again = app.proposed_link(a, b, PathMode::Orthogonal);
             assert_eq!(again.attrs, preview.attrs);
             assert_eq!(again.style.stroke, preview.style.stroke);
         }
@@ -4659,7 +4805,7 @@ fn ribbon_reveals_optional_settings_and_preserves_color_across_lan_and_line_tool
     app.switch_mode(&ctx, Mode::Logical);
     click_label(&mut app, &ctx, "論理配線", left_diagram);
     app.prefs.left = false;
-    app.change_parts(Parts::Templates);
+    app.change_parts(Parts::Mine);
     click_label(&mut app, &ctx, "線を引く", |p| p.y < 95.);
     assert!(app.prefs.left);
     let doc = app.edit().snapshot();
@@ -4669,10 +4815,10 @@ fn ribbon_reveals_optional_settings_and_preserves_color_across_lan_and_line_tool
     choose_line_color(&mut app, &ctx, "#CC3737");
     click_label(&mut app, &ctx, "LANを描く", left_diagram);
     click_label(&mut app, &ctx, "線を引く", left_diagram);
-    let first = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal, false);
+    let first = app.proposed_link(a.clone(), b.clone(), PathMode::Orthogonal);
     assert_eq!(first.style.stroke.as_deref(), Some("#CC3737"));
     choose_line_color(&mut app, &ctx, "自動");
-    let reset = app.proposed_link(a, b, PathMode::Orthogonal, false);
+    let reset = app.proposed_link(a, b, PathMode::Orthogonal);
     assert_eq!(reset.style.stroke, None);
     assert_eq!(reset.display_style(&doc).stroke.as_deref(), Some("#16803D"));
     choose_line_color(&mut app, &ctx, "#7741BD");
@@ -4693,7 +4839,6 @@ fn ribbon_reveals_optional_settings_and_preserves_color_across_lan_and_line_tool
         Endpoint::free(2, 1),
         Endpoint::free(2, 3),
         PathMode::Orthogonal,
-        false,
     );
     assert_eq!(l.style.stroke.as_deref(), Some("#7741BD"));
 }
@@ -4777,7 +4922,7 @@ fn switching_back_to_logical_wiring_after_search_does_not_attach_vlan_to_a_physi
             if ribbon { p.y < 96. } else { left_diagram(p) }
         });
         type_network_input(&mut app, &ctx, "VLAN ID", "77");
-        let l = app.proposed_link(a, b, PathMode::Orthogonal, false);
+        let l = app.proposed_link(a, b, PathMode::Orthogonal);
         assert_eq!(l.relation, Relation::Network);
         assert_eq!(l.preset, None);
         assert_eq!(l.attrs, [("vlan".into(), "77".into())].into());
@@ -5088,7 +5233,7 @@ fn definition_manager_starts_in_context_and_takes_a_vlan_without_a_purpose() {
     click_label(&mut app, &ctx, "論理", left_diagram);
     click_label(&mut app, &ctx, "＋ 新規登録", left_diagram);
     let field = label_position(&mut app, &ctx, "VLAN ID", |p| p.x > 330. && p.x < 1040.);
-    click(&mut app, &ctx, field + vec2(142., 0.));
+    click(&mut app, &ctx, field + vec2(0., 32.));
     draw_ui(&mut app, &ctx, vec![eg::Event::Text("310".into())]);
     let labels = labels_in(&mut app, &ctx, |p| p.x > 335. && p.x < 1040.);
     assert!(
@@ -5516,7 +5661,7 @@ fn a_reused_network_shows_and_draws_the_same_stroke_without_copying_arrowheads()
     assert_eq!(choices[0].style(), want);
     assert_eq!(choices[0].clone().usage().draft.preview_style(), want);
     click_label(&mut app, &ctx, "VLAN 320", left_diagram);
-    let preview = app.proposed_link(c.clone(), d.clone(), PathMode::Orthogonal, false);
+    let preview = app.proposed_link(c.clone(), d.clone(), PathMode::Orthogonal);
     assert_eq!(preview.display_style(app.edit().doc()), want);
     app.cancel();
     click_label(&mut app, &ctx, "線を引く", left_diagram);
@@ -5535,7 +5680,7 @@ fn a_reused_network_shows_and_draws_the_same_stroke_without_copying_arrowheads()
     assert!(app.exec(Command::UpdateLink { link: second }));
     let choices = library::networks::choices(app.edit().doc(), app.sheet());
     assert_eq!(choices.len(), 1);
-    assert_eq!(choices[0].style().dashed, Some(true));
+    assert_eq!(choices[0].style().dashed, Some(false));
     assert_eq!(choices[0].style().width, Some(2));
     assert_eq!(app.sheet().link(wire.id).unwrap().style, wire.style);
 }
@@ -5629,12 +5774,377 @@ fn logical_palette_is_reversible_and_switches_networks_while_drawing() {
 }
 
 #[test]
+fn network_table_opens_from_either_palette_and_header_and_cancels_without_side_effects() {
+    let (mut app, ctx, _) = wire_fixture();
+    let before = app.edit().snapshot();
+    for mode in [Mode::Table, Mode::Rough, Mode::Physical, Mode::Logical] {
+        app.switch_mode(&ctx, mode);
+        for header in [true, false] {
+            if header {
+                click_label(&mut app, &ctx, "NW定義", |p| p.y < 54.);
+            } else if matches!(mode, Mode::Logical | Mode::Physical) {
+                click_label(&mut app, &ctx, "NWを定義", left_diagram);
+            } else {
+                continue;
+            }
+            for label in [
+                "VLAN ID",
+                "用途",
+                "サブネット",
+                "線の色",
+                "実線",
+                "破線",
+                "太線",
+            ] {
+                label_position(&mut app, &ctx, label, |p| {
+                    p.x > 300. && p.x < 1130. && p.y > 130.
+                });
+            }
+            click_label(&mut app, &ctx, "＋ 行を追加", |p| p.x > 300.);
+            click_label(&mut app, &ctx, "キャンセル", |p| p.x > 300.);
+            assert!(app.dialog.is_none());
+            assert_eq!(app.prefs.mode, mode);
+            assert_eq!(app.edit().snapshot(), before);
+        }
+    }
+}
+
+fn network_rows(app: &App) -> &[Preset] {
+    let Some(Dialog::Networks(rows)) = &app.dialog else {
+        panic!("network editor should be open")
+    };
+    rows
+}
+
+#[test]
+fn network_table_styles_are_independent_and_registration_is_one_undo() {
+    let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    click_label(&mut app, &ctx, "10GbE", left_diagram);
+    let (start, _) = wire_points(&app, &a, &b);
+    click(&mut app, &ctx, start);
+    let speed = app.active_wiring().unwrap().id;
+    let before = app.edit().snapshot();
+    click_label(&mut app, &ctx, "NWを定義", left_diagram);
+    let modal = |p: Pos2| p.x > 300. && p.x < 1130. && p.y > 120.;
+    label_position(&mut app, &ctx, "VLAN ID", modal);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("１００".into())]);
+    assert_eq!(network_rows(&app)[0].attrs["vlan"], "100");
+    let dash = label_position(&mut app, &ctx, "破線", modal);
+    let purpose = label_position(&mut app, &ctx, "用途", modal);
+    let subnet = label_position(&mut app, &ctx, "サブネット", modal);
+    let color = label_position(&mut app, &ctx, "線の色", modal);
+    for (x, text) in [(purpose.x, "管理"), (subnet.x, "10.0.0.0/24")] {
+        click(&mut app, &ctx, pos2(x, dash.y));
+        draw_ui(&mut app, &ctx, vec![eg::Event::Text(text.into())]);
+    }
+    click(&mut app, &ctx, dash);
+    click(&mut app, &ctx, pos2(color.x, dash.y));
+    for _ in 0..6 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    let red = out
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            eg::Shape::Rect(r)
+                if r.fill == rgb("#CC3737")
+                    && (r.rect.width() - 22.).abs() < 1.
+                    && s.clip_rect.contains(r.rect.center()) =>
+            {
+                Some(r.rect.center())
+            }
+            _ => None,
+        })
+        .expect("color palette");
+    click(&mut app, &ctx, red);
+    click_label(&mut app, &ctx, "＋ 行を追加", modal);
+    label_position(&mut app, &ctx, "2件を登録", modal);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("200".into())]);
+    assert_eq!(network_rows(&app)[1].attrs["vlan"], "200");
+    let heading = label_position(&mut app, &ctx, "線種", modal);
+    click_label(&mut app, &ctx, "太線", |p| {
+        modal(p) && p.y > heading.y + 48.
+    });
+    assert_eq!(app.edit().snapshot(), before);
+    click_label(&mut app, &ctx, "2件を登録", modal);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.view.wire, Some(a.clone()));
+    assert_eq!(app.active_wiring().unwrap().id, speed);
+    assert_eq!(app.prefs.mode, Mode::Physical);
+    let after = app.edit().snapshot();
+    assert_eq!(after.sheets, before.sheets);
+    assert_eq!(after.presets.len(), before.presets.len() + 2);
+    let one = &after.presets[before.presets.len()];
+    let two = after.presets.last().unwrap();
+    assert_eq!(one.category, Category::Network);
+    assert_eq!(one.network_name(), Some("管理"));
+    assert_eq!(one.attrs["subnet"], "10.0.0.0/24");
+    assert_eq!(one.attrs["vlan"], "100");
+    assert_eq!(one.style.stroke.as_deref(), Some("#CC3737"));
+    assert_ne!(two.style.stroke, one.style.stroke);
+    assert_eq!((one.style.width, one.style.dashed), (Some(2), Some(true)));
+    assert_eq!(two.name, "VLAN 200");
+    assert!(two.network_name().is_none() && !two.attrs.contains_key("subnet"));
+    assert_eq!((two.style.width, two.style.dashed), (Some(4), Some(false)));
+    app.cancel();
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+    app.history(true);
+    assert_eq!(app.edit().snapshot(), after);
+    app.switch_mode(&ctx, Mode::Logical);
+    for (name, preset, from, to) in [("管理", one, a, b), ("VLAN 200", two, c, d)] {
+        click_label(&mut app, &ctx, name, left_diagram);
+        let (p, q) = wire_points(&app, &from, &to);
+        drag_between(&mut app, &ctx, p, q);
+        let link = app.sheet().links.last().unwrap();
+        assert_eq!(link.preset, Some(preset.id));
+        assert_eq!(link.display_style(app.edit().doc()), preset.preview_style());
+    }
+}
+
+#[test]
+fn network_table_keeps_unconfirmed_japanese_out_of_the_draft() {
+    use eg::{Event, ImeEvent::*};
+    let (mut app, ctx, _) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let before = app.edit().snapshot();
+    click_label(&mut app, &ctx, "NW定義", |p| p.y < 54.);
+    let modal = |p: Pos2| p.x > 300. && p.x < 1130. && p.y > 120.;
+    let purpose = label_position(&mut app, &ctx, "用途", modal);
+    let line = label_position(&mut app, &ctx, "実線", modal);
+    click(&mut app, &ctx, pos2(purpose.x, line.y));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::Ime(Enabled),
+            Event::Ime(Preedit("ひょうじゅん".into())),
+        ],
+    );
+    assert!(network_rows(&app)[0].name.is_empty());
+    assert_eq!(app.edit().snapshot(), before);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Enter, Default::default())],
+    );
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::Ime(Preedit(String::new())),
+            Event::Ime(Commit("標準".into())),
+            Event::Ime(Disabled),
+        ],
+    );
+    assert_eq!(network_rows(&app)[0].name, "標準");
+    click_label(&mut app, &ctx, "登録", modal);
+    assert!(app.dialog.is_none());
+    let preset = app.edit().doc().presets.last().unwrap();
+    assert_eq!(preset.network_name(), Some("標準"));
+    assert!(!preset.attrs.contains_key("vlan"));
+    app.manage_presets();
+    click_label(&mut app, &ctx, "標準", left_diagram);
+    assert!(matches!(app.dialog, Some(Dialog::Preset(_, false))));
+    label_position(&mut app, &ctx, "標準", modal);
+}
+
+#[test]
+fn cancelling_japanese_conversion_keeps_all_network_rows_until_a_second_escape() {
+    use eg::{Event, ImeEvent::*};
+    let (mut app, ctx, _) = wire_fixture();
+    click_label(&mut app, &ctx, "NW定義", |p| p.y < 54.);
+    let modal = |p: Pos2| p.x > 300. && p.x < 1130. && p.y > 120.;
+    label_position(&mut app, &ctx, "VLAN ID", modal);
+    draw_ui(&mut app, &ctx, vec![Event::Text("110".into())]);
+    click_label(&mut app, &ctx, "＋ 行を追加", modal);
+    label_position(&mut app, &ctx, "2件を登録", modal);
+    draw_ui(&mut app, &ctx, vec![Event::Text("120".into())]);
+    let t = label_position(&mut app, &ctx, "用途", modal);
+    let line = label_position(&mut app, &ctx, "実線", |p| modal(p) && p.y > t.y + 48.);
+    click(&mut app, &ctx, pos2(t.x, line.y));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::Ime(Enabled), Event::Ime(Preedit("かんり".into()))],
+    );
+    assert!(properties::forms::composing(&ctx));
+    escape(&mut app, &ctx);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::Ime(Preedit(String::new())), Event::Ime(Disabled)],
+    );
+    let rows = network_rows(&app);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].attrs["vlan"], "110");
+    assert_eq!(rows[1].attrs["vlan"], "120");
+    assert!(rows[1].name.is_empty());
+    escape(&mut app, &ctx);
+    assert!(app.dialog.is_none());
+}
+
+#[test]
+fn invalid_or_duplicate_network_rows_block_the_entire_registration() {
+    let (mut app, ctx, _) = wire_fixture();
+    let before = app.edit().snapshot();
+    let dialog = |p: Pos2| p.x > 300. && p.x < 1130. && p.y > 120.;
+    click_label(&mut app, &ctx, "NW定義", |p| p.y < 54.);
+    label_position(&mut app, &ctx, "VLAN ID", dialog);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("44".into())]);
+    click_label(&mut app, &ctx, "＋ 行を追加", dialog);
+    for invalid in ["0", "4095", "44", "1-3", "12,13"] {
+        let Some(Dialog::Networks(rows)) = &mut app.dialog else {
+            panic!()
+        };
+        rows[1].attrs.insert("vlan".into(), invalid.into());
+        click_label(&mut app, &ctx, "2件を登録", dialog);
+        assert_eq!(network_rows(&app).len(), 2);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+    // Removing the bad row preserves the first ID and enables registration.
+    let y = label_position(&mut app, &ctx, "線種", dialog).y;
+    click_label(&mut app, &ctx, "×", |p| dialog(p) && p.y > y + 48.);
+    assert_eq!(network_rows(&app).len(), 1);
+    assert_eq!(network_rows(&app)[0].attrs["vlan"], "44");
+    click_label(&mut app, &ctx, "登録", dialog);
+    let saved = app.edit().snapshot();
+    assert_eq!(saved.presets.len(), before.presets.len() + 1);
+    click_label(&mut app, &ctx, "NW定義", |p| p.y < 54.);
+    label_position(&mut app, &ctx, "VLAN ID", dialog);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("0044".into())]);
+    click_label(&mut app, &ctx, "登録", dialog);
+    assert_eq!(app.edit().snapshot(), saved);
+    assert!(app.dialog.is_some());
+    escape(&mut app, &ctx);
+    assert!(app.dialog.is_none());
+}
+
+#[test]
+fn shortening_port_names_allows_a_chassis_to_shrink_from_an_edge_or_corner() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Physical);
+    let part = app
+        .catalog
+        .generic()
+        .iter()
+        .find(|p| p.name() == "モジュール式スイッチ")
+        .unwrap()
+        .id();
+    app.place_part(part, pt(5, 4), None);
+    let s = app.sheet().shapes.last().unwrap().clone();
+    assert!(s.container && app.catalog.offers_ports(&s));
+    assert!(app.exec(Command::AddPorts {
+        shape: s.id,
+        side: Side::Top,
+        prefix: "TenGigabitEthernet1/0/".into(),
+        start: "1".into(),
+        count: 1
+    }));
+    let mut ports = app.sheet().shape(s.id).unwrap().ports.clone();
+    ports[0].name = "Te1".into();
+    assert!(app.exec(Command::SetPorts {
+        shape: s.id,
+        ports,
+        confirm: false
+    }));
+    let before = app.edit().snapshot();
+    let old = before.sheets[0].shape(s.id).unwrap();
+    let b = old.bounds;
+    // Stop the corner short of the heading: crossing it would flip the chassis.
+    for (x, height) in [(b.x + b.w / 2, 6), (b.right(), b.h - 1)] {
+        app.objects(vec![s.id], None);
+        draw_ui(&mut app, &ctx, vec![]);
+        let m = app.view.map.unwrap();
+        drag_between(
+            &mut app,
+            &ctx,
+            m.point(pt(x, b.bottom())),
+            m.point(pt(x, b.y + height)),
+        );
+        let new = app.sheet().shape(s.id).unwrap();
+        assert_eq!(new.bounds, rect(b.x, b.y, b.w, height));
+        assert_eq!(new.heading_bottom, old.heading_bottom);
+        assert_eq!(new.ports, old.ports);
+        assert!(new.depths[0] < old.depths[0]);
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn a_legend_stops_at_its_minimum_without_moving_the_opposite_corner() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    let mut s = Shape::new(Kind::Legend, "凡例", rect(5, 5, 1, 1));
+    s.entries = vec![Entry {
+        description: "VLAN 110  管理".into(),
+        ..Default::default()
+    }];
+    assert!(app.exec(Command::AddShape { shape: s.clone() }));
+    app.objects(vec![s.id], None);
+    let before = app.edit().snapshot();
+    let bounds = app.sheet().shape(s.id).unwrap().bounds;
+    draw_ui(&mut app, &ctx, vec![]);
+    let m = app.view.map.unwrap();
+    let corner = m.point(bounds.origin());
+    let inside = m.point(pt(bounds.x + 2, bounds.y + 1));
+    drag_between(&mut app, &ctx, corner, inside);
+    assert_eq!(app.edit().snapshot(), before);
+    let outside = m.point(pt(bounds.x - 2, bounds.y - 1));
+    drag_between(&mut app, &ctx, corner, outside);
+    let larger = app.sheet().shape(s.id).unwrap().bounds;
+    assert!(larger.w > bounds.w && larger.h > bounds.h);
+    assert_eq!(larger.end(), bounds.end());
+    drag_between(&mut app, &ctx, outside, inside);
+    assert_eq!(app.sheet().shape(s.id).unwrap().bounds, bounds);
+}
+
+#[test]
+fn resizing_a_host_from_the_top_left_keeps_its_contents_and_wire_in_place() {
+    let (mut app, ctx, [_, b, ..]) = wire_fixture();
+    let mut parent = Shape::new(Kind::Device, "ホスト", rect(20, 4, 16, 11));
+    parent.container = true;
+    let mut nic = Shape::new(Kind::Device, "NIC", rect(24, 9, 6, 3));
+    nic.parent = Some(parent.id);
+    let edge = nic.anchor_at(pt(26, 12));
+    let link = Link::new(edge.clone(), b);
+    let id = parent.id;
+    assert!(app.batch(vec![
+        Command::AddShape { shape: parent },
+        Command::AddShape { shape: nic.clone() },
+        Command::AddLink { link }
+    ]));
+    let old = app.edit().snapshot();
+    let child = app.sheet().shape(nic.id).unwrap().clone();
+    let point = app.sheet().resolve(&edge).unwrap();
+    for to in [pt(18, 2), pt(28, 11)] {
+        app.objects(vec![id], None);
+        draw_ui(&mut app, &ctx, vec![]);
+        let m = app.view.map.unwrap();
+        let corner = m.point(pt(20, 4));
+        drag_between(&mut app, &ctx, corner, m.point(to));
+        let host = app.sheet().shape(id).unwrap();
+        assert_ne!(host.bounds, old.sheets[0].shape(id).unwrap().bounds);
+        assert_eq!(host.bounds.end(), pt(36, 15));
+        assert!(host.content_area().covers(child.bounds.origin()));
+        assert_eq!(app.sheet().shape(nic.id).unwrap(), &child);
+        assert_eq!(app.sheet().links.len(), 1);
+        assert_eq!(app.sheet().resolve(&edge).unwrap(), point);
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), old);
+    }
+}
+
+#[test]
 fn logical_palette_registers_a_draft_without_losing_the_first_end_or_changing_existing_lines() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);
     let doc = app.edit().snapshot();
     click_label(&mut app, &ctx, "NWを定義", left_diagram);
-    assert!(matches!(&app.dialog,Some(Dialog::Preset(p,true)) if p.category==Category::Network));
+    assert_eq!(network_rows(&app)[0].category, Category::Network);
     click_label(&mut app, &ctx, "キャンセル", |p| p.x > 350.);
     assert_eq!(app.tool, Tool::Select);
     click_label(&mut app, &ctx, "線を引く", left_diagram);
@@ -5645,9 +6155,7 @@ fn logical_palette_registers_a_draft_without_losing_the_first_end_or_changing_ex
     click(&mut app, &ctx, from);
     for ok in [false, true] {
         click_label(&mut app, &ctx, "NWを定義", left_diagram);
-        let Some(Dialog::Preset(p, true)) = &app.dialog else {
-            panic!()
-        };
+        let p = &network_rows(&app)[0];
         assert_eq!(p.attrs["vlan"], "791");
         assert_eq!(p.style.stroke.as_deref(), Some("#7741BD"));
         assert_eq!(p.style.dashed, Some(false));
@@ -5671,6 +6179,41 @@ fn logical_palette_registers_a_draft_without_losing_the_first_end_or_changing_ex
     assert_eq!(l.display_style(app.edit().doc()).dashed, Some(false));
     assert_eq!(l.style.dashed, None);
     assert_eq!(l.end, b);
+}
+
+#[test]
+fn logical_wires_start_solid_and_quick_styles_match_the_preview_and_the_wire() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    for (label, dashed, width) in [
+        (None, false, 2),
+        (Some("太線"), false, 4),
+        (Some("破線"), true, 2),
+        (Some("太線"), false, 4),
+        (Some("実線"), false, 2),
+    ] {
+        if !app.tab_wire_active() {
+            click_label(&mut app, &ctx, "線を引く", left_diagram);
+        }
+        if let Some(label) = label {
+            click_label(&mut app, &ctx, label, left_diagram);
+        }
+        let preview = app.lib.wire.preview(None, false);
+        assert_eq!(
+            (preview.dashed, preview.width),
+            (Some(dashed), Some(width)),
+            "{label:?}"
+        );
+        let (from, to) = wire_points(&app, &a, &b);
+        click(&mut app, &ctx, from);
+        click(&mut app, &ctx, to);
+        let link = app.sheet().links.last().unwrap();
+        let style = link.display_style(app.edit().doc());
+        assert_eq!((style.dashed, style.width), (preview.dashed, preview.width));
+        assert_eq!(link.relation, Relation::Network);
+        assert!(!link.is_trunk());
+    }
+    assert_eq!(app.sheet().links.len(), 5);
 }
 
 #[test]
@@ -6027,9 +6570,10 @@ fn shift_select_and_drag_a_frame_without_moving_either_wire_or_device() {
         m.hit(app.sheet(), &scene, &[mark], m.point(center)),
         canvas::Hit::Cell
     ));
-    // The pointer can fall just outside a one-pixel dashed outline.
-    let edge = m.point(pt(app.sheet().shape(mark).unwrap().bounds.x, center.y));
-    let from = edge - eg::vec2(3., 0.);
+    // Drag the outline between handles, just outside the dashed stroke.
+    let frame = app.sheet().shape(mark).unwrap().bounds;
+    let edge = m.point(pt(frame.x + 2, frame.y));
+    let from = edge - eg::vec2(0., 3.);
     let to = from + eg::vec2(m.step() * 2., 0.);
     let before = app.edit().snapshot();
     wire_button(&mut app, &ctx, from, true);

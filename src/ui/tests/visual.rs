@@ -44,14 +44,14 @@ fn visual_states_at_window_sizes() {
             let file = control(&out, "ファイル", |p| p.y < 52.);
             let legend = control(&out, "凡例を挿入", |p| p.y < 52.);
             let options = control(&out, "オプション", |p| p.y < 52.);
-            let templates = control(&out, "構成テンプレート", |p| p.y < 52.);
+            let definitions = control(&out, "NW定義", |p| p.y < 52.);
             assert!(
                 file.x < p.x
                     && p.x < options.x
-                    && options.x + 90. < templates.x
-                    && templates.x + 94. < legend.x
+                    && options.x + 90. < definitions.x
+                    && definitions.x + 94. < legend.x
                     && legend.x + 47. <= w,
-                "{size:?} {label} {file:?} {templates:?} {legend:?}"
+                "{size:?} {label} {file:?} {definitions:?} {legend:?}"
             );
             paint(&mut app, vec![eg::Event::PointerMoved(p), pointer(p, true)]);
             paint(&mut app, vec![pointer(p, false)]);
@@ -633,7 +633,7 @@ fn pressing_toolbar_tabs_and_wiring_rows_is_visible_before_release() {
     install(&ctx);
     let mut app = App::default();
     app.prefs.mode = Mode::Physical;
-    for (label, bar) in [("汎用機器", true), ("汎用", true), ("10GbE", false)] {
+    for (label, bar) in [("線を引く", true), ("汎用", true), ("10GbE", false)] {
         let p = label_position(&mut app, &ctx, label, |p| {
             if bar { p.y < 95. } else { p.x < 265. }
         });
@@ -724,11 +724,11 @@ fn compact_window_does_not_replace_the_normal_pane_widths() {
     let mut app = App::default();
     let ctx = Context::default();
     install(&ctx);
-    app.prefs.mode = Mode::Logical;
-    app.lib.parts = Parts::Templates;
+    app.switch_mode(&ctx, Mode::Table);
+    app.lib.templates = TemplateGroup::Diagram(parts::DiagramUse::Logical);
     let mut original = None;
     for size in [vec2(1440., 900.), vec2(900., 600.), vec2(1440., 900.)] {
-        for _ in 0..4 {
+        for _ in 0..8 {
             draw_ui_size(&mut app, &ctx, size, vec![]);
         }
         let out = draw_ui_size(&mut app, &ctx, size, vec![]);
@@ -766,7 +766,7 @@ fn palette_sections_collapse_as_units_and_header_tools_keep_the_current_diagram(
     };
     for name in [
         "基本図形",
-        "配線を引く",
+        "物理配線",
         "ブレークアウト配線…",
         "機器を置く",
         "スイッチ",
@@ -776,7 +776,7 @@ fn palette_sections_collapse_as_units_and_header_tools_keep_the_current_diagram(
     click_label(&mut app, &ctx, "機器を置く", left);
     assert!(!shown(&mut app, "スイッチ"));
     assert!(shown(&mut app, "ブレークアウト配線…"));
-    click_label(&mut app, &ctx, "配線を引く", left);
+    click_label(&mut app, &ctx, "物理配線", left);
     assert!(!shown(&mut app, "10GbE") && !shown(&mut app, "ブレークアウト配線…"));
     click_label(&mut app, &ctx, "機器を置く", left);
     assert!(shown(&mut app, "スイッチ"));
@@ -872,7 +872,7 @@ fn long_document_titles_leave_room_for_every_header_action() {
             }
             let out = draw_ui_size(&mut app, &ctx, size, vec![]);
             let x = |label| control(&out, label, |p| p.y < 52.).x;
-            let gap = x("構成テンプレート") - x("論理構成図");
+            let gap = x("NW定義") - x("論理構成図");
             let right = w - x("凡例を挿入");
             if gap < 110. || right < 40. {
                 problems.push((readonly, w, gap, right));
@@ -1171,7 +1171,7 @@ fn shared_ribbon_actions_do_not_move_when_switching_tabs() {
                 "文字",
                 "凡例を挿入",
                 "コンポーネント一覧",
-                "構成テンプレート",
+                "NW定義",
             ]
             .map(|name| control(&out, name, |p| p.y < 95.));
             assert!(at[..5].windows(2).all(|p| p[0].x < p[1].x));
@@ -1521,7 +1521,6 @@ fn home_reuses_tools_and_leaves_row_operations_in_the_context_menu() {
     install(&ctx);
     let mut app = App::default();
     app.switch_mode(&ctx, Mode::Table);
-    app.prefs.used(Tool::Draw(Kind::Ellipse));
     app.prefs.favorites.push("shape/Rectangle".into());
     let at = pt(3, 4);
     app.cell(at, false);
@@ -1530,7 +1529,13 @@ fn home_reuses_tools_and_leaves_row_operations_in_the_context_menu() {
         draw_ui(&mut app, &ctx, vec![]);
     }
     let out = draw_ui(&mut app, &ctx, vec![]);
-    for label in ["基本図形", "お気に入り", "最近使ったもの", "矩形", "楕円"] {
+    for label in [
+        "基本図形",
+        "お気に入り",
+        "構成テンプレート",
+        "矩形",
+        "物理構成図",
+    ] {
         control(&out, label, |p| p.x < 300.);
     }
     assert!(!out.shapes.iter().any(|s|
@@ -1687,4 +1692,54 @@ fn grabbing_a_large_circle_on_a_device_moves_the_end_not_the_segment() {
             canvas::Hit::End(id, true)
         );
     }
+}
+#[test]
+fn at_minimum_size_the_last_network_row_stays_visible_and_the_header_and_submit_are_reachable() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    let paint = |app: &mut App, events| draw_ui_size(app, &ctx, vec2(900., 600.), events);
+    let click = |app: &mut App, pos| {
+        paint(app, vec![eg::Event::PointerMoved(pos), pointer(pos, true)]);
+        paint(app, vec![pointer(pos, false)]);
+    };
+    app.new_networks(&ctx);
+    let before = app.edit().snapshot();
+    let mut fields = None;
+    for i in 0..12 {
+        for _ in 0..18 {
+            paint(&mut app, vec![]);
+        }
+        let vlan = format!("{}", 130 + i);
+        paint(&mut app, vec![eg::Event::Text(vlan.clone())]);
+        let out = paint(&mut app, vec![]);
+        let title = control(&out, "VLAN ID", |p| p.x > 40.);
+        let add = control(&out, "＋ 行を追加", |_| true);
+        let last = control(&out, &vlan, |p| {
+            p.x > 40. && p.x < 230. && p.y > title.y && p.y < add.y
+        });
+        let labels = ["VLAN ID", "用途", "サブネット", "線の色", "線種"]
+            .map(|l| control(&out, l, |p| p.x > 40.).x);
+        assert_eq!(*fields.get_or_insert(labels), labels, "{i}");
+        assert!(last.y > title.y + 15. && last.y < add.y - 12.);
+        let submit = control(
+            &out,
+            &if i == 0 {
+                "登録".to_owned()
+            } else {
+                format!("{}件を登録", i + 1)
+            },
+            |_| true,
+        );
+        assert!(submit.x < 865. && submit.y < 595.);
+        if i == 11 {
+            click(&mut app, submit);
+        } else {
+            click(&mut app, add);
+        }
+    }
+    assert!(app.dialog.is_none());
+    assert_eq!(app.edit().doc().presets.len(), before.presets.len() + 12);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
 }

@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 136;
+const CAMPUS: usize = 141;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -153,7 +153,7 @@ impl Capture {
 
     /// One vertical trunk with ten nonconsecutive VLAN IDs. Only two
     /// networks have their gateway on the local L3 switch.
-    fn trunk_example(&mut self) {
+    fn trunk_example(&mut self, ctx: &Context) {
         let app = &mut self.app;
         *app = App::default();
         app.prefs.mode = Mode::Logical;
@@ -349,7 +349,7 @@ impl Capture {
         } else if self.step == 121 {
             app.cell(pt(1, 1), false);
             app.start_connection(networks[5]);
-            app.new_preset(false);
+            app.new_networks(ctx);
         }
     }
     fn campus(&mut self, labeled: bool) {
@@ -469,7 +469,8 @@ impl eframe::App for Capture {
                 100 => ("オプション", 0.),
                 101 => ("罫線", 0.),
                 102 | 105 => ("凡例を挿入", 0.),
-                103 => ("線の色", 67.),
+                // The narrow palette puts the color swatch just before the three styles.
+                103 => ("実線", -48.),
                 108 => ("VLAN ID", 174.),
                 109 => ("用途", 136.),
                 111 => ("VLAN 100", 0.),
@@ -515,6 +516,9 @@ impl eframe::App for Capture {
             18
         };
         if self.frame == goal {
+            if self.step == 103 {
+                assert!(eg::Popup::is_any_open(ctx), "line color menu");
+            }
             if self.step >= CAMPUS {
                 self.report(ctx);
                 self.gaps.clear();
@@ -777,16 +781,16 @@ impl eframe::App for Capture {
                     ctx.set_zoom_factor(1.);
                     self.app = App::default();
                     self.app.ws = Workspace::from_example("network").unwrap();
-                    self.app.prefs.mode = Mode::Physical;
-                    self.app.lib.parts = Parts::Templates;
+                    self.app.prefs.mode = Mode::Table;
+                    self.app.lib.templates = TemplateGroup::Diagram(parts::DiagramUse::Physical);
                     self.app.view.fit = true;
                     let id = self.app.sheet().shapes[0].id;
                     self.app.objects(vec![id], None);
                 }
                 26 => {
                     self.app = App::default();
-                    self.app.prefs.mode = Mode::Physical;
-                    self.app.lib.parts = Parts::Templates;
+                    self.app.prefs.mode = Mode::Table;
+                    self.app.lib.templates = TemplateGroup::Diagram(parts::DiagramUse::Physical);
                     let id = self
                         .app
                         .catalog
@@ -808,14 +812,15 @@ impl eframe::App for Capture {
                     self.app.view.fit = true;
                 }
                 27 => {
-                    self.app.lib.parts = Parts::Product("NetApp ONTAP");
+                    self.app.switch_mode(ctx, Mode::Table);
+                    self.app.lib.templates = TemplateGroup::Product("NetApp ONTAP");
                     ctx.set_zoom_factor(1.5);
                 }
                 28 => {
                     ctx.set_zoom_factor(1.);
                     self.app = App::default();
-                    self.app.prefs.mode = Mode::Logical;
-                    self.app.lib.parts = Parts::Templates;
+                    self.app.prefs.mode = Mode::Table;
+                    self.app.lib.templates = TemplateGroup::Diagram(parts::DiagramUse::Logical);
                     let id = self
                         .app
                         .catalog
@@ -1011,7 +1016,6 @@ impl eframe::App for Capture {
                     self.app = App::default();
                     self.app.ws = Workspace::from_example(key).unwrap();
                     self.app.prefs.mode = sample::example_info(key).unwrap().usage.into();
-                    self.app.lib.parts = Parts::Templates;
                     let sheet = self.app.sheet();
                     let id = match self.step {
                         57 => sheet.links[0].id,
@@ -1184,7 +1188,8 @@ impl eframe::App for Capture {
                     shape.heading_bottom = true;
                     assert!(self.app.exec(Command::UpdateShape { shape }));
                     self.app.objects(vec![id], None);
-                    self.app.change_parts(Parts::Product("VMware vSphere"));
+                    self.app.switch_mode(ctx, Mode::Table);
+                    self.app.lib.templates = TemplateGroup::Product("VMware vSphere");
                     self.app.view.fit = true;
                 }
                 80 | 81 => {
@@ -1303,8 +1308,8 @@ impl eframe::App for Capture {
                 92 => {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
                     self.app = App::default();
-                    self.app.prefs.mode = Mode::Logical;
-                    self.app.lib.parts = Parts::Templates;
+                    self.app.prefs.mode = Mode::Table;
+                    self.app.lib.templates = TemplateGroup::Diagram(parts::DiagramUse::Logical);
                     let id = self
                         .app
                         .catalog
@@ -1472,7 +1477,7 @@ impl eframe::App for Capture {
                     } else {
                         vec2(1440., 900.)
                     }));
-                    self.trunk_example();
+                    self.trunk_example(ctx);
                 }
                 128..=130 => {
                     self.app = App::default();
@@ -1515,6 +1520,57 @@ impl eframe::App for Capture {
                     } else {
                         self.app.cell(pt(1, 1), false);
                         self.app.cell(pt(5, 4), true);
+                    }
+                }
+                136..=140 => {
+                    self.pointer = None;
+                    let small = self.step == 139 || self.step == 140;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if small {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    if self.step == 136 {
+                        self.app = App::default();
+                        self.app.switch_mode(ctx, Mode::Table);
+                        self.app.lib.templates =
+                            TemplateGroup::Diagram(parts::DiagramUse::Physical);
+                        let part = self
+                            .app
+                            .catalog
+                            .generic()
+                            .iter()
+                            .find(|p| p.name() == "冗長ネットワーク")
+                            .unwrap()
+                            .id();
+                        self.app.place_part(part, pt(3, 3), None);
+                        self.app.view.fit = true;
+                    } else {
+                        self.management_networks();
+                    }
+                    if self.step == 137 || self.step == 140 {
+                        self.app.use_tool(Tool::Link(PathMode::Orthogonal));
+                        self.app.lib.wire.style.width = Some(4);
+                    } else if matches!(self.step, 138 | 139) {
+                        self.app.new_networks(ctx);
+                        let Some(Dialog::Networks(rows)) = &mut self.app.dialog else {
+                            unreachable!()
+                        };
+                        rows.clear();
+                        for (name, number, color, width, dashed) in [
+                            ("業務", 110, "#2563EB", 2, false),
+                            ("バックアップ", 120, "#7741BD", 2, true),
+                            ("ストレージ", 130, "#087D86", 4, false),
+                        ] {
+                            let mut row = dialogs::network_table::blank();
+                            row.name = name.into();
+                            row.attrs.insert("vlan".into(), number.to_string());
+                            row.attrs
+                                .insert("subnet".into(), format!("10.10.{number}.0/24"));
+                            row.style = render::stroke(color, width);
+                            row.style.dashed = Some(dashed);
+                            rows.push(row);
+                        }
                     }
                 }
                 COMPOSITE => {

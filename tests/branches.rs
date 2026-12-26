@@ -774,10 +774,17 @@ fn choosing_a_stroke_is_independent_from_inheriting_the_lan_and_its_addresses() 
     lan.style.stroke = Some("#7741BD".into());
     lan.style.width = Some(9);
     e.apply(&[AddShape { shape: lan.clone() }]).unwrap();
-    for (x, stroke) in [(3, None), (9, Some("#CC3737"))] {
+    for (x, stroke, width, dashed) in [
+        (3, None, None, None),
+        (9, Some("#CC3737"), None, None),
+        (14, None, Some(4), Some(false)),
+        (18, Some("#CC3737"), Some(2), Some(true)),
+    ] {
         let mut link = Link::new(lan.anchor_at(pt(x, 3)), Endpoint::free(x, 14));
         link.relation = Relation::Network;
         link.style.stroke = stroke.map(str::to_owned);
+        link.style.width = width;
+        link.style.dashed = dashed;
         e.apply(&[AddLink { link }]).unwrap();
         let branch = e.sheet().links.last().unwrap();
         assert_eq!(branch.preset, lan.preset);
@@ -786,14 +793,16 @@ fn choosing_a_stroke_is_independent_from_inheriting_the_lan_and_its_addresses() 
             branch.style.stroke.as_deref(),
             Some(stroke.unwrap_or("#7741BD"))
         );
-        assert_eq!(branch.style.width, None);
+        assert_eq!((branch.style.width, branch.style.dashed), (width, dashed));
     }
     let tap = e.sheet().links[1].tap_at(pt(9, 7)).unwrap();
     let mut extra = Link::new(tap, Endpoint::free(13, 7));
     extra.relation = Relation::Network;
+    extra.style.width = Some(4);
     e.apply(&[AddLink { link: extra }]).unwrap();
     let branch = e.sheet().links.last().unwrap();
     assert_eq!(branch.preset, lan.preset);
     assert_eq!(branch.style.stroke.as_deref(), Some("#CC3737"));
+    assert_eq!(branch.style.width, Some(4));
     assert_eq!(branch.attrs, lan.attrs);
 }

@@ -222,6 +222,16 @@ pub(in crate::ui) fn text_input(
 /// Apply palette input immediately, except for unconfirmed IME text.
 /// A click on the drawing must not turn a phonetic reading into a label.
 pub(in crate::ui) fn live_input(ui: &mut Ui, id: eg::Id, base: &str, width: f32) -> Option<String> {
+    live_field(ui, id, base, width, "任意").1
+}
+
+pub(in crate::ui) fn live_field(
+    ui: &mut Ui,
+    id: eg::Id,
+    base: &str,
+    width: f32,
+    hint: &str,
+) -> (eg::Response, Option<String>) {
     let focused = ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id));
     let mut draft = ui
         .data_mut(|data| data.remove_temp::<Draft>(id))
@@ -244,15 +254,15 @@ pub(in crate::ui) fn live_input(ui: &mut Ui, id: eg::Id, base: &str, width: f32)
             eg::TextEdit::singleline(&mut draft.value)
                 .id(id)
                 .margin(eg::Margin::symmetric(5, 5))
-                .hint_text("任意"),
+                .hint_text(hint),
         )
     });
     if draft.composing {
         hold_ime_focus(&response, preedit);
         ui.data_mut(|data| data.insert_temp(id, draft));
-        None
+        (response, None)
     } else {
-        (draft.value != base).then_some(draft.value)
+        (response, (draft.value != base).then_some(draft.value))
     }
 }
 
@@ -715,13 +725,15 @@ pub(in crate::ui) fn color_button(ui: &mut Ui, base: &str, transparent: bool) ->
     if base == "none" {
         p.line_segment([swatch.left_bottom(), swatch.right_top()], (1., DANGER));
     }
-    p.text(
-        r.left_center() + vec2(31., 0.),
-        eg::Align2::LEFT_CENTER,
-        text,
-        eg::FontId::proportional(12.),
-        INK,
-    );
+    if r.width() >= 112. {
+        p.text(
+            r.left_center() + vec2(31., 0.),
+            eg::Align2::LEFT_CENTER,
+            text,
+            eg::FontId::proportional(12.),
+            INK,
+        );
+    }
     glyph(p, Mark::Down, r.right_center() - vec2(13., 0.), 12., MUTED);
     eg::Popup::menu(&response).show(|ui| {
         change = menus::colors(ui, base, transparent);
