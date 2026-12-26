@@ -99,6 +99,71 @@ fn excel_connectors_use_only_real_sites_of_the_target_geometry() {
 }
 
 #[test]
+fn excel_attaches_diagonal_wires_at_the_outline_in_both_directions() {
+    let mut e = Editor::new();
+    let triangle = |x, y| {
+        let mut shape = Shape::new(Kind::AutoShape, "", rect(x, y, 10, 10));
+        shape.auto_shape = Some(AutoShape::Triangle);
+        shape
+    };
+    let a = triangle(4, 4);
+    let b = triangle(24, 14);
+    let start = a.anchor_at(pt(14, 9));
+    let end = b.anchor_at(pt(24, 19));
+    e.apply(&[AddShape { shape: a }, AddShape { shape: b }])
+        .unwrap();
+    for (from, to) in [(start.clone(), end.clone()), (end, start)] {
+        let mut link = Link::new(from, to);
+        link.mode = PathMode::Straight;
+        e.apply(&[AddLink { link }]).unwrap();
+    }
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut zip, "xl/drawings/drawing1.xml");
+    let doc = roxmltree::Document::parse(&xml).unwrap();
+    let mut sites = Vec::new();
+    for connector in doc.descendants().filter(|n| n.has_tag_name("cxnSp")) {
+        let find = |tag: &str| connector.descendants().find(|n| n.has_tag_name(tag));
+        for tag in ["stCxn", "endCxn"] {
+            let Some(site) = find(tag) else { continue };
+            let x = find("off")
+                .unwrap()
+                .attribute("x")
+                .unwrap()
+                .parse::<i64>()
+                .unwrap();
+            let width = find("ext")
+                .unwrap()
+                .attribute("cx")
+                .unwrap()
+                .parse::<i64>()
+                .unwrap();
+            let reversed = find("xfrm").unwrap().attribute("flipH") == Some("1");
+            let at_right = (tag == "endCxn") != reversed;
+            let tip = if at_right { x + width } else { x };
+            // Triangle sides meet the wire at x=11.5 and x=26.5 cells.
+            let index = site.attribute("idx").unwrap();
+            let expected = match index {
+                "5" => 23,
+                "1" => 53,
+                _ => panic!("unexpected triangle site {index}"),
+            };
+            assert_eq!(tip * 2, expected * 228_600);
+            sites.push((tag, index));
+        }
+    }
+    sites.sort();
+    assert_eq!(
+        sites,
+        [
+            ("endCxn", "1"),
+            ("endCxn", "5"),
+            ("stCxn", "1"),
+            ("stCxn", "5")
+        ]
+    );
+}
+
+#[test]
 fn unrelated_shapes_can_go_behind_and_in_front_of_an_assembly() {
     let mut e = Editor::new();
     let mut host = Shape::new(Kind::Device, "ESXi-01", rect(2, 2, 20, 20));

@@ -269,17 +269,6 @@ pub(super) fn write(
     );
     let sites = Sites::new(&scene.items, sheet);
     let mut pictures = Pictures::default();
-    let links: HashMap<_, _> = sheet.links.iter().map(|l| (l.id, l)).collect();
-    // The renderer emits one segment per pair of points, starting at
-    // each physical port and ending at the breakout junction.
-    let mut branches = HashMap::new();
-    for cable in &sheet.breakouts {
-        let mut index = 0;
-        for leg in cable.ends() {
-            branches.insert((cable.id, index), &leg.end);
-            index += leg.route.points.len() - 1;
-        }
-    }
     let mut id = 1;
     let mut stack = Vec::<Frame>::new();
     for item in &scene.items {
@@ -325,15 +314,11 @@ pub(super) fn write(
             match p.geom {
                 Geometry::Line { a, b } => {
                     write!(out, "<xdr:cxnSp><xdr:nvCxnSpPr>{nv}<xdr:cNvCxnSpPr>").unwrap();
-                    if let Some(link) = links.get(&item.id) {
-                        if i == 0 {
-                            sites.endpoint(&mut out, "stCxn", &link.start);
+                    // An outline stem may be the real first or last segment.
+                    for (tag, attachment) in ["stCxn", "endCxn"].into_iter().zip(&p.attachments) {
+                        if let Some(endpoint) = attachment {
+                            sites.endpoint(&mut out, tag, endpoint);
                         }
-                        if i + 2 == link.route.points.len() {
-                            sites.endpoint(&mut out, "endCxn", &link.end);
-                        }
-                    } else if let Some(endpoint) = branches.get(&(item.id, i)) {
-                        sites.endpoint(&mut out, "stCxn", endpoint);
                     }
                     out.push_str("</xdr:cNvCxnSpPr></xdr:nvCxnSpPr><xdr:spPr>");
                     let flip = format!(

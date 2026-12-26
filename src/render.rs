@@ -127,7 +127,8 @@ pub struct Primitive {
     pub style: Style,
     pub name: String,
     pub port: Option<Id>,
-    inset_circle: [bool; 2],
+    /// Device or port touched by each visible end of this segment.
+    pub(crate) attachments: [Option<Box<Endpoint>>; 2],
 }
 impl Primitive {
     pub fn new(name: &str, geom: Geometry, frame: Frame, style: Style) -> Self {
@@ -137,7 +138,7 @@ impl Primitive {
             frame,
             style,
             port: None,
-            inset_circle: [false; 2],
+            attachments: [None, None],
         }
     }
     /// A round end at a device should touch its face, without losing
@@ -153,7 +154,7 @@ impl Primitive {
             return None;
         }
         let (at, from) = if start { (a, b) } else { (b, a) };
-        if !self.inset_circle[index] || at == from {
+        if self.attachments[index].is_none() || at == from {
             return Some(at);
         }
         let (dx, dy) = (from.0 - at.0, from.1 - at.1);
@@ -228,6 +229,12 @@ impl Item {
         self.parts.push(p);
     }
     fn finish_endpoint(&mut self, sheet: &Sheet, e: &Endpoint, index: usize, start: bool) {
+        let tip = usize::from(!start);
+        if e.owner().is_some()
+            && let Some(part) = self.parts.get_mut(index)
+        {
+            part.attachments[tip] = Some(Box::new(e.clone()));
+        }
         if let Endpoint::Anchor {
             shape,
             side,
@@ -256,6 +263,7 @@ impl Item {
             } else {
                 let (from, to) = if start { (point, at) } else { (at, point) };
                 let mut stem = Primitive::line("接続部", from, to, &part.style);
+                stem.attachments[tip] = part.attachments[tip].take();
                 if start {
                     stem.style.start_marker = part.style.start_marker.take();
                 } else {
@@ -438,9 +446,6 @@ fn wire_item(sheet: &Sheet, doc: &Document, l: &Link) -> Item {
     let mut item = shapes::link(doc, l);
     item.finish_endpoint(sheet, &l.start, 0, true);
     item.finish_endpoint(sheet, &l.end, l.route.points.len().saturating_sub(2), false);
-    for part in &mut item.parts {
-        part.inset_circle = [l.start.owner().is_some(), l.end.owner().is_some()];
-    }
     item
 }
 fn breakout_item(sheet: &Sheet, doc: &Document, b: &Breakout) -> Item {
