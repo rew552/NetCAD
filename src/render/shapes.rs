@@ -13,6 +13,21 @@ pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> 
     let base = doc.entry_style(entry);
     let (x, y) = r.mid();
     let name = "凡例見本";
+    let network = entry
+        .preset
+        .and_then(|id| doc.preset(id).ok())
+        .is_some_and(|p| p.category == Category::Network)
+        || matches!(
+            entry.sample,
+            Some(LegendSample::Link {
+                relation: Relation::Network
+            })
+        ) && ["network", "vlan", "subnet"].iter().any(|key| {
+            entry
+                .attrs
+                .get(*key)
+                .is_some_and(|value| !value.trim().is_empty())
+        });
     match &entry.sample {
         Some(LegendSample::Breakout { output }) => {
             let (incoming, outgoing) = cable_styles(&base, output);
@@ -41,12 +56,7 @@ pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> 
             r,
             stroke(EDGE, 1).with(&base),
         )],
-        None | Some(LegendSample::Link { .. })
-            if entry
-                .preset
-                .and_then(|id| doc.preset(id).ok())
-                .is_some_and(|p| p.category == Category::Network) =>
-        {
+        None | Some(LegendSample::Link { .. }) if network => {
             let c = base
                 .stroke
                 .as_deref()

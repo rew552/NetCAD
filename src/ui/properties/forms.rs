@@ -680,46 +680,46 @@ pub(in crate::ui) fn side_select(ui: &mut Ui, id: impl std::hash::Hash, side: &m
         });
     before != *side
 }
-pub(in crate::ui) fn color_field(
-    ui: &mut Ui,
-    name: &str,
-    base: &str,
-    transparent: bool,
-) -> Option<String> {
-    let mut change = None;
+fn color_field(ui: &mut Ui, name: &str, base: &str, transparent: bool) -> Option<String> {
     ui.horizontal(|ui| {
         ui.add_sized(
             [56., 24.],
             eg::Label::new(subtle(name)).halign(eg::Align::Min),
         );
-        let text = if base == "none" { "なし" } else { base };
-        let (r, response) = ui.allocate_exact_size(
-            vec2(ui.available_width().min(154.), 27.),
-            eg::Sense::click(),
-        );
-        let border = if response.hovered() { ACCENT } else { LINE };
-        let p = ui.painter();
-        p.rect_stroke(r, 5., (1., border), eg::StrokeKind::Inside);
-        let swatch = eg::Rect::from_center_size(r.left_center() + vec2(16., 0.), Vec2::splat(15.));
-        p.rect(swatch, 3., rgb(base), (1., LINE), eg::StrokeKind::Middle);
-        if base == "none" {
-            p.line_segment([swatch.left_bottom(), swatch.right_top()], (1., DANGER));
+        color_button(ui, base, transparent)
+    })
+    .inner
+}
+pub(in crate::ui) fn color_button(ui: &mut Ui, base: &str, transparent: bool) -> Option<String> {
+    let mut change = None;
+    let text = if base == "none" { "なし" } else { base };
+    let (r, response) = ui.allocate_exact_size(
+        vec2(ui.available_width().min(154.), 27.),
+        eg::Sense::click(),
+    );
+    let border = if response.hovered() { ACCENT } else { LINE };
+    let p = ui.painter();
+    p.rect_stroke(r, 5., (1., border), eg::StrokeKind::Inside);
+    let swatch = eg::Rect::from_center_size(r.left_center() + vec2(16., 0.), Vec2::splat(15.));
+    p.rect(swatch, 3., rgb(base), (1., LINE), eg::StrokeKind::Middle);
+    if base == "none" {
+        p.line_segment([swatch.left_bottom(), swatch.right_top()], (1., DANGER));
+    }
+    p.text(
+        r.left_center() + vec2(31., 0.),
+        eg::Align2::LEFT_CENTER,
+        text,
+        eg::FontId::proportional(12.),
+        INK,
+    );
+    glyph(p, Mark::Down, r.right_center() - vec2(13., 0.), 12., MUTED);
+    eg::Popup::menu(&response).show(|ui| {
+        change = menus::colors(ui, base, transparent);
+        if change.is_some() {
+            ui.close();
         }
-        p.text(
-            r.left_center() + vec2(31., 0.),
-            eg::Align2::LEFT_CENTER,
-            text,
-            eg::FontId::proportional(12.),
-            INK,
-        );
-        glyph(p, Mark::Down, r.right_center() - vec2(13., 0.), 12., MUTED);
-        eg::Popup::menu(&response).show(|ui| {
-            change = menus::colors(ui, base, transparent);
-            if change.is_some() {
-                ui.close();
-            }
-        });
     });
+
     change
 }
 pub(in crate::ui) fn line_fields(ui: &mut Ui, current: &Style, fill: bool) -> Style {

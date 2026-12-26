@@ -2780,3 +2780,67 @@ fn a_wire_only_shows_the_active_layer_in_the_diagram_and_legend() {
         assert_eq!(current.attrs, line.attrs);
     }
 }
+
+#[test]
+fn a_trunk_is_visible_in_both_layers_without_revealing_inactive_fields() {
+    let mut e = Editor::new();
+    let p = numbered_vlan(320);
+    let mut wire = Link::new(Endpoint::free(2, 3), Endpoint::free(31, 3));
+    wire.trunk = vec![p.id];
+    wire.attrs = [
+        ("speed".into(), "25GbE".into()),
+        ("medium".into(), "DAC".into()),
+        ("vlan".into(), "310".into()),
+        ("subnet".into(), "192.0.2.0/24".into()),
+    ]
+    .into();
+    e.apply(&[AddPreset { preset: p }, link(&wire)]).unwrap();
+    for (kind, shown, hidden) in [
+        (Relation::Physical, "DAC", "310"),
+        (Relation::Network, "310", "DAC"),
+    ] {
+        wire.relation = kind;
+        e.apply(&[UpdateLink { link: wire.clone() }]).unwrap();
+        let label = render::link_label(e.doc(), e.sheet().link(wire.id).unwrap());
+        assert!(
+            label.contains("トランク VLAN 320") && label.contains(shown) && !label.contains(hidden),
+            "{label}"
+        );
+        let items = e.doc().legend_candidates(e.sheet(), &[wire.id]);
+        assert_eq!(items.len(), 2);
+        let desc = e.doc().entry_info(&items[0]).0;
+        assert!(desc.contains(shown) && !desc.contains(hidden), "{desc}");
+        assert_eq!(items[1].preset, Some(wire.trunk[0]));
+        assert!(e.doc().entry_info(&items[1]).0.contains("VLAN 320"));
+    }
+}
+
+#[test]
+fn the_same_network_uses_the_same_legend_symbol_before_and_after_registration() {
+    let mut e = Editor::new();
+    let mut wire = Link::new(Endpoint::free(2, 3), Endpoint::free(31, 3));
+    let p = numbered_vlan(310);
+    wire.relation = Relation::Network;
+    wire.attrs = p.attrs.clone();
+    wire.attrs.insert("network".into(), p.name.clone());
+    e.apply(&[link(&wire)]).unwrap();
+    let swatch = |e: &Editor| {
+        let items = e.doc().legend_candidates(e.sheet(), &[wire.id]);
+        assert_eq!(items.len(), 1);
+        render::legend_sample(e.doc(), &items[0], render::frame(0., 0., 46., 12.))
+    };
+    let before = swatch(&e);
+    wire.preset = Some(p.id);
+    wire.attrs.clear();
+    e.apply(&[AddPreset { preset: p }, UpdateLink { link: wire.clone() }])
+        .unwrap();
+    let after = swatch(&e);
+    assert_eq!(before.len(), after.len());
+    for (a, b) in before.iter().zip(&after) {
+        assert_eq!(
+            std::mem::discriminant(&a.geom),
+            std::mem::discriminant(&b.geom)
+        );
+        assert_eq!(a.style, b.style);
+    }
+}

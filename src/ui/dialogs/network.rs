@@ -348,10 +348,13 @@ impl App {
         )));
         let draft = &mut usage.draft;
         let valid = definition_fields(ui, draft, first);
-        let color = draft.style.stroke.as_deref().unwrap_or(render::EDGE);
-        if let Some(color) = forms::color_field(ui, "線の色", color, false) {
-            draft.style.stroke = Some(color);
-        }
+        ui.horizontal(|ui| {
+            ui.add_sized([100., 27.], eg::Label::new("線の色").halign(eg::Align::Min));
+            let color = draft.style.stroke.as_deref().unwrap_or(render::EDGE);
+            if let Some(color) = forms::color_button(ui, color, false) {
+                draft.style.stroke = Some(color);
+            }
+        });
         ui.separator();
         ui.checkbox(
             &mut usage.register,

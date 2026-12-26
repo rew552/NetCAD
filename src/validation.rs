@@ -377,7 +377,7 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
                 r.points
                     .windows(2)
                     .all(|w| w[0].x == w[1].x || w[0].y == w[1].y),
-                "直交経路に斜線があります"
+                "カギ線に斜めの区間があります"
             );
             ensure!(
                 r.unresolved || r.follows_via(),
@@ -385,7 +385,7 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
             );
             ensure!(
                 r.unresolved || r.leaves_outward(start.1, end.1),
-                "直交配線が接続面の外向きに出ていません"
+                "カギ線が接続面から外向きに出ていません"
             );
         } else {
             ensure!(
