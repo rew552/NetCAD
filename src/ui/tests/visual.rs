@@ -1637,3 +1637,50 @@ fn inspector_formats_both_ends_in_place_without_font_or_definition_sections() {
         assert_eq!(get(&app)[0].size, MarkerSize::Medium);
     }
 }
+
+#[test]
+fn grabbing_a_large_circle_on_a_device_moves_the_end_not_the_segment() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    let device = Shape::new(Kind::Device, "Router", rect(2, 2, 8, 4));
+    let mut link = Link::new(
+        Endpoint::Anchor {
+            shape: device.id,
+            side: Side::Right,
+            offset: 2,
+        },
+        Endpoint::free(20, 4),
+    );
+    let id = link.id;
+    link.style.start_marker = Some(LineMarker {
+        kind: MarkerKind::Circle,
+        size: MarkerSize::Large,
+    });
+    link.style.width = Some(6);
+    assert!(app.batch(vec![
+        Command::AddShape { shape: device },
+        Command::AddLink { link }
+    ]));
+    app.objects(vec![id], None);
+    app.prefs.zoom = 1.5;
+    for _ in 0..3 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    let m = app.view.map.unwrap();
+    let scene = app.scene();
+    let item = scene.items.iter().find(|x| x.id == id).unwrap();
+    let (x, y) = item
+        .parts
+        .iter()
+        .find_map(|p| p.circle_center(true))
+        .unwrap();
+    let at = m.xy(x, y);
+    assert!(at.distance(m.point(pt(10, 4))) > 7.);
+    for pos in [at, m.point(pt(10, 4))] {
+        assert_eq!(
+            m.hit(app.sheet(), &scene, &[id], pos),
+            canvas::Hit::End(id, true)
+        );
+    }
+}

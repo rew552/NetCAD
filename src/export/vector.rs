@@ -95,9 +95,12 @@ fn draw(out: &mut String, p: &Primitive, doc: &Document, num: usize) -> Result<(
             )
             .unwrap();
             if a != b {
-                for ((tip, from), marker) in [(a, b), (b, a)].into_iter().zip(s.markers(false)) {
+                for ((start, tip, from), marker) in [(true, a, b), (false, b, a)]
+                    .into_iter()
+                    .zip(s.markers(false))
+                {
                     let length = marker.extent(width);
-                    let (x, y) = *tip;
+                    let (x, y) = p.circle_center(start).unwrap_or(*tip);
                     match marker.kind {
                         MarkerKind::None => {}
                         MarkerKind::Circle => write!(

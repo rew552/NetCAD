@@ -217,7 +217,7 @@ impl Map {
         // Drag a visible handle to reconnect. Click still addresses the underlying port.
         if let Some(id) = selected
             && (sheet.link(id).is_ok() || sheet.cable(id).is_ok())
-            && let Some(hit) = self.handle(sheet, id, pos)
+            && let Some(hit) = self.handle(sheet, scene, id, pos)
         {
             return Some(hit);
         }
@@ -225,9 +225,18 @@ impl Map {
         if sheet.locked(id) {
             return None;
         }
-        self.handle(sheet, id, pos).or(Some(Hit::Segment(id, 0)))
+        self.handle(sheet, scene, id, pos)
+            .or(Some(Hit::Segment(id, 0)))
     }
-    fn handle(self, sheet: &Sheet, id: Id, pos: Pos2) -> Option<Hit> {
+    fn circle_handle(self, item: &render::Item, start: bool) -> Option<(Pos2, f32)> {
+        item.parts.iter().find_map(|part| {
+            let (x, y) = part.circle_center(start)?;
+            let marker = part.style.markers(false)[usize::from(!start)];
+            let radius = marker.extent(part.style.width.unwrap_or(1)) * self.zoom * 0.5;
+            Some((self.xy(x, y), radius))
+        })
+    }
+    fn handle(self, sheet: &Sheet, scene: &Scene, id: Id, pos: Pos2) -> Option<Hit> {
         if sheet.locked(id) {
             return None;
         }
@@ -258,6 +267,21 @@ impl Map {
             }
             if near(*points.last()?) || end_near(&l.end) {
                 return Some(Hit::End(id, false));
+            }
+            if l.style
+                .markers(false)
+                .iter()
+                .any(|m| m.kind == MarkerKind::Circle)
+                && let Some(item) = scene.items.iter().find(|i| i.id == id)
+            {
+                for start in [true, false] {
+                    if self
+                        .circle_handle(item, start)
+                        .is_some_and(|(center, r)| center.distance(pos) <= (r + 2.).max(7.))
+                    {
+                        return Some(Hit::End(id, start));
+                    }
+                }
             }
             for (i, &p) in points
                 .iter()
@@ -291,7 +315,7 @@ impl Map {
     }
     pub fn hit(self, sheet: &Sheet, scene: &Scene, ids: &[Id], pos: Pos2) -> Hit {
         if let [id] = ids
-            && let Some(hit) = self.handle(sheet, *id, pos)
+            && let Some(hit) = self.handle(sheet, scene, *id, pos)
         {
             // A visible group label sits above the underlying segment. Keep
             // bends, endpoints and the transparent part of a loop editable.

@@ -404,6 +404,9 @@ impl App {
                             .and_then(|e| m.endpoint(s, e))
                             .unwrap_or_else(|| m.point(at));
                         if endpoint.is_some() {
+                            let pos = m
+                                .circle_handle(item, i == 0)
+                                .map_or(pos, |(center, _)| center);
                             end_handle(
                                 p,
                                 pos,

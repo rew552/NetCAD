@@ -1522,3 +1522,57 @@ fn plain_shapes_and_arrow_shapes_can_override_either_end_independently() {
     assert_eq!(count(&d, "headEnd"), 2);
     assert_eq!(count(&d, "tailEnd"), 0);
 }
+
+#[test]
+fn circles_touch_device_outlines_without_disappearing_behind_the_device() {
+    let mut edit = Editor::new();
+    let left = Shape::new(Kind::Device, "L", rect(2, 2, 8, 4));
+    let right = Shape::new(Kind::Device, "R", rect(20, 2, 8, 4));
+    let mut wire = Link::new(
+        Endpoint::Anchor {
+            shape: left.id,
+            side: Side::Right,
+            offset: 2,
+        },
+        Endpoint::Anchor {
+            shape: right.id,
+            side: Side::Left,
+            offset: 2,
+        },
+    );
+    let marker = LineMarker {
+        kind: MarkerKind::Circle,
+        size: MarkerSize::Large,
+    };
+    wire.style.start_marker = Some(marker);
+    wire.style.end_marker = Some(marker);
+    let wid = wire.id;
+    edit.apply(&[
+        AddShape { shape: left },
+        AddShape { shape: right },
+        AddLink { link: wire },
+    ])
+    .unwrap();
+    let scene = render(edit.sheet(), edit.doc());
+    let vector = svg(&scene, edit.doc()).unwrap();
+    let d = roxmltree::Document::parse(&vector).unwrap();
+    let circles: Vec<_> = d
+        .descendants()
+        .filter(|n| n.has_tag_name("circle"))
+        .collect();
+    assert_eq!(circles.len(), 2);
+    for (circle, x, side) in [(circles[0], 240., -1.), (circles[1], 480., 1.)] {
+        let attr = |name: &str| circle.attribute(name).unwrap().parse::<f32>().unwrap();
+        assert!((attr("cx") + side * attr("r") - x).abs() < 0.01, "{vector}");
+        assert_eq!(attr("cy"), 96.);
+    }
+    assert_eq!(
+        edit.sheet().link(wid).unwrap().route.points,
+        [pt(10, 4), pt(20, 4)]
+    );
+    let mut z = ZipArchive::new(Cursor::new(xlsx(edit.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut z, "xl/drawings/drawing1.xml");
+    let d = roxmltree::Document::parse(&xml).unwrap();
+    assert_eq!(count(&d, "headEnd"), 1);
+    assert_eq!(count(&d, "tailEnd"), 1);
+}

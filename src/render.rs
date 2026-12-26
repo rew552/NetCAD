@@ -126,6 +126,7 @@ pub struct Primitive {
     pub style: Style,
     pub name: String,
     pub port: Option<Id>,
+    inset_circle: [bool; 2],
 }
 impl Primitive {
     pub fn new(name: &str, geom: Geometry, frame: Frame, style: Style) -> Self {
@@ -135,8 +136,31 @@ impl Primitive {
             frame,
             style,
             port: None,
+            inset_circle: [false; 2],
         }
     }
+    /// A round end at a device should touch its face, without losing
+    /// half of the circle behind the device. Routing, snaps and native
+    /// Excel connectors still use the original connection coordinates.
+    pub fn circle_center(&self, start: bool) -> Option<(f32, f32)> {
+        let Geometry::Line { a, b } = self.geom else {
+            return None;
+        };
+        let index = usize::from(!start);
+        let marker = self.style.markers(false)[index];
+        if marker.kind != MarkerKind::Circle {
+            return None;
+        }
+        let (at, from) = if start { (a, b) } else { (b, a) };
+        if !self.inset_circle[index] || at == from {
+            return Some(at);
+        }
+        let (dx, dy) = (from.0 - at.0, from.1 - at.1);
+        let radius = marker.extent(self.style.width.unwrap_or(1)) * 0.5;
+        let ratio = (radius / dx.hypot(dy)).min(0.5);
+        Some((at.0 + dx * ratio, at.1 + dy * ratio))
+    }
+
     pub fn line(name: &str, a: (f32, f32), b: (f32, f32), style: &Style) -> Self {
         Self::new(
             name,
@@ -245,6 +269,10 @@ impl Item {
         };
         let actual = (x as f32 * U, y as f32 * U);
         let snapped = (x.round() as f32 * U, y.round() as f32 * U);
+        let custom = self
+            .parts
+            .get(index)
+            .is_some_and(|p| p.style.markers(false)[usize::from(!start)].kind != MarkerKind::None);
         if actual != snapped {
             let (a, b) = if start {
                 (actual, snapped)
@@ -258,19 +286,18 @@ impl Item {
                 } else {
                     stem.style.end_marker = part.style.end_marker.take();
                 }
-                if stem
-                    .style
-                    .markers(false)
-                    .iter()
-                    .any(|m| m.kind != MarkerKind::None)
-                {
+                if custom {
                     stem.style.stroke.clone_from(&part.style.stroke);
                     stem.style.width = part.style.width;
                 }
             }
             self.add(stem);
         }
-        self.junction(actual, "#202D40");
+        // A custom tip already marks the branch point. The ordinary
+        // junction disk would hide small circles and cover arrow heads.
+        if !custom {
+            self.junction(actual, "#202D40");
+        }
     }
     fn junction(&mut self, actual: (f32, f32), color: &str) {
         let size = 8.;
@@ -407,6 +434,9 @@ fn wire_item(sheet: &Sheet, doc: &Document, l: &Link) -> Item {
     let mut item = shapes::link(doc, l);
     item.finish_endpoint(sheet, &l.start, 0, true);
     item.finish_endpoint(sheet, &l.end, l.route.points.len().saturating_sub(2), false);
+    for part in &mut item.parts {
+        part.inset_circle = [l.start.owner().is_some(), l.end.owner().is_some()];
+    }
     item
 }
 fn breakout_item(sheet: &Sheet, doc: &Document, b: &Breakout) -> Item {

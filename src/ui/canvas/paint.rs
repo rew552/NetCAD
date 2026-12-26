@@ -143,8 +143,11 @@ pub(in crate::ui) fn primitive(
         Geometry::Line { a, b } => {
             let (a, b) = (map.xy(a.0, a.1), map.xy(b.0, b.1));
             line(p, a, b, stroke, dashed);
-            for ((tip, from), marker) in [(a, b), (b, a)].into_iter().zip(part.style.markers(false))
+            for ((start, tip, from), marker) in [(true, a, b), (false, b, a)]
+                .into_iter()
+                .zip(part.style.markers(false))
             {
+                let tip = part.circle_center(start).map_or(tip, |(x, y)| map.xy(x, y));
                 marker_at(
                     p,
                     tip,
