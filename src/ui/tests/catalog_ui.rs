@@ -1035,7 +1035,7 @@ fn switching_the_next_route_keeps_the_first_click_and_speed() {
     assert_eq!((&link.start, &link.end), (&a, &b));
     assert_eq!(link.preset, preset);
     assert_eq!(link.mode, PathMode::Straight);
-    click_label(&mut app, &ctx, "直交", |p| (52.0..95.).contains(&p.y));
+    click_label(&mut app, &ctx, "カギ線", |p| (52.0..95.).contains(&p.y));
     assert_eq!(app.tool, Tool::Link(PathMode::Orthogonal));
     assert_eq!(app.lib.style, preset);
     assert_eq!(app.sheet().links[0].mode, PathMode::Straight);
@@ -1076,7 +1076,7 @@ fn toolsets_follow_mode_without_editing() {
         ("物理構成図", "配線を引く"),
         ("論理構成図", "論理配線"),
         ("汎用", "アイコンを置く"),
-        ("ホーム", "セルの編集"),
+        ("ホーム", "お気に入り"),
     ] {
         click_label(&mut app, &ctx, mode, |p| p.y < 54.);
         label_position(&mut app, &ctx, section, |p| p.x < 300.);

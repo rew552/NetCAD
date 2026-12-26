@@ -348,7 +348,7 @@ impl App {
             ui.label(subtle("経路"));
             ui.spacing_mut().item_spacing.x = 3.;
             for (mode, mark, label) in [
-                (PathMode::Orthogonal, Mark::Connect, "直交"),
+                (PathMode::Orthogonal, Mark::Connect, "カギ線"),
                 (PathMode::Straight, Mark::Direct, "直線"),
             ] {
                 if button(ui, mark, label, "", mode == l.mode).clicked() && mode != l.mode {

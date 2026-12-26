@@ -14,7 +14,6 @@ pub(super) fn part_symbol(p: &Painter, key: &str, r: eg::Rect, color: Color) {
 
 #[derive(Copy, Clone)]
 pub(super) enum Mark {
-    Menu,
     Templates,
     Image,
     Help,
@@ -200,11 +199,6 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
             for x in [5., 15.] {
                 p.circle_stroke(q(x, 15.), 3. * unit, stroke);
                 wire(if x < 10. { 7. } else { 13. }, 13., 20. - x, 1.);
-            }
-        }
-        Mark::Menu => {
-            for y in [5., 10., 15.] {
-                wire(2., y, 18., y);
             }
         }
         Mark::Templates => {

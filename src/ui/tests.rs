@@ -466,14 +466,12 @@ fn os_close_request_with_unsaved_text_waits_for_a_decision() {
 
 /// Drive actual painted controls instead of duplicating their positions in tests.
 fn open_options(app: &mut App, ctx: &Context) {
-    // The icon-only options menu is immediately left of File.
-    let file = label_position(app, ctx, "ファイル", |p| p.y < 52.);
-    click(app, ctx, file - vec2(50., 0.));
+    click_label(app, ctx, "オプション", |p| p.y < 52.);
 }
 
 fn option_action(app: &mut App, ctx: &Context, label: &str) {
     open_options(app, ctx);
-    click_label(app, ctx, label, |p| p.y > 36. && p.x < 335.);
+    click_label(app, ctx, label, |p| p.y > 36. && p.x > 500.);
 }
 
 fn file_action(app: &mut App, ctx: &Context, action: &str) {
@@ -1262,7 +1260,13 @@ fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
             file_action(&mut app, &ctx, action);
         }
         assert!(!app.quitting);
-        assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "本社");
+        assert_eq!(
+            app.sheet()
+                .cell(pt(0, 0))
+                .unwrap_or_else(|| panic!("missing draft for {action}"))
+                .text,
+            "本社"
+        );
         if matches!(action, "保存" | "別セル") {
             assert_eq!(
                 storage::read(&file).unwrap().0.sheets[0]

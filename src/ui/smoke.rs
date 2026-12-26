@@ -248,7 +248,7 @@ impl eframe::App for Capture {
         if (99..=105).contains(&self.step) && self.frame == 4 && self.step != 104 {
             let (label, offset) = match self.step {
                 99 => ("ファイル", 0.),
-                100 => ("ファイル", -50.),
+                100 => ("オプション", 0.),
                 101 => ("罫線", 0.),
                 102 | 105 => ("凡例を挿入", 0.),
                 103 => ("線の色", 67.),

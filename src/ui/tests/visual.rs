@@ -43,10 +43,12 @@ fn visual_states_at_window_sizes() {
             let p = control(&out, label, |p| p.y < 54.);
             let file = control(&out, "ファイル", |p| p.y < 52.);
             let legend = control(&out, "凡例を挿入", |p| p.y < 52.);
+            let options = control(&out, "オプション", |p| p.y < 52.);
             let templates = control(&out, "構成テンプレート", |p| p.y < 52.);
             assert!(
                 file.x < p.x
-                    && p.x < templates.x
+                    && p.x < options.x
+                    && options.x + 90. < templates.x
                     && templates.x + 94. < legend.x
                     && legend.x + 47. <= w,
                 "{size:?} {label} {file:?} {templates:?} {legend:?}"
@@ -110,7 +112,7 @@ fn toolbar_keeps_search_in_place_and_formatting_out_of_blank_drawings() {
         app.use_tool(Tool::Link(PathMode::Orthogonal));
         let out = draw(&mut app);
         assert_eq!(search(&out), at, "wiring at {w}");
-        control(&out, "直交", row);
+        control(&out, "カギ線", row);
         control(&out, "直線", row);
         app.switch_mode(&ctx, Mode::Table);
         app.cell(pt(0, 0), false);
@@ -1358,11 +1360,37 @@ fn home_row_and_column_menu_targets_the_range_and_never_a_stale_cell() {
     let id = item.id;
     app.exec(Command::AddShape { shape: item });
     app.objects(vec![id], None);
-    click_label(&mut app, &ctx, "列を削除", |p| p.x < 240.);
+    let open = |app: &mut App, at| {
+        for _ in 0..3 {
+            draw_ui(app, &ctx, vec![]);
+        }
+        let pos = app.view.map.unwrap().point(at) + vec2(6., 6.);
+        let button = |pressed| eg::Event::PointerButton {
+            pos,
+            button: eg::PointerButton::Secondary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        draw_ui(app, &ctx, vec![eg::Event::PointerMoved(pos), button(true)]);
+        draw_ui(app, &ctx, vec![button(false)]);
+        draw_ui(app, &ctx, vec![])
+    };
+    let out = open(&mut app, pt(2, 2));
+    assert!(
+        !out.shapes
+            .iter()
+            .any(|s| matches!(&s.shape,eg::Shape::Text(t) if t.galley.text()=="列を削除…"))
+    );
     assert!(app.dialog.is_none());
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Escape, Default::default())],
+    );
     app.cell(pt(2, 5), false);
     app.cell(pt(3, 8), true);
-    click_label(&mut app, &ctx, "列を削除", |p| p.x < 240.);
+    open(&mut app, pt(2, 6));
+    click_label(&mut app, &ctx, "列を削除…", |_| true);
     assert!(matches!(
         app.dialog,
         Some(Dialog::Space(Axis::Column, 2, -2))
@@ -1475,4 +1503,72 @@ fn hovering_the_legend_button_previews_the_sheet_and_keeps_all_rows_for_insertio
     assert_eq!(draft.entries(), before.legend_candidates(app.sheet(), &[]));
     assert_eq!(draft.entries().len(), 8);
     assert_eq!(*before, *app.edit().doc());
+}
+
+#[test]
+fn home_reuses_tools_and_leaves_row_operations_in_the_context_menu() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.switch_mode(&ctx, Mode::Table);
+    app.prefs.used(Tool::Draw(Kind::Ellipse));
+    app.prefs.favorites.push("shape/Rectangle".into());
+    let at = pt(3, 4);
+    app.cell(at, false);
+    app.header = Some(Axis::Row);
+    for _ in 0..3 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    for label in ["基本図形", "お気に入り", "最近使ったもの", "矩形", "楕円"] {
+        control(&out, label, |p| p.x < 300.);
+    }
+    assert!(!out.shapes.iter().any(|s|
+        matches!(&s.shape, eg::Shape::Text(t) if matches!(t.galley.text(),"行と列"|"セルの編集"|"行を挿入"|"行を削除"|"列を挿入"|"列を削除"))));
+    app.cell(at, false);
+    let map = app.view.map.unwrap();
+    let pos = map.point(at) + vec2(10., 10.);
+    let right = |pressed| eg::Event::PointerButton {
+        pos,
+        button: eg::PointerButton::Secondary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![eg::Event::PointerMoved(pos), right(true)],
+    );
+    draw_ui(&mut app, &ctx, vec![right(false)]);
+    for label in ["行を挿入…", "行を削除…", "列を挿入…", "列を削除…"] {
+        label_position(&mut app, &ctx, label, |_| true);
+    }
+}
+
+#[test]
+fn cell_pointer_distinguishes_selecting_filling_and_drawing() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    for mode in [Mode::Table, Mode::Rough, Mode::Physical, Mode::Logical] {
+        app.switch_mode(&ctx, mode);
+        app.cell(pt(3, 4), false);
+        for _ in 0..3 {
+            draw_ui(&mut app, &ctx, vec![]);
+        }
+        let map = app.view.map.unwrap();
+        let cursor = |app: &mut App, p| {
+            draw_ui(app, &ctx, vec![eg::Event::PointerMoved(p)])
+                .platform_output
+                .cursor_icon
+        };
+        let blank = map.zone.center();
+        assert_eq!(cursor(&mut app, blank), eg::CursorIcon::Default);
+        assert_eq!(
+            cursor(&mut app, map.point(pt(4, 5))),
+            eg::CursorIcon::Crosshair
+        );
+        app.use_tool(Tool::Draw(Kind::Rectangle));
+        assert_eq!(cursor(&mut app, blank), eg::CursorIcon::Crosshair);
+    }
 }

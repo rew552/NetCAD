@@ -370,7 +370,9 @@ fn choice_field(
         || (suspended || ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id)))
             && ui.data(|d| d.get_temp::<Finish>(finish_id()).is_some());
     let hold = hold_editor(ui.ctx()) && !leaving;
-    if suspended && !hold && (leaving || ui.memory(|m| m.allows_interaction(ui.layer_id()))) {
+    let resume =
+        suspended && !hold && (leaving || ui.memory(|m| m.allows_interaction(ui.layer_id())));
+    if resume {
         ui.data_mut(|d| d.remove::<bool>(paused));
         ui.memory_mut(|m| m.request_focus(id));
     }
@@ -468,7 +470,9 @@ fn choice_field(
     }
     let escape = !composing && ui.input(|i| i.key_pressed(Key::Escape));
     let finish = (focused || response.lost_focus() || suspended) && (save.is_some() || leaving)
-        || response.lost_focus() && !escape;
+        // Opening File can dismiss Options and move focus away in the
+        // same frame. Treat a failed resume like a normal click outside.
+        || (response.lost_focus() || resume && !response.has_focus()) && !escape;
     if finish {
         let draft = (composing || value != base).then(|| {
             (

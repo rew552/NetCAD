@@ -117,10 +117,10 @@ impl App {
                 Tool::Select if self.fill_at(m, pos).is_some() => {
                     r.clone()
                         .on_hover_text("下または右へドラッグして範囲を繰り返す");
-                    CursorIcon::ResizeNwSe
+                    CursorIcon::Crosshair
                 }
                 Tool::Select => match self.hit(m, scene, pos) {
-                    Hit::Cell => CursorIcon::Crosshair,
+                    Hit::Cell => CursorIcon::Default,
                     hit if self.drag_connection(m, hit, pos, mods).is_some() => {
                         if self.view.drag.is_none() {
                             r.clone().on_hover_text(if matches!(hit, Hit::Port(..)) {

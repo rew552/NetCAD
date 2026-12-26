@@ -61,16 +61,14 @@ impl App {
         // Looking at examples must not commit a draft in the original window.
         let composing = self.view.inline.as_ref().is_some_and(|e| e.composing)
             || properties::forms::composing(ui.ctx());
-        let response = button(
-            ui,
-            Mark::Menu,
-            "",
-            "オプション　定義・マイ部品・作例など",
-            false,
-        );
+        let response = ui
+            .add_sized(
+                [82., 30.],
+                eg::Button::new("オプション").frame_when_inactive(false),
+            )
+            .on_hover_text("定義の管理・マイ部品・作例など");
         let popup = eg::Popup::menu(&response).show(|ui| {
             ui.set_width(218.);
-            ui.label(subtle("オプション"));
             if icon_menu(ui, Mark::Edit, "定義を登録・編集", "") && !composing && self.commit_text()
             {
                 let close = self.prefs.left && self.lib.panel == Panel::Definitions;
@@ -192,7 +190,6 @@ impl App {
                 ui.label(eg::RichText::new("NetCAD").font(bold(17.)).color(INK));
             }
             ui.add_space(6.);
-            self.options_menu(ui);
             self.file_menu(ui);
             divider(ui);
             for (mode, label, w) in [
@@ -217,59 +214,74 @@ impl App {
                 let templates = self.prefs.left
                     && self.lib.panel == Panel::Parts
                     && matches!(self.lib.parts, Parts::Templates | Parts::Product(_));
-                if button(
-                    ui,
-                    Mark::Templates,
-                    "構成テンプレート",
-                    "汎用構成と vSphere・Hyper-V・ONTAP などの部品集",
-                    templates,
-                )
-                .clicked()
+                let r =
+                    Self::header_action(ui, Mark::Templates, "構成テンプレート", 145., templates);
+                if r.on_hover_text("汎用構成と vSphere・Hyper-V・ONTAP などの部品集")
+                    .clicked()
                 {
                     self.open_parts(ui.ctx(), Parts::Templates);
                 }
+                ui.add_space(5.);
+                self.options_menu(ui);
                 divider(ui);
                 self.document_title(ui);
             });
         });
     }
 
-    fn legend_button(&self, ui: &mut Ui) {
-        let (area, res) = ui.allocate_exact_size(vec2(112., 30.), eg::Sense::click());
-        ui.painter().rect_filled(
-            area,
-            5.,
-            if res.is_pointer_button_down_on() {
-                Color::from_rgb(4, 73, 80)
-            } else if res.hovered() {
-                Color::from_rgb(4, 91, 95)
+    fn header_action(
+        ui: &mut Ui,
+        mark: Mark,
+        label: &str,
+        width: f32,
+        solid: bool,
+    ) -> eg::Response {
+        let (area, res) = ui.allocate_exact_size(vec2(width, 30.), eg::Sense::click());
+        let fill = if !solid {
+            if res.hovered() {
+                ACTIVE
             } else {
-                ACCENT
-            },
-        );
+                Color::from_rgb(239, 250, 249)
+            }
+        } else if res.is_pointer_button_down_on() {
+            Color::from_rgb(4, 73, 80)
+        } else if res.hovered() {
+            Color::from_rgb(4, 91, 95)
+        } else {
+            ACCENT
+        };
+        let ink = if solid { Color::WHITE } else { ACCENT };
+        let outline = if solid {
+            fill
+        } else if res.hovered() {
+            ACCENT
+        } else {
+            Color::from_rgb(136, 199, 196)
+        };
+        ui.painter()
+            .rect(area, 5., fill, (1., outline), eg::StrokeKind::Inside);
         glyph(
             ui.painter(),
-            Mark::Legend,
+            mark,
             area.left_center() + vec2(17., 0.),
             17.,
-            Color::WHITE,
+            ink,
         );
         ui.painter().text(
             area.center() + vec2(10., 0.),
             eg::Align2::CENTER_CENTER,
-            "凡例を挿入",
+            label,
             bold(13.),
-            Color::WHITE,
+            ink,
         );
-        res.widget_info(|| {
-            eg::WidgetInfo::labeled(eg::WidgetType::Button, ui.is_enabled(), "凡例を挿入")
-        });
+        res.widget_info(|| eg::WidgetInfo::labeled(eg::WidgetType::Button, ui.is_enabled(), label));
         focus_ring(ui.painter(), &res);
-        if res
-            .on_hover_cursor(eg::CursorIcon::PointingHand)
-            .on_hover_ui(|ui| self.legend_hint(ui))
-            .clicked()
-        {
+        res.on_hover_cursor(eg::CursorIcon::PointingHand)
+    }
+
+    fn legend_button(&self, ui: &mut Ui) {
+        let res = Self::header_action(ui, Mark::Legend, "凡例を挿入", 112., true);
+        if res.on_hover_ui(|ui| self.legend_hint(ui)).clicked() {
             AfterEdit::Legend.queue(ui);
         }
     }
@@ -349,8 +361,10 @@ impl App {
                 if wide {
                     ui.label(subtle("経路"));
                 }
-                for (next, label) in [(PathMode::Orthogonal, "直交"), (PathMode::Straight, "直線")]
-                {
+                for (next, label) in [
+                    (PathMode::Orthogonal, "カギ線"),
+                    (PathMode::Straight, "直線"),
+                ] {
                     if toggle(ui, label, path == next, 52.) {
                         // Change only the next route, keeping the current
                         // start point, speed or VLAN and any selected wire.

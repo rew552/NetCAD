@@ -331,18 +331,6 @@ impl App {
                 }
             },
         );
-        group(ui, "行と列", self.header.is_some(), |ui| {
-            for (axis, label) in [(Axis::Row, "行"), (Axis::Column, "列")] {
-                ui.horizontal(|ui| {
-                    if ui.button(format!("{label}を挿入")).clicked() {
-                        self.space(axis, 1);
-                    }
-                    if ui.button(format!("{label}を削除")).clicked() {
-                        self.space(axis, -1);
-                    }
-                });
-            }
-        });
     }
     fn shape_fields(&mut self, ui: &mut Ui, s: &Shape, doc: &Document) {
         let mut edit = s.clone();
