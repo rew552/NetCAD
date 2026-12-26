@@ -250,7 +250,7 @@ impl Shape {
             _ => pt(1, 1),
         }
     }
-    pub(crate) fn resize(&mut self, bounds: Rect, preset: Option<&Preset>) {
+    pub fn resize(&mut self, bounds: Rect, preset: Option<&Preset>) {
         if self.kind == Kind::Device && (bounds.w < self.bounds.w || bounds.h < self.bounds.h) {
             let required = self.required_depths(preset);
             let current = self.min_size(preset);

@@ -101,13 +101,17 @@ impl Sheet {
         }
         let mut delta = shape.bounds.origin().delta(prev.bounds.origin());
         if prev.container && shape.container {
+            // Resizing from the leading side leaves the contents in place.
+            if shape.bounds.right() == prev.bounds.right() {
+                delta.x = 0;
+            }
             if prev.heading_bottom != shape.heading_bottom {
                 delta.y += if shape.heading_bottom {
                     -prev.heading_rows()
                 } else {
                     prev.heading_rows()
                 };
-            } else if prev.heading_bottom && shape.bounds.bottom() == prev.bounds.bottom() {
+            } else if shape.bounds.bottom() == prev.bounds.bottom() {
                 // Dragging the upper edge resizes the frame, not its contents.
                 delta.y = 0;
             }

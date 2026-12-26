@@ -489,7 +489,7 @@ impl Relation {
         style.stroke.get_or_insert_with(|| stroke_color.into());
         style.width.get_or_insert(2);
         if self != Relation::Physical {
-            style.dashed.get_or_insert(true);
+            style.dashed.get_or_insert(self == Relation::Storage);
         }
         style
     }

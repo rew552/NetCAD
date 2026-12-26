@@ -554,12 +554,25 @@ pub(super) fn connector_shape(ui: &mut Ui, current: PathMode, focus: bool) -> Op
     changed
 }
 
-pub(super) fn line_pattern(ui: &mut Ui, current: bool) -> Option<bool> {
+/// A thick network wire is a solid stroke, independent of trunk membership.
+/// LAN buses and custom per-object widths keep their own sizing rules.
+pub(super) fn line_pattern(ui: &mut Ui, sample: &Style, target: &mut Style, allow_thick: bool) {
+    const THICK: u8 = 4;
     ui.spacing_mut().item_spacing.x = 3.;
-    let width = ((ui.available_width() - 3.) / 2.).min(86.);
-    let mut change = None;
-    for (dashed, label) in [(false, "実線"), (true, "破線")] {
-        let selected = dashed == current;
+    let choices = ["実線", "破線", "太線"];
+    let n = if allow_thick { 3 } else { 2 };
+    let width = ((ui.available_width() + 3.) / n as f32 - 3.).min(86.);
+    let wide = allow_thick && sample.width.is_some_and(|v| v >= THICK);
+    let current = if sample.dashed == Some(true) {
+        1
+    } else if wide {
+        2
+    } else {
+        0
+    };
+    for (i, label) in choices.into_iter().take(n).enumerate() {
+        let dashed = i == 1;
+        let selected = i == current;
         let (r, res) = ui.allocate_exact_size(vec2(width, 27.), eg::Sense::click());
         let p = ui.painter();
         let color = if selected { ACCENT } else { INK };
@@ -579,13 +592,22 @@ pub(super) fn line_pattern(ui: &mut Ui, current: bool) -> Option<bool> {
                 color,
             );
         } else {
+            let stroke = sample
+                .stroke
+                .as_deref()
+                .map(rgb)
+                .filter(|c| c.intensity() < 0.8)
+                .unwrap_or(color);
             let sample = (width - 40.).clamp(14., 28.);
             let a = r.center() - vec2((sample + 29.) / 2., 0.);
             line(
                 p,
                 a,
                 a + vec2(sample, 0.),
-                eg::Stroke::new(1.8_f32, color),
+                eg::Stroke::new(
+                    if i == 2 { THICK as f32 } else { 1.8 },
+                    if selected { stroke } else { MUTED },
+                ),
                 dashed,
             );
             p.text(
@@ -606,10 +628,14 @@ pub(super) fn line_pattern(ui: &mut Ui, current: bool) -> Option<bool> {
             )
         });
         if res.on_hover_cursor(eg::CursorIcon::PointingHand).clicked() {
-            change = Some(dashed);
+            target.dashed = Some(dashed);
+            if i == 2 {
+                target.width = Some(THICK);
+            } else if wide {
+                target.width = Some(2);
+            }
         }
     }
-    change
 }
 
 pub(super) fn icon_toggle(ui: &mut Ui, mark: Mark, hint: &str, active: bool, width: f32) -> bool {

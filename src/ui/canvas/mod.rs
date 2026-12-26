@@ -1,5 +1,6 @@
 mod inline;
 pub(super) mod paint;
+mod resize;
 use super::*;
 use netcad::{
     geometry::PITCH as U,
@@ -29,7 +30,7 @@ pub(super) enum Hit {
     Cell,
     Object(Id),
     Port(Id, Id),
-    Resize(Id),
+    Resize(Id, eg::Align2),
     End(Id, bool),
     Bend(Id, usize),
     Segment(Id, usize),
@@ -42,7 +43,7 @@ impl Hit {
             Self::Cell => return None,
             Self::Object(id)
             | Self::Port(id, _)
-            | Self::Resize(id)
+            | Self::Resize(id, _)
             | Self::End(id, _)
             | Self::Bend(id, _)
             | Self::Segment(id, _)
@@ -244,8 +245,8 @@ impl Map {
                         self.point(a).distance(pos) <= self.point(b).distance(pos),
                     ));
                 }
-            } else if near(s.resize_handle()) {
-                return Some(Hit::Resize(id));
+            } else if let Some(grip) = self.resize_grip(s, pos) {
+                return Some(Hit::Resize(id, grip));
             }
         }
         if let Ok(l) = sheet.link(id) {

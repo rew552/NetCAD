@@ -468,6 +468,7 @@ pub(in crate::ui) fn fields(
                     if values.style.stroke.is_none() {
                         values.style.stroke.clone_from(&style.stroke);
                     }
+                    values.style.width = style.width.or(values.style.width);
                     values.style.dashed = style.dashed.or(values.style.dashed);
                 }
             }

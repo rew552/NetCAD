@@ -312,9 +312,6 @@ impl App {
         };
         // A first, oversized assembly can extend far beyond a blank canvas.
         // Once work has started, never reset the user's zoom on insertion.
-        let from_templates = parent.is_none()
-            && p.is_template()
-            && matches!(self.lib.parts, Parts::Templates | Parts::Product(_));
         let first_assembly = self.sheet().empty() && p.drawing.shapes.len() > 1;
         let fit = self.sheet().empty()
             && self.view.map.is_some_and(|map| {
@@ -357,10 +354,7 @@ impl App {
             }
         }
         if self.exec(command) {
-            self.select_placed_part(first, id, parent);
-            if from_templates {
-                self.change_parts(Parts::All);
-            }
+            self.select_placed_part(first, parent);
             if fit {
                 self.view.fit = true;
             } else if first_assembly || parent.is_some() {
@@ -368,14 +362,13 @@ impl App {
             }
         }
     }
-    pub(super) fn select_placed_part(&mut self, first: usize, id: Id, parent: Option<Id>) {
+    pub(super) fn select_placed_part(&mut self, first: usize, parent: Option<Id>) {
         let ids = self.sheet().shapes[first..]
             .iter()
             .filter(|s| s.parent == parent)
             .map(|s| s.id)
             .collect();
         self.objects(ids, None);
-        self.prefs.used(Tool::Part(id));
         self.use_tool(Tool::Select);
     }
     pub fn register_selection(&mut self) {
@@ -632,7 +625,6 @@ impl App {
         if let LibraryAction::Remove(id) = action {
             let key = format!("part/{id}");
             self.prefs.favorites.retain(|s| s != &key);
-            self.prefs.recent.retain(|s| s != &key);
             if self.tool == Tool::Part(*id) {
                 self.cancel();
             }
