@@ -152,7 +152,7 @@ impl App {
             .show(ui, |ui| {
                 ui.add_enabled_ui(!has_lock, |ui| {
                     ui.push_id(tag, |ui| {
-                        if self.focus_next && self.focus == Focus::Right {
+                        if self.focus_next && self.focus == Focus::Right && link.is_none() {
                             self.focus_next = false;
                             let id = ui.make_persistent_id((
                                 "draft",

@@ -885,3 +885,44 @@ fn moving_a_wired_host_to_another_sheet_keeps_it_selected_after_confirmation() {
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);
 }
+
+#[test]
+fn f6_edits_the_visible_wire_field_without_starting_a_label_or_writing_to_a_cell() {
+    for (kind, key, text) in [
+        (Relation::Network, "network", "管理用"),
+        (Relation::Physical, "speed", "25GbE"),
+        (Relation::Storage, "protocol", "NFS"),
+    ] {
+        let (mut app, ctx) = blank();
+        app.switch_mode(
+            &ctx,
+            if kind == Relation::Physical {
+                Mode::Physical
+            } else {
+                Mode::Logical
+            },
+        );
+        let mut link = Link::new(Endpoint::free(3, 3), Endpoint::free(12, 3));
+        let id = link.id;
+        link.relation = kind;
+        app.exec(Command::AddLink { link });
+        app.objects(vec![id], None);
+        app.focus = Focus::Canvas;
+        draw_ui(&mut app, &ctx, vec![]);
+        press(&mut app, &ctx, F6, M::SHIFT);
+        assert_eq!(app.focus, Focus::Right);
+        assert!(ctx.wants_keyboard_input(), "{kind:?}");
+        draw_ui(&mut app, &ctx, vec![Event::Text(text.into())]);
+        press(&mut app, &ctx, F6, M::NONE);
+        assert_eq!(app.focus, Focus::Canvas);
+        assert!(app.view.inline.is_none());
+        let changed = app.sheet().link(id).unwrap();
+        assert_eq!(
+            changed.attrs.get(key).map(String::as_str),
+            Some(text),
+            "{kind:?}"
+        );
+        assert!(changed.name.is_empty());
+        assert!(app.sheet().cells.is_empty());
+    }
+}

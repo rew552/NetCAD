@@ -350,6 +350,12 @@ impl App {
     }
 }
 
+// The first available field depends on the active wire layer. Use the
+// actual widget ID, including all enclosing scopes of its drop-down.
+pub(super) fn focus_wire_field(ui: &Ui) {
+    ui.data_mut(|d| d.insert_temp(eg::Id::new("wire-field-focus"), true));
+}
+
 /// Keep incomplete input (including IME pre-edit) outside the document. Commit one
 /// edit after blur. Typing a label must not create one undo step per character.
 pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) -> Option<String> {
@@ -364,6 +370,13 @@ fn choice_field(
     hint: &str,
 ) -> Option<String> {
     let id = ui.make_persistent_id(("draft", label));
+    if ui
+        .data_mut(|d| d.remove_temp::<bool>(eg::Id::new("wire-field-focus")))
+        .unwrap_or(false)
+    {
+        ui.memory_mut(|m| m.request_focus(id));
+        ui.scroll_to_cursor(Some(eg::Align::Center));
+    }
     let Draft {
         mut value,
         mut composing,

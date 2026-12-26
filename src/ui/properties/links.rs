@@ -286,6 +286,7 @@ fn wire_summary(ui: &mut Ui, doc: &Document, sheet: &Sheet, edit: &mut Link, att
 
 pub(in crate::ui) fn rough_flow(mode: Mode, link: &Link) -> bool {
     mode == Mode::Rough
+        && link.arrow
         && link.relation == Relation::Network
         && link.trunk.is_empty()
         && link.preset.is_none()
@@ -314,6 +315,8 @@ impl App {
     pub(super) fn link_fields(&mut self, ui: &mut Ui, l: &Link, doc: &Document) {
         let mut edit = l.clone();
         let flow = rough_flow(self.prefs.mode, l);
+        let focus =
+            self.focus == Focus::Right && std::mem::take(&mut self.focus_next) && ui.is_enabled();
         for group in doc.sheets[self.index()]
             .shapes
             .iter()
@@ -392,6 +395,9 @@ impl App {
         if !flow {
             let preset = l.diagram_preset(doc).and_then(|id| doc.preset(id).ok());
             ui.separator();
+            if focus {
+                forms::focus_wire_field(ui);
+            }
             match edit.relation {
                 Relation::Network => {
                     library::networks::fields(
@@ -440,7 +446,11 @@ impl App {
                 (PathMode::Orthogonal, Mark::Connect, "カギ線"),
                 (PathMode::Straight, Mark::Direct, "直線"),
             ] {
-                if button(ui, mark, label, "", mode == l.mode).clicked() && mode != l.mode {
+                let choice = button(ui, mark, label, "", mode == l.mode);
+                if flow && focus && mode == l.mode {
+                    choice.request_focus();
+                }
+                if choice.clicked() && mode != l.mode {
                     AfterEdit::apply(
                         ui,
                         Command::SetPath {

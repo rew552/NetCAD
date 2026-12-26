@@ -5048,3 +5048,16 @@ fn trunk_setup_on_a_blank_document_explains_where_to_register_the_first_network(
     assert_eq!(app.edit().snapshot(), before);
     label_position(&mut app, &ctx, "＋ 新規登録", left_diagram);
 }
+
+#[test]
+fn switching_a_cable_to_an_empty_network_keeps_the_layer_switch_even_on_the_general_tab() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    app.connect_as(a, b, PathMode::Orthogonal, Relation::Physical);
+    app.switch_mode(&ctx, Mode::Rough);
+    let right = |p: Pos2| p.x > 1150.;
+    click_label(&mut app, &ctx, "論理配線", right);
+    label_position(&mut app, &ctx, "用途", right);
+    click_label(&mut app, &ctx, "物理配線", right);
+    label_position(&mut app, &ctx, "速度", right);
+    assert_eq!(app.sheet().links[0].relation, Relation::Physical);
+}
