@@ -138,6 +138,8 @@
 | `uses`、`template` | 任意。`uses` は `rough`、`physical`、`logical` の重複のない配列。`template` が真なら構成テンプレート。省略した部品も検索とマイ部品から使える。追加項目に未対応の旧ビルドでは読み込めない |
 | `drawing.id`、`drawing.name` | 部品の UUID と表示名。ほかの部品からの参照には UUID を使う |
 | `drawing.shapes` | 機器や図形。`bounds` は左上を原点とする 0 始まりのセル座標と幅・高さ。`container` で内部領域を設け、子の `parent` に同じ drawing 内の親図形 ID を指定 |
+| `logical_role` | 論理 IF は `interface`、VRF は `vrf`。いずれも機器で、VRF は内部領域を持つ。名前を変えても役割を保つ |
+| `members`、`extra_networks` | [論理トランク](08-logical.md#トランク)の所属線と追加の許可。線の ID は同じ図のものを指定し、ネットワーク定義は `presets` に含める |
 | `ports`、`depths` | 各ポートの ID・名称・面。ポート帯の奥行きは上・下・左・右の順。各辺のポートは 1 個につき 2 セル幅 |
 | `drawing.links`、`breakouts`、`groups`、`order` | 接続と確定経路、分岐、通常グループ、描画順。`order` は配置対象の ID を重複なく含む。`cells` と `merges` は空の配列 |
 | `additions` | 追加候補にするほかの `drawing.id` の配列。省略可能。候補だけでは配置されない |

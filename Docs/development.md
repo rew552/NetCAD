@@ -17,11 +17,13 @@ cargo build --locked --offline --release --bins
 cargo run --locked --offline --release --bin netcad
 ```
 
-`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 126 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
+`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 132 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
 
 ```sh
 NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
 ```
+
+画面 114～121 ではトランクと VRF・SVI、配線の待機中と入力中、定義の登録を確認する。122～127 では 10 件の許可、独立した論理線の選択、追加の許可と枠の編集を確認する。比較用の `trunk*.ncad` も出力する。
 
 [画面試験](../src/ui/smoke.rs)は白紙と合成例だけを使用し、実図面や他アプリの画面を読み取らない。図種ごとの初期表示と編集時の画面は [4 モードの画面](editor-check.md#4-モードの画面)で確認できる。`NETCAD_TEST_OUTPUT` を設定していないと通常起動になる。配布物にこの試験機能は含まれない。
 

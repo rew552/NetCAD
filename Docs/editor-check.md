@@ -58,6 +58,16 @@
 - [「凡例を挿入」にマウスを重ねる](media/legend-hover.png)と、現在のシートにある用途・VLAN ID・サブネットの対応を確認できる。
 - 「ホーム」で[罫線の見本](media/borders.png)を見ながら対象の辺を選ぶ。
 
+### 論理配線とトランク
+
+| 手順 | 操作と確認点 |
+|---|---|
+| 1. 論理配線を始める | [左の一覧](media/logical-idle.png)は[配線中](media/logical-active.png)にも残る。線を引きながら[「NWを定義」](media/network-new.png)を開いても始点を失わない。実線・破線を選び、同じボタンを再度押すか Esc で選択に戻る |
+| 2. 配線をずらす | 2 台の機器の辺を結び、線の途中をドラッグするか、線を選んで矢印キーを押す。辺に沿って両端が動く。[ポートに接続したカギ線](07-routing.md)では、ポート番号を変えずに途中を動かす |
+| 3. VLAN を束ねる | [2 本の線を選択](media/trunk-select.png)し「トランクにまとめる」。[枠を選ぶ](media/trunk-logical.png)とまとめて移動できる。[線を選ぶ](media/trunk-member.png)と 1 本だけ編集できる。「トランクを解除」で線が残る |
+| 4. SVI を配置する | [VRF](media/logical-vrf.png) で「SVI を追加」。[論理 IF の右ペイン](media/logical-svi.png)から VLAN ID、IP、所属先を設定する。VRF を変更してもアドレスと配線を保つ |
+| 5. 表示を選んで出力する | [詳細](media/trunk-permissions.png)で配線上の VLAN と追加で許可する VLAN を分ける。[許可が 10 件](media/trunk-many.png)でも線は 2 本。[1 本で示す場合](media/trunk-overview.png)も[内訳を記録](media/trunk-detail.png)できる。保存して開き直し、番号の表示と Excel の代替テキストを照合する |
+
 ### 配線の編集と一括変更
 
 | したいこと | 操作 |
