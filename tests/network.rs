@@ -486,6 +486,47 @@ fn taps_at_or_beyond_a_fixed_bend_survive_grid_round_trips() {
 }
 
 #[test]
+fn grid_edits_do_not_straighten_an_existing_elbow_by_moving_its_join() {
+    for (offset, at) in [(4, 24), (4, 12), (14, 12)] {
+        let mut e = Editor::new();
+        let a = Shape::new(Kind::Device, "A", rect(4, 2, 30, 5));
+        let b = Shape::new(Kind::Device, "B", rect(offset, 24, 30, 5));
+        e.apply(&[
+            add(&a),
+            add(&b),
+            row(a.id, Side::Bottom, 14),
+            row(b.id, Side::Top, 14),
+        ])
+        .unwrap();
+        let parent = Link::new(
+            port(e.sheet().shape(a.id).unwrap(), 0),
+            port(e.sheet().shape(b.id).unwrap(), 13),
+        );
+        e.apply(&[link(&parent)]).unwrap();
+        let parent = e.sheet().link(parent.id).unwrap();
+        let y = parent.route.points[1].y;
+        let join = parent.tap_at(pt(16, y)).unwrap();
+        let far = Endpoint::free(25, if y < 15 { 20 } else { 10 });
+        for branch in [Link::new(join.clone(), far.clone()), Link::new(far, join)] {
+            e.apply(&[link(&branch)]).unwrap();
+            let before = e.snapshot();
+            assert_eq!(before.sheets[0].links[1].route.points.len(), 3);
+            for count in [1, -1] {
+                e.apply(&[Space {
+                    axis: Axis::Column,
+                    at,
+                    count,
+                    confirm: false,
+                }])
+                .unwrap();
+            }
+            assert_eq!(e.sheet().links, before.sheets[0].links, "{offset} {at}");
+            assert!(e.undo() && e.undo() && e.undo());
+        }
+    }
+}
+
+#[test]
 fn a_tapped_bend_can_close_and_reopen_when_one_switch_moves() {
     let mut e = Editor::new();
     let a = Shape::new(Kind::Device, "A", rect(4, 2, 16, 5));

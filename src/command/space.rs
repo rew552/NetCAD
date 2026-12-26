@@ -130,6 +130,21 @@ impl Transform {
         fixed: impl Fn(&Endpoint) -> bool,
     ) -> HashMap<(Id, u32), Option<Point>> {
         let mut targets = HashMap::new();
+        // Only a moving port can reopen a span. A pre-existing elbow
+        // joined in the middle of a run must never pull that join over to
+        // the far end's column just because a column was deleted.
+        let mut moving = HashMap::new();
+        if self.count < 0 {
+            for parent in links {
+                let points = &parent.route.points;
+                if points.len() > 2
+                    && parent.route.via.is_empty()
+                    && fixed(&parent.start) != fixed(&parent.end)
+                {
+                    moving.insert(parent.id, &points[1..points.len() - 1]);
+                }
+            }
+        }
         for l in links {
             for (join, far, start) in [(&l.start, &l.end, true), (&l.end, &l.start, false)] {
                 let Endpoint::Tap { link, position } = join else {
@@ -141,7 +156,10 @@ impl Transform {
                     }
                     [a, _, b] if self.count < 0 => {
                         let (near, far) = if start { (*a, *b) } else { (*b, *a) };
-                        Some(self.position(self.coordinate(far), self.across(near)))
+                        moving
+                            .get(link)
+                            .filter(|turns| self.point(near) != near && turns.contains(&near))
+                            .map(|_| self.position(self.coordinate(far), self.across(near)))
                     }
                     _ => None,
                 }
@@ -376,7 +394,11 @@ impl Sheet {
             Endpoint::Port { port, .. } => fixed_ports.contains(port),
             _ => false,
         };
-        let sliding = shift.branch_targets(&self.links, fixed);
+        let sliding = if taps.is_empty() {
+            HashMap::new()
+        } else {
+            shift.branch_targets(&self.links, fixed)
+        };
         for l in &mut self.links {
             // The grid may shift under two stationary ports. Moving the
             // cached path alone would displace it into a neighbouring lane.
