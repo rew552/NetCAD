@@ -1,6 +1,6 @@
 # Windows 11 と Excel の受け入れ確認
 
-[第13章](13-export.md)と[第18章](18-testing.md)の実機確認用。0.2.0 開発版のWindows 11 x64とWindows版デスクトップExcelは**未検証**。Mac上の結果と分けて記録する。
+[第13章](13-export.md)と[第18章](18-testing.md)の実機確認用。v0.2.0 の Windows 11 x64 と Windows 版デスクトップ Excel は**未検証**。Mac 上の結果と分けて記録する。
 
 ## 準備
 

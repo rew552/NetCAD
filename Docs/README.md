@@ -2,8 +2,9 @@
 
 このディレクトリはNetCADの製品仕様の正本である。2026-12-09時点の構想、合意事項、レビュー結果を初期ベースラインとする。ポートやグリッドなどの設計判断と、仕様レビューで採用した改善事項を反映している。ここに記載された機能が実装済みであることを意味しない。開発時の共通ルールは [AGENTS.md](../AGENTS.md) を参照する。実装着手前の検証計画は [第18章](18-testing.md) を参照する。
 
-## NetCAD 0.2.0 開発版
+## NetCAD v0.2.0
 
+- [v0.2.0 のダウンロードと変更点](https://github.com/rew552/NetCAD/releases/tag/v0.2.0)・[保存形式と制約](14-document.md)
 - [汎用テンプレート 18 種](parts.md#汎用テンプレートを使う)・[製品別の部品集](parts.md#製品別の部品集を使う)
 - [部品集の作成・共有・定義](parts.md)・[ショートカットと確認結果](shortcuts.md)・[編集画面の比較](editor-check.md)
 - [修正版 A の検証と作例](verification-editor.md)・[変更前の検証](verification-0.2.0.md)・[Windows と Excel での受け入れ手順](windows-check.md)
