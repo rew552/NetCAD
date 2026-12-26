@@ -140,7 +140,7 @@
 | `drawing.shapes` | 機器や図形。`bounds` は左上を原点とする 0 始まりのセル座標と幅・高さ。`container` で内部領域を設け、子の `parent` に同じ drawing 内の親図形 ID を指定 |
 | `component` | 任意。機器図形の部品種別。物理は `hardware`、論理 IF は `interface`、仮想化は `virtual`・`vm`・`port_group`、ストレージは `storage`・`storage_interface`・`share`・`lun`・`mount`。図面にも保存し、名前やアイコンと独立に入力欄を決める。SVI・VRF の `logical_role` とは併用しない |
 | `logical_role` | 論理 IF は `interface`、VRF は `vrf`。いずれも機器で、VRF は内部領域を持つ。名前を変えても役割を保つ |
-| `members`、`extra_networks` | [論理トランク](08-logical.md#トランク)の所属線と追加の許可。線の ID は同じ図のものを指定し、ネットワーク定義は `presets` に含める |
+| `members` | LAG とチーミングの所属線。線の ID は同じ図のものを指定する。[トランク枠](08-logical.md#トランク)は独立した図形なので空にする |
 | `ports`、`depths` | 各ポートの ID・名称・面。ポート帯の奥行きは上・下・左・右の順。各辺のポートは 1 個につき 2 セル幅 |
 | `drawing.links`、`breakouts`、`groups`、`order` | 接続と確定経路、分岐、通常グループ、描画順。`order` は配置対象の ID を重複なく含む。`cells` と `merges` は空の配列 |
 | `additions` | 追加候補にするほかの `drawing.id` の配列。省略可能。候補だけでは配置されない。メニューの対象は最上位の機器が 1 台の部品。内部に複数の子を持てる。テンプレート・分岐ケーブルは対象外 |

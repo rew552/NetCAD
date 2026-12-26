@@ -10,7 +10,7 @@
 ## トランクと論理インターフェース
 
 - [Cisco のキャンパス構成図 57](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/HA_campus_DG/hacampus-dg.pdf#page=63)では「Layer 2 Trunk」、[Juniper の図 5](https://www.juniper.net/documentation/us/en/software/junos/stp-l2/stp-l2.pdf#page=180)では「Trunk」と記しています。[Cisco の設定手順](https://www.cisco.com/c/dam/en/us/td/docs/solutions/CVD/Oct2015/CVD-Campus_LAN_L2_Access_Simplified_Dist_Deployment-Oct2015.pdf#page=31)では、許可 VLAN と Native VLAN を別に指定します。NetCAD は接続を追う図と、許可リストを調べる一覧を分けました。作図上の選択であり、統一規格ではありません。
-- [同じキャンパス設計ガイドの図 22](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/HA_campus_DG/hacampus-dg.pdf#page=33)は複数 VLAN が通る区間を色分けしています。[NSRC の教材 32 ページ](https://nsrc.org/workshops/2011/nsrc-interlab-wunca/raw-attachment/wiki/Agenda/02_Layer2_Network_Design.pdf#page=32)では共用リンク上のタグ付きフレームを色で識別できます。NetCAD の[論理図](media/trunk-logical.png)では、VLAN ごとの線を編集できるように並走区間を囲みます。1 本の物理配線の本数と混同しないよう、LAG は別の操作にしています。
+- [同じキャンパス設計ガイドの図 22](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/HA_campus_DG/hacampus-dg.pdf#page=33)は複数 VLAN が通る区間を色分けしています。[NSRC の教材 32 ページ](https://nsrc.org/workshops/2011/nsrc-interlab-wunca/raw-attachment/wiki/Agenda/02_Layer2_Network_Design.pdf#page=32)では共用リンク上のタグ付きフレームを色で識別できます。NetCAD の[論理図](media/trunk-frame.png)では、VLAN ごとに線を引き、共通する部分に必要な大きさの囲みを描けます。1 本の物理配線の本数と混同しないよう、LAG は別の操作にしています。
 - [Cisco のブリッジ構成図 1](https://www.cisco.com/c/en/us/td/docs/routers/sdwan/configuration/bridging/ios-xe-17/bridging-book-xe/m-bridging-xe-sd-wan.pdf#page=2)では 1 つの VRF と複数の SVI、対応する VLAN、物理ポートの関係を層に分けています。[VRF-Lite の図 8](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/Network_Virtualization/sccsol-over.pdf#page=18)では領域を色で区別しています。NetCAD ではグループ名と枠でも所属が分かるようにします。
 
 ## 仮想基盤

@@ -23,7 +23,7 @@ cargo run --locked --offline --release --bin netcad
 NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
 ```
 
-画面 114～121 ではトランクと VRF・SVI、配線の待機中と入力中、定義の登録を確認する。122～127 では 10 件の許可、独立した論理線の選択、追加の許可と枠の編集を確認する。比較用の `trunk*.ncad` も出力する。
+画面 114～121 ではトランクと VRF・SVI、配線の待機中と入力中、定義の登録を確認する。122 は許可 VLAN 10 件、123～127 は 5 マス間隔の SVI と独立した枠、128～130 はスイッチと LUN の情報、部品の候補。131～133 は小画面の罫線メニューとホームのフォント選択を確認する。134～135 は同じポートを下面と右面に追加する前の外形と警告を比較する。比較用の `trunk*.ncad` も出力する。
 
 [画面試験](../src/ui/smoke.rs)は白紙と合成例だけを使用し、実図面や他アプリの画面を読み取らない。図種ごとの初期表示と編集時の画面は [4 モードの画面](editor-check.md#4-モードの画面)で確認できる。`NETCAD_TEST_OUTPUT` を設定していないと通常起動になる。配布物にこの試験機能は含まれない。
 

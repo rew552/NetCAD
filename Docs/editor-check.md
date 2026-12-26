@@ -56,7 +56,16 @@
 - [オプション](media/options.png)から文書の定義やマイ部品を管理する。タブを切り替えても文字と凡例の位置は変わらない。
 - [論理構成図で線を引く](media/logical-tools.png)ときは、左に必要な値だけ入れる。[狭い画面で色を選ぶ](media/line-color.png)こともできる。
 - [「凡例を挿入」にマウスを重ねる](media/legend-hover.png)と、現在のシートにある用途・VLAN ID・サブネットの対応を確認できる。
-- 「ホーム」で[罫線の見本](media/borders.png)を見ながら対象の辺を選ぶ。
+- 「ホーム」の[フォント](media/home-font.png)でセルや文字のある図形の書体を変える。[線を選ぶ](media/home-wire.png)と同じ位置の選択欄が無効になる。右の「セル」には背景色を置き、線の色と種類は[罫線の見本](media/borders.png)で指定する。[小さい画面](media/borders-small.png)でも外枠・色・線種を選べる。
+
+### 部品とポート
+
+| 操作 | 確認点 |
+|---|---|
+| 機器で「部品を追加」 | 最初は[スイッチの増設カード](media/component-switch.png)や [ESXi の vSwitch、VMkernel NIC](media/component-vsphere.png)など、対象の候補が出る。タブで分類を変え、検索で分類をまたいで探せる。作例やアイコンは候補に含めない |
+| 右ペインで情報を記入 | [スイッチ](media/device-info.png)の「機器情報」は役割・型番・管理 IP・備考。[LUN](media/lun-info.png)を選ぶと LUN ID やパスを入力できる |
+| [ポートを追加](media/ports-add.png) | ポート名の先頭を「２５GE」、開始番号を「１/０/０８」、ポート数を「４」にする。見本と追加結果が `25GE1/0/08` ～ `25GE1/0/11` になる。1 つを個別に改名し、「一括編集」で再採番を選ぶまでその名前が残る |
+| 追加する面を変更 | L3 スイッチで [下面](media/ports-blocked.png) と [右面](media/ports-right.png) を切り替えて、外形と配線への影響を比較する。キャンセルすれば図面に何も残らない |
 
 ### 論理配線とトランク
 
@@ -64,9 +73,9 @@
 |---|---|
 | 1. 論理配線を始める | [左の一覧](media/logical-idle.png)は[配線中](media/logical-active.png)にも残る。線を引きながら[「NWを定義」](media/network-new.png)を開いても始点を失わない。実線・破線を選び、同じボタンを再度押すか Esc で選択に戻る |
 | 2. 配線をずらす | 2 台の機器の辺を結び、線の途中をドラッグするか、線を選んで矢印キーを押す。辺に沿って両端が動く。[ポートに接続したカギ線](07-routing.md)では、ポート番号を変えずに途中を動かす |
-| 3. VLAN を束ねる | [2 本の線を選択](media/trunk-select.png)し「トランクにまとめる」。[枠を選ぶ](media/trunk-logical.png)とまとめて移動できる。[線を選ぶ](media/trunk-member.png)と 1 本だけ編集できる。「トランクを解除」で線が残る |
+| 3. VLAN の線を囲む | [5 マス離れた 2 本を選び](media/trunk-select.png)「トランク枠を追加」。[枠](media/trunk-logical.png)をドラッグし、[枠だけ動いたこと](media/trunk-moved.png)を確認する。枠内で[1 本だけ選ぶ](media/trunk-member.png)。枠を削除しても配線は残る |
 | 4. SVI を配置する | [VRF](media/logical-vrf.png) で「SVI を追加」。[論理 IF の右ペイン](media/logical-svi.png)から VLAN ID、IP、所属先を設定する。VRF を変更してもアドレスと配線を保つ |
-| 5. 表示を選んで出力する | [詳細](media/trunk-permissions.png)で配線上の VLAN と追加で許可する VLAN を分ける。[許可が 10 件](media/trunk-many.png)でも線は 2 本。[1 本で示す場合](media/trunk-overview.png)も[内訳を記録](media/trunk-detail.png)できる。保存して開き直し、番号の表示と Excel の代替テキストを照合する |
+| 5. 表示を選んで出力する | [1 本の太い線](media/trunk-overview.png)で示すときは[詳細](media/trunk-detail.png)で許可 VLAN を選ぶ。[番号の表示](media/trunk-many.png)を切り替え、保存して開き直す。Excel の代替テキストと照合する |
 
 ### 配線の編集と一括変更
 
