@@ -105,7 +105,7 @@ impl App {
                         if self
                             .sheet()
                             .shape(id)
-                            .is_ok_and(|s| s.container && resize::can_flip(s, grip))
+                            .is_ok_and(|s| resize::can_flip(s, grip))
                         {
                             r.clone().on_hover_text(
                                 "見出しを越えてドラッグすると内部の配置が上下に切り替わります",
@@ -369,20 +369,22 @@ impl App {
             Gesture::Handle(hit, at) => {
                 let target = m.target_excluding(self.sheet(), scene, pos, hit.id());
                 if let Some(cmd) = self.handle_command(hit, at, to, target) {
-                    let corner = match &cmd {
-                        Command::UpdateShape { shape }
-                            if shape.container
-                                && matches!(hit, Hit::Resize(_,grip) if self.sheet().shape(shape.id).is_ok_and(|old| resize::can_flip(old,grip))) =>
-                        {
-                            Some(m.point(shape.resize_handle()))
-                        }
+                    let corner = match hit {
+                        Hit::Resize(id, grip) => self
+                            .sheet()
+                            .shape(id)
+                            .ok()
+                            .filter(|s| resize::can_flip(s, grip))
+                            .map(|s| s.id),
                         _ => None,
                     };
                     if self.exec(cmd)
-                        && let Some(p) = corner
+                        && let Some(id) = corner
+                        && let Ok(shape) = self.sheet().shape(id)
                     {
                         // A snapped corner can be just under a column or row heading.
                         // Scroll only enough to expose the return handle.
+                        let p = m.point(shape.resize_handle());
                         let inside = m.zone.shrink(6.);
                         if inside.is_positive() && m.zone.expand(m.step()).contains(p) {
                             self.view.offset += (p - p.clamp(inside.min, inside.max)) / m.zoom;
@@ -443,7 +445,9 @@ impl App {
                 if shape == *s {
                     return None;
                 }
-                if s.container {
+                // Ordinary resizing can reclaim space from shortened port labels.
+                // Only flipping the heading requires replacing the shape.
+                if shape.heading_bottom != s.heading_bottom {
                     Command::UpdateShape { shape }
                 } else {
                     Command::Resize {

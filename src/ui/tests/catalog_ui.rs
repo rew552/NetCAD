@@ -3188,6 +3188,21 @@ fn drag_between(app: &mut App, ctx: &Context, from: Pos2, to: Pos2) {
 }
 
 #[test]
+fn port_tooltip_explains_how_to_start_wiring_in_selection_mode() {
+    let (mut app, ctx, [a, ..]) = wire_fixture();
+    app.objects(vec![a.owner().unwrap()], None);
+    assert_eq!(app.tool, Tool::Select);
+    let label = label_position(&mut app, &ctx, "2", |p| p.x > 1150. && p.y > 150.);
+    ctx.style_mut(|style| style.interaction.tooltip_delay = 0.);
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(label)]);
+    assert!(
+        labels_in(&mut app, &ctx, |_| true)
+            .iter()
+            .any(|txt| txt.contains("「線を引く」") && txt.contains("Alt+ドラッグ"))
+    );
+}
+
+#[test]
 fn selection_never_draws_from_ports_and_explicit_wiring_still_connects() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
     let before = app.edit().snapshot();
@@ -5892,6 +5907,7 @@ fn network_table_styles_are_independent_and_registration_is_one_undo() {
 fn network_table_keeps_unconfirmed_japanese_out_of_the_draft() {
     use eg::{Event, ImeEvent::*};
     let (mut app, ctx, _) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
     let before = app.edit().snapshot();
     click_label(&mut app, &ctx, "NW定義", |p| p.y < 54.);
     let modal = |p: Pos2| p.x > 300. && p.x < 1130. && p.y > 120.;
@@ -5901,7 +5917,10 @@ fn network_table_keeps_unconfirmed_japanese_out_of_the_draft() {
     draw_ui(
         &mut app,
         &ctx,
-        vec![Event::Ime(Enabled), Event::Ime(Preedit("かんり".into()))],
+        vec![
+            Event::Ime(Enabled),
+            Event::Ime(Preedit("ひょうじゅん".into())),
+        ],
     );
     assert!(network_rows(&app)[0].name.is_empty());
     assert_eq!(app.edit().snapshot(), before);
@@ -5915,16 +5934,55 @@ fn network_table_keeps_unconfirmed_japanese_out_of_the_draft() {
         &ctx,
         vec![
             Event::Ime(Preedit(String::new())),
-            Event::Ime(Commit("管理".into())),
+            Event::Ime(Commit("標準".into())),
             Event::Ime(Disabled),
         ],
     );
-    assert_eq!(network_rows(&app)[0].name, "管理");
+    assert_eq!(network_rows(&app)[0].name, "標準");
     click_label(&mut app, &ctx, "登録", modal);
     assert!(app.dialog.is_none());
     let preset = app.edit().doc().presets.last().unwrap();
-    assert_eq!(preset.network_name(), Some("管理"));
+    assert_eq!(preset.network_name(), Some("標準"));
     assert!(!preset.attrs.contains_key("vlan"));
+    app.manage_presets();
+    click_label(&mut app, &ctx, "標準", left_diagram);
+    assert!(matches!(app.dialog, Some(Dialog::Preset(_, false))));
+    label_position(&mut app, &ctx, "標準", modal);
+}
+
+#[test]
+fn cancelling_japanese_conversion_keeps_all_network_rows_until_a_second_escape() {
+    use eg::{Event, ImeEvent::*};
+    let (mut app, ctx, _) = wire_fixture();
+    click_label(&mut app, &ctx, "NW定義", |p| p.y < 54.);
+    let modal = |p: Pos2| p.x > 300. && p.x < 1130. && p.y > 120.;
+    label_position(&mut app, &ctx, "VLAN ID", modal);
+    draw_ui(&mut app, &ctx, vec![Event::Text("110".into())]);
+    click_label(&mut app, &ctx, "＋ 行を追加", modal);
+    label_position(&mut app, &ctx, "2件を登録", modal);
+    draw_ui(&mut app, &ctx, vec![Event::Text("120".into())]);
+    let t = label_position(&mut app, &ctx, "用途", modal);
+    let line = label_position(&mut app, &ctx, "実線", |p| modal(p) && p.y > t.y + 48.);
+    click(&mut app, &ctx, pos2(t.x, line.y));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::Ime(Enabled), Event::Ime(Preedit("かんり".into()))],
+    );
+    assert!(properties::forms::composing(&ctx));
+    escape(&mut app, &ctx);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::Ime(Preedit(String::new())), Event::Ime(Disabled)],
+    );
+    let rows = network_rows(&app);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].attrs["vlan"], "110");
+    assert_eq!(rows[1].attrs["vlan"], "120");
+    assert!(rows[1].name.is_empty());
+    escape(&mut app, &ctx);
+    assert!(app.dialog.is_none());
 }
 
 #[test]
@@ -5961,6 +6019,87 @@ fn invalid_or_duplicate_network_rows_block_the_entire_registration() {
     assert!(app.dialog.is_some());
     escape(&mut app, &ctx);
     assert!(app.dialog.is_none());
+}
+
+#[test]
+fn shortening_port_names_allows_a_chassis_to_shrink_from_an_edge_or_corner() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Physical);
+    let part = app
+        .catalog
+        .generic()
+        .iter()
+        .find(|p| p.name() == "モジュール式スイッチ")
+        .unwrap()
+        .id();
+    app.place_part(part, pt(5, 4), None);
+    let s = app.sheet().shapes.last().unwrap().clone();
+    assert!(s.container && app.catalog.offers_ports(&s));
+    assert!(app.exec(Command::AddPorts {
+        shape: s.id,
+        side: Side::Top,
+        prefix: "TenGigabitEthernet1/0/".into(),
+        start: "1".into(),
+        count: 1
+    }));
+    let mut ports = app.sheet().shape(s.id).unwrap().ports.clone();
+    ports[0].name = "Te1".into();
+    assert!(app.exec(Command::SetPorts {
+        shape: s.id,
+        ports,
+        confirm: false
+    }));
+    let before = app.edit().snapshot();
+    let old = before.sheets[0].shape(s.id).unwrap();
+    let b = old.bounds;
+    // Stop the corner short of the heading: crossing it would flip the chassis.
+    for (x, height) in [(b.x + b.w / 2, 6), (b.right(), b.h - 1)] {
+        app.objects(vec![s.id], None);
+        draw_ui(&mut app, &ctx, vec![]);
+        let m = app.view.map.unwrap();
+        drag_between(
+            &mut app,
+            &ctx,
+            m.point(pt(x, b.bottom())),
+            m.point(pt(x, b.y + height)),
+        );
+        let new = app.sheet().shape(s.id).unwrap();
+        assert_eq!(new.bounds, rect(b.x, b.y, b.w, height));
+        assert_eq!(new.heading_bottom, old.heading_bottom);
+        assert_eq!(new.ports, old.ports);
+        assert!(new.depths[0] < old.depths[0]);
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn a_legend_stops_at_its_minimum_without_moving_the_opposite_corner() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    let mut s = Shape::new(Kind::Legend, "凡例", rect(5, 5, 1, 1));
+    s.entries = vec![Entry {
+        description: "VLAN 110  管理".into(),
+        ..Default::default()
+    }];
+    assert!(app.exec(Command::AddShape { shape: s.clone() }));
+    app.objects(vec![s.id], None);
+    let before = app.edit().snapshot();
+    let bounds = app.sheet().shape(s.id).unwrap().bounds;
+    draw_ui(&mut app, &ctx, vec![]);
+    let m = app.view.map.unwrap();
+    let corner = m.point(bounds.origin());
+    let inside = m.point(pt(bounds.x + 2, bounds.y + 1));
+    drag_between(&mut app, &ctx, corner, inside);
+    assert_eq!(app.edit().snapshot(), before);
+    let outside = m.point(pt(bounds.x - 2, bounds.y - 1));
+    drag_between(&mut app, &ctx, corner, outside);
+    let larger = app.sheet().shape(s.id).unwrap().bounds;
+    assert!(larger.w > bounds.w && larger.h > bounds.h);
+    assert_eq!(larger.end(), bounds.end());
+    drag_between(&mut app, &ctx, outside, inside);
+    assert_eq!(app.sheet().shape(s.id).unwrap().bounds, bounds);
 }
 
 #[test]

@@ -22,11 +22,12 @@ pub(super) fn cursor(grip: Align2) -> CursorIcon {
 }
 
 pub(super) fn can_flip(shape: &Shape, grip: Align2) -> bool {
-    grip == if shape.heading_bottom {
+    let corner = if shape.heading_bottom {
         Align2::RIGHT_TOP
     } else {
         Align2::RIGHT_BOTTOM
-    }
+    };
+    shape.container && grip == corner
 }
 
 impl Map {
@@ -54,13 +55,18 @@ impl Map {
 impl App {
     pub(super) fn resize_preview(&self, s: &Shape, grip: Align2, to: Point) -> Shape {
         let preset = s.preset.and_then(|id| self.edit().doc().preset(id).ok());
-        if s.container && can_flip(s, grip) {
-            // Only the corner opposite the heading can flip the enclosure.
+        if can_flip(s, grip) && s.heading_bottom_at(to) != s.heading_bottom {
             return self.sheet().resize_container(s, to, preset);
         }
         let mut b = s.bounds;
-        let mut first = pt(b.right() - 1, b.bottom() - 1);
-        let mut last = pt(b.x + 1, b.y + 1);
+        // The legend's entries set a minimum the shape alone cannot compute.
+        let min = if s.kind == Kind::Legend {
+            self.edit().doc().legend_size(s)
+        } else {
+            pt(1, 1)
+        };
+        let mut first = pt(b.right() - min.x, b.bottom() - min.y);
+        let mut last = pt(b.x + min.x, b.y + min.y);
         if s.container {
             let content = s.content_area();
             for child in self.sheet().children(s.id) {

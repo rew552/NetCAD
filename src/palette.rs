@@ -298,7 +298,7 @@ impl Preset {
             return Some(name);
         }
         let name = self.name.trim();
-        if name == "標準" || self.title_follows_vlan() {
+        if self.title_follows_vlan() {
             return None;
         }
         if let Some(vlan) = self.attrs.get("vlan").filter(|n| !n.is_empty()) {

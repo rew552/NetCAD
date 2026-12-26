@@ -82,10 +82,12 @@ impl App {
         let (label, ok) = dialog.title();
         let mut valid = true;
         let mut enter = false;
-        let esc = ctx.input(|i| {
-            i.key_pressed(eg::Key::Escape)
-                && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
-        });
+        // Esc may arrive a frame before the IME clears the preedit.
+        let esc = !forms::composing(ctx)
+            && ctx.input(|i| {
+                i.key_pressed(eg::Key::Escape)
+                    && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
+            });
         let id = eg::Id::new(("settings", label));
         let modal = eg::Modal::new(id)
             .backdrop_color(Color::from_rgba_unmultiplied(18,38,57,78))

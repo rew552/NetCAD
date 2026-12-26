@@ -238,7 +238,7 @@ impl App {
                         }
                         if response
                             .on_hover_text(format!(
-                                "{}  ·  {status}\n図上でドラッグして接続、Alt+ドラッグで並べ替え",
+                                "{}  ·  {status}\n「線を引く」を選んでポートを接続\nAlt+ドラッグでポートを並べ替え",
                                 port.label()
                             ))
                             .clicked()
