@@ -4209,3 +4209,114 @@ fn inspector_can_label_each_logical_interface_independently() {
     app.history(false);
     assert!(!app.sheet().link(id).unwrap().attrs.contains_key("end_ip"));
 }
+
+#[test]
+fn wire_reset_uses_the_selected_definition_and_preserves_other_categories() {
+    for (relation, category, reset, original, keep, other) in [
+        (
+            Relation::Physical,
+            Category::Network,
+            "vlan",
+            "100",
+            "speed",
+            "10GbE",
+        ),
+        (
+            Relation::Network,
+            Category::Physical,
+            "speed",
+            "25GbE",
+            "vlan",
+            "200",
+        ),
+        (
+            Relation::Physical,
+            Category::Format,
+            "vlan",
+            "100",
+            "speed",
+            "10GbE",
+        ),
+    ] {
+        let (mut app, ctx, [a, b, ..]) = wire_fixture();
+        let mut preset = Preset {
+            id: Id::new_v4(),
+            category,
+            name: "拠点A".into(),
+            ..Default::default()
+        };
+        if category != Category::Format {
+            preset.attrs.insert(reset.into(), original.into());
+        }
+        let mut wire = Link::new(a, b);
+        wire.preset = Some(preset.id);
+        wire.relation = relation;
+        wire.attrs.insert(keep.into(), other.into());
+        wire.attrs.insert(
+            reset.into(),
+            if reset == "vlan" { "310" } else { "40GbE" }.into(),
+        );
+        let id = wire.id;
+        assert!(app.exec(Command::AddPreset { preset }));
+        assert!(app.exec(Command::AddLink { link: wire }));
+        app.objects(vec![id], None);
+        let before = app.edit().snapshot();
+        let label = if category == Category::Network {
+            "定義を変更…"
+        } else {
+            "拠点A"
+        };
+        click_label(&mut app, &ctx, label, |p| p.x > 1100.);
+        if category == Category::Format {
+            assert!(
+                !labels_in(&mut app, &ctx, |p| p.x > 1000.)
+                    .iter()
+                    .any(|t| t == "定義の値に戻す")
+            );
+            assert_eq!(app.edit().snapshot(), before);
+            continue;
+        }
+        click_label(&mut app, &ctx, "定義の値に戻す", |p| p.x > 1050.);
+        let l = app.sheet().link(id).unwrap();
+        let values = app.edit().doc().attributes(l.preset, &l.attrs);
+        assert_eq!(values.get(keep).map(String::as_str), Some(other));
+        assert_eq!(values.get(reset).map(String::as_str), Some(original));
+        assert!(!l.attrs.contains_key(reset));
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn inventory_search_uses_the_effective_vlan_without_the_preset_disambiguator() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut line = Link::new(a, b);
+    line.relation = Relation::Network;
+    for vlan in ["100", "200"] {
+        let preset = Preset {
+            id: Id::new_v4(),
+            category: Category::Network,
+            name: "システムA".into(),
+            attrs: [("vlan".to_owned(), vlan.to_owned())].into(),
+            ..Default::default()
+        };
+        line.preset.get_or_insert(preset.id);
+        assert!(app.exec(Command::AddPreset { preset }));
+    }
+    line.name = "QA".into();
+    line.attrs.insert("vlan".into(), "310".into());
+    assert!(app.exec(Command::AddLink { link: line }));
+    app.search_panel(false);
+    app.lib.filter = ObjectFilter::Links;
+    for (term, expected) in [
+        ("VLAN 310", "1 件"),
+        ("システムA", "1 件"),
+        ("VLAN 100", "0 件"),
+        ("VLAN 200", "0 件"),
+    ] {
+        app.lib.find = term.to_owned();
+        let labels = left_text(&mut app, &ctx);
+        assert!(labels.iter().any(|s| s == expected), "{term}: {labels:?}");
+    }
+}

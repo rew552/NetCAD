@@ -18,15 +18,28 @@ impl Link {
     /// Grid coordinates before snapping. Project onto a diagonal first so
     /// zoom cannot pull the join away from the chosen point.
     pub fn tap_near(&self, x: f64, y: f64) -> Option<Endpoint> {
+        self.project_tap(x, y, None)
+    }
+
+    /// During a grid transform the original run is known, even where two
+    /// segments of this same wire cross. A collapsed run maps to its vertex.
+    pub(crate) fn project_tap(&self, x: f64, y: f64, run: Option<usize>) -> Option<Endpoint> {
         if !x.is_finite() || !y.is_finite() {
             return None;
         }
         let mut total = 0.;
         let mut best = f64::INFINITY;
         let mut along = 0.;
-        for (a, b) in segments(&self.route.points) {
+        for (i, (a, b)) in segments(&self.route.points).enumerate() {
             let len = length(a, b);
+            if run.is_some_and(|index| i != index) {
+                total += len;
+                continue;
+            }
             if len == 0. {
+                if run == Some(i) {
+                    along = total;
+                }
                 continue;
             }
             let (dx, dy) = (
@@ -54,6 +67,10 @@ impl Link {
     }
 
     pub fn tap_xy(&self, position: u32) -> Result<(f64, f64)> {
+        self.tap_location(position).map(|(_, xy)| xy)
+    }
+
+    pub(crate) fn tap_location(&self, position: u32) -> Result<(usize, (f64, f64))> {
         let p = &self.route.points;
         ensure!(
             position <= SCALE && p.len() >= 2,
@@ -61,7 +78,7 @@ impl Link {
         );
         let total = segments(p).map(|(a, b)| length(a, b)).sum::<f64>();
         let mut remaining = total * f64::from(position) / f64::from(SCALE);
-        for (a, b) in segments(p) {
+        for (i, (a, b)) in segments(p).enumerate() {
             let len = length(a, b);
             if len > 0. && remaining <= len {
                 let t = remaining / len;
@@ -69,7 +86,7 @@ impl Link {
                 let y = f64::from(a.y) * (1. - t) + f64::from(b.y) * t;
                 // Orthogonal branches stay on the grid. Diagonals may need
                 // a short join from the grid to the exact point on the line.
-                return Ok(if axis_aligned(a, b) {
+                let xy = if axis_aligned(a, b) {
                     (x.round(), y.round())
                 } else {
                     // The stored fraction is rounded to the nearest 1/SCALE.
@@ -85,12 +102,13 @@ impl Link {
                         }
                     };
                     (stable(x, a.x.abs_diff(b.x)), stable(y, a.y.abs_diff(b.y)))
-                });
+                };
+                return Ok((i, xy));
             }
             remaining -= len;
         }
         let b = p[p.len() - 1];
-        Ok((f64::from(b.x), f64::from(b.y)))
+        Ok((p.len() - 2, (f64::from(b.x), f64::from(b.y))))
     }
 }
 

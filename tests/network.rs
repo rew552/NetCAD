@@ -2582,3 +2582,139 @@ fn vertical_network_legend_aligns_system_vlan_and_address_columns_and_keeps_desc
         ));
     }
 }
+
+#[test]
+fn cross_sheet_cut_warns_about_both_detached_ends_and_unselected_relations() {
+    let mut e = Editor::new();
+    let source = e.sheet().id;
+    let a = Shape::new(Kind::Device, "APP", rect(3, 3, 12, 4));
+    let b = Shape::new(Kind::Device, "NAS", rect(3, 17, 12, 4));
+    e.apply(&[add(&a), add(&b)]).unwrap();
+    for (n, relation) in [
+        Relation::Physical,
+        Relation::Network,
+        Relation::Storage,
+        Relation::Physical,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let x = 5 + 2 * n as i32;
+        let mut l = Link::new(a.anchor_at(pt(x, 7)), b.anchor_at(pt(x, 17)));
+        l.relation = relation;
+        e.apply(&[link(&l)]).unwrap();
+    }
+    let selected = e.sheet().links[0].id;
+    e.apply(&[AddSheet {
+        name: "別紙".into(),
+    }])
+    .unwrap();
+    let before = e.snapshot();
+    let cut = |confirm| Cut {
+        source,
+        selection: Selection::objects(vec![a.id, selected]),
+        to: pt(5, 5),
+        confirm,
+    };
+    let err = e.apply(&[cut(false)]).unwrap_err();
+    assert_eq!(err.code, "confirmation_required");
+    assert_eq!(before, e.snapshot());
+    let message = err.message;
+    assert!(
+        message.contains("端点を 1 個")
+            && message.contains("論理接続・利用関係 2 件")
+            && message.contains("未接続になる端点は 1 個"),
+        "{message}"
+    );
+    e.apply(&[cut(true)]).unwrap();
+    let remaining = &e.doc().sheets[0].links;
+    assert_eq!(remaining.len(), 1);
+    assert!(matches!(remaining[0].start, Endpoint::Free { .. }));
+    assert_eq!(e.sheet().links.len(), 1);
+    assert!(matches!(e.sheet().links[0].end, Endpoint::Free { .. }));
+    assert!(e.undo());
+    assert_eq!(before, e.snapshot());
+}
+
+#[test]
+fn cross_sheet_cut_updates_the_remaining_automatic_bundle_before_its_next_move() {
+    for kind in [Kind::Lag, Kind::Team] {
+        let mut e = Editor::new();
+        let source = e.sheet().id;
+        let lines = [6, 28, 30].map(|x| Link::new(Endpoint::free(x, 2), Endpoint::free(x, 20)));
+        let mark = Shape::automatic_bundle(kind, "LAG 8", lines.iter().map(|l| l.id).collect());
+        e.apply(&[
+            link(&lines[0]),
+            link(&lines[1]),
+            link(&lines[2]),
+            add(&mark),
+            AddSheet {
+                name: "別紙".into(),
+            },
+        ])
+        .unwrap();
+        let before = e.snapshot();
+        e.apply(&[
+            Cut {
+                source,
+                selection: Selection::objects(vec![lines[0].id]),
+                to: pt(5, 5),
+                confirm: false,
+            },
+            SelectSheet { id: source },
+        ])
+        .unwrap();
+        let frame = marks(&e, mark.id).1[0];
+        let visible = pt(
+            (frame.x / PITCH).round() as i32,
+            (frame.y / PITCH).round() as i32,
+        );
+        assert_eq!(visible, pt(27, 10));
+        e.apply(&[Move {
+            ids: vec![mark.id],
+            delta: pt(1, 0),
+        }])
+        .unwrap();
+        assert_eq!(
+            e.sheet().shape(mark.id).unwrap().bounds.origin(),
+            pt(28, 10)
+        );
+        assert!(e.undo() && e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
+fn sheet_edge_intersections_remain_copyable_without_extending_the_cell_range() {
+    for (a, b) in [
+        (pt(COLS - 14, 3), pt(COLS, 3)),
+        (pt(6, ROWS - 14), pt(6, ROWS)),
+        (pt(COLS, ROWS - 7), pt(COLS, ROWS)),
+    ] {
+        let mut e = Editor::new();
+        let l = Link::new(Endpoint::Free { at: a }, Endpoint::Free { at: b });
+        e.apply(&[link(&l)]).unwrap();
+        let selection = Selection::objects(vec![l.id]);
+        let data = e.sheet().copy(&selection).unwrap();
+        assert!(data.area.valid() && data.area.covers(a) && data.area.covers(b));
+        let dst = pt(2, 2);
+        e.apply(&[Paste {
+            data: Box::new(data),
+            to: dst,
+        }])
+        .unwrap();
+        let copy = &e.sheet().links[1];
+        let start = copy.route.points[0];
+        assert_eq!(copy.route.points.last().unwrap().delta(start), b.delta(a));
+        assert!(e.undo());
+        let before = e.snapshot();
+        assert!(
+            e.apply(&[Copy {
+                selection,
+                to: pt(COLS - 1, ROWS - 1)
+            }])
+            .is_err()
+        );
+        assert_eq!(before, e.snapshot());
+    }
+}

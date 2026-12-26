@@ -66,16 +66,23 @@ impl Transform {
         }
         out
     }
-    fn endpoint(&self, e: &mut Endpoint) {
-        if let Endpoint::Free { at } = e {
-            *at = self.point(*at)
+    fn endpoint(&self, e: &mut Endpoint, segments: &HashMap<Id, i32>) {
+        match e {
+            Endpoint::Free { at } => *at = self.point(*at),
+            Endpoint::Anchor { shape, offset, .. } => {
+                // LAN attachments are offsets from a moving origin. A grid
+                // edit inside the LAN moves the attachment, not the origin.
+                if let Some(&start) = segments.get(shape) {
+                    *offset = self.shift(start + *offset) - self.shift(start);
+                }
+            }
+            _ => {}
         }
     }
     fn route(&self, route: &mut Route) {
         for p in route.via.iter_mut().chain(&mut route.points) {
             *p = self.point(*p);
         }
-        route.points.dedup();
     }
     fn tap(&self, (mut x, mut y): (f64, f64)) -> (f64, f64) {
         // A diagonal may meet the branch between grid points.
@@ -243,10 +250,13 @@ impl Sheet {
             }));
         }
         self.sort_cells();
+        let mut segments = HashMap::new();
         for s in &mut self.shapes {
-            let stretch = s.container
-                || s.kind == Kind::Region
-                || (s.kind == Kind::Segment && s.vertical == (axis == Axis::Row));
+            let along_lan = s.kind == Kind::Segment && s.vertical == (axis == Axis::Row);
+            if along_lan && (count < 0 || at < shift.coordinate(s.bounds.end())) {
+                segments.insert(s.id, shift.coordinate(s.bounds.origin()));
+            }
+            let stretch = s.container || s.kind == Kind::Region || along_lan;
             let mut next = shift.interval(s.bounds, stretch);
             next.w = next.w.max(1);
             next.h = next.h.max(1);
@@ -272,8 +282,8 @@ impl Sheet {
                         .all(|&p| shift.point(p) == p),
                 "ロックされた配線の位置が変わります"
             );
-            shift.endpoint(&mut l.start);
-            shift.endpoint(&mut l.end);
+            shift.endpoint(&mut l.start, &segments);
+            shift.endpoint(&mut l.end, &segments);
             if let Some(positions) = taps.get_mut(&l.id)
                 && let Some(&first) = l.route.points.first()
                 && l.route
@@ -283,17 +293,22 @@ impl Sheet {
             {
                 let old = positions
                     .keys()
-                    .map(|&pos| Ok((pos, shift.tap(l.tap_xy(pos)?))))
+                    .map(|&pos| {
+                        let (run, xy) = l.tap_location(pos)?;
+                        Ok((pos, run, shift.tap(xy)))
+                    })
                     .collect::<Result<Vec<_>>>()?;
                 shift.route(&mut l.route);
-                for (pos, (x, y)) in old {
-                    if let Some(Endpoint::Tap { position, .. }) = l.tap_near(x, y) {
+                for (pos, run, (x, y)) in old {
+                    if let Some(Endpoint::Tap { position, .. }) = l.project_tap(x, y, Some(run)) {
                         positions.insert(pos, position);
                     }
                 }
             } else {
                 shift.route(&mut l.route);
             }
+            // Keep the original segment indices until all taps are mapped.
+            l.route.points.dedup();
         }
         for (id, position) in self.taps_mut() {
             *position = taps[&id][position];
@@ -311,8 +326,9 @@ impl Sheet {
             );
             b.junction = shift.point(b.junction);
             for leg in b.ends_mut() {
-                shift.endpoint(&mut leg.end);
+                shift.endpoint(&mut leg.end, &segments);
                 shift.route(&mut leg.route);
+                leg.route.points.dedup();
             }
         }
         Ok(())

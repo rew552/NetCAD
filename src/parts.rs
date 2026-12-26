@@ -203,9 +203,20 @@ impl Part {
         name: &str,
         category: &str,
     ) -> Result<Self> {
-        let mut drawing = doc.sheets[doc.sheet_index(sheet)?]
-            .copy(&Selection::objects(ids.to_vec()))?
-            .content;
+        let source = &doc.sheets[doc.sheet_index(sheet)?];
+        source.require_ids(ids, false)?;
+        // A library entry only owns connections between captured shapes.
+        // Leave explicit wires out of the selection so copy's normal
+        // dependency walk includes only complete runs, branches and fans.
+        let selected: HashSet<_> = ids.iter().copied().collect();
+        let shapes = source
+            .shapes
+            .iter()
+            .filter(|s| selected.contains(&s.id))
+            .map(|s| s.id)
+            .collect::<Vec<_>>();
+        ensure!(!shapes.is_empty(), "部品にする機器や図形を選択してください");
+        let mut drawing = source.copy(&Selection::objects(shapes))?.content;
         drawing.name = name.trim().to_owned();
         // A single assembly owns its suggestions. When a topology contains
         // several machines, preserve the candidate list for each of them.

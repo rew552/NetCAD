@@ -687,3 +687,91 @@ fn port_growth_does_not_drag_a_branch_along_the_shorter_wire() {
         [pt(36, 7), pt(36, 24)]
     );
 }
+
+#[test]
+fn a_grid_edit_preserves_which_run_owns_a_tap_at_a_self_crossing() {
+    for count in [1, -1] {
+        let mut e = Editor::new();
+        let path = |x, y| vec![pt(10, 5), pt(10, 15), pt(4, 15), pt(4, y), pt(x, y)];
+        let mut parent = Link::new(Endpoint::free(2, 5), Endpoint::free(16, 19));
+        parent.route.via = path(16, 10);
+        let id = parent.id;
+        // Both runs cross (10,10). The horizontal run reaches it after 35 of 50 units.
+        let child = Link::new(
+            Endpoint::Tap {
+                link: id,
+                position: 700_000_000,
+            },
+            Endpoint::free(10, 2),
+        );
+        e.apply(&[AddLink { link: parent }, AddLink { link: child }])
+            .unwrap();
+        assert_eq!(e.sheet().links[1].route.points[0], pt(10, 10));
+        let before = e.snapshot();
+        e.apply(&[
+            Space {
+                axis: Axis::Column,
+                at: 12,
+                count,
+                confirm: false,
+            },
+            SetPath {
+                id,
+                mode: PathMode::Orthogonal,
+                via: path(16 + count, 11),
+            },
+        ])
+        .unwrap();
+        assert_eq!(e.sheet().links[1].route.points[0], pt(10, 11));
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
+fn grid_edits_shift_only_the_affected_anchors_along_a_shared_lan() {
+    for vertical in [false, true] {
+        let mut e = Editor::new();
+        let (axis, side, bounds) = if vertical {
+            (Axis::Row, Side::Left, rect(10, 1, 2, 22))
+        } else {
+            (Axis::Column, Side::Top, rect(1, 10, 22, 2))
+        };
+        let mut lan = Shape::new(Kind::Segment, "LAN", bounds);
+        lan.vertical = vertical;
+        let anchor = |offset| Endpoint::Anchor {
+            shape: lan.id,
+            side,
+            offset,
+        };
+        let branch = |n| {
+            Link::new(
+                if vertical {
+                    Endpoint::free(2, n)
+                } else {
+                    Endpoint::free(n, 2)
+                },
+                anchor(n - 1),
+            )
+        };
+        e.apply(&[
+            AddShape { shape: lan.clone() },
+            AddLink { link: branch(6) },
+            AddLink { link: branch(15) },
+        ])
+        .unwrap();
+        let before = e.snapshot();
+        let edit = |count| Space {
+            axis,
+            at: 8,
+            count,
+            confirm: false,
+        };
+        e.apply(&[edit(3)]).unwrap();
+        assert_eq!(e.sheet().links[0].end, anchor(5));
+        assert_eq!(e.sheet().links[1].end, anchor(17));
+        assert_eq!(e.sheet().links[1].route.points.len(), 2);
+        e.apply(&[edit(-3)]).unwrap();
+        assert_eq!(before, e.snapshot());
+    }
+}

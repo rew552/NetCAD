@@ -62,7 +62,18 @@ impl Outline<'_> {
             && let Ok(p) = self.doc.preset(id)
             && !p.title_overridden(attrs)
         {
-            values.insert(0, self.doc.preset_title(p));
+            // A VLAN appended to distinguish two presets isn't a second
+            // VLAN on an object that explicitly overrode the definition.
+            let name = if p.category == Category::Network
+                && attrs
+                    .get("vlan")
+                    .is_some_and(|v| Some(v) != p.attrs.get("vlan"))
+            {
+                p.name.clone()
+            } else {
+                self.doc.preset_title(p)
+            };
+            values.insert(0, name);
         }
         values.join("  ")
     }

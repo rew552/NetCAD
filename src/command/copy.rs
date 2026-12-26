@@ -110,7 +110,9 @@ impl Sheet {
         if let Ok(s) = self.shape(id) {
             return Some(s.bounds);
         }
-        let bounds = |p: &Point| rect(p.x, p.y, 1, 1);
+        // The last grid intersection belongs to the last cell. Keep the
+        // actual route on the edge and clamp only its selection rectangle.
+        let bounds = |p: &Point| rect(p.x.min(COLS - 1), p.y.min(ROWS - 1), 1, 1);
         if let Ok(l) = self.link(id) {
             return l.route.points.iter().map(bounds).reduce(Rect::union);
         }
@@ -392,20 +394,22 @@ impl Document {
         let src = self.sheet_index(source)?;
         let data = self.sheets[src].copy(sel)?;
         let sheet = &mut self.sheets[src];
-        if !data.with_cells && (src != index || to != data.area.origin()) {
+        let detached = if !data.with_cells && (src != index || to != data.area.origin()) {
             let ids = data.content.order.iter().copied().collect();
-            let detached = sheet.detach_external_ends(&ids);
-            if detached > 0 && !confirm {
-                return Err(Error::confirm(format!(
-                    "選択外の接続先から端点を {detached} 個外して移動します。元の配線を残すにはコピーを使ってください"
-                )));
-            }
-        }
+            sheet.detach_external_ends(&ids)
+        } else {
+            0
+        };
         if data.with_cells {
             sheet.clear_cells(data.area, true)?;
             sheet.merges.retain(|m| !data.area.encloses(*m));
         }
         if src == index {
+            if detached > 0 && !confirm {
+                return Err(Error::confirm(format!(
+                    "選択外の接続先から端点を {detached} 個外して移動します。元の配線を残すにはコピーを使ってください"
+                )));
+            }
             let delta = to.delta(data.area.origin());
             if !data.content.order.is_empty() {
                 sheet.translate(&data.content.order, delta)?;
@@ -413,7 +417,11 @@ impl Document {
             sheet.paste_cells(&data, delta)?;
         } else {
             if !data.content.order.is_empty() {
-                sheet.delete_objects(&data.content.order, confirm)?;
+                // The caller refreshes the destination only. Recalculate
+                // routes and bundle positions on the source just as Delete does.
+                let previous = routing::Before::new(sheet, false);
+                sheet.delete_objects(&data.content.order, confirm, detached)?;
+                self.fit_sheet(src, &previous, None)?;
             }
             self.sheets[index].paste(&data, to, 0)?;
         }

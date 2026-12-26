@@ -342,7 +342,7 @@ impl App {
         };
         group(ui, label, true, |ui| {
             forms::attributes(ui, &mut edit.attrs, preset, keys);
-            self.wire_presets(ui, doc, &mut edit, preset, keys);
+            self.wire_presets(ui, doc, &mut edit, preset);
         });
         ui.horizontal(|ui| {
             ui.label(subtle("経路"));
@@ -447,7 +447,6 @@ impl App {
         doc: &Document,
         wire: &mut Link,
         preset: Option<&Preset>,
-        keys: &[(&str, &str)],
     ) {
         let primary = match wire.relation {
             Relation::Network => Category::Network,
@@ -479,7 +478,10 @@ impl App {
             .selected_text(title)
             .show_ui(ui, |ui| {
                 ui.set_min_width(188.);
-                if preset.is_some() && keys.iter().any(|(key, _)| wire.attrs.contains_key(*key)) {
+                if let Some(preset) = preset
+                    && let keys = definition_keys(preset.category)
+                    && keys.iter().any(|(key, _)| wire.attrs.contains_key(*key))
+                {
                     if ui.button("定義の値に戻す").clicked() {
                         for &(key, _) in keys {
                             wire.attrs.remove(key);

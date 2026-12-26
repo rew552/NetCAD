@@ -1608,3 +1608,50 @@ fn assert_separate_wires(sheet: &Sheet, name: &str) {
         }
     }
 }
+
+#[test]
+fn part_capture_keeps_internal_connections_only_even_with_explicit_wires_and_branches() {
+    let mut e = Editor::new();
+    let a = Shape::new(Kind::Device, "APP", rect(3, 3, 12, 4));
+    let b = Shape::new(Kind::Device, "NAS", rect(3, 17, 12, 4));
+    let mut link = Link::new(a.anchor_at(pt(6, 7)), b.anchor_at(pt(6, 17)));
+    link.relation = Relation::Network;
+    link.attrs.insert("end_ip".into(), "192.0.2.88".into());
+    link.attrs
+        .insert("end_interface".into(), "NAS-LIF-01".into());
+    e.apply(&[
+        Command::AddShape { shape: a.clone() },
+        Command::AddShape { shape: b.clone() },
+        Command::AddLink { link: link.clone() },
+    ])
+    .unwrap();
+    let tap = e.sheet().links[0].tap_at(pt(6, 12)).unwrap();
+    let branch = Link::new(tap.clone(), a.anchor_at(pt(11, 7)));
+    let mut fan = Breakout::new(pt(19, 12), Side::Bottom, 2, "100G", "25G").unwrap();
+    fan.input.end = tap;
+    e.apply(&[
+        Command::AddLink {
+            link: branch.clone(),
+        },
+        Command::AddBreakout { cable: fan.clone() },
+    ])
+    .unwrap();
+    let capture = |ids: &[Id]| Part::capture(e.doc(), e.sheet().id, ids, "構成", "自作").unwrap();
+    let single = capture(&[a.id, link.id, branch.id, fan.id]);
+    assert!(single.drawing.links.is_empty() && single.drawing.breakouts.is_empty());
+    let raw = String::from_utf8(storage::encode(&single.document()).unwrap()).unwrap();
+    assert!(!raw.contains("192.0.2.88") && !raw.contains("NAS-LIF-01"));
+    let pair = capture(&[a.id, b.id, link.id, branch.id, fan.id]);
+    assert_eq!(pair.drawing.links.len(), 2);
+    assert_eq!(pair.drawing.links[0].attrs, link.attrs);
+    assert!(pair.drawing.breakouts.is_empty());
+    assert_eq!(
+        e.sheet()
+            .copy(&Selection::objects(vec![link.id]))
+            .unwrap()
+            .content
+            .links[0]
+            .attrs,
+        link.attrs
+    );
+}

@@ -108,7 +108,12 @@ impl Sheet {
         }
         Ok(())
     }
-    pub(super) fn delete_objects(&mut self, ids: &[Id], confirm: bool) -> Result<()> {
+    pub(super) fn delete_objects(
+        &mut self,
+        ids: &[Id],
+        confirm: bool,
+        detached: usize,
+    ) -> Result<()> {
         self.require_ids(ids, true)?;
         let mut removed = self.with_contents(ids);
 
@@ -186,15 +191,22 @@ impl Sheet {
             )
             .filter(|e| e.target_id().is_some_and(|id| removed.contains(&id)))
             .count();
-        if relations > 0 && !confirm {
-            return Err(Error::confirm(format!(
-                "論理接続・利用関係 {relations} 件を解除します。未接続になる物理端点は {connected} 個です"
-            )));
-        }
-        if connected > 0 && !confirm {
-            return Err(Error::confirm(format!(
-                "{connected} 個の端点が未接続になります"
-            )));
+        // A single confirmation accepts the whole operation. Count the
+        // moving ends and every connection lost on the source before asking.
+        if !confirm && (detached > 0 || relations > 0 || connected > 0) {
+            let mut changes = Vec::new();
+            if detached > 0 {
+                changes.push(format!(
+                    "選択外の接続先から端点を {detached} 個外して移動します。"
+                ));
+            }
+            if relations > 0 {
+                changes.push(format!("論理接続・利用関係 {relations} 件を削除します。"));
+            }
+            if connected > 0 {
+                changes.push(format!("元の配線で未接続になる端点は {connected} 個です。"));
+            }
+            return Err(Error::confirm(changes.join("\n")));
         }
         let detach = |e: &mut Endpoint, p: Point| {
             if e.target_id().is_some_and(|id| removed.contains(&id)) {

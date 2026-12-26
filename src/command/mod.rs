@@ -576,7 +576,7 @@ impl State {
                     }
                 }
             }
-            Delete { ids, confirm } => doc.sheets[i].delete_objects(ids, *confirm)?,
+            Delete { ids, confirm } => doc.sheets[i].delete_objects(ids, *confirm, 0)?,
         }
         if let Some(previous) = &previous
             && layout
