@@ -211,6 +211,7 @@ fn main_obstacle(s: &Shape) -> Option<Block> {
 struct Map {
     blocks: Vec<Rect>,
     frames: Vec<Line>,
+    auto_link: Option<Id>,
     lines: Vec<(Id, Line)>,
 }
 impl Map {
@@ -226,8 +227,9 @@ impl Map {
     fn record(&mut self, id: Id, r: &Route) {
         self.lines.extend(segments(&r.points).map(|seg| (id, seg)));
     }
-    fn new(sheet: &Sheet, blocks: &[Block]) -> Self {
+    fn new(sheet: &Sheet, blocks: &[Block], auto_link: Option<Id>) -> Self {
         let mut map = Self {
+            auto_link,
             blocks: blocks.iter().map(|s| s.bounds).collect(),
             frames: sheet
                 .shapes
@@ -526,12 +528,16 @@ impl Map {
             let mut on_frame = 0;
             for seg in segments(&path) {
                 shared += self.shared_length(id, seg);
-                on_frame += self
-                    .frames
-                    .iter()
-                    .map(|&edge| overlap(seg, edge))
-                    .max()
-                    .unwrap_or(0);
+                // A newly placed part has its own whole-route comparison
+                // in alternate_anchors, including the choice of sides.
+                if Some(id) != self.auto_link {
+                    on_frame += self
+                        .frames
+                        .iter()
+                        .map(|&edge| overlap(seg, edge))
+                        .max()
+                        .unwrap_or(0);
+                }
                 reused += segments(&prior.points)
                     .map(|l| overlap(seg, l))
                     .max()
@@ -637,7 +643,7 @@ impl Sheet {
             let current = blocks.iter().copied().collect();
             vacated.extend(old.bounds.difference(&current).map(|s| s.bounds));
         }
-        let mut map = Map::new(self, &blocks);
+        let mut map = Map::new(self, &blocks, auto_link);
         let needs = |id: Id,
                      r: &Route,
                      a: Connection,

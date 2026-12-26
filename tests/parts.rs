@@ -1350,6 +1350,72 @@ fn every_bundled_connection_choice_routes_without_new_warnings() {
 }
 
 #[test]
+fn connecting_guests_below_a_switch_keeps_the_wire_off_the_vm_title() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let guest = named(&lib, "VM と仮想 NIC");
+    let mut e = Editor::new();
+    let host = place(&mut e, named(&lib, "ESXi 内部ネットワーク"), pt(5, 5), None);
+    let pg = child(e.sheet(), child(e.sheet(), host, "vSwitch0"), "PG-業務");
+    let add = connected(guest, host, guest.connection.as_ref().unwrap().source, pg);
+    // VM-02 fits above the switch. VM-03 has to connect from below it.
+    for _ in 0..2 {
+        let before = e.sheet().links.clone();
+        e.apply(std::slice::from_ref(&add)).unwrap();
+        let s = e.sheet();
+        assert!(s.links.starts_with(&before));
+        let wire = s.links.last().unwrap();
+        assert_eq!(wire.end.owner(), Some(pg));
+        assert!(!wire.route.unresolved);
+        let nic = s.shape(wire.start.owner().unwrap()).unwrap();
+        let title = s.shape(nic.parent.unwrap()).unwrap().heading_box();
+        for pair in wire.route.points.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            assert!(
+                a.y != title.bottom()
+                    || b.y != title.bottom()
+                    || a.x.min(b.x) >= title.right()
+                    || a.x.max(b.x) <= title.x,
+                "{:?} follows {title:?}",
+                wire.route
+            );
+        }
+    }
+}
+
+#[test]
+fn adding_guests_to_a_distributed_switch_keeps_the_available_excel_site() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let guest = named(&lib, "VM と仮想 NIC");
+    let mut e = Editor::new();
+    place(&mut e, named(&lib, "分散スイッチ構成"), pt(5, 5), None);
+    let host = e
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.name == "ESXi-01")
+        .unwrap()
+        .id;
+    let hint = guest.connection.as_ref().unwrap();
+    let target = hint.candidates(e.sheet(), host)[0].id;
+    let add = connected(guest, host, hint.source, target);
+    let before = e.sheet().links.len();
+    for _ in 0..2 {
+        e.apply(std::slice::from_ref(&add)).unwrap();
+    }
+    let bounds = e.sheet().shape(target).unwrap().bounds;
+    let wires = &e.sheet().links[before..];
+    assert_eq!(wires.len(), 2);
+    assert!(
+        wires
+            .iter()
+            .all(|l| l.end.owner() == Some(target) && !l.route.unresolved)
+    );
+    assert!(wires.iter().any(|l| matches!(
+        l.end, Endpoint::Anchor { side, offset, .. } if offset * 2 == side.length(bounds)
+    )));
+}
+
+#[test]
 fn adjacent_guests_reach_the_same_switch_in_separate_lanes() {
     let lib = parts::Bundled::load().unwrap().all;
     let guest = named(&lib, "VM と Hyper-V 仮想 NIC");
