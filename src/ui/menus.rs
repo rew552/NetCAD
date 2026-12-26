@@ -366,19 +366,30 @@ impl App {
                 });
             }
         }
-        ui.menu_button("文字の書式", |ui| {
-            for (k, v) in [
-                (eg::Key::B, "太字"),
-                (eg::Key::I, "斜体"),
-                (eg::Key::U, "下線"),
-            ] {
-                if menu(ui, v, "") {
-                    self.font_toggle(k);
-                }
+        if self.stroke_only() {
+            if menu(ui, "線の書式…", "Ctrl+1") {
+                self.open_inspector();
+                self.show_format = true;
             }
-            ui.horizontal(|ui| self.paint_buttons(ui));
-        });
-        if menu(ui, "プロパティ", "Ctrl+1") {
+        } else {
+            ui.menu_button("文字の書式", |ui| {
+                for (k, v) in [
+                    (eg::Key::B, "太字"),
+                    (eg::Key::I, "斜体"),
+                    (eg::Key::U, "下線"),
+                ] {
+                    if menu(ui, v, "") {
+                        self.font_toggle(k);
+                    }
+                }
+                ui.horizontal(|ui| self.paint_buttons(ui));
+            });
+        }
+        if menu(
+            ui,
+            "プロパティ",
+            if self.stroke_only() { "" } else { "Ctrl+1" },
+        ) {
             self.open_inspector();
         }
         ui.separator();

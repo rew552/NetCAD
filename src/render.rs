@@ -112,7 +112,6 @@ pub enum Geometry {
     Line {
         a: (f32, f32),
         b: (f32, f32),
-        arrow: bool,
     },
     Text {
         text: String,
@@ -141,14 +140,16 @@ impl Primitive {
     pub fn line(name: &str, a: (f32, f32), b: (f32, f32), style: &Style) -> Self {
         Self::new(
             name,
-            Geometry::Line { a, b, arrow: false },
+            Geometry::Line { a, b },
             frame(
                 a.0.min(b.0),
                 a.1.min(b.1),
                 (a.0 - b.0).abs(),
                 (a.1 - b.1).abs(),
             ),
-            style.clone(),
+            // Only the outside ends of a path get markers. Other lines can
+            // share its stroke (edges, guides, legends) but not its direction.
+            style.clone().without_markers(),
         )
     }
     pub fn text(name: &str, r: Frame, text: impl Into<String>, style: &Style, angle: i16) -> Self {
@@ -207,7 +208,7 @@ impl Item {
             && let Ok(s) = sheet.shape(*shape)
             && let Ok(point) = anchor_xy(s, *side, *offset)
             && let Some(part) = self.parts.get_mut(index)
-            && let Geometry::Line { a, b, arrow } = part.geom
+            && let Geometry::Line { a, b } = part.geom
         {
             let (at, other) = if start { (a, b) } else { (b, a) };
             if point == at {
@@ -216,19 +217,21 @@ impl Item {
             // Continue the segment without restarting a dash pattern.
             if at.0 == other.0 && at.0 == point.0 || at.1 == other.1 && at.1 == point.1 {
                 let (a, b) = if start { (point, b) } else { (a, point) };
-                *part = Primitive::line(&part.name, a, b, &part.style);
-                part.geom = Geometry::Line { a, b, arrow };
+                part.frame = frame(
+                    a.0.min(b.0),
+                    a.1.min(b.1),
+                    (a.0 - b.0).abs(),
+                    (a.1 - b.1).abs(),
+                );
+                part.geom = Geometry::Line { a, b };
                 self.bounds = self.bounds.union(part.frame);
             } else {
                 let (from, to) = if start { (point, at) } else { (at, point) };
                 let mut stem = Primitive::line("接続部", from, to, &part.style);
-                if arrow && !start {
-                    part.geom = Geometry::Line { a, b, arrow: false };
-                    stem.geom = Geometry::Line {
-                        a: from,
-                        b: to,
-                        arrow: true,
-                    };
+                if start {
+                    stem.style.start_marker = part.style.start_marker.take();
+                } else {
+                    stem.style.end_marker = part.style.end_marker.take();
                 }
                 self.add(stem);
             }
@@ -243,12 +246,29 @@ impl Item {
         let actual = (x as f32 * U, y as f32 * U);
         let snapped = (x.round() as f32 * U, y.round() as f32 * U);
         if actual != snapped {
-            self.add(Primitive::line(
-                "接続部",
-                snapped,
-                actual,
-                &stroke("#202D40", 2),
-            ));
+            let (a, b) = if start {
+                (actual, snapped)
+            } else {
+                (snapped, actual)
+            };
+            let mut stem = Primitive::line("接続部", a, b, &stroke("#202D40", 2));
+            if let Some(part) = self.parts.get_mut(index) {
+                if start {
+                    stem.style.start_marker = part.style.start_marker.take();
+                } else {
+                    stem.style.end_marker = part.style.end_marker.take();
+                }
+                if stem
+                    .style
+                    .markers(false)
+                    .iter()
+                    .any(|m| m.kind != MarkerKind::None)
+                {
+                    stem.style.stroke.clone_from(&part.style.stroke);
+                    stem.style.width = part.style.width;
+                }
+            }
+            self.add(stem);
         }
         self.junction(actual, "#202D40");
     }
@@ -280,6 +300,23 @@ pub struct Scene {
 }
 fn xy(p: Point) -> (f32, f32) {
     (p.x as f32 * U, p.y as f32 * U)
+}
+impl LineMarker {
+    /// Logical pixels at 100% zoom. Keep thin markers legible, including
+    /// against a thick stroke, and use the same proportions for image export.
+    pub fn extent(self, width: u8) -> f32 {
+        let scale = match self.size {
+            MarkerSize::Small => 0.68,
+            MarkerSize::Medium => 1.,
+            MarkerSize::Large => 1.45,
+        };
+        let width = width as f32;
+        match self.kind {
+            MarkerKind::None => 0.,
+            MarkerKind::Circle => (7. + width * 1.4) * scale,
+            MarkerKind::Arrow => (8. + width * 1.8) * scale,
+        }
+    }
 }
 pub fn stroke(color: &str, width: u8) -> Style {
     Style {

@@ -2337,7 +2337,10 @@ fn rough_toolbar_arrow_connects_icons_follows_moves_and_can_reverse() {
             .unwrap()
             .parts
             .iter()
-            .filter(|p| matches!(p.geom, render::Geometry::Line { arrow: true, .. }))
+            .filter(|p| {
+                matches!(p.geom, render::Geometry::Line { .. })
+                    && p.style.markers(false)[1].kind == MarkerKind::Arrow
+            })
             .count()
     };
     assert_eq!(arrow_count(&mut app), 1);
@@ -2348,7 +2351,8 @@ fn rough_toolbar_arrow_connects_icons_follows_moves_and_can_reverse() {
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);
     app.objects(vec![l.id], None);
-    click_label(&mut app, &ctx, "終点に矢印", |p| p.x > 1080.);
+    let pos = label_position(&mut app, &ctx, "終点", |p| p.x > 1080.);
+    click(&mut app, &ctx, pos + vec2(36., 0.));
     assert_eq!(arrow_count(&mut app), 0);
     app.history(false);
     assert!(app.exec(Command::Move {

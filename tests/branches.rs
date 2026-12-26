@@ -597,7 +597,11 @@ fn wire_meets_the_visible_outline_on_every_side_and_keeps_the_arrow_on_it() {
                 .parts
                 .iter()
                 .filter_map(|p| match p.geom {
-                    Geometry::Line { b, arrow: true, .. } => Some(b),
+                    Geometry::Line { b, .. }
+                        if p.style.markers(false)[1].kind == MarkerKind::Arrow =>
+                    {
+                        Some(b)
+                    }
                     _ => None,
                 })
                 .collect();

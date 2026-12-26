@@ -369,9 +369,9 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
         Kind::Line | Kind::Arrow => {
             let (a, b) = s.line_points();
             let mut p = Primitive::line("線", xy(a), xy(b), &outline);
-            if let Geometry::Line { arrow, .. } = &mut p.geom {
-                *arrow = s.kind == Kind::Arrow;
-            }
+            let [start, end] = style.markers(s.kind == Kind::Arrow);
+            p.style.start_marker = (start.kind != MarkerKind::None).then_some(start);
+            p.style.end_marker = (end.kind != MarkerKind::None).then_some(end);
             body.add(p);
             text(&mut body, r, &name, &face);
         }
@@ -491,14 +491,18 @@ pub fn link(doc: &Document, l: &Link) -> Item {
     );
     item.group = false;
     item.unresolved = l.route.unresolved;
-    item.polyline(p, &l.display_style(doc));
-    if l.arrow
-        && let Some(Primitive {
-            geom: Geometry::Line { arrow, .. },
-            ..
-        }) = item.parts.last_mut()
+    let style = l.display_style(doc);
+    item.polyline(p, &style);
+    let [start, end] = style.markers(l.arrow);
+    if let Some(first) = item.parts.first_mut()
+        && start.kind != MarkerKind::None
     {
-        *arrow = true;
+        first.style.start_marker = Some(start);
+    }
+    if let Some(last) = item.parts.last_mut()
+        && end.kind != MarkerKind::None
+    {
+        last.style.end_marker = Some(end);
     }
     item
 }

@@ -153,6 +153,17 @@ values!(
 values!(Category, Network, Physical, Format);
 values!(PathMode, Orthogonal, Straight);
 values!(NetworkLabel, Vlan, Subnet, Both);
+values!(MarkerKind, None, Arrow, Circle);
+values!(MarkerSize, Medium, Small, Large);
+
+/// A line end is an independent local format. An explicit "none" can
+/// suppress the default arrow of a flow or an arrow shape.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct LineMarker {
+    pub kind: MarkerKind,
+    pub size: MarkerSize,
+}
 // A logical association and the physical cable carrying it have separate lifecycles.
 values!(Relation, Physical, Network, Storage);
 impl Relation {
@@ -235,7 +246,38 @@ macro_rules! style {
     };
 }
 // Optional fields are local overrides. Borders are four bits (top, right, bottom, left).
-style!(stroke:String,fill:String,color:String,width:u8,dashed:bool,font:String,size:u8,bold:bool,italic:bool,underline:bool,strike:bool,align:Align,vertical:Vertical,wrap:bool,borders:u8);
+style!(stroke:String,fill:String,color:String,width:u8,dashed:bool,font:String,size:u8,bold:bool,italic:bool,underline:bool,strike:bool,align:Align,vertical:Vertical,wrap:bool,borders:u8,
+       start_marker:LineMarker,end_marker:LineMarker);
+
+impl Style {
+    pub fn markers(&self, arrow: bool) -> [LineMarker; 2] {
+        [
+            self.start_marker.unwrap_or_default(),
+            self.end_marker.unwrap_or(LineMarker {
+                kind: if arrow {
+                    MarkerKind::Arrow
+                } else {
+                    MarkerKind::None
+                },
+                ..Default::default()
+            }),
+        ]
+    }
+
+    pub fn without_markers(mut self) -> Self {
+        self.start_marker = None;
+        self.end_marker = None;
+        self
+    }
+
+    pub fn markers_only(&self) -> Self {
+        Self {
+            start_marker: self.start_marker,
+            end_marker: self.end_marker,
+            ..Self::default()
+        }
+    }
+}
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

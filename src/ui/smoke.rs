@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 106;
+const CAMPUS: usize = 108;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -1204,6 +1204,30 @@ impl eframe::App for Capture {
                 105 => {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
                     self.app = App::default();
+                }
+                106 | 107 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 106 {
+                        vec2(1440., 900.)
+                    } else {
+                        vec2(900., 600.)
+                    }));
+                    self.management_networks();
+                    self.app.use_tool(Tool::Select);
+                    let id = self.app.sheet().links[2].id;
+                    self.app.objects(vec![id], None);
+                    self.app.format(Style {
+                        start_marker: Some(LineMarker {
+                            kind: MarkerKind::Circle,
+                            size: MarkerSize::Medium,
+                        }),
+                        end_marker: Some(LineMarker {
+                            kind: MarkerKind::Arrow,
+                            size: MarkerSize::Large,
+                        }),
+                        ..Style::default()
+                    });
+                    self.app.open_inspector();
+                    self.app.show_format = self.step == 107;
                 }
                 COMPOSITE => {
                     self.app = App::default();

@@ -699,14 +699,10 @@ fn lines_and_arrows_keep_the_drag_direction_even_on_a_single_axis() {
         app.place(Tool::Draw(Kind::Arrow), a, Some(b));
         let scene = app.scene();
         let part = &scene.items.last().unwrap().parts[0];
-        let render::Geometry::Line {
-            a: from,
-            b: to,
-            arrow: true,
-        } = part.geom
-        else {
+        let render::Geometry::Line { a: from, b: to } = part.geom else {
             panic!("missing arrow")
         };
+        assert_eq!(part.style.markers(false)[1].kind, MarkerKind::Arrow);
         assert_eq!(from, (a.x as f32 * 24., a.y as f32 * 24.));
         assert_eq!(to, (b.x as f32 * 24., b.y as f32 * 24.));
     }

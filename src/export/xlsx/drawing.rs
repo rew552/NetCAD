@@ -314,7 +314,7 @@ pub(super) fn write(
             }
             let nv = properties(id, &p.name);
             match p.geom {
-                Geometry::Line { a, b, arrow } => {
+                Geometry::Line { a, b } => {
                     write!(out, "<xdr:cxnSp><xdr:nvCxnSpPr>{nv}<xdr:cNvCxnSpPr>").unwrap();
                     if let Some(link) = links.get(&item.id) {
                         if i == 0 {
@@ -334,8 +334,21 @@ pub(super) fn write(
                     );
                     xfrm(&mut out, p.frame, origin, &flip, false);
                     style(&mut out, "line", &p.style);
-                    if arrow {
-                        out.push_str(r#"<a:tailEnd type="triangle"/>"#);
+                    for (tag, marker) in ["headEnd", "tailEnd"]
+                        .into_iter()
+                        .zip(p.style.markers(false))
+                    {
+                        let kind = match marker.kind {
+                            MarkerKind::None => continue,
+                            MarkerKind::Arrow => "triangle",
+                            MarkerKind::Circle => "oval",
+                        };
+                        let size = match marker.size {
+                            MarkerSize::Small => "sm",
+                            MarkerSize::Medium => "med",
+                            MarkerSize::Large => "lg",
+                        };
+                        write!(out, r#"<a:{tag} type="{kind}" w="{size}" len="{size}"/>"#).unwrap();
                     }
                     out.push_str("</a:ln></xdr:spPr></xdr:cxnSp>");
                 }

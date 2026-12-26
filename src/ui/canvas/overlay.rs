@@ -12,6 +12,23 @@ fn handle(p: &Painter, pos: Pos2, color: Color) {
         StrokeKind::Middle,
     );
 }
+fn end_handle(p: &Painter, pos: Pos2, color: Color, marker: LineMarker, zoom: f32, width: u8) {
+    if marker.kind == MarkerKind::None {
+        handle(p, pos, color);
+        return;
+    }
+    let diameter = if marker.kind == MarkerKind::Circle {
+        (marker.extent(width) * zoom + 4.).clamp(10., 24.)
+    } else {
+        10.
+    };
+    p.rect_stroke(
+        eg::Rect::from_center_size(pos, Vec2::splat(diameter)),
+        2.,
+        (1.5, color),
+        StrokeKind::Outside,
+    );
+}
 fn outline(p: &Painter, r: eg::Rect, color: Color) {
     p.rect_stroke(r, 1., (1.7, color), StrokeKind::Middle);
 }
@@ -313,8 +330,20 @@ impl App {
                     if selected.is_some() && !shape.locked {
                         if matches!(shape.kind, Kind::Line | Kind::Arrow) {
                             let (a, b) = shape.line_points();
-                            handle(p, m.point(a), color);
-                            handle(p, m.point(b), color);
+                            let style = shape.display_style(self.edit().doc());
+                            for (at, marker) in [a, b]
+                                .into_iter()
+                                .zip(style.markers(shape.kind == Kind::Arrow))
+                            {
+                                end_handle(
+                                    p,
+                                    m.point(at),
+                                    color,
+                                    marker,
+                                    m.zoom,
+                                    style.width.unwrap_or(1),
+                                );
+                            }
                         } else {
                             handle(p, m.point(shape.resize_handle()), color);
                         }
@@ -361,6 +390,8 @@ impl App {
             } else if chosen && selected.is_some() {
                 if let Ok(l) = s.link(item.id) {
                     let pts = &l.route.points;
+                    let style = l.display_style(self.edit().doc());
+                    let ends = style.markers(l.arrow);
                     for (i, &at) in pts.iter().enumerate() {
                         let endpoint = if i == 0 {
                             Some(&l.start)
@@ -372,7 +403,18 @@ impl App {
                         let pos = endpoint
                             .and_then(|e| m.endpoint(s, e))
                             .unwrap_or_else(|| m.point(at));
-                        handle(p, pos, color);
+                        if endpoint.is_some() {
+                            end_handle(
+                                p,
+                                pos,
+                                color,
+                                ends[usize::from(i != 0)],
+                                m.zoom,
+                                style.width.unwrap_or(2),
+                            );
+                        } else {
+                            handle(p, pos, color);
+                        }
                     }
                     for &at in &l.route.via {
                         p.circle_filled(m.point(at), 3., AMBER);

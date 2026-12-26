@@ -140,18 +140,48 @@ pub(in crate::ui) fn primitive(
                 p.rect(r, radius, fill, stroke, StrokeKind::Middle);
             }
         }
-        Geometry::Line { a, b, arrow } => {
+        Geometry::Line { a, b } => {
             let (a, b) = (map.xy(a.0, a.1), map.xy(b.0, b.1));
             line(p, a, b, stroke, dashed);
-            if *arrow && a != b {
-                let dir = (b - a).normalized() * (10. * map.zoom);
-                let left = dir.rot90() * 0.42;
-                p.add(eg::Shape::convex_polygon(
-                    vec![b, b - dir + left, b - dir - left],
+            for ((tip, from), marker) in [(a, b), (b, a)].into_iter().zip(part.style.markers(false))
+            {
+                marker_at(
+                    p,
+                    tip,
+                    from,
+                    marker.kind,
+                    marker.extent(part.style.width.unwrap_or(1)) * map.zoom,
                     edge,
-                    Stroke::NONE,
-                ));
+                );
             }
+        }
+    }
+}
+
+pub(in crate::ui) fn marker_at(
+    p: &Painter,
+    tip: Pos2,
+    from: Pos2,
+    kind: MarkerKind,
+    length: f32,
+    edge: Color,
+) {
+    if tip == from {
+        return;
+    }
+    match kind {
+        MarkerKind::None => {}
+        MarkerKind::Circle => {
+            p.circle_filled(tip, length * 0.5, edge);
+        }
+        MarkerKind::Arrow => {
+            let dir = (tip - from).normalized() * length;
+            let left = dir.rot90() * 0.42;
+            p.add(eg::Shape::convex_polygon(
+                vec![tip, tip - dir + left, tip - dir - left],
+                edge,
+                Stroke::NONE,
+            ));
         }
     }
 }

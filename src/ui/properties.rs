@@ -237,14 +237,9 @@ impl App {
                         } else if !cells {
                             self.multi_fields(ui, selection.ids());
                         }
-                        let shape = id.and_then(|id| sheet.shape(id).ok());
                         self.appearance(ui, cells, self.stroke_only());
                         if let Some(range) = selection.range() {
                             self.cell_fields(ui, range);
-                        } else if shape.is_none() {
-                            group(ui, "定義と凡例", false, |ui| {
-                                self.definition_actions(ui)
-                            });
                         }
                         ui.add_space(16.);
                     })
@@ -262,22 +257,42 @@ impl App {
         let title = if cells {
             "文字"
         } else if stroke_only {
-            "文字と線"
+            "線の書式"
         } else {
             "文字・塗り・線"
         };
         eg::CollapsingHeader::new(emphasis(title))
             .id_salt(("font", cells, table, stroke_only))
-            .default_open(table)
+            .default_open(table || stroke_only)
             .open(show.then_some(true))
             .show_unindented(ui, |ui| {
-                let patch = forms::font_fields(ui, &style, cells);
-                if patch != Style::default() {
-                    self.format(patch);
+                if !stroke_only {
+                    let patch = forms::font_fields(ui, &style, cells);
+                    if patch != Style::default() {
+                        self.format(patch);
+                    }
+                    if !cells {
+                        ui.separator();
+                    }
                 }
                 if !cells {
-                    ui.separator();
-                    let patch = forms::line_fields(ui, &style, !stroke_only);
+                    let mut patch = forms::line_fields(ui, &style, !stroke_only);
+                    if stroke_only
+                        && self.selection.ids().iter().all(|id| {
+                            self.sheet().link(*id).is_ok()
+                                || self
+                                    .sheet()
+                                    .shape(*id)
+                                    .is_ok_and(|s| matches!(s.kind, Kind::Line | Kind::Arrow))
+                        })
+                    {
+                        let id = self.selection.ids()[0];
+                        let arrow = self.sheet().link(id).is_ok_and(|l| l.arrow)
+                            || self.sheet().shape(id).is_ok_and(|s| s.kind == Kind::Arrow);
+                        let [start, end] = style.markers(arrow);
+                        patch.start_marker = forms::marker_fields(ui, "始点", start, true);
+                        patch.end_marker = forms::marker_fields(ui, "終点", end, false);
+                    }
                     if patch != Style::default() {
                         self.format(patch);
                     }
@@ -292,15 +307,6 @@ impl App {
             });
         }
     }
-    fn definition_actions(&mut self, ui: &mut Ui) {
-        if ui.button("選択内容から定義を作成…").clicked() {
-            self.new_preset(true);
-        }
-        if ui.button("凡例の候補にする…").clicked() {
-            self.legend_dialog(None, true);
-        }
-    }
-
     fn cell_fields(&mut self, ui: &mut Ui, range: Rect) {
         group(
             ui,
@@ -440,10 +446,6 @@ impl App {
                 self.icon_fields(ui, s, &mut edit, doc)
             });
         }
-        group(ui, "定義と凡例", s.preset.is_some(), |ui| {
-            self.definition(ui, s.preset, &mut edit.style);
-            self.definition_actions(ui);
-        });
         if edit != *s {
             self.exec(Command::UpdateShape { shape: edit });
         }

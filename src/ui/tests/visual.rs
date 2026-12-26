@@ -1572,3 +1572,62 @@ fn cell_pointer_distinguishes_selecting_filling_and_drawing() {
         assert_eq!(cursor(&mut app, blank), eg::CursorIcon::Crosshair);
     }
 }
+
+#[test]
+fn inspector_formats_both_ends_in_place_without_font_or_definition_sections() {
+    let ctx = Context::default();
+    install(&ctx);
+    for mode in [Mode::Physical, Mode::Logical, Mode::Rough] {
+        let mut app = App::default();
+        app.switch_mode(&ctx, mode);
+        let mut link = Link::new(Endpoint::free(3, 3), Endpoint::free(9, 8));
+        if mode != Mode::Physical {
+            link.relation = Relation::Network;
+        }
+        let id = link.id;
+        assert!(app.exec(Command::AddLink { link }));
+        app.objects(vec![id], None);
+        let right = |p: Pos2| p.x > 1150.;
+        let start = label_position(&mut app, &ctx, "始点", right);
+        let end = label_position(&mut app, &ctx, "終点", right);
+        let out = draw_ui(&mut app, &ctx, vec![]);
+        for label in ["線の書式", "線の色", "線幅", "カギ線"] {
+            control(&out, label, right);
+        }
+        for label in [
+            "文字と線",
+            "線の詳細",
+            "終点に矢印",
+            "定義と凡例",
+            "備考と凡例の説明",
+            "配線名",
+            "文字色",
+            "B",
+            "I",
+            "U",
+        ] {
+            assert!(!out.shapes.iter().any(|s| matches!(&s.shape,eg::Shape::Text(t) if t.galley.text()==label && (right(t.pos)||t.pos.y<96.))),"{label}");
+        }
+        click(&mut app, &ctx, start + vec2(100., 0.));
+        click(&mut app, &ctx, end + vec2(67., 0.));
+        let get = |app: &App| app.sheet().link(id).unwrap().style.markers(false);
+        assert_eq!(
+            get(&app).map(|m| m.kind),
+            [MarkerKind::Circle, MarkerKind::Arrow]
+        );
+        assert_eq!(start, label_position(&mut app, &ctx, "始点", right));
+        assert_eq!(end, label_position(&mut app, &ctx, "終点", right));
+        click_label(&mut app, &ctx, "中", |p| {
+            right(p) && (p.y - start.y).abs() < 10.
+        });
+        click_label(&mut app, &ctx, "大", right);
+        assert_eq!(
+            get(&app).map(|m| m.size),
+            [MarkerSize::Large, MarkerSize::Medium]
+        );
+        let doc = storage::decode(&storage::encode(app.edit().doc()).unwrap()).unwrap();
+        assert_eq!(&doc, app.edit().doc());
+        app.history(false);
+        assert_eq!(get(&app)[0].size, MarkerSize::Medium);
+    }
+}

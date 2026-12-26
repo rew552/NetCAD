@@ -1284,10 +1284,11 @@ fn compare_drawing(scene: &Scene, doc: &Document, zip: &mut ZipArchive<Cursor<Ve
                     layers += 1;
                     paths += 1;
                 }
-                Geometry::Line { arrow, .. } => {
+                Geometry::Line { .. } => {
+                    let arrow = p.style.markers(false)[1].kind == MarkerKind::Arrow;
                     lines += 1;
-                    arrows += usize::from(*arrow);
-                    paths += 1 + usize::from(*arrow);
+                    arrows += usize::from(arrow);
+                    paths += 1 + usize::from(arrow);
                 }
                 Geometry::Text { text, angle } => {
                     labels.extend(text.lines().filter(|v| !v.is_empty()));
@@ -1446,4 +1447,78 @@ fn every_gallery_shape_has_distinct_editable_excel_geometry_and_vector_output() 
     let mut bad = e.sheet().shapes[0].clone();
     bad.auto_shape = None;
     assert!(e.apply(&[UpdateShape { shape: bad }]).is_err());
+}
+
+#[test]
+fn independent_line_ends_follow_the_first_and_last_segment_through_save_undo_and_export() {
+    let mut e = Editor::new();
+    let mut link = Link::new(Endpoint::free(18, 13), Endpoint::free(3, 4));
+    let id = link.id;
+    link.arrow = true;
+    e.apply(&[AddLink { link }]).unwrap();
+    let patch: Style = serde_json::from_value(serde_json::json!({
+        "start_marker": {"kind":"circle", "size":"small"},
+        "end_marker": {"kind":"arrow", "size":"large"}
+    }))
+    .unwrap();
+    e.apply(&[FormatObjects {
+        ids: vec![id],
+        style: patch,
+    }])
+    .unwrap();
+    let doc = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    assert_eq!(&doc, e.doc());
+    let mut z = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    let xml = part(&mut z, "xl/drawings/drawing1.xml");
+    let d = roxmltree::Document::parse(&xml).unwrap();
+    let lines: Vec<_> = d
+        .descendants()
+        .filter(|n| n.has_tag_name("cxnSp"))
+        .collect();
+    assert!(lines.len() >= 2);
+    for (tag, kind, size, wire) in [
+        ("headEnd", "oval", "sm", lines[0]),
+        ("tailEnd", "triangle", "lg", *lines.last().unwrap()),
+    ] {
+        assert_eq!(count(&d, tag), 1, "{xml}");
+        let end = wire.descendants().find(|n| n.has_tag_name(tag)).unwrap();
+        assert_eq!(end.attribute("type"), Some(kind));
+        for dim in ["w", "len"] {
+            assert_eq!(end.attribute(dim), Some(size));
+        }
+    }
+    let drawing = svg(&render(&doc.sheets[0], &doc), &doc).unwrap();
+    let vector = roxmltree::Document::parse(&drawing).unwrap();
+    assert_eq!(count(&vector, "circle"), 1);
+    assert_eq!(count(&vector, "path"), lines.len() + 1);
+    let circle = vector
+        .descendants()
+        .find(|n| n.has_tag_name("circle"))
+        .unwrap();
+    assert_eq!(circle.attribute("cx"), Some("432"));
+    assert_eq!(circle.attribute("cy"), Some("312"));
+    assert!(e.undo());
+    assert!(e.sheet().link(id).unwrap().style == Style::default());
+    assert!(e.redo());
+    assert_eq!(&doc, e.doc());
+}
+
+#[test]
+fn plain_shapes_and_arrow_shapes_can_override_either_end_independently() {
+    let mut e = Editor::new();
+    for (kind, y) in [(Kind::Line, 3), (Kind::Arrow, 6)] {
+        let mut shape = Shape::new(kind, "", rect(0, 0, 1, 1));
+        shape.set_line(pt(8, y), pt(2, y));
+        shape.style = serde_json::from_value(serde_json::json!({
+            "start_marker":{"kind":"arrow"},
+            "end_marker":{"kind":"none"}
+        }))
+        .unwrap();
+        e.apply(&[AddShape { shape }]).unwrap();
+    }
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut z, "xl/drawings/drawing1.xml");
+    let d = roxmltree::Document::parse(&xml).unwrap();
+    assert_eq!(count(&d, "headEnd"), 2);
+    assert_eq!(count(&d, "tailEnd"), 0);
 }

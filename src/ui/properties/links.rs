@@ -230,22 +230,6 @@ impl App {
     pub(super) fn link_fields(&mut self, ui: &mut Ui, l: &Link, doc: &Document) {
         let mut edit = l.clone();
         let flow = rough_flow(self.prefs.mode, l);
-        if flow || l.arrow {
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut edit.arrow, "終点に矢印");
-                if ui.button("向きを反転").clicked() {
-                    std::mem::swap(&mut edit.start, &mut edit.end);
-                    edit.route.via.reverse();
-                    edit.route.points.reverse();
-                }
-            });
-        }
-        if flow {
-            ui.label(subtle("線のラベル"));
-            if let Some(name) = forms::field(ui, "", &edit.name, edit.name.contains('\n')) {
-                edit.name = name;
-            }
-        }
         for group in doc.sheets[self.index()]
             .shapes
             .iter()
@@ -321,29 +305,21 @@ impl App {
                 .on_hover_text(format!("{label}のポートや機器を変更、または接続を外す"));
             });
         }
-        if flow {
-            if ui.button("経路を自動調整").clicked() {
-                edit.route.via.clear();
-                edit.mode = PathMode::Orthogonal;
-            }
-            if edit != *l {
-                self.exec(Command::UpdateLink { link: edit });
-            }
-            return;
+        if !flow {
+            let preset = l.preset.and_then(|id| doc.preset(id).ok());
+            let (label, keys) = match edit.relation {
+                Relation::Physical => ("速度・媒体", PHYS_KEYS),
+                Relation::Network => ("ネットワーク", NET_KEYS),
+                Relation::Storage => (
+                    "方式・利用先",
+                    &[("protocol", "方式"), ("path", "パス"), ("lun", "LUN")][..],
+                ),
+            };
+            group(ui, label, true, |ui| {
+                forms::attributes(ui, &mut edit.attrs, preset, keys);
+                self.wire_presets(ui, doc, &mut edit, preset);
+            });
         }
-        let preset = l.preset.and_then(|id| doc.preset(id).ok());
-        let (label, keys) = match edit.relation {
-            Relation::Physical => ("速度・媒体", PHYS_KEYS),
-            Relation::Network => ("ネットワーク", NET_KEYS),
-            Relation::Storage => (
-                "方式・利用先",
-                &[("protocol", "方式"), ("path", "パス"), ("lun", "LUN")][..],
-            ),
-        };
-        group(ui, label, true, |ui| {
-            forms::attributes(ui, &mut edit.attrs, preset, keys);
-            self.wire_presets(ui, doc, &mut edit, preset);
-        });
         ui.horizontal(|ui| {
             ui.label(subtle("経路"));
             ui.spacing_mut().item_spacing.x = 3.;
@@ -363,55 +339,45 @@ impl App {
                 }
             }
         });
-        let attributes = doc.attributes(edit.preset, &edit.attrs);
-        wire_summary(ui, doc, self.sheet(), &mut edit, &attributes);
-        if edit.relation == Relation::Network {
-            group(ui, "論理IF・IPアドレス", false, |ui| {
-                for (side, end, [interface, ip]) in [
-                    ("接続元", &l.start, Link::START_FIELDS),
-                    ("接続先", &l.end, Link::END_FIELDS),
-                ] {
-                    ui.push_id(side, |ui| {
-                        let name = endpoint_label(doc, self.sheet(), end);
-                        ui.add(eg::Label::new(emphasis(&format!("{side}　{name}"))).truncate())
-                            .on_hover_text(name);
-                        forms::attributes(
-                            ui,
-                            &mut edit.attrs,
-                            None,
-                            &[(interface, "IF 名"), (ip, "IP")],
-                        );
-                    });
-                }
-            });
-        }
-        let show_trunk = trunk_shortcut(&edit, &attributes);
-        if show_trunk {
-            self.trunk_button(ui, l);
-        }
-        ui.add_space(2.);
-        ui.label(subtle("配線名"));
-        if let Some(name) = forms::field(ui, "", &edit.name, edit.name.contains('\n')) {
-            edit.name = name;
-        }
-        if edit.relation != Relation::Network {
-            group(ui, "ネットワーク", false, |ui| {
-                forms::attributes(ui, &mut edit.attrs, preset, NET_KEYS);
-                if !show_trunk {
-                    self.trunk_button(ui, l);
-                }
-            });
-        }
-        if edit.relation != Relation::Physical {
-            group(ui, "物理配線", false, |ui| {
-                forms::attributes(ui, &mut edit.attrs, preset, PHYS_KEYS);
-            });
-        }
-        group(ui, "線の詳細", false, |ui| {
-            if !flow && !l.arrow {
-                ui.checkbox(&mut edit.arrow, "終点に矢印");
+        if !flow {
+            let attributes = doc.attributes(edit.preset, &edit.attrs);
+            wire_summary(ui, doc, self.sheet(), &mut edit, &attributes);
+            if edit.relation == Relation::Network {
+                group(ui, "論理IF・IPアドレス", false, |ui| {
+                    for (side, end, [interface, ip]) in [
+                        ("接続元", &l.start, Link::START_FIELDS),
+                        ("接続先", &l.end, Link::END_FIELDS),
+                    ] {
+                        ui.push_id(side, |ui| {
+                            let name = endpoint_label(doc, self.sheet(), end);
+                            ui.add(eg::Label::new(emphasis(&format!("{side}　{name}"))).truncate())
+                                .on_hover_text(name);
+                            forms::attributes(
+                                ui,
+                                &mut edit.attrs,
+                                None,
+                                &[(interface, "IF 名"), (ip, "IP")],
+                            );
+                        });
+                    }
+                });
             }
-            if ui.button("自動配線に戻す").clicked() {
+            let show_trunk = trunk_shortcut(&edit, &attributes);
+            if show_trunk {
+                self.trunk_button(ui, l);
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .link("向きを反転")
+                .on_hover_text("接続元と接続先を入れ替えます。IF 名と IP は元の機器に残ります。")
+                .clicked()
+            {
+                std::mem::swap(&mut edit.start, &mut edit.end);
+                edit.route.via.reverse();
+                edit.route.points.reverse();
+            }
+            if !l.route.via.is_empty() && ui.link("自動配線に戻す").clicked() {
                 AfterEdit::apply(
                     ui,
                     Command::SetPath {
@@ -421,25 +387,7 @@ impl App {
                     },
                 );
             }
-            if edit.style != Style::default() && ui.link("線の書式を定義に戻す").clicked()
-            {
-                edit.style = Style::default();
-            }
         });
-        group(
-            ui,
-            "備考と凡例の説明",
-            l.show_details || l.attrs.contains_key("notes"),
-            |ui| {
-                forms::attributes(
-                    ui,
-                    &mut edit.attrs,
-                    None,
-                    &[("notes", "備考"), ("role", "凡例の説明")],
-                );
-                ui.checkbox(&mut edit.show_details, "備考などの詳細も表示");
-            },
-        );
         if edit != *l {
             self.exec(Command::UpdateLink { link: edit });
         }

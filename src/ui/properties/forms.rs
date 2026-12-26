@@ -625,6 +625,89 @@ pub(in crate::ui) fn line_fields(ui: &mut Ui, current: &Style, fill: bool) -> St
     });
     patch
 }
+/// Use stable, directional samples so switching a tip never moves the
+/// controls. The size menu applies to this end only.
+pub(super) fn marker_fields(
+    ui: &mut Ui,
+    label: &str,
+    mut end: LineMarker,
+    start: bool,
+) -> Option<LineMarker> {
+    let original = end;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.;
+        ui.add_sized(
+            [34., 26.],
+            eg::Label::new(subtle(label)).halign(eg::Align::Min),
+        );
+        for (kind, name) in [
+            (MarkerKind::None, "なし"),
+            (MarkerKind::Arrow, "矢印"),
+            (MarkerKind::Circle, "丸"),
+        ] {
+            let (r, res) = ui.allocate_exact_size(vec2(30., 26.), eg::Sense::click());
+            let active = end.kind == kind;
+            let ink = if active { ACCENT } else { INK };
+            let p = ui.painter();
+            p.rect(
+                r,
+                4.,
+                control_fill(&res, active).unwrap_or(Color::WHITE),
+                (1., if active { ACCENT } else { LINE }),
+                eg::StrokeKind::Inside,
+            );
+            let delta = vec2(if start { -8. } else { 8. }, 0.);
+            let tip = r.center() + delta;
+            let from = r.center() - delta;
+            p.line_segment([from, tip], (1.5, ink));
+            canvas::paint::marker_at(
+                p,
+                tip,
+                from,
+                kind,
+                if kind == MarkerKind::Circle { 7. } else { 10. },
+                ink,
+            );
+            focus_ring(p, &res);
+            let hint = format!("{label}　{name}");
+            res.widget_info(|| {
+                eg::WidgetInfo::selected(
+                    eg::WidgetType::SelectableLabel,
+                    ui.is_enabled(),
+                    active,
+                    &hint,
+                )
+            });
+            if res
+                .on_hover_text(hint)
+                .on_hover_cursor(eg::CursorIcon::PointingHand)
+                .clicked()
+            {
+                end.kind = kind;
+            }
+        }
+        ui.add_enabled_ui(end.kind != MarkerKind::None, |ui| {
+            let sizes = [
+                (MarkerSize::Small, "小"),
+                (MarkerSize::Medium, "中"),
+                (MarkerSize::Large, "大"),
+            ];
+            let name = sizes.iter().find(|(size, _)| *size == end.size).unwrap().1;
+            eg::ComboBox::from_id_salt(("marker-size", start))
+                .width((ui.available_width() - 3.).clamp(42., 62.))
+                .selected_text(name)
+                .show_ui(ui, |ui| {
+                    for (size, name) in sizes {
+                        ui.selectable_value(&mut end.size, size, name);
+                    }
+                })
+                .response
+                .on_hover_text(format!("{label}の大きさ"));
+        });
+    });
+    (original != end).then_some(end)
+}
+
 pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> Style {
     let mut patch = Style::default();
     ui.horizontal(|ui| {

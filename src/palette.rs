@@ -558,7 +558,7 @@ impl Document {
             .filter_map(|l| l.preset)
             .collect();
         let key = |e: &Entry| {
-            let style = self.style(e.preset, &e.style);
+            let style = self.style(e.preset, &e.style).without_markers();
             let sample = e.sample.clone().or_else(|| {
                 let id = e.preset?;
                 style.fill.is_none().then_some(LegendSample::Link {
@@ -915,7 +915,7 @@ impl Document {
                     replace(s.preset, &mut s.attrs);
                 }
                 s.preset = Some(preset);
-                s.style = Style::default();
+                s.style = s.style.markers_only();
             }
         }
         for l in &mut sheet.links {
@@ -924,7 +924,7 @@ impl Document {
             }
             replace(l.preset, &mut l.attrs);
             l.preset = Some(preset);
-            l.style = Style::default();
+            l.style = l.style.markers_only();
         }
         for b in &mut sheet.breakouts {
             if ids.contains(&b.id) {

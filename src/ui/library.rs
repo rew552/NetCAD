@@ -1010,6 +1010,10 @@ impl App {
         if ui.button("＋  新しく登録").clicked() {
             self.new_preset(false);
         }
+        if self.single().is_some() && ui.link("選択した図形・配線から登録…").clicked()
+        {
+            self.new_preset(true);
+        }
         ui.label(subtle(
             "名前を選んで編集します。登録した定義は、この文書の全シートで使えます。",
         ));
@@ -1481,7 +1485,7 @@ impl App {
             ..Default::default()
         };
         if selection {
-            p.style = self.current_style();
+            p.style = self.current_style().without_markers();
             if let Some(id) = self.single() {
                 let sheet = self.sheet();
                 let doc = self.edit().doc();

@@ -525,6 +525,22 @@ impl App {
             return;
         }
         divider(ui);
+        if self.stroke_only() {
+            if button(
+                ui,
+                Mark::Stroke,
+                if space < 156. { "" } else { "線の書式" },
+                "線の色・太さや始点・終点を編集  Ctrl+1",
+                false,
+            )
+            .clicked()
+            {
+                self.open_inspector();
+                self.show_format = true;
+            }
+            ui.menu_button("配置", |ui| self.arrange_menu(ui));
+            return;
+        }
         let style = self.current_style();
         let size = style.size.unwrap_or(14);
         eg::ComboBox::from_id_salt("size")
