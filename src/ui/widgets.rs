@@ -540,6 +540,93 @@ pub(super) fn button(ui: &mut Ui, mark: Mark, label: &str, hint: &str, active: b
         r.on_hover_text(hint)
     }
 }
+/// Keep the same labelled line shapes on the ribbon and in the inspector.
+pub(super) fn connector_shape(ui: &mut Ui, current: PathMode, focus: bool) -> Option<PathMode> {
+    let mut changed = None;
+    ui.spacing_mut().item_spacing.x = 3.;
+    for (mode, mark, label, hint) in [
+        (
+            PathMode::Orthogonal,
+            Mark::Connect,
+            "カギ線",
+            "縦横に曲がる線でつなぐ",
+        ),
+        (
+            PathMode::Straight,
+            Mark::Direct,
+            "直線",
+            "始点と終点をまっすぐつなぐ",
+        ),
+    ] {
+        let r = button(ui, mark, label, hint, mode == current);
+        if focus && mode == current {
+            r.request_focus();
+        }
+        if r.clicked() && mode != current {
+            changed = Some(mode);
+        }
+    }
+    changed
+}
+
+pub(super) fn line_pattern(ui: &mut Ui, current: bool) -> Option<bool> {
+    ui.spacing_mut().item_spacing.x = 3.;
+    let width = ((ui.available_width() - 3.) / 2.).min(86.);
+    let mut change = None;
+    for (dashed, label) in [(false, "実線"), (true, "破線")] {
+        let selected = dashed == current;
+        let (r, res) = ui.allocate_exact_size(vec2(width, 27.), eg::Sense::click());
+        let p = ui.painter();
+        let color = if selected { ACCENT } else { INK };
+        p.rect(
+            r,
+            4.,
+            control_fill(&res, selected).unwrap_or(Color::WHITE),
+            (1., if selected { ACCENT } else { LINE }),
+            eg::StrokeKind::Inside,
+        );
+        if width < 52. {
+            p.text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                label,
+                FontId::proportional(12.),
+                color,
+            );
+        } else {
+            let sample = (width - 40.).clamp(14., 28.);
+            let a = r.center() - vec2((sample + 29.) / 2., 0.);
+            line(
+                p,
+                a,
+                a + vec2(sample, 0.),
+                eg::Stroke::new(1.8_f32, color),
+                dashed,
+            );
+            p.text(
+                a + vec2(sample + 5., 0.),
+                eg::Align2::LEFT_CENTER,
+                label,
+                FontId::proportional(12.),
+                color,
+            );
+        }
+        focus_ring(p, &res);
+        res.widget_info(|| {
+            eg::WidgetInfo::selected(
+                eg::WidgetType::SelectableLabel,
+                ui.is_enabled(),
+                selected,
+                label,
+            )
+        });
+        if res.on_hover_cursor(eg::CursorIcon::PointingHand).clicked() {
+            change = Some(dashed);
+        }
+    }
+    change
+}
+
 pub(super) fn icon_toggle(ui: &mut Ui, mark: Mark, hint: &str, active: bool, width: f32) -> bool {
     let (area, r) = ui.allocate_exact_size(vec2(width, 28.), eg::Sense::click());
     let p = ui.painter();

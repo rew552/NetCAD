@@ -2992,3 +2992,21 @@ fn parallel_move_offsets_the_middle_but_never_reassigns_numbered_ports() {
     assert_eq!(moved.route.points, points);
     assert!(moved.route.via.is_empty());
 }
+
+#[test]
+fn logical_palette_pattern_does_not_block_shared_lan_inheritance() {
+    let mut e = Editor::new();
+    let mut segment = Shape::new(Kind::Segment, "", rect(2, 2, 14, 1));
+    segment.thin = true;
+    segment.attrs.insert("vlan".into(), "220".into());
+    segment.style.stroke = Some("#174673".into());
+    segment.style.dashed = Some(true);
+    let mut branch = Link::new(segment.anchor_at(pt(7, 2)), Endpoint::free(7, 15));
+    branch.relation = Relation::Network;
+    branch.style.dashed = Some(false);
+    e.apply(&[add(&segment), link(&branch)]).unwrap();
+    let placed = e.sheet().link(branch.id).unwrap();
+    assert_eq!(placed.attrs["vlan"], "220");
+    assert_eq!(placed.style.stroke, segment.style.stroke);
+    assert_eq!(placed.style.dashed, Some(false));
+}

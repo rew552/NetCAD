@@ -334,36 +334,31 @@ impl App {
         self.lib.query.clear();
         self.lib.panel = Panel::Parts;
     }
+    fn selected_category(&self) -> Option<Category> {
+        let id = self.single()?;
+        let sheet = self.sheet();
+        if let Ok(l) = sheet.link(id) {
+            return match l.relation {
+                Relation::Physical => Some(Category::Physical),
+                Relation::Network => Some(Category::Network),
+                Relation::Storage => None,
+            };
+        }
+        sheet
+            .shape(id)
+            .is_ok_and(|s| s.kind == Kind::Segment)
+            .then_some(Category::Network)
+    }
     pub(super) fn manage_presets(&mut self) {
         self.use_tool(Tool::Select);
         self.change_parts(Parts::All);
-        self.lib.category = self
-            .single()
-            .and_then(|id| {
-                let s = self.sheet();
-                if let Ok(l) = s.link(id) {
-                    return Some(match l.relation {
-                        Relation::Network => Category::Network,
-                        Relation::Physical => Category::Physical,
-                        Relation::Storage => Category::Format,
-                    });
-                }
-                if s.cable(id).is_ok() {
-                    return Some(Category::Physical);
-                }
-                s.shape(id).ok().map(|v| {
-                    if v.kind == Kind::Segment {
-                        Category::Network
-                    } else {
-                        Category::Format
-                    }
-                })
-            })
-            .unwrap_or(match self.prefs.mode {
-                Mode::Logical => Category::Network,
-                Mode::Physical => Category::Physical,
-                _ => Category::Format,
-            });
+        self.lib.category =
+            self.selected_category()
+                .unwrap_or(if self.prefs.mode == Mode::Physical {
+                    Category::Physical
+                } else {
+                    Category::Network
+                });
         self.lib.panel = Panel::Definitions;
         self.lib.definitions.clear();
     }
@@ -575,7 +570,35 @@ impl App {
             } else {
                 ui.id().with(("expanded", wiring))
             };
-            if palette_toggle(ui, wiring, key) {
+            let open = if mode == Mode::Logical {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 3.;
+                    let width = ui.available_width() - 77.;
+                    let open = ui
+                        .allocate_ui_with_layout(
+                            vec2(width, 29.),
+                            eg::Layout::top_down(eg::Align::Min),
+                            |ui| palette_toggle(ui, wiring, key),
+                        )
+                        .inner;
+                    if ui
+                        .add_sized(
+                            [74., 29.],
+                            eg::Link::new(eg::RichText::new("NWを定義").size(12.5)),
+                        )
+                        .on_hover_text("この文書で使うネットワークを登録")
+                        .clicked()
+                        && !properties::forms::composing(ui.ctx())
+                    {
+                        self.new_preset(false);
+                    }
+                    open
+                })
+                .inner
+            } else {
+                palette_toggle(ui, wiring, key)
+            };
+            if open {
                 if mode == Mode::Physical
                     && ui
                         .link("ブレークアウト配線…")
@@ -592,13 +615,12 @@ impl App {
                 if cat == Category::Network {
                     self.network_tools(ui);
                 }
-                // Quick starts are for an idle palette. During drawing the two
-                // drop-downs already offer the same networks and more space
-                // is useful for equipment, especially on a small display.
-                if cat != Category::Network
-                    || !(self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment))
+                // Keep the quick choices under the pointer when a tool starts.
+                self.wiring_choices(ui, cat, equipment, wiring);
+                if cat == Category::Network
+                    && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment))
                 {
-                    self.wiring_choices(ui, cat, equipment, wiring);
+                    self.network_controls(ui);
                 }
             }
         }
@@ -607,7 +629,16 @@ impl App {
     }
 
     fn wiring_choices(&mut self, ui: &mut Ui, cat: Category, equipment: &str, wiring: &str) {
-        let room = ui.available_height() - 43.;
+        let reserve = if cat == Category::Network {
+            if ui.ctx().content_rect().height() < 690. {
+                93.
+            } else {
+                122.
+            }
+        } else {
+            0.
+        };
+        let room = ui.available_height() - 43. - reserve;
         let height = if palette_open(ui, ui.id().with(("expanded", equipment))) {
             (room * 0.34).min(if cat == Category::Physical {
                 150.
@@ -619,11 +650,7 @@ impl App {
         };
         // Keep two complete rows visible, including the subnet under
         // each VLAN. Do not inherit a partial scroll from another sheet.
-        let min_rows = if cat == Category::Network && room >= 90. {
-            3.
-        } else {
-            2.
-        };
+        let min_rows = if cat == Category::Network { 3. } else { 2. };
         eg::ScrollArea::vertical()
             .scroll_source(eg::scroll_area::ScrollSource {
                 drag: false,
@@ -1045,12 +1072,8 @@ impl App {
     fn definition_header(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
-            let w = (ui.available_width() - 4.) / 3.;
-            for (cat, label) in [
-                (Category::Network, "論理"),
-                (Category::Physical, "物理"),
-                (Category::Format, "書式"),
-            ] {
+            let w = (ui.available_width() - 2.) / 2.;
+            for (cat, label) in [(Category::Network, "論理"), (Category::Physical, "物理")] {
                 if toggle(ui, label, self.lib.category == cat, w) {
                     self.lib.category = cat;
                     self.lib.definitions.clear();
@@ -1062,10 +1085,10 @@ impl App {
             if ui.button("＋ 新規登録").clicked() {
                 self.new_preset(false);
             }
-            if self.single().is_some()
+            if self.selected_category() == Some(self.lib.category)
                 && ui
                     .link("選択から登録")
-                    .on_hover_text("選んだ図形や配線を元に登録します")
+                    .on_hover_text("選択した配線や LAN の設定で登録します")
                     .clicked()
             {
                 self.new_preset(true);
@@ -1148,7 +1171,7 @@ impl App {
             && ids.iter().all(|&id| {
                 !sheet.locked(id)
                     && match cat {
-                        Category::Format => true,
+                        Category::Format => false,
                         Category::Physical => {
                             sheet
                                 .link(id)
@@ -1437,7 +1460,11 @@ impl App {
             if manage {
                 return true;
             }
-            if segment {
+            if segment
+                || (self.prefs.mode == Mode::Logical
+                    && self.tab_wire_active()
+                    && preset.is_none_or(|p| p.category == Category::Network))
+            {
                 self.lib.style = id;
             } else {
                 self.start_connection(id);
@@ -1466,6 +1493,10 @@ impl App {
             ..Default::default()
         };
         if selection {
+            let Some(category) = self.selected_category() else {
+                return;
+            };
+            p.category = category;
             p.style = self.current_style().without_markers();
             if let Some(id) = self.single() {
                 let sheet = self.sheet();
@@ -1473,22 +1504,12 @@ impl App {
                 if let Ok(x) = sheet.shape(id) {
                     p.attrs = doc.attributes(x.preset, &x.attrs);
                     p.name = x.name.clone();
-                    p.category = if x.kind == Kind::Segment {
-                        if p.name.is_empty() {
-                            let definition = x.preset.and_then(|id| doc.preset(id).ok());
-                            p.name = network_preset_name(definition, &mut p.attrs);
-                        }
-                        Category::Network
-                    } else {
-                        Category::Format
-                    };
+                    if p.name.is_empty() {
+                        let definition = x.preset.and_then(|id| doc.preset(id).ok());
+                        p.name = network_preset_name(definition, &mut p.attrs);
+                    }
                 } else if let Ok(x) = sheet.link(id) {
                     p.attrs = doc.attributes(x.preset, &x.attrs);
-                    p.category = match x.relation {
-                        Relation::Physical => Category::Physical,
-                        Relation::Network => Category::Network,
-                        _ => Category::Format,
-                    };
                     p.name = if p.category == Category::Network {
                         let definition = x.preset.and_then(|id| doc.preset(id).ok());
                         network_preset_name(definition, &mut p.attrs)
@@ -1499,6 +1520,27 @@ impl App {
             }
             let keys = properties::definition_keys(p.category);
             p.attrs.retain(|k, _| keys.iter().any(|(key, _)| key == k));
+        } else if self.lib.panel == Panel::Parts
+            && self.prefs.mode == Mode::Logical
+            && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment))
+        {
+            let base = self.wire_definition();
+            let style = self.lib.wire.preview(base, false);
+            p.style = Style {
+                stroke: style.stroke,
+                width: style.width,
+                dashed: style.dashed,
+                ..Default::default()
+            };
+            if !self.lib.wire.fields.is_empty() {
+                p.attrs = self
+                    .edit()
+                    .doc()
+                    .attributes(self.lib.style, &self.lib.wire.fields);
+                p.name = network_preset_name(base, &mut p.attrs);
+                p.attrs
+                    .retain(|k, v| matches!(k.as_str(), "vlan" | "subnet") && !v.trim().is_empty());
+            }
         }
         self.modal(Dialog::Preset(Box::new(p), true));
     }

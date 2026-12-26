@@ -184,6 +184,7 @@ impl WireSettings {
             if self.style.stroke.is_some() {
                 base.stroke.clone_from(&self.style.stroke);
             }
+            base.dashed = self.style.dashed.or(base.dashed);
             base
         } else {
             preset

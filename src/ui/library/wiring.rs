@@ -45,7 +45,11 @@ fn network_button(
         )
     });
     res.on_hover_cursor(eg::CursorIcon::PointingHand)
-        .on_hover_text(hint)
+        .on_hover_text(if active {
+            "もう一度クリック、または Esc で終了"
+        } else {
+            hint
+        })
         .clicked()
 }
 
@@ -77,8 +81,7 @@ impl App {
                 "線を引く",
                 "始点と終点をクリック、またはドラッグ",
                 line,
-            ) && !line
-            {
+            ) {
                 self.select_tab_tool(Tool::Link(PathMode::Orthogonal));
             }
             if network_button(
@@ -88,14 +91,10 @@ impl App {
                 "LANを描く",
                 "複数の機器をつなぐ共通のLANを横線で描く",
                 lan,
-            ) && !lan
-            {
+            ) {
                 self.select_tab_tool(LAN);
             }
         });
-        if self.tool == LAN || self.tab_wire_active() {
-            self.network_controls(ui);
-        }
     }
 
     pub(super) fn network_controls(&mut self, ui: &mut Ui) {
@@ -110,15 +109,21 @@ impl App {
             &mut self.lib.wire.style,
             true,
         );
+        let style = self
+            .lib
+            .wire
+            .preview(self.wire_definition(), self.tool == LAN);
+        let compact = ui.ctx().content_rect().height() < 690.;
+        let pattern = |ui: &mut Ui, value: &mut Option<bool>| {
+            if let Some(dashed) = line_pattern(ui, style.dashed.unwrap_or(false)) {
+                *value = Some(dashed);
+            }
+        };
         ui.horizontal(|ui| {
             field_label(ui, "線の色");
-            let style = self
-                .lib
-                .wire
-                .preview(self.wire_definition(), self.tool == LAN);
             let base = style.stroke.as_deref().unwrap_or(render::EDGE);
-            let (r, res) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 26.), eg::Sense::click());
+            let w = if compact { 43. } else { ui.available_width() };
+            let (r, res) = ui.allocate_exact_size(vec2(w, 27.), eg::Sense::click());
             let p = ui.painter();
             p.rect_stroke(
                 r,
@@ -127,22 +132,28 @@ impl App {
                 StrokeKind::Inside,
             );
             let automatic = self.lib.wire.style.stroke.is_none();
-            let end = r.right_center() - vec2(if automatic { 60. } else { 28. }, 0.);
-            line(
-                p,
-                r.left_center() + vec2(8., 0.),
-                end,
-                Stroke::new(style.width.unwrap_or(2).min(5) as f32, rgb(base)),
-                style.dashed.unwrap_or(false),
-            );
-            if automatic {
-                p.text(
-                    r.right_center() - vec2(39., 0.),
-                    Align2::CENTER_CENTER,
-                    "自動",
-                    FontId::proportional(12.),
-                    MUTED,
+            if compact {
+                let chip =
+                    eg::Rect::from_center_size(r.left_center() + vec2(13., 0.), Vec2::splat(15.));
+                p.rect(chip, 3., rgb(base), (1., LINE), StrokeKind::Middle);
+            } else {
+                let end = r.right_center() - vec2(if automatic { 60. } else { 28. }, 0.);
+                line(
+                    p,
+                    r.left_center() + vec2(8., 0.),
+                    end,
+                    Stroke::new(style.width.unwrap_or(2).min(5) as f32, rgb(base)),
+                    style.dashed.unwrap_or(false),
                 );
+                if automatic {
+                    p.text(
+                        r.right_center() - vec2(39., 0.),
+                        Align2::CENTER_CENTER,
+                        "自動",
+                        FontId::proportional(12.),
+                        MUTED,
+                    );
+                }
             }
             glyph(p, Mark::Down, r.right_center() - vec2(12., 0.), 15., INK);
             focus_ring(p, &res);
@@ -165,7 +176,20 @@ impl App {
                 }
             });
             res.on_hover_cursor(eg::CursorIcon::PointingHand)
-                .on_hover_text("これから描く線の色を選ぶ");
+                .on_hover_text(if automatic {
+                    "線の色（自動）"
+                } else {
+                    "これから描く線の色を選ぶ"
+                });
+            if compact {
+                pattern(ui, &mut self.lib.wire.style.dashed);
+            }
         });
+        if !compact {
+            ui.horizontal(|ui| {
+                field_label(ui, "線種");
+                pattern(ui, &mut self.lib.wire.style.dashed);
+            });
+        }
     }
 }

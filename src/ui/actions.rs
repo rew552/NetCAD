@@ -163,6 +163,7 @@ impl App {
                     shape.preset = preset.map(|p| p.id);
                     shape.attrs.clone_from(&self.lib.wire.fields);
                     shape.style.stroke.clone_from(&self.lib.wire.style.stroke);
+                    shape.style.dashed = self.lib.wire.style.dashed;
                 }
             }
             Tool::Draw(Kind::Line | Kind::Arrow) => {
@@ -230,6 +231,13 @@ impl App {
             }
     }
     pub fn select_tab_tool(&mut self, tool: Tool) {
+        if self.prefs.mode == Mode::Logical
+            && (matches!(tool, Tool::Link(_)) && self.tab_wire_active()
+                || tool == Tool::Draw(Kind::Segment) && self.tool == tool)
+        {
+            self.use_tool(Tool::Select);
+            return;
+        }
         if matches!((tool, self.tool), (Tool::Link(_), Tool::Link(_))) {
             if !self.tab_wire_active() {
                 self.start_connection(None);
@@ -281,7 +289,9 @@ impl App {
     // elsewhere happens to have the same name.
     pub fn manual_network(&self) -> bool {
         self.lib.style.is_none()
-            && (!self.lib.wire.fields.is_empty() || self.lib.wire.style.stroke.is_some())
+            && (!self.lib.wire.fields.is_empty()
+                || self.lib.wire.style.stroke.is_some()
+                || self.lib.wire.style.dashed.is_some())
     }
     pub fn wire_definition(&self) -> Option<&Preset> {
         self.lib

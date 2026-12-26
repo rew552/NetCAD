@@ -30,13 +30,12 @@ impl Dialog {
             Dialog::Ports(..) => ("ポートを追加", "追加"),
             Dialog::EditRow(..) => ("ポート設定行を編集", "変更"),
             Dialog::SheetNetwork(_) => ("使用中のネットワークを編集", "変更"),
-            Dialog::Preset(_, new) => {
-                if *new {
-                    ("定義を作成", "登録")
-                } else {
-                    ("定義を編集", "変更")
-                }
-            }
+            Dialog::Preset(p, new) => match (p.category == Category::Network, new) {
+                (true, true) => ("ネットワークを定義", "登録"),
+                (true, false) => ("ネットワークを編集", "変更"),
+                (false, true) => ("物理配線を定義", "登録"),
+                (false, false) => ("物理配線を編集", "変更"),
+            },
             Dialog::Legend(draft) if draft.id.is_some() => ("凡例を編集", "更新"),
             Dialog::Legend(_) => ("凡例を挿入", "配置場所を選ぶ"),
             Dialog::Trunk(..) => ("トランクを設定", "適用"),
@@ -325,7 +324,15 @@ impl App {
                 let id = p.id;
                 let name = p.name.clone();
                 if new {
+                    let next = self.lib.panel == Panel::Parts
+                        && p.category == Category::Network
+                        && self.prefs.mode == Mode::Logical
+                        && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment));
                     if self.exec(Command::AddPreset { preset: *p }) {
+                        if next {
+                            self.lib.style = Some(id);
+                            self.lib.wire = WireSettings::default();
+                        }
                         self.lib.registered = Some(id);
                         self.lib.panel = Panel::Parts;
                         self.lib.parts = Parts::All;

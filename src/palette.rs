@@ -13,25 +13,24 @@ pub const BREAKOUT_PRESETS: [(&str, usize, &str); 7] = [
 
 pub fn defaults() -> Vec<Preset> {
     let mut out = vec![];
-    let mut push =
-        |category: Category, name: &str, stroke: &str, attrs: &[(&str, &str)], dashed: bool| {
-            out.push(Preset {
-                id: Id::new_v4(),
-                category,
-                name: name.to_string(),
-                attrs: attrs
-                    .iter()
-                    .map(|(k, v)| (k.to_string(), v.to_string()))
-                    .collect(),
-                style: Style {
-                    stroke: Some(stroke.into()),
-                    width: Some(2),
-                    dashed: Some(dashed),
-                    ..Default::default()
-                },
-                hidden: false,
-            });
-        };
+    let mut push = |name: &str, stroke: &str, attrs: &[(&str, &str)]| {
+        out.push(Preset {
+            id: Id::new_v4(),
+            category: Category::Physical,
+            name: name.to_string(),
+            attrs: attrs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            style: Style {
+                stroke: Some(stroke.into()),
+                width: Some(2),
+                dashed: Some(false),
+                ..Default::default()
+            },
+            hidden: false,
+        });
+    };
     for (name, color) in [
         ("1GbE", "#475569"),
         ("10GbE", "#1771AB"),
@@ -44,7 +43,7 @@ pub fn defaults() -> Vec<Preset> {
         ("FC", "#075985"),
         ("IB", "#6B7280"),
     ] {
-        push(Category::Physical, name, color, &[("speed", name)], false);
+        push(name, color, &[("speed", name)]);
     }
     for (name, speed, medium, standard, color) in [
         ("SAS A", "12 Gbit/s", "SAS", "SAS-3", "#087985"),
@@ -59,21 +58,10 @@ pub fn defaults() -> Vec<Preset> {
         ("100G AOC", "100GbE", "AOC", "", "#184F7B"),
     ] {
         push(
-            Category::Physical,
             name,
             color,
             &[("speed", speed), ("medium", medium), ("standard", standard)],
-            false,
         );
-    }
-    for (name, color, dashed) in [
-        ("システム境界", "#64748B", true),
-        ("新規構築範囲", "#087E68", true),
-        ("既存環境", "#6B7280", false),
-        ("強調", "#BE4625", false),
-        ("標準文字", "#273755", false),
-    ] {
-        push(Category::Format, name, color, &[], dashed);
     }
     out
 }

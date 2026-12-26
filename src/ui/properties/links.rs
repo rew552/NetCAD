@@ -440,26 +440,16 @@ impl App {
             ui.separator();
         }
         ui.horizontal(|ui| {
-            ui.label(subtle("経路"));
-            ui.spacing_mut().item_spacing.x = 3.;
-            for (mode, mark, label) in [
-                (PathMode::Orthogonal, Mark::Connect, "カギ線"),
-                (PathMode::Straight, Mark::Direct, "直線"),
-            ] {
-                let choice = button(ui, mark, label, "", mode == l.mode);
-                if flow && focus && mode == l.mode {
-                    choice.request_focus();
-                }
-                if choice.clicked() && mode != l.mode {
-                    AfterEdit::apply(
-                        ui,
-                        Command::SetPath {
-                            id: l.id,
-                            mode,
-                            via: vec![],
-                        },
-                    );
-                }
+            ui.label(subtle("線の形"));
+            if let Some(mode) = connector_shape(ui, l.mode, flow && focus) {
+                AfterEdit::apply(
+                    ui,
+                    Command::SetPath {
+                        id: l.id,
+                        mode,
+                        via: vec![],
+                    },
+                );
             }
         });
         if !flow {

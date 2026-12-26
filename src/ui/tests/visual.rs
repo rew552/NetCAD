@@ -827,8 +827,8 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
     let initial = labels(&mut app);
     assert!(initial.contains_key("管理系"));
     assert!(
-        !initial.contains_key("VLAN 210"),
-        "do not repeat the picker below the field"
+        initial.contains_key("VLAN 210"),
+        "keep quick choices visible until the user ends wiring"
     );
     assert!(
         initial.contains_key("L3 スイッチ"),

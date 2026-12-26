@@ -271,23 +271,9 @@ impl App {
         first: bool,
         action: &mut Answer,
     ) -> bool {
-        if new {
-            let previous = p.category;
-            ui.horizontal(|ui| {
-                for (cat, label) in [
-                    (Category::Network, "論理配線"),
-                    (Category::Physical, "速度・媒体"),
-                    (Category::Format, "共通書式"),
-                ] {
-                    ui.selectable_value(&mut p.category, cat, label);
-                }
-            });
-            if p.category != previous {
-                p.attrs.clear();
-            }
-        }
         let network = p.category == Category::Network;
         let valid = definition_fields(ui, p, first);
+        definition_style(ui, p, true);
         ui.separator();
         let sample = p.preview_style();
         ui.horizontal(|ui| {
@@ -302,25 +288,13 @@ impl App {
                 ),
                 sample.dashed.unwrap_or(false),
             );
-            ui.label(subtle(if p.category == Category::Format {
-                "共通書式の見本"
-            } else {
-                "線の見本"
-            }));
+            ui.label(subtle("線の見本"));
             if network {
                 let label = p.network_preview();
                 ui.add(eg::Label::new(emphasis(&label)).truncate())
                     .on_hover_text(label);
             }
         });
-        let format = p.category == Category::Format;
-        p.style.patch(&forms::line_fields(ui, &sample, format));
-        if format {
-            eg::CollapsingHeader::new("文字の詳細").show(ui, |ui| {
-                let patch = forms::font_fields(ui, &p.style, false);
-                p.style.patch(&patch);
-            });
-        }
         if !new {
             ui.separator();
             let refs = self.edit().doc().references(p.id);
@@ -359,13 +333,7 @@ impl App {
         )));
         let draft = &mut usage.draft;
         let valid = definition_fields(ui, draft, first);
-        ui.horizontal(|ui| {
-            ui.add_sized([100., 27.], eg::Label::new("線の色").halign(eg::Align::Min));
-            let color = draft.style.stroke.as_deref().unwrap_or(render::EDGE);
-            if let Some(color) = forms::color_button(ui, color, false) {
-                draft.style.stroke = Some(color);
-            }
-        });
+        definition_style(ui, draft, false);
         ui.separator();
         ui.checkbox(
             &mut usage.register,
@@ -382,6 +350,35 @@ impl App {
                         .get("subnet")
                         .is_some_and(|s| !s.trim().is_empty()))
     }
+}
+
+fn definition_style(ui: &mut Ui, preset: &mut Preset, width: bool) {
+    let sample = preset.preview_style();
+    ui.horizontal(|ui| {
+        ui.add_sized([100., 27.], eg::Label::new("線の色"));
+        if let Some(color) =
+            forms::color_button(ui, sample.stroke.as_deref().unwrap_or(render::EDGE), false)
+        {
+            preset.style.stroke = Some(color);
+        }
+        if width {
+            ui.add_space(8.);
+            ui.label("線幅");
+            let mut value = sample.width.unwrap_or(2);
+            if ui
+                .add(eg::DragValue::new(&mut value).range(1..=16).suffix(" px"))
+                .changed()
+            {
+                preset.style.width = Some(value);
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.add_sized([100., 27.], eg::Label::new("線種"));
+        if let Some(dashed) = line_pattern(ui, sample.dashed.unwrap_or(false)) {
+            preset.style.dashed = Some(dashed);
+        }
+    });
 }
 
 fn definition_fields(ui: &mut Ui, p: &mut Preset, first: bool) -> bool {

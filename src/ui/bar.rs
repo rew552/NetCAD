@@ -358,18 +358,8 @@ impl App {
                     .is_none_or(|r| r.w > 1 || r.h > 1 || self.sheet().cell(r.origin()).is_some());
             if let Tool::Link(path) = self.tool {
                 divider(ui);
-                if wide {
-                    ui.label(subtle("経路"));
-                }
-                for (next, label) in [
-                    (PathMode::Orthogonal, "カギ線"),
-                    (PathMode::Straight, "直線"),
-                ] {
-                    if toggle(ui, label, path == next, 52.) {
-                        // Change only the next route, keeping the current
-                        // start point, speed or VLAN and any selected wire.
-                        self.select_drawing_tool(Tool::Link(next));
-                    }
+                if let Some(next) = ui.horizontal(|ui| connector_shape(ui, path, false)).inner {
+                    self.select_drawing_tool(Tool::Link(next));
                 }
             } else if format && self.tool == Tool::Select {
                 self.format_bar(ui);

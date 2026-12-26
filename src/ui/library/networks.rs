@@ -150,9 +150,9 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
             }
         }
         values.style.stroke = style.stroke.clone().filter(|c| c != "none");
+        values.style.dashed = style.dashed;
         if wire {
             values.style.width = style.width;
-            values.style.dashed = style.dashed;
         }
         let item = Network {
             preset,
@@ -308,6 +308,11 @@ impl Usage {
                 }
                 attrs.retain(|k, _| !KEYS.contains(&k.as_str()));
                 style.stroke = None;
+                if self.draft.style.dashed != self.original.style.dashed
+                    || style.dashed == self.draft.style.dashed
+                {
+                    style.dashed = None;
+                }
                 *id = Some(self.draft.id);
             } else {
                 for key in KEYS {
@@ -315,6 +320,9 @@ impl Usage {
                     if value != self.original.attribute(key).unwrap_or("") {
                         override_value(attrs, old, key, value.into());
                     }
+                }
+                if self.draft.style.dashed != self.original.style.dashed {
+                    style.dashed = self.draft.style.dashed;
                 }
                 if self.draft.style.stroke != self.original.style.stroke {
                     style.stroke.clone_from(&self.draft.style.stroke);
@@ -409,8 +417,11 @@ pub(in crate::ui) fn fields(
                         values.fields.insert(k.into(), v.into());
                     }
                 }
-                if values.style.stroke.is_none() && live {
-                    values.style.stroke.clone_from(&style.stroke);
+                if live {
+                    if values.style.stroke.is_none() {
+                        values.style.stroke.clone_from(&style.stroke);
+                    }
+                    values.style.dashed = style.dashed.or(values.style.dashed);
                 }
             }
             if let Some(previous) = original.filter(|p| p.category != Category::Network) {

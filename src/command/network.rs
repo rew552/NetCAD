@@ -5,10 +5,11 @@ impl Document {
     /// network values as well as the definition ID before inheriting them.
     pub(super) fn inherit_network(&self, sheet: &Sheet, link: &mut Link) {
         let keys = ["network", "vlan", "subnet"];
-        // Choosing a wire color does not specify a logical network.
+        // Choosing a wire color or pattern does not specify a logical network.
         let mut allowed = Style::default();
         if link.relation == Relation::Network {
             allowed.stroke.clone_from(&link.style.stroke);
+            allowed.dashed = link.style.dashed;
         }
         if link.preset.is_some()
             || link.style != allowed
