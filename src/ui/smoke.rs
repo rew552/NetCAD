@@ -80,14 +80,19 @@ impl Capture {
         let app = &mut self.app;
         *app = App::default();
         app.prefs.mode = Mode::Logical;
-        let id = app
-            .edit()
-            .doc()
-            .presets
-            .iter()
-            .find(|p| p.name == "管理系")
-            .unwrap()
-            .id;
+        let id = Id::new_v4();
+        assert!(app.exec(Command::AddPreset {
+            preset: Preset {
+                id,
+                name: "管理系".into(),
+                category: Category::Network,
+                style: Style {
+                    dashed: Some(false),
+                    ..render::stroke("#16803D", 2)
+                },
+                ..Default::default()
+            }
+        }));
         app.start_connection(id);
         let device = |app: &mut App, name: &str, icon: &str, x, y, side, offset| {
             let mut shape = Shape::new(Kind::Device, name, rect(x, y, 9, 4));
@@ -198,6 +203,9 @@ impl eframe::App for Capture {
     // These inputs are local to the synthetic test window. Never move the OS
     // pointer or click other apps. Locate controls using the rendered labels.
     fn raw_input_hook(&mut self, _: &Context, input: &mut eg::RawInput) {
+        if matches!(self.step, 106 | 107) && self.frame == 1 {
+            input.events.push(eg::Event::PointerGone);
+        }
         if let Some(pos) = self.pointer {
             if self.frame == 5 {
                 input.events.push(eg::Event::PointerMoved(pos));
@@ -1115,16 +1123,13 @@ impl eframe::App for Capture {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
                     self.app = App::default();
                     self.app.prefs.mode = Mode::Logical;
-                    let preset = self
-                        .app
-                        .edit()
-                        .doc()
-                        .presets
-                        .iter()
-                        .find(|p| p.name == "ストレージ系")
-                        .unwrap()
-                        .id;
-                    self.app.start_connection(preset);
+                    self.app.start_connection(None);
+                    self.app
+                        .lib
+                        .wire
+                        .fields
+                        .insert("network".into(), "ストレージ系".into());
+                    self.app.lib.wire.color = Some("#9333EA".into());
                     self.app
                         .lib
                         .wire
@@ -1206,6 +1211,7 @@ impl eframe::App for Capture {
                     self.app = App::default();
                 }
                 106 | 107 => {
+                    self.pointer = None;
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 106 {
                         vec2(1440., 900.)
                     } else {

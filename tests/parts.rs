@@ -608,13 +608,12 @@ fn shared_destinations_survive_rename_move_detach_and_regular_copy() {
 #[test]
 fn captured_parts_reserve_exact_preset_ids_before_matching_equivalent_vlans() {
     let mut source = Document::default();
-    let mut a = source
-        .presets
-        .iter()
-        .find(|p| p.category == Category::Network)
-        .unwrap()
-        .clone();
-    a.name = "拠点 LAN".into();
+    let mut a = Preset {
+        id: Id::new_v4(),
+        category: Category::Network,
+        name: "拠点 LAN".into(),
+        ..Default::default()
+    };
     a.attrs.insert("vlan".into(), "20".into());
     let b = Preset {
         id: Id::new_v4(),

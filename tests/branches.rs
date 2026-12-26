@@ -1,3 +1,5 @@
+#[path = "fixtures/network.rs"]
+mod fixture;
 use netcad::{Command::*, *};
 
 fn wired() -> (Editor, Id, Id) {
@@ -419,13 +421,8 @@ fn branch_copy_remaps_parent_and_only_real_junctions_have_a_mark() {
 #[test]
 fn unstyled_branch_preserves_an_unambiguous_network_and_vlan_only() {
     let mut e = Editor::new();
-    let network = e
-        .doc()
-        .presets
-        .iter()
-        .find(|p| p.name == "管理系")
-        .unwrap()
-        .id;
+    let registered = fixture::register(&mut e, "管理系");
+    let network = registered;
     let mut taps = vec![];
     for (y, vlan) in [(3, "100"), (20, "200")] {
         let mut l = Link::new(Endpoint::free(3, y), Endpoint::free(20, y));
@@ -461,13 +458,8 @@ fn unstyled_branch_preserves_an_unambiguous_network_and_vlan_only() {
 #[test]
 fn a_hand_entered_endpoint_must_agree_before_inheriting_a_definition() {
     let mut e = Editor::new();
-    let p = e
-        .doc()
-        .presets
-        .iter()
-        .find(|p| p.name == "管理系")
-        .unwrap()
-        .id;
+    let registered = fixture::register(&mut e, "管理系");
+    let p = registered;
     let mut top = Link::new(Endpoint::free(3, 3), Endpoint::free(22, 3));
     top.relation = Relation::Network;
     top.preset = Some(p);
@@ -783,16 +775,10 @@ fn grid_edits_shift_only_the_affected_anchors_along_a_shared_lan() {
 #[test]
 fn choosing_a_stroke_is_independent_from_inheriting_the_lan_and_its_addresses() {
     let mut e = Editor::new();
+    let registered = fixture::register(&mut e, "管理系");
     let mut lan = Shape::new(Kind::Segment, "", rect(1, 3, 20, 1));
     lan.thin = true;
-    lan.preset = Some(
-        e.doc()
-            .presets
-            .iter()
-            .find(|p| p.name == "管理系")
-            .unwrap()
-            .id,
-    );
+    lan.preset = Some(registered);
     lan.attrs = [
         ("vlan".into(), "110".into()),
         ("subnet".into(), "192.0.2.0/24".into()),

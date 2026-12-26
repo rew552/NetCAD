@@ -33,17 +33,6 @@ pub fn defaults() -> Vec<Preset> {
             });
         };
     for (name, color) in [
-        ("標準", "#64748B"),
-        ("業務系", "#2563EB"),
-        ("管理系", "#16803D"),
-        ("ストレージ系", "#9333EA"),
-        ("バックアップ系", "#D97706"),
-        ("マイグレーション系", "#0891B2"),
-        ("外部接続系", "#DC2626"),
-    ] {
-        push(Category::Network, name, color, &[], false);
-    }
-    for (name, color) in [
         ("1GbE", "#475569"),
         ("10GbE", "#1771AB"),
         ("25GbE", "#07856E"),

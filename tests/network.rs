@@ -1,3 +1,5 @@
+#[path = "fixtures/network.rs"]
+mod fixture;
 use netcad::{command::Command::*, geometry::*, *};
 fn dev(name: &str, x: i32, y: i32) -> Shape {
     Shape::new(Kind::Device, name, rect(x, y, 1, 1))
@@ -33,6 +35,7 @@ fn check_orthogonal(ps: &[Point]) {
 #[test]
 fn explicit_wire_copy_keeps_path_and_style_but_only_reconnects_included_targets() {
     let mut e = Editor::new();
+    let registered = fixture::register(&mut e, "管理系");
     let a = dev("SW-01", 5, 2);
     let b = dev("SW-02", 16, 23);
     e.apply(&[
@@ -48,14 +51,7 @@ fn explicit_wire_copy_keeps_path_and_style_but_only_reconnects_included_targets(
     );
     wire.name = "ストレージ系".into();
     wire.relation = Relation::Network;
-    wire.preset = Some(
-        e.doc()
-            .presets
-            .iter()
-            .find(|p| p.name == "管理系")
-            .unwrap()
-            .id,
-    );
+    wire.preset = Some(registered);
     wire.attrs.insert("vlan".into(), "100".into());
     wire.arrow = true;
     wire.route.via = vec![pt(8, 15), pt(17, 15)];
@@ -461,8 +457,8 @@ fn segment_inheritance_and_shrink_and_no_overwrite_on_rewire() {
     let mut e = Editor::new();
     let mut a = Shape::new(Kind::Segment, "業務", rect(5, 6, 15, 2));
     let mut b = Shape::new(Kind::Segment, "管理", rect(5, 20, 15, 2));
-    a.preset = Some(e.doc().presets[1].id);
-    b.preset = Some(e.doc().presets[2].id);
+    a.preset = Some(fixture::register(&mut e, "業務系"));
+    b.preset = Some(fixture::register(&mut e, "管理系"));
     let start = Endpoint::Anchor {
         shape: a.id,
         side: Side::Bottom,
@@ -505,7 +501,7 @@ fn segment_inheritance_and_shrink_and_no_overwrite_on_rewire() {
 #[test]
 fn palette_and_legend_track_identity_style_and_user_notes() {
     let mut e = Editor::new();
-    let mut p = e.doc().presets[1].clone();
+    let mut p = fixture::network("業務系");
     p.id = Id::new_v4();
     p.name = "社内 VLAN".into();
     p.attrs.insert("vlan".into(), "20".into());
@@ -590,13 +586,12 @@ fn palette_and_legend_track_identity_style_and_user_notes() {
 fn logical_legend_retains_only_explicit_overrides_across_definition_edits() {
     for relation in [Relation::Network, Relation::Storage] {
         let mut e = Editor::new();
-        let mut p = e
-            .doc()
-            .presets
-            .iter()
-            .find(|p| p.name == "業務系")
-            .unwrap()
-            .clone();
+        let registered = fixture::network("業務系");
+        e.apply(&[AddPreset {
+            preset: registered.clone(),
+        }])
+        .unwrap();
+        let mut p = registered;
         let mut a = Link::new(Endpoint::free(3, 2), Endpoint::free(12, 2));
         a.relation = relation;
         a.preset = Some(p.id);
@@ -813,7 +808,8 @@ fn breakout_count_keeps_ids_and_confirms_connected_removal() {
 #[test]
 fn preset_details_and_font_grow_connected_devices_on_all_sheets_without_losing_local_values() {
     let mut e = Editor::new();
-    let mut p = e.doc().presets[1].clone();
+    let mut p = fixture::network("業務系");
+    e.apply(&[AddPreset { preset: p.clone() }]).unwrap();
     let mut d = dev("SW", 3, 4);
     d.show_details = true;
     d.attrs.insert("model".into(), "専用".into());
@@ -890,7 +886,8 @@ fn preset_details_and_font_grow_connected_devices_on_all_sheets_without_losing_l
 #[test]
 fn multiline_legend_and_large_title_use_their_effective_style() {
     let mut e = Editor::new();
-    let mut p = e.doc().presets[1].clone();
+    let mut p = fixture::network("業務系");
+    e.apply(&[AddPreset { preset: p.clone() }]).unwrap();
     p.style.size = Some(28);
     let mut s = Shape::new(Kind::Legend, "配線の説明", rect(12, 4, 1, 1));
     s.preset = Some(p.id);
@@ -1322,7 +1319,7 @@ fn explicit_straight_section_beats_overlap_cost_and_flags_blockers() {
 fn an_explicit_link_definition_takes_priority_and_an_unchanged_save_needs_no_confirmation() {
     let mut e = Editor::new();
     let mut segment = Shape::new(Kind::Segment, "業務", rect(5, 6, 15, 2));
-    segment.preset = Some(e.doc().presets[1].id);
+    segment.preset = Some(fixture::register(&mut e, "業務系"));
     let preset = e
         .doc()
         .presets
@@ -1525,6 +1522,7 @@ fn link_label_ranges_do_not_merge_duplicate_vlans_and_keep_system_names_in_the_l
 #[test]
 fn link_label_storage_follows_target_rename_and_network_has_no_guessed_speed() {
     let mut e = Editor::new();
+    fixture::register(&mut e, "業務系");
     let mut volume = dev("vol_data", 22, 1);
     let mut storage = Link::new(Endpoint::free(1, 2), volume.anchor_towards(pt(1, 2)));
     storage.relation = Relation::Storage;
@@ -1579,6 +1577,7 @@ fn example_trunk_clear_keeps_the_logical_path_and_removes_the_derived_title() {
 #[test]
 fn storage_labels_between_adjacent_ports_and_lag_stay_on_their_own_cables() {
     let mut e = Editor::new();
+    let registered = fixture::register(&mut e, "ストレージ系");
     let a = dev("SW-01", 2, 1);
     let b = dev("SW-02", 2, 15);
     e.apply(&[
@@ -1588,13 +1587,7 @@ fn storage_labels_between_adjacent_ports_and_lag_stay_on_their_own_cables() {
         row(b.id, Side::Top, 8),
     ])
     .unwrap();
-    let storage = e
-        .doc()
-        .presets
-        .iter()
-        .find(|p| p.name == "ストレージ系")
-        .unwrap()
-        .id;
+    let storage = registered;
     let mut group = Shape::new(Kind::Lag, "LAG 1", rect(3, 9, 4, 2));
     for i in 0..5 {
         let mut l = Link::new(
@@ -1904,6 +1897,7 @@ fn bundle_marks_are_independent_across_groups_and_follow_updates_and_undo() {
 #[test]
 fn network_names_belong_in_the_legend_and_vlan_numbers_on_the_wire() {
     let mut edit = Editor::new();
+    fixture::register(&mut edit, "管理系");
     let p = edit
         .doc()
         .presets
@@ -1977,6 +1971,7 @@ fn a_vlan_only_name_is_never_printed_twice_or_kept_after_line_override() {
 #[test]
 fn same_system_definitions_can_be_chosen_by_vlan_and_then_by_key() {
     let mut edit = Editor::new();
+    fixture::register(&mut edit, "管理系");
     for vlan in [100, 200, 200] {
         let mut preset = numbered_vlan(vlan);
         preset.name = "管理系".into();
@@ -2061,13 +2056,8 @@ fn changing_a_vlan_definition_keeps_generated_titles_and_labels_in_sync() {
 #[test]
 fn one_network_used_by_a_lan_trunk_and_logical_wire_has_one_legend_row() {
     let mut e = Editor::new();
-    let id = e
-        .doc()
-        .presets
-        .iter()
-        .find(|p| p.name == "管理系")
-        .unwrap()
-        .id;
+    let registered = fixture::register(&mut e, "管理系");
+    let id = registered;
     let mut lan = Shape::new(Kind::Segment, "", rect(1, 12, 22, 3));
     lan.preset = Some(id);
     let mut wire = Link::new(Endpoint::free(1, 2), Endpoint::free(23, 2));
@@ -2106,13 +2096,12 @@ fn one_network_used_by_a_lan_trunk_and_logical_wire_has_one_legend_row() {
 #[test]
 fn legend_distinguishes_relations_even_when_one_preset_masks_their_default_styles() {
     let mut e = Editor::new();
-    let mut p = e
-        .doc()
-        .presets
-        .iter()
-        .find(|p| p.name == "ストレージ系")
-        .unwrap()
-        .clone();
+    let registered = fixture::network("ストレージ系");
+    e.apply(&[AddPreset {
+        preset: registered.clone(),
+    }])
+    .unwrap();
+    let mut p = registered;
     let mut lan = Shape::new(Kind::Segment, "", rect(1, 12, 24, 3));
     lan.preset = Some(p.id);
     e.apply(&[add(&lan)]).unwrap();
@@ -2227,7 +2216,7 @@ fn the_segment_is_a_heavier_line_with_one_caption_clear_of_all_shared_drops() {
         lan.thin = true;
         lan.vertical = vertical;
         lan.show_details = true;
-        lan.preset = Some(e.doc().presets[1].id);
+        lan.preset = Some(fixture::register(&mut e, "業務系"));
         lan.attrs = [
             ("vlan".into(), "100".into()),
             ("subnet".into(), "198.51.100.0/24".into()),
@@ -2717,4 +2706,30 @@ fn sheet_edge_intersections_remain_copyable_without_extending_the_cell_range() {
         );
         assert_eq!(before, e.snapshot());
     }
+}
+
+#[test]
+fn a_blank_document_has_no_network_presets_and_examples_define_only_their_own() {
+    let e = Editor::new();
+    assert!(
+        !e.doc()
+            .presets
+            .iter()
+            .any(|p| p.category == Category::Network)
+    );
+    assert!(
+        e.doc()
+            .presets
+            .iter()
+            .any(|p| p.category == Category::Physical && p.name == "10GbE")
+    );
+    let example = netcad::sample::example().unwrap();
+    let mut vlans = example
+        .presets
+        .iter()
+        .filter(|p| p.category == Category::Network)
+        .map(|p| (p.name.as_str(), p.attribute("vlan")))
+        .collect::<Vec<_>>();
+    vlans.sort();
+    assert_eq!(vlans, [("業務系", Some("10")), ("管理系", Some("20"))]);
 }

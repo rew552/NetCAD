@@ -1,4 +1,7 @@
 use super::*;
+#[path = "../../tests/fixtures/network.rs"]
+mod net_fixture;
+
 use tempfile::tempdir;
 
 #[test]
@@ -1893,7 +1896,7 @@ fn annotation_lines_do_not_capture_wires_through_their_bounding_box() {
 #[test]
 fn hiding_a_current_preset_does_not_apply_it_to_new_objects() {
     let mut app = App::default();
-    let id = app.edit().doc().presets[1].id;
+    let id = net_fixture::register(&mut app.ws.editor, "業務系");
     app.lib.style = Some(id);
     app.place(Tool::Draw(Kind::Segment), pt(1, 1), None);
     assert_eq!(app.sheet().shapes[0].preset, Some(id));

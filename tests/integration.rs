@@ -508,23 +508,19 @@ fn add_vm_to_selected_pg_via_editor_cli_and_mcp() {
 fn search_matches_a_shared_lans_effective_vlan_and_preserves_an_explicit_name() {
     use netcad::{Kind, Shape, rect};
     let mut e = Editor::new();
-    let mut p = e
-        .doc()
-        .presets
-        .iter()
-        .find(|p| p.name == "管理系")
-        .unwrap()
-        .clone();
+    let mut p = netcad::Preset {
+        id: netcad::Id::new_v4(),
+        name: "管理系".into(),
+        category: netcad::Category::Network,
+        ..Default::default()
+    };
     p.attrs.insert("vlan".into(), "100".into());
     let mut lan = Shape::new(Kind::Segment, "", rect(1, 5, 24, 3));
     lan.preset = Some(p.id);
     lan.show_details = true;
     lan.attrs.insert("vlan".into(), "137".into());
     e.apply(&[
-        Command::UpdatePreset {
-            preset: p,
-            confirm: true,
-        },
+        Command::AddPreset { preset: p },
         Command::AddShape { shape: lan.clone() },
     ])
     .unwrap();

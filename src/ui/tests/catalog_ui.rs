@@ -1144,7 +1144,7 @@ fn right_menu_distinguishes_vlan_defaults_before_applying_them() {
     install(&ctx);
     app.prefs.mode = Mode::Logical;
     let mut doc = app.edit().doc().clone();
-    doc.presets.retain(|p| p.name == "管理系");
+    doc.presets = vec![net_fixture::network("管理系")];
     let mut p = doc.presets[0].clone();
     for number in ["100", "200"] {
         p.id = Id::new_v4();
@@ -1180,7 +1180,7 @@ fn right_menu_distinguishes_vlan_defaults_before_applying_them() {
 #[test]
 fn same_name_and_vlan_show_the_same_key_when_choosing_drawing_and_editing() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
-    let mut p = app.edit().doc().presets[1].clone();
+    let mut p = net_fixture::network("業務系");
     p.name = "拠点 LAN".into();
     p.attrs.insert("vlan".into(), "20".into());
     for _ in 0..2 {
@@ -1246,7 +1246,8 @@ fn drawing_preset_starts_link() {
         ("業務系", "論理構成図", Relation::Network),
     ] {
         let (mut app, ctx, [a, b, c, d]) = wire_fixture();
-        let mut vlan = app.edit().doc().presets[1].clone();
+        net_fixture::register(&mut app.ws.editor, "業務系");
+        let mut vlan = net_fixture::network("業務系");
         vlan.name = "VLAN 20".into();
         vlan.id = Id::new_v4();
         vlan.attrs.insert("vlan".into(), "20".into());
@@ -1321,6 +1322,7 @@ fn drawing_preset_starts_link() {
 fn fast_wire_drags_do_not_require_a_frame_between_moving_and_releasing() {
     for preset in [None, Some("10GbE"), Some("業務系")] {
         let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+        net_fixture::register(&mut app.ws.editor, "業務系");
         if let Some(name) = preset {
             if name == "業務系" {
                 app.switch_mode(&ctx, Mode::Logical);
@@ -1690,6 +1692,7 @@ fn drawing_a_lan_or_a_link_needs_neither_a_system_name_nor_a_saved_preset() {
 fn subnet_line_is_drawn_from_the_wiring_palette_in_either_selection_order() {
     for pick_network_first in [true, false] {
         let (mut app, ctx, _) = wire_fixture();
+        net_fixture::register(&mut app.ws.editor, "管理系");
         app.switch_mode(&ctx, Mode::Logical);
         let left = |p: Pos2| p.x < 270.;
         if !pick_network_first {
@@ -1824,6 +1827,7 @@ fn a_single_cell_lan_keeps_the_drag_direction() {
 #[test]
 fn a_network_definition_can_also_place_a_shared_lan_without_starting_a_wire() {
     let (mut app, ctx, _) = wire_fixture();
+    net_fixture::register(&mut app.ws.editor, "管理系");
     app.switch_mode(&ctx, Mode::Logical);
     app.lib.query = "管理系".into();
     let pos = label_position(&mut app, &ctx, "管理系", |p| p.x < 270.);
@@ -2098,6 +2102,7 @@ fn guest_adapter_reports_the_other_end_even_when_it_has_no_device() {
 #[test]
 fn trunk_editor_previews_the_label_then_updates_only_one_wire() {
     let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    net_fixture::register(&mut app.ws.editor, "業務系");
     let mut v = app
         .edit()
         .doc()
@@ -2776,6 +2781,7 @@ fn a_subnet_alone_has_one_reusable_label_and_no_missing_vlan_message() {
 #[test]
 fn palette_reuses_the_subnet_but_not_endpoint_notes_and_clearing_a_vlan_is_local() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    net_fixture::register(&mut app.ws.editor, "業務系");
     app.switch_mode(&ctx, Mode::Logical);
     let p = app
         .edit()
@@ -2821,6 +2827,7 @@ fn palette_reuses_the_subnet_but_not_endpoint_notes_and_clearing_a_vlan_is_local
 #[test]
 fn management_wire_variants_in_the_palette_reuse_each_vlan_without_editing_the_definition() {
     let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    net_fixture::register(&mut app.ws.editor, "管理系");
     app.switch_mode(&ctx, Mode::Logical);
     let presets = app.edit().doc().presets.clone();
     let p = presets.iter().find(|p| p.name == "管理系").unwrap().id;
@@ -3154,6 +3161,7 @@ fn switching_to_vlan_during_an_ime_commit_finishes_the_network_name_only() {
 #[test]
 fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
     let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    net_fixture::register(&mut app.ws.editor, "管理系");
     app.switch_mode(&ctx, Mode::Logical);
     let presets = app.edit().doc().presets.clone();
     click_label(&mut app, &ctx, "線を引く", left_diagram);
@@ -3500,6 +3508,7 @@ fn logical_palette_keeps_controls_still_and_only_lists_reusable_networks() {
     ] {
         assert!(!labels.iter().any(|s| s == old), "{labels:?}");
     }
+    net_fixture::register(&mut app.ws.editor, "管理系");
     let pos = |app: &mut App| {
         [
             label_position(app, &ctx, "線を引く", |p| (52.0..95.).contains(&p.y)),
@@ -3548,6 +3557,7 @@ fn logical_palette_keeps_controls_still_and_only_lists_reusable_networks() {
 #[test]
 fn changing_purpose_or_drawing_tool_keeps_the_number_and_subnet_until_the_vlan_changes() {
     let (mut app, ctx, _) = wire_fixture();
+    net_fixture::register(&mut app.ws.editor, "管理系");
     app.switch_mode(&ctx, Mode::Logical);
     let mut preset = Preset {
         id: Id::new_v4(),
@@ -4484,6 +4494,7 @@ fn logical_tool_accepts_free_purpose_vlan_or_neither_and_keeps_color_local() {
 #[test]
 fn ribbon_reveals_optional_settings_and_preserves_color_across_lan_and_line_tools() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    net_fixture::register(&mut app.ws.editor, "管理系");
     app.switch_mode(&ctx, Mode::Logical);
     click_label(&mut app, &ctx, "論理配線", left_diagram);
     app.prefs.left = false;

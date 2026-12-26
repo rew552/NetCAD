@@ -793,14 +793,7 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
     let mut app = App::default();
     app.prefs.mode = Mode::Logical;
     let size = vec2(900., 600.);
-    let p = app
-        .edit()
-        .doc()
-        .presets
-        .iter()
-        .find(|p| p.name == "管理系")
-        .unwrap()
-        .id;
+    let p = net_fixture::register(&mut app.ws.editor, "管理系");
     app.start_connection(p);
     let labels = |app: &mut App| {
         let mut output = draw_ui_size(app, &ctx, size, vec![]);
@@ -1313,14 +1306,7 @@ fn compact_network_rows_show_both_vlan_numbers_with_their_subnets() {
     let ctx = Context::default();
     install(&ctx);
     app.switch_mode(&ctx, Mode::Logical);
-    let p = app
-        .edit()
-        .doc()
-        .presets
-        .iter()
-        .find(|p| p.name == "管理系")
-        .unwrap()
-        .id;
+    let p = net_fixture::register(&mut app.ws.editor, "管理系");
     app.start_connection(p);
     for (x, vlan, subnet) in [(1, "100", "198.51.100.0/24"), (10, "200", "203.0.113.0/24")] {
         app.lib.wire.fields = [

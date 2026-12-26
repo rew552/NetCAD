@@ -147,18 +147,27 @@ pub fn example() -> Result<Document> {
         "02    セグメント        •        ネットワーク定義と VLAN",
     )?;
     let mut networks = vec![];
-    for (name, vlan, subnet) in [
-        ("業務系", "10", "192.0.2.0/24"),
-        ("管理系", "20", "198.51.100.0/24"),
+    for (name, vlan, subnet, color) in [
+        ("業務系", "10", "192.0.2.0/24", "#2563EB"),
+        ("管理系", "20", "198.51.100.0/24", "#16803D"),
     ] {
-        let mut p = e.doc().preset(preset(&e, name))?.clone();
-        p.attrs.insert("vlan".into(), vlan.into());
-        p.attrs.insert("subnet".into(), subnet.into());
-        networks.push(p.id);
-        e.apply(&[UpdatePreset {
-            preset: p,
-            confirm: true,
-        }])?;
+        let preset = Preset {
+            id: Id::new_v4(),
+            category: Category::Network,
+            name: name.into(),
+            attrs: [
+                ("vlan".into(), vlan.into()),
+                ("subnet".into(), subnet.into()),
+            ]
+            .into(),
+            style: Style {
+                dashed: Some(false),
+                ..render::stroke(color, 2)
+            },
+            ..Default::default()
+        };
+        networks.push(preset.id);
+        e.apply(&[AddPreset { preset }])?;
     }
     let mut top = Shape::new(Kind::Segment, "業務ネットワーク", rect(3, 6, 40, 2));
     top.preset = Some(networks[0]);
