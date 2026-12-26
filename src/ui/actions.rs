@@ -21,7 +21,7 @@ pub(super) fn kind_name(kind: Kind) -> &'static str {
         Kind::Icon => "アイコン",
         Kind::Segment => "LAN",
         Kind::Lag => "LAG",
-        Kind::Trunk => "トランク",
+        Kind::Trunk => "トランク枠",
         Kind::Team => "チーミング",
         Kind::Legend => "凡例",
     }
@@ -84,6 +84,7 @@ pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
     let (w, h) = match tool {
         Tool::Draw(Kind::Device) => (6, 2),
         Tool::Draw(Kind::Region) => (12, 8),
+        Tool::Draw(Kind::Trunk) => (6, 2),
         Tool::Draw(Kind::Segment) => (18, 1),
         Tool::Draw(Kind::Legend) => (1, 1),
         Tool::Draw(Kind::Text) => (4, 1),
@@ -152,6 +153,7 @@ impl App {
         };
         let label = match drawing {
             Kind::Device | Kind::Region | Kind::Legend => kind_name(drawing),
+            Kind::Trunk => "トランク",
             _ => "",
         };
         let mut shape = Shape::new(drawing, label, r);

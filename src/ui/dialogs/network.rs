@@ -29,22 +29,22 @@ fn port_row(ui: &mut Ui, spec: &mut PortRow, editing: bool) -> Option<Vec<String
         }
     });
     match spec.names(editing) {
-        Ok(names) => {
-            let sample = if names.is_empty() {
-                "この列のポートを削除します".into()
-            } else if names.len() > 4 {
-                format!("{}、{}、…、{}", names[0], names[1], names.last().unwrap())
-            } else {
-                names.join("、")
-            };
-            ui.label(eg::RichText::new(sample).color(ACCENT));
-            Some(names)
-        }
+        Ok(names) => Some(names),
         Err(e) => {
             ui.colored_label(DANGER, e.message);
             None
         }
     }
+}
+fn show_port_names(ui: &mut Ui, names: &[String]) {
+    let sample = if names.is_empty() {
+        "この列のポートを削除します".into()
+    } else if names.len() > 4 {
+        format!("{}、{}、…、{}", names[0], names[1], names.last().unwrap())
+    } else {
+        names.join("、")
+    };
+    ui.label(eg::RichText::new(sample).color(ACCENT));
 }
 impl App {
     pub(super) fn ports_dialog(&self, ui: &mut Ui, id: Id, rows: &mut Vec<PortRow>) -> bool {
@@ -64,6 +64,7 @@ impl App {
                     ui.vertical(|ui| {
                         ui.set_width(462.);
                         if let Some(names) = port_row(ui, row, false) {
+                            show_port_names(ui, &names);
                             samples.push((row.side, names));
                         }
                     });
@@ -130,9 +131,18 @@ impl App {
         let Ok(s) = self.sheet().shape(id) else {
             return false;
         };
-        if port_row(ui, spec, true).is_none() {
+        let Some(mut names) = port_row(ui, spec, true) else {
             return false;
+        };
+        if !*renumber {
+            for (name, port) in names
+                .iter_mut()
+                .zip(s.ports.iter().filter(|p| p.row == row))
+            {
+                name.clone_from(&port.name);
+            }
         }
+        show_port_names(ui, &names);
         ui.checkbox(renumber, "既存ポートも再採番する");
         if *renumber {
             ui.colored_label(AMBER, "個別に変更した名称も置き換わります。");
@@ -143,7 +153,7 @@ impl App {
             .ports
             .iter()
             .filter(|p| p.row == row)
-            .skip(spec.quantity(true).unwrap_or_default() as usize)
+            .skip(names.len())
             .map(|p| p.name.as_str())
             .collect::<Vec<_>>();
         if !removed.is_empty() {
@@ -190,35 +200,11 @@ impl App {
     ) -> bool {
         let sheet = self.sheet();
         let doc = self.edit().doc();
-        let link = sheet.link(id).ok();
-        let group = sheet.shape(id).ok().filter(|s| s.kind == Kind::Trunk);
-        let (saved, visible, locked) = match (link, group) {
-            (Some(l), _) => (&l.trunk, l.show_trunk_vlans, l.locked),
-            (_, Some(g)) => (&g.extra_networks, g.show_details, g.locked),
-            _ => return false,
+        let Ok(link) = sheet.link(id) else {
+            return false;
         };
-        let mut provided = std::collections::HashSet::new();
-        if let Some(g) = group {
-            let mut automatic = g.clone();
-            automatic.extra_networks.clear();
-            let summary = render::trunk_group(doc, sheet, &automatic, true);
-            ui.label(emphasis(&format!("配線から反映　{} 本", g.members.len())));
-            if !summary.is_empty() {
-                ui.add(eg::Label::new(&summary).truncate())
-                    .on_hover_text(&summary);
-            }
-            for l in g.members.iter().filter_map(|id| sheet.link(*id).ok()) {
-                if let Some(p) = l.diagram_preset(doc).and_then(|id| doc.preset(id).ok())
-                    && l.attrs
-                        .get("vlan")
-                        .is_none_or(|v| Some(v) == p.attrs.get("vlan"))
-                {
-                    provided.insert(p.id);
-                }
-            }
-            ui.separator();
-        } else if let Some(link) = link
-            && link.relation == Relation::Network
+        let saved = &link.trunk;
+        if link.relation == Relation::Network
             && let Some(v) = doc
                 .attributes(link.preset, &link.attrs)
                 .get("vlan")
@@ -231,10 +217,7 @@ impl App {
         let mut choices = doc
             .presets
             .iter()
-            .filter(|p| {
-                p.category == Category::Network
-                    && (saved.contains(&p.id) || (!p.hidden && !provided.contains(&p.id)))
-            })
+            .filter(|p| p.category == Category::Network && (saved.contains(&p.id) || !p.hidden))
             .collect::<Vec<_>>();
         choices.sort_by_key(|p| {
             p.attrs
@@ -243,11 +226,7 @@ impl App {
                 .unwrap_or(u16::MAX)
         });
         ui.horizontal(|ui| {
-            ui.label(emphasis(if group.is_some() {
-                "追加の許可 VLAN"
-            } else {
-                "許可 VLAN"
-            }));
+            ui.label(emphasis("許可 VLAN"));
             let added = ids.iter().filter(|id| !saved.contains(id)).count();
             let removed = saved.iter().filter(|id| !ids.contains(id)).count();
             if added + removed == 0 {
@@ -263,11 +242,7 @@ impl App {
             }
         });
         if choices.is_empty() {
-            ui.label(if group.is_some() {
-                "追加できる定義がありません。"
-            } else {
-                "許可 VLAN は未指定のままでも作図できます。"
-            });
+            ui.label("許可 VLAN は未指定のままでも作図できます。");
             if ui.button("定義の管理を開く").clicked() {
                 *action = Answer::ManageNetworks;
             }
@@ -320,32 +295,24 @@ impl App {
                 });
         }
         ui.separator();
-        let summary = if let Some(g) = group {
-            let mut next = g.clone();
-            next.extra_networks.clone_from(ids);
-            render::trunk_group(doc, sheet, &next, true)
-        } else {
-            let mut next = link.unwrap().clone();
-            next.trunk.clone_from(ids);
-            next.set_trunk(true);
-            render::trunk_members(doc, &next)
-        };
+        let mut next = link.clone();
+        next.trunk.clone_from(ids);
+        next.set_trunk(true);
+        let summary = render::trunk_members(doc, &next);
         if summary.is_empty() {
             *show = false;
             ui.label(subtle(
                 "許可 VLAN は未指定です。図には「トランク」と表示します。",
             ));
         } else {
-            if group.is_none() || !ids.is_empty() {
-                ui.add(eg::Label::new(emphasis(&summary)).truncate())
-                    .on_hover_text(&summary);
-            }
+            ui.add(eg::Label::new(emphasis(&summary)).truncate())
+                .on_hover_text(&summary);
             ui.checkbox(show, "図に許可 VLAN を表示");
         }
-        if locked {
+        if link.locked {
             ui.colored_label(AMBER, "ロックを解除してください。");
         }
-        !locked && (link.is_some_and(|l| !l.is_trunk()) || ids != saved || *show != visible)
+        !link.locked && (!link.is_trunk() || ids != saved || *show != link.show_trunk_vlans)
     }
 
     pub(super) fn preset_dialog(

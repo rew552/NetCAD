@@ -105,10 +105,7 @@ fn updated_ids(before: &Sheet, after: &Sheet, presets: &HashSet<Id>) -> Vec<Id> 
     if !presets.is_empty() {
         let has = |id: Option<Id>| id.is_some_and(|id| presets.contains(&id));
         for shape in &after.shapes {
-            if has(shape.preset)
-                || shape.extra_networks.iter().any(|id| presets.contains(id))
-                || shape.entries.iter().any(|e| has(e.preset))
-            {
+            if has(shape.preset) || shape.entries.iter().any(|e| has(e.preset)) {
                 ids.insert(shape.id);
             }
         }

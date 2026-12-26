@@ -204,7 +204,7 @@ values!(
 );
 impl Kind {
     pub fn is_bundle(self) -> bool {
-        matches!(self, Self::Lag | Self::Team | Self::Trunk)
+        matches!(self, Self::Lag | Self::Team)
     }
     pub fn connectable(self) -> bool {
         // A decorative line has no grid-aligned face to attach a link to.
@@ -404,9 +404,12 @@ pub struct Shape {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_direction: Option<LineDirection>,
     pub members: Vec<Id>,
-    /// Optional allowed networks that have no separate wire on a logical trunk.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub extra_networks: Vec<Id>,
+    /// Read-only input from earlier test drawings of this same file version.
+    /// Converted to a plain note on open. Never part of a command or a saved frame.
+    #[doc(hidden)]
+    #[schemars(skip)]
+    #[serde(rename = "extra_networks", skip_serializing)]
+    pub imported_networks: Vec<Id>,
     /// A moved or resized group uses its own enclosure instead of following its links.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub manual_bundle: bool,
@@ -684,12 +687,6 @@ impl Sheet {
             .find(|s| s.id == id)
             .ok_or_else(|| Error::invalid("図形が見つかりません"))
     }
-    pub fn trunk_for(&self, link: Id) -> Option<&Shape> {
-        self.shapes
-            .iter()
-            .find(|s| s.kind == Kind::Trunk && s.members.contains(&link))
-    }
-
     pub fn link(&self, id: Id) -> Result<&Link> {
         self.links
             .iter()

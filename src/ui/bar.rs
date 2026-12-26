@@ -409,7 +409,7 @@ impl App {
                     }
                 }
                 divider(ui);
-                let enabled = self.tool == Tool::Select && !self.stroke_only();
+                let enabled = self.font_enabled();
                 let style = self.current_style();
                 let width = ui.available_width().max(96.);
                 if let Some(font) = ui
@@ -579,7 +579,7 @@ impl App {
                 divider(ui);
             }
             let r = button(ui, Mark::Grid, "", "罫線", false);
-            eg::Popup::menu(&r).show(|ui| self.border_menu(ui));
+            self.border_popup(&r);
             let merged = self.sheet().merges.contains(&range);
             ui.add_enabled_ui(range.w > 1 || range.h > 1, |ui| {
                 if button(
@@ -830,6 +830,7 @@ impl App {
                 "終点をクリック   Esc で中止"
             } else {
                 match self.tool {
+                    Tool::Draw(Kind::Trunk) => "ドラッグでトランク枠を描く   Esc で中止",
                     Tool::Select if self.port.is_some() => {
                         "ドラッグで配線   Alt+ドラッグでポートを移動   F2 で名前を編集"
                     }
@@ -842,9 +843,9 @@ impl App {
                         }
                     }
                     Tool::Select if self.single().is_some_and(|id|s.shape(id).is_ok_and(|v|v.kind==Kind::Trunk)) =>
-                        "線をクリックして個別に編集   枠をドラッグしてまとめて移動   解除しても線は残ります",
-                    Tool::Select if self.can_bundle_trunk(self.selection.ids()) =>
-                        "並走する区間を右クリックして「トランクにまとめる」",
+                        "枠をドラッグして移動   右下でサイズ変更   F2 で枠名を編集",
+                    Tool::Select if self.can_frame_links(self.selection.ids()) =>
+                        "右クリックで「トランク枠を追加」   枠と線は別々に編集できます",
                     Tool::Select if self.single().is_some_and(|id| s.link(id).is_ok()) =>
                         "矢印キー・ドラッグで線を移動   端点で接続を変更   Ctrl+ドラッグでコピー",
                     Tool::Select if self.single().is_some_and(|id| s.cable(id).is_ok()) =>

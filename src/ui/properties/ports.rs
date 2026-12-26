@@ -20,7 +20,7 @@ pub(super) fn used_ports(sheet: &Sheet, shape: Id) -> std::collections::HashSet<
 impl PortRow {
     pub fn quantity(&self, editing: bool) -> Result<u16> {
         let min = u16::from(!editing);
-        self.count
+        geometry::halfwidth_digits(&self.count)
             .trim()
             .parse::<u16>()
             .ok()
@@ -45,8 +45,9 @@ impl PortRow {
         let Some(first) = group.first() else {
             return Self::default();
         };
-        let mut prefix = first.name.clone();
-        let mut start = "1".to_string();
+        // A manually named port (e.g. "uplink2") must not change the
+        // numbering of the other ports when the row is extended.
+        let mut series = std::collections::BTreeMap::new();
         for (i, p) in group.iter().enumerate() {
             let head = p.name.trim_end_matches(|c: char| c.is_ascii_digit());
             let tail = &p.name[head.len()..];
@@ -55,11 +56,22 @@ impl PortRow {
                 .ok()
                 .and_then(|v| v.checked_sub(i as u64))
             {
-                prefix = head.into();
-                start = format!("{n:0w$}", w = tail.len());
-                break;
+                let entry = series.entry((head, n)).or_insert((0usize, i, tail.len()));
+                entry.0 += 1;
             }
         }
+        let (prefix, start) = if let Some(((head, n), (_, _, width))) = series
+            .into_iter()
+            .max_by_key(|(_, (count, i, _))| (*count, std::cmp::Reverse(*i)))
+        {
+            // Keep a slot/module prefix in the start field, including leading zeros.
+            let prefix =
+                head.trim_end_matches(|c: char| c.is_ascii_digit() || matches!(c, '/' | '／'));
+            let slot = &head[prefix.len()..];
+            (prefix.to_owned(), format!("{slot}{n:0width$}"))
+        } else {
+            (first.name.clone(), "1".into())
+        };
         Self {
             side: first.side,
             prefix,

@@ -1750,68 +1750,43 @@ fn a_long_svi_address_reserves_space_without_covering_its_neighbours() {
 }
 
 #[test]
-fn capturing_a_logical_trunk_keeps_only_internal_wires_and_remaps_additional_permissions() {
+fn capturing_a_frame_requires_explicit_selection_and_never_pulls_in_unselected_lines() {
     let mut e = Editor::new();
     let a = Shape::new(Kind::Device, "SW-A", rect(3, 3, 14, 4));
     let b = Shape::new(Kind::Device, "SW-B", rect(3, 17, 14, 4));
-    let extra = Preset {
-        id: Id::new_v4(),
-        name: "VLAN 300".into(),
-        category: Category::Network,
-        attrs: [("vlan".into(), "300".into())].into(),
-        ..Default::default()
-    };
     e.apply(&[
         Command::AddShape { shape: a.clone() },
         Command::AddShape { shape: b.clone() },
-        Command::AddPreset {
-            preset: extra.clone(),
-        },
     ])
     .unwrap();
-    let mut members = vec![];
     for (x, tag) in [(6, "100"), (8, "200")] {
         let mut link = Link::new(a.anchor_at(pt(x, 7)), b.anchor_at(pt(x, 17)));
         link.relation = Relation::Network;
         link.attrs.insert("vlan".into(), tag.into());
         link.attrs.insert("end_ip".into(), "192.0.2.88".into());
-        members.push(link.id);
         e.apply(&[Command::AddLink { link }]).unwrap();
     }
-    let mut shape = Shape::automatic_bundle(Kind::Trunk, "Trunk A-B", members);
-    shape.extra_networks.push(extra.id);
+    let shape = Shape::new(Kind::Trunk, "Trunk A-B", rect(5, 10, 4, 2));
     let id = shape.id;
     e.apply(&[Command::AddShape { shape }]).unwrap();
     let capture = |ids: &[Id]| Part::capture(e.doc(), e.sheet().id, ids, "自作", "検証");
     let single = capture(&[a.id, id]).unwrap();
     assert!(single.drawing.links.is_empty());
     assert!(single.presets.is_empty());
-    assert_eq!(single.drawing.shapes.len(), 1);
-    assert!(capture(&[id]).is_err());
+    assert_eq!(single.drawing.shapes.len(), 2);
+    let frame_only = capture(&[id]).unwrap();
+    assert!(frame_only.drawing.links.is_empty());
+    assert_eq!(frame_only.drawing.shapes.len(), 1);
     for ids in [&[a.id, b.id][..], &[a.id, b.id, id][..]] {
         let pair = capture(ids).unwrap();
         assert_eq!(pair.drawing.links.len(), 2);
-        assert_eq!(pair.presets.len(), 1);
+        assert!(pair.presets.is_empty());
         let mut other = Editor::new();
-        let mut conflict = extra.clone();
-        conflict.name = "VLAN 301".into();
-        conflict.attrs.insert("vlan".into(), "301".into());
-        other
-            .apply(&[Command::AddPreset { preset: conflict }])
-            .unwrap();
         place(&mut other, &pair, pt(23, 3), None);
-        let group = other
-            .sheet()
-            .shapes
-            .iter()
-            .find(|s| s.kind == Kind::Trunk)
-            .unwrap();
-        assert_ne!(group.extra_networks, [extra.id]);
         assert_eq!(
-            render::trunk_group(other.doc(), other.sheet(), group, true),
-            "VLAN 100, 200, 300"
+            other.sheet().shapes.iter().any(|s| s.kind == Kind::Trunk),
+            ids.contains(&id)
         );
-        assert!(group.members.iter().all(|id| e.sheet().link(*id).is_err()));
     }
 }
 

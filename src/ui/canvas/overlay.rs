@@ -314,7 +314,6 @@ impl App {
                             outline(p, r.expand(2.), color);
                             if selected.is_some()
                                 && !shape.locked
-                                && shape.kind != Kind::Trunk
                                 && area == Frame::from(shape.bounds)
                             {
                                 handle(p, r.max, color);
@@ -560,9 +559,7 @@ impl App {
             Some(Gesture::Wire(start, mode)) => Some(wire(start, *mode)),
             Some(Gesture::Move(at)) if !mods.ctrl && !mods.command => {
                 let id = self.single()?;
-                if self.sheet().link(id).is_err()
-                    && !self.sheet().shape(id).is_ok_and(|s| s.kind == Kind::Trunk)
-                {
+                if self.sheet().link(id).is_err() {
                     return None;
                 }
                 Some(Command::Move {
@@ -745,14 +742,7 @@ impl App {
                             path(&leg.route);
                         }
                     } else if let Ok(shape) = s.shape(*id) {
-                        if shape.kind == Kind::Trunk {
-                            for lane in &shape.members {
-                                if let Ok(l) = s.link(*lane) {
-                                    path(&l.route);
-                                }
-                            }
-                            shadow(m.rect(shape.bounds.into()).translate(d));
-                        } else if shape.is_lan_line() {
+                        if shape.is_lan_line() {
                             let (a, b) = shape.line_points();
                             preview_line(shape.kind, m.point(a) + d, m.point(b) + d);
                         } else {

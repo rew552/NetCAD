@@ -5462,12 +5462,12 @@ fn a_trunk_can_be_drawn_without_any_definitions_and_toggled_without_losing_the_o
 }
 
 #[test]
-fn trunk_bundle_keeps_each_line_clickable_and_separates_without_deleting_connections() {
+fn trunk_frame_with_a_five_cell_gap_keeps_each_line_clickable() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
     app.switch_mode(&ctx, Mode::Logical);
     let mut a = Link::new(Endpoint::free(5, 4), Endpoint::free(5, 13));
-    let mut b = Link::new(Endpoint::free(7, 4), Endpoint::free(7, 13));
+    let mut b = Link::new(Endpoint::free(10, 4), Endpoint::free(10, 13));
     for (l, vlan) in [(&mut a, "100"), (&mut b, "200")] {
         l.relation = Relation::Network;
         l.attrs.insert("vlan".into(), vlan.into());
@@ -5476,91 +5476,99 @@ fn trunk_bundle_keeps_each_line_clickable_and_separates_without_deleting_connect
     let before = app.edit().snapshot();
     app.objects(vec![a.id, b.id], None);
     let right = |p: Pos2| p.x > 1090.;
-    click_label(&mut app, &ctx, "トランクにまとめる", right);
+    click_label(&mut app, &ctx, "トランク枠を追加", right);
     let group = app.single().unwrap();
-    assert_eq!(app.sheet().shape(group).unwrap().members, [a.id, b.id]);
+    let frame = app.sheet().shape(group).unwrap();
+    assert!(frame.members.is_empty());
+    assert_eq!(frame.bounds, rect(4, 7, 7, 2));
+    assert_eq!(frame.kind, Kind::Trunk);
     let center = app.sheet().shape(group).unwrap().bounds.center().y;
-    for (id, x) in [(a.id, 5), (b.id, 7)] {
+    for (id, x) in [(a.id, 5), (b.id, 10)] {
         draw_ui(&mut app, &ctx, vec![]);
         let at = app.view.map.unwrap().point(pt(x, center));
         click(&mut app, &ctx, at);
         assert_eq!(app.single(), Some(id));
         label_position(&mut app, &ctx, "VLAN ID", right);
-        click_label(&mut app, &ctx, "トランク 1", right);
+        let edge = app.view.map.unwrap().point(pt(4, center));
+        click(&mut app, &ctx, edge);
         assert_eq!(app.single(), Some(group));
     }
-    click_label(&mut app, &ctx, "トランクを解除", right);
+    assert!(app.exec(Command::Delete {
+        ids: vec![group],
+        confirm: false
+    }));
     assert_eq!(app.sheet().links, before.sheets[0].links);
     assert!(app.sheet().shapes.is_empty());
 }
 
 #[test]
-fn trunk_details_distinguish_active_wires_from_additional_permissions_and_undo_once() {
-    let tmp = tempdir().unwrap();
-    let (mut app, ctx) = isolated(tmp.path());
+fn short_horizontal_wires_and_crossings_can_be_framed_and_resized() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
     app.switch_mode(&ctx, Mode::Logical);
-    let mut defs = vec![];
-    let mut lanes = vec![];
-    for (i, vlan) in ["100", "200", "300"].into_iter().enumerate() {
-        let p = Preset {
-            id: Id::new_v4(),
-            name: format!("VLAN {vlan}"),
-            category: Category::Network,
-            attrs: [("vlan".into(), vlan.into())].into(),
-            ..Default::default()
-        };
-        defs.push(p.id);
-        assert!(app.exec(Command::AddPreset { preset: p }));
-        if i == 2 {
-            continue;
-        }
-        let x = 4 + 2 * i as i32;
-        let mut link = Link::new(Endpoint::free(x, 3), Endpoint::free(x, 12));
-        link.relation = Relation::Network;
-        link.preset = defs.last().copied();
-        lanes.push(link.id);
-        assert!(app.exec(Command::AddLink { link }));
+    let mut selected = vec![];
+    for y in [5, 10, 17] {
+        let mut l = Link::new(Endpoint::free(3, y), Endpoint::free(6, y));
+        l.relation = Relation::Network;
+        selected.push(l.id);
+        assert!(app.exec(Command::AddLink { link: l }));
     }
-    let right = |p: Pos2| p.x > 1090.;
-    let modal = |p: Pos2| p.x > 440. && p.x < 1000.;
-    app.objects(lanes.clone(), None);
-    click_label(&mut app, &ctx, "トランクにまとめる", right);
-    let id = app.single().unwrap();
-    let before = app.edit().snapshot();
-    assert!(!app.sheet().shape(id).unwrap().show_details);
-    for accept in [false, true] {
-        click_label(&mut app, &ctx, "詳細…", right);
-        label_position(&mut app, &ctx, "VLAN 100, 200", modal);
-        click_label(&mut app, &ctx, "VLAN 300", modal);
-        click_label(&mut app, &ctx, "図に許可 VLAN を表示", modal);
-        assert_eq!(app.edit().snapshot(), before);
-        click_label(
-            &mut app,
-            &ctx,
-            if accept { "適用" } else { "キャンセル" },
-            modal,
-        );
-        if !accept {
-            assert_eq!(app.edit().snapshot(), before);
-        }
-    }
-    let group = app.sheet().shape(id).unwrap();
-    assert_eq!(group.extra_networks, [defs[2]]);
-    assert!(group.show_details);
-    assert_eq!(
-        render::trunk_group(app.edit().doc(), app.sheet(), group, true),
-        "VLAN 100, 200, 300"
-    );
-    assert_eq!(app.sheet().links, before.sheets[0].links);
+    let crossing = Link::new(Endpoint::free(4, 2), Endpoint::free(4, 20));
+    assert!(app.exec(Command::AddLink { link: crossing }));
+    let original = app.sheet().links.clone();
+    app.objects(selected, None);
+    click_label(&mut app, &ctx, "トランク枠を追加", |p| p.x > 1050.);
+    let frame = app.single().unwrap();
+    let r = app.sheet().shape(frame).unwrap().bounds;
+    assert_eq!(r, rect(3, 4, 2, 14));
+    draw_ui(&mut app, &ctx, vec![]);
+    let m = app.view.map.unwrap();
+    let end = r.end();
+    let to = m.point(end.shifted(pt(2, 1)));
+    wire_button(&mut app, &ctx, m.point(end), true);
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(to)]);
+    wire_button(&mut app, &ctx, to, false);
+    assert_eq!(app.sheet().shape(frame).unwrap().bounds, rect(3, 4, 4, 15));
+    assert_eq!(app.sheet().links, original);
     app.history(false);
-    assert_eq!(app.edit().snapshot(), before);
-    app.objects(vec![id], None);
-    click_label(&mut app, &ctx, "VLAN 200", right);
-    assert_eq!(app.single(), Some(lanes[1]));
+    assert_eq!(app.sheet().shape(frame).unwrap().bounds, r);
 }
 
 #[test]
-fn shift_select_and_drag_a_logical_trunk_previews_both_wires_without_moving_either_device() {
+fn trunk_frames_can_be_drawn_directly_or_after_selecting_nonparallel_links() {
+    let temp = tempdir().unwrap();
+    let (mut app, ctx) = isolated(temp.path());
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut a = Link::new(Endpoint::free(4, 3), Endpoint::free(4, 8));
+    let mut b = Link::new(Endpoint::free(10, 6), Endpoint::free(17, 6));
+    a.relation = Relation::Network;
+    b.relation = Relation::Network;
+    let ids = vec![a.id, b.id];
+    assert!(app.batch(vec![
+        Command::AddLink { link: a },
+        Command::AddLink { link: b }
+    ]));
+    app.objects(ids, None);
+    click_label(&mut app, &ctx, "トランク枠を追加", |p| p.x > 1050.);
+    assert_eq!(app.tool, Tool::Draw(Kind::Trunk));
+    app.cancel();
+    assert!(app.sheet().shapes.is_empty());
+    app.lib.query = "トランク枠".into();
+    click_label(&mut app, &ctx, "トランク枠", |p| p.x < 300.);
+    let m = app.view.map.unwrap();
+    let to = m.point(pt(7, 7));
+    wire_button(&mut app, &ctx, m.point(pt(2, 5)), true);
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(to)]);
+    wire_button(&mut app, &ctx, to, false);
+    let shape = app.sheet().shape(app.single().unwrap()).unwrap();
+    assert_eq!(shape.kind, Kind::Trunk);
+    assert_eq!(shape.bounds, rect(2, 5, 5, 2));
+    assert!(shape.members.is_empty());
+    assert_eq!(app.tool, Tool::Select);
+}
+
+#[test]
+fn shift_select_and_drag_a_frame_without_moving_either_wire_or_device() {
     let tmp = tempdir().unwrap();
     let (mut app, ctx) = isolated(tmp.path());
     app.switch_mode(&ctx, Mode::Logical);
@@ -5571,7 +5579,7 @@ fn shift_select_and_drag_a_logical_trunk_previews_both_wires_without_moving_eith
         Command::AddShape { shape: b.clone() },
     ];
     let mut ids = vec![];
-    for (x, vlan) in [(6, "100"), (8, "200")] {
+    for (x, vlan) in [(6, "100"), (11, "200")] {
         let mut link = Link::new(a.anchor_at(pt(x, 6)), b.anchor_at(pt(x, 15)));
         link.relation = Relation::Network;
         link.attrs.insert("vlan".into(), vlan.into());
@@ -5584,7 +5592,7 @@ fn shift_select_and_drag_a_logical_trunk_previews_both_wires_without_moving_eith
     click(&mut app, &ctx, map.point(pt(6, 8)));
     assert_eq!(app.single(), Some(ids[0]));
     draw_ui(&mut app, &ctx, vec![]);
-    let pos = app.view.map.unwrap().point(pt(8, 8));
+    let pos = app.view.map.unwrap().point(pt(11, 8));
     for pressed in [true, false] {
         draw_ui(
             &mut app,
@@ -5601,15 +5609,16 @@ fn shift_select_and_drag_a_logical_trunk_previews_both_wires_without_moving_eith
         );
     }
     assert_eq!(app.selection.ids(), ids);
-    click_label(&mut app, &ctx, "トランクにまとめる", |p| {
-        p.x > 1090.
-    });
+    click_label(&mut app, &ctx, "トランク枠を追加", |p| p.x > 1090.);
     let mark = app.single().unwrap();
     let center = app.sheet().shape(mark).unwrap().bounds.center();
     draw_ui(&mut app, &ctx, vec![]);
     let m = app.view.map.unwrap();
-    click(&mut app, &ctx, m.point(center));
-    assert_eq!(app.single(), Some(mark));
+    let scene = app.scene();
+    assert!(matches!(
+        m.hit(app.sheet(), &scene, &[mark], m.point(center)),
+        canvas::Hit::Cell
+    ));
     // The pointer can fall just outside a one-pixel dashed outline.
     let edge = m.point(pt(app.sheet().shape(mark).unwrap().bounds.x, center.y));
     let from = edge - eg::vec2(3., 0.);
@@ -5617,22 +5626,18 @@ fn shift_select_and_drag_a_logical_trunk_previews_both_wires_without_moving_eith
     let before = app.edit().snapshot();
     wire_button(&mut app, &ctx, from, true);
     draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(to)]);
-    let preview = app
-        .edit()
-        .wire_preview()
-        .expect("move both wires")
-        .1
-        .clone();
     assert_eq!(app.edit().snapshot(), before);
     wire_button(&mut app, &ctx, to, false);
-    assert_eq!(app.edit().doc(), &preview);
     assert_eq!(&app.sheet().shapes[..2], &before.sheets[0].shapes[..2]);
-    for (id, x) in ids.iter().zip([8, 10]) {
-        let wire = app.sheet().link(*id).unwrap();
-        assert_eq!(wire.route.points, [pt(x, 6), pt(x, 15)]);
-        assert_eq!(wire.start.owner(), Some(a.id));
-        assert_eq!(wire.end.owner(), Some(b.id));
-    }
+    assert_eq!(app.sheet().links, before.sheets[0].links);
+    assert_eq!(
+        app.sheet().shape(mark).unwrap().bounds,
+        before.sheets[0]
+            .shape(mark)
+            .unwrap()
+            .bounds
+            .shifted(pt(2, 0))
+    );
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);
 }
@@ -5672,6 +5677,42 @@ fn inspector_cleanup_home_font_applies_to_cells_but_is_disabled_for_wires() {
             .any(|s| s == "Meiryo")
     );
     assert_eq!(app.sheet().link(l.id).unwrap().style.font, None);
+    let arrow = Shape::new(Kind::Arrow, "", rect(4, 3, 10, 1));
+    let box_shape = Shape::new(Kind::Rectangle, "A", rect(7, 7, 6, 2));
+    assert!(app.batch(vec![
+        Command::AddShape {
+            shape: arrow.clone()
+        },
+        Command::AddShape {
+            shape: box_shape.clone()
+        }
+    ]));
+    for ids in [
+        vec![arrow.id],
+        vec![arrow.id, box_shape.id],
+        vec![box_shape.id, l.id],
+    ] {
+        app.objects(ids, None);
+        let font = label_position(&mut app, &ctx, render::FONT, top);
+        click(&mut app, &ctx, font);
+        assert!(
+            !labels_in(&mut app, &ctx, |p| p.x < 900.)
+                .iter()
+                .any(|s| s == "Consolas")
+        );
+    }
+    app.objects(vec![box_shape.id], None);
+    click_label(&mut app, &ctx, render::FONT, top);
+    click_label(&mut app, &ctx, "Arial", |p| p.x < 900.);
+    assert_eq!(
+        app.sheet()
+            .shape(box_shape.id)
+            .unwrap()
+            .style
+            .font
+            .as_deref(),
+        Some("Arial")
+    );
 }
 
 #[test]
@@ -5687,13 +5728,24 @@ fn inspector_cleanup_cells_use_the_border_menu_instead_of_shape_line_settings() 
     click_label(&mut app, &ctx, "罫線", right);
     label_position(&mut app, &ctx, "罫線の色", |_| true);
     click_label(&mut app, &ctx, "破線", |_| true);
-    if !eg::Popup::is_any_open(&ctx) {
-        click_label(&mut app, &ctx, "罫線", right);
-    }
+    label_position(&mut app, &ctx, "その他の色", |_| true);
+    let popup = draw_ui(&mut app, &ctx, vec![]);
+    let teal = popup
+        .shapes
+        .iter()
+        .find_map(|p| match &p.shape {
+            eg::Shape::Rect(r) if r.fill == rgb("#087D86") && r.rect.width() == 22. => {
+                Some(r.rect.center())
+            }
+            _ => None,
+        })
+        .expect("border color swatches");
+    click(&mut app, &ctx, teal);
     click_label(&mut app, &ctx, "外枠", |_| true);
     let c = &app.sheet().cell(pt(1, 1)).unwrap().style;
     assert_eq!(c.borders, Some(15));
     assert_eq!(c.dashed, Some(true));
+    assert_eq!(c.stroke.as_deref(), Some("#087D86"));
     assert_eq!(c.fill, None);
 }
 
@@ -5734,4 +5786,25 @@ fn inspector_cleanup_port_fields_have_labels_and_converted_names() {
     let port = ports[0].id;
     assert!(app.set_label(Target::Port(device.id, port), "ｐ１-３".into()));
     assert_eq!(app.sheet().shape(device.id).unwrap().ports[0].name, "ｐ1-3");
+    let shape = app.sheet().shape(device.id).unwrap();
+    let row = shape.ports[0].row;
+    let spec = PortRow::from_shape(shape, row);
+    assert_eq!(spec.prefix, "25GE");
+    assert_eq!(spec.start, "1/0/08");
+    app.modal(Dialog::EditRow(device.id, row, spec, false));
+    label_position(
+        &mut app,
+        &ctx,
+        "ｐ1-3、25GE1/0/09、25GE1/0/10、25GE1/0/11",
+        |_| true,
+    );
+    click_label(&mut app, &ctx, "既存ポートも再採番する", |_| {
+        true
+    });
+    label_position(
+        &mut app,
+        &ctx,
+        "25GE1/0/08、25GE1/0/09、25GE1/0/10、25GE1/0/11",
+        |_| true,
+    );
 }

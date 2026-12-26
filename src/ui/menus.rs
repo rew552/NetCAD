@@ -73,19 +73,34 @@ pub(super) fn colors(ui: &mut Ui, base: &str, transparent: bool) -> Option<Strin
     choice
 }
 impl App {
+    fn can_format_text(&self, id: Id) -> bool {
+        self.sheet()
+            .shape(id)
+            .is_ok_and(|s| !s.is_lan_line() && !matches!(s.kind, Kind::Line | Kind::Arrow))
+    }
+    pub(super) fn font_enabled(&self) -> bool {
+        self.tool == Tool::Select
+            && self
+                .selection
+                .ids()
+                .iter()
+                .all(|&id| self.can_format_text(id))
+    }
     pub fn stroke_only(&self) -> bool {
         let ids = self.selection.ids();
-        !ids.is_empty()
-            && ids.iter().all(|id| {
-                self.sheet()
-                    .shape(*id)
-                    .ok()
-                    .is_none_or(|s| s.is_lan_line() || matches!(s.kind, Kind::Line | Kind::Arrow))
-            })
+        !ids.is_empty() && ids.iter().all(|&id| !self.can_format_text(id))
+    }
+    pub(super) fn frame_selected(&self) -> bool {
+        !self.selection.ids().is_empty()
+            && self
+                .selection
+                .ids()
+                .iter()
+                .all(|id| self.sheet().shape(*id).is_ok_and(|s| s.kind == Kind::Trunk))
     }
     pub fn paint_buttons(&mut self, ui: &mut Ui) {
         self.paint_button(ui, 0);
-        if !self.stroke_only() {
+        if !self.stroke_only() && !self.frame_selected() {
             self.paint_button(ui, 1);
         }
         if self.selection.range().is_none() {
@@ -131,7 +146,12 @@ impl App {
             }
         });
     }
-    pub fn border_menu(&mut self, ui: &mut Ui) {
+    pub(super) fn border_popup(&mut self, button: &eg::Response) {
+        eg::Popup::menu(button)
+            .close_behavior(eg::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| self.border_menu(ui));
+    }
+    fn border_menu(&mut self, ui: &mut Ui) {
         ui.set_width(212.);
         for &(mode, label) in BORDERS {
             if matches!(mode, Border::Top | Border::ClearOutline) {
@@ -157,7 +177,19 @@ impl App {
             .as_deref()
             .filter(|c| *c != "none")
             .unwrap_or(render::BORDER);
-        if let Some(stroke) = properties::forms::color_field(ui, "罫線の色", color, false) {
+        ui.horizontal(|ui| {
+            ui.label(subtle("罫線の色"));
+            if ui
+                .selectable_label(color == render::BORDER, "自動")
+                .clicked()
+            {
+                self.format(Style {
+                    stroke: Some(render::BORDER.into()),
+                    ..Default::default()
+                });
+            }
+        });
+        if let Some(stroke) = colors(ui, color, false) {
             self.format(Style {
                 stroke: Some(stroke),
                 ..Default::default()
@@ -230,17 +262,68 @@ impl App {
         }
         self.modal(Dialog::Legend(draft));
     }
-    pub(super) fn can_bundle_trunk(&self, ids: &[Id]) -> bool {
-        let sheet = self.sheet();
+    pub(super) fn can_frame_links(&self, ids: &[Id]) -> bool {
         ids.len() >= 2
             && ids.iter().all(|id| {
-                sheet.link(*id).is_ok_and(|l| {
+                self.sheet().link(*id).is_ok_and(|l| {
                     l.relation == Relation::Network
-                        && !l.is_trunk()
                         && !properties::links::rough_flow(self.prefs.mode, l)
-                }) && sheet.trunk_for(*id).is_none()
+                })
             })
     }
+
+    // Only use the selected paths to suggest an initial rectangle. There is
+    // no maximum gap or membership test, and no IDs are copied into the frame.
+    fn frame_span(&self, vertical: bool) -> Option<(i32, Rect)> {
+        let axes = |p: Point| if vertical { (p.x, p.y) } else { (p.y, p.x) };
+        let (across, along) = if vertical { (COLS, ROWS) } else { (ROWS, COLS) };
+        let (mut left, mut right, mut top, mut bottom) = (across, 0, 0, along);
+        for &id in self.selection.ids() {
+            let route = &self.sheet().link(id).ok()?.route;
+            let (lane, start, end) = route
+                .points
+                .windows(2)
+                .filter_map(|pair| {
+                    let (x, a) = axes(pair[0]);
+                    let (y, b) = axes(pair[1]);
+                    (x == y && a != b).then_some((x, a.min(b), a.max(b)))
+                })
+                .max_by_key(|(_, start, end)| end - start)?;
+            left = left.min(lane);
+            right = right.max(lane);
+            top = top.max(start);
+            bottom = bottom.min(end);
+        }
+        if bottom <= top || left == right {
+            return None;
+        }
+        let h = (bottom - top).min(2);
+        let y = (top + bottom - h) / 2;
+        let x = (left - 1).max(0);
+        let w = (right + 1).min(across) - x;
+        Some((
+            bottom - top,
+            if vertical {
+                rect(x, y, w, h)
+            } else {
+                rect(y, x, h, w)
+            },
+        ))
+    }
+    pub(super) fn add_trunk_frame(&mut self) {
+        let tool = Tool::Draw(Kind::Trunk);
+        if let Some((_, area)) = [true, false]
+            .into_iter()
+            .filter_map(|axis| self.frame_span(axis))
+            .max_by_key(|p| p.0)
+        {
+            self.place(tool, area.origin(), Some(area.end()));
+        } else {
+            self.select_drawing_tool(tool);
+            self.notify("トランク枠を描く範囲をドラッグしてください");
+        }
+    }
+
     pub fn bundle(&mut self, kind: Kind) {
         let members = self
             .selection
@@ -253,15 +336,7 @@ impl App {
             .map(|n| format!("{} {n}", actions::kind_name(kind)))
             .find(|name| !self.sheet().shapes.iter().any(|s| s.name == *name))
             .unwrap();
-        if kind == Kind::Trunk {
-            let shape = Shape::automatic_bundle(kind, name, members);
-            let id = shape.id;
-            if self.exec(Command::AddShape { shape }) {
-                self.objects(vec![id], None);
-            }
-        } else {
-            self.modal(Dialog::Bundle(kind, members, name));
-        }
+        self.modal(Dialog::Bundle(kind, members, name));
     }
     pub fn context_menu(&mut self, ui: &mut Ui) {
         ui.set_min_width(185.);
@@ -331,7 +406,13 @@ impl App {
             if menu(ui, "結合 / 解除", "") {
                 self.merge();
             }
-            ui.menu_button("罫線", |ui| self.border_menu(ui));
+            use eg::containers::menu::{MenuConfig, SubMenuButton};
+            SubMenuButton::new("罫線")
+                .config(
+                    MenuConfig::default()
+                        .close_behavior(eg::PopupCloseBehavior::CloseOnClickOutside),
+                )
+                .ui(ui, |ui| self.border_menu(ui));
         } else {
             if let Some(id) = self.single() {
                 let kind = self.sheet().shape(id).ok().map(|s| s.kind);
@@ -346,25 +427,15 @@ impl App {
                 if kind == Some(Kind::Legend) && menu(ui, "凡例を編集…", "") {
                     self.legend_dialog(Some(id), false);
                 }
-                if kind == Some(Kind::Trunk) && menu(ui, "トランクを解除", "") {
-                    self.exec(Command::Delete {
-                        ids: vec![id],
-                        confirm: false,
-                    });
-                }
                 if let Ok(link) = self.sheet().link(id).cloned() {
-                    let grouped = self.sheet().trunk_for(id).is_some();
                     let attrs = self.edit().doc().attributes(link.preset, &link.attrs);
-                    if !grouped
-                        && !properties::links::rough_flow(self.prefs.mode, &link)
+                    if !properties::links::rough_flow(self.prefs.mode, &link)
                         && properties::links::trunk_shortcut(&link, &attrs)
                         && menu(ui, "トランクを設定…", "")
                     {
                         self.modal(Dialog::Trunk(id, link.trunk.clone(), link.show_trunk_vlans));
                     }
-                    if !grouped
-                        && link.relation != Relation::Storage
-                        && menu(ui, "ストレージ利用に変更", "")
+                    if link.relation != Relation::Storage && menu(ui, "ストレージ利用に変更", "")
                     {
                         properties::forms::AfterEdit::Relation(id, Relation::Storage).queue(ui);
                     }
@@ -382,9 +453,9 @@ impl App {
                     }
                 }
             }
-            if self.can_bundle_trunk(&ids) {
-                if menu(ui, "トランクにまとめる", "") {
-                    self.bundle(Kind::Trunk);
+            if self.can_frame_links(&ids) {
+                if menu(ui, "トランク枠を追加", "") {
+                    self.add_trunk_frame();
                 }
             } else if ids.len() >= 2
                 && ids.iter().all(|id| {

@@ -34,40 +34,11 @@ fn ranges(ids: &mut Vec<u16>, out: &mut Vec<String>) {
 
 /// Only checked definitions are members. A previous single VLAN remains
 /// stored on the link and must not silently become allowed or native.
-fn networks<'a>(
-    doc: &'a Document,
-    allowed: &[Id],
-    wires: impl Iterator<Item = &'a Link>,
-    inventory: bool,
-) -> String {
+fn networks(doc: &Document, allowed: &[Id], inventory: bool) -> String {
     let mut tags = Vec::new();
     let mut numbers = vec![];
     let mut names = vec![];
     let mut run = vec![];
-    // Real logical wires supply their effective VLAN, including local
-    // overrides. Additional allowed definitions need no separate wire.
-    for l in wires {
-        let p = l.diagram_preset(doc).and_then(|id| doc.preset(id).ok());
-        let field = |k: &str| {
-            l.attrs
-                .get(k)
-                .or_else(|| p.and_then(|p| p.attrs.get(k)))
-                .map(|v| v.trim())
-                .filter(|v| !v.is_empty())
-        };
-        if let Some(v) = field("vlan") {
-            let key = p
-                .filter(|p| p.attrs.get("vlan").is_some_and(|n| n.trim() == v))
-                .and_then(|p| doc.network_key(p));
-            tags.push((v, key));
-        } else if let Some(value) =
-            field("subnet").or_else(|| inventory.then(|| field("network")).flatten())
-        {
-            names.push(value.into());
-        } else if let Some(p) = p.filter(|_| inventory) {
-            names.push(doc.preset_title(p));
-        }
-    }
     for p in allowed.iter().filter_map(|id| doc.preset(*id).ok()) {
         let Some(v) = p
             .attrs
@@ -108,16 +79,7 @@ fn networks<'a>(
 }
 
 pub fn trunk_members(doc: &Document, link: &Link) -> String {
-    networks(doc, link.allowed_networks(), std::iter::empty(), true)
-}
-
-pub fn trunk_group(doc: &Document, sheet: &Sheet, group: &Shape, inventory: bool) -> String {
-    networks(
-        doc,
-        &group.extra_networks,
-        group.members.iter().filter_map(|id| sheet.link(*id).ok()),
-        inventory,
-    )
+    networks(doc, link.allowed_networks(), true)
 }
 
 #[derive(PartialEq)]
@@ -217,12 +179,7 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
             let allowed = if context == Caption::Inventory
                 || context != Caption::TrunkHeading && l.show_trunk_vlans
             {
-                networks(
-                    doc,
-                    l.allowed_networks(),
-                    std::iter::empty(),
-                    context == Caption::Inventory,
-                )
+                networks(doc, l.allowed_networks(), context == Caption::Inventory)
             } else {
                 String::new()
             };
@@ -326,6 +283,15 @@ impl Layout {
             } else if s.kind.is_bundle() {
                 layout.taken.extend(items[&s.id].bundle_frames());
             } else if s.container {
+                // A caption in the one-cell gutter between a VRF and its
+                // host can erase both outlines. Keep the open interior
+                // usable for internal connections, reserving just the edges.
+                let y = if s.heading_bottom { r.y } else { r.bottom() };
+                layout.taken.extend([
+                    frame(r.x - 1., r.y, 2., r.h),
+                    frame(r.right() - 1., r.y, 2., r.h),
+                    frame(r.x, y - 1., r.w, 2.),
+                ]);
                 layout.taken.push(s.heading_box().into());
                 layout
                     .taken
@@ -692,63 +658,6 @@ fn segments(l: &Link) -> Vec<Span> {
     spans
 }
 
-// Put a short VLAN ID on its own editable wire, only when each lane
-// has room. A crowded set needs a single, complete caption instead.
-fn lane_tags(
-    doc: &Document,
-    sheet: &Sheet,
-    g: &Shape,
-    area: Frame,
-) -> Option<Vec<(Id, Frame, String)>> {
-    if !g.extra_networks.is_empty() || g.members.len() > 3 {
-        return None;
-    }
-    let vertical = area.w > area.h;
-    let mut tags = Vec::<(Id, Frame, String)>::new();
-    for id in &g.members {
-        let l = sheet.link(*id).ok()?;
-        let attrs = doc.attributes(l.preset, &l.attrs);
-        let vlan = attrs.get("vlan")?.trim();
-        if vlan.parse::<u16>().is_err()
-            || vlan.len() > 4
-            || l.preset
-                .and_then(|id| doc.preset(id).ok())
-                .and_then(|p| doc.network_key(p))
-                .is_some()
-        {
-            return None;
-        }
-        let lanes = segments(l)
-            .into_iter()
-            .filter(|s| s.crosses(area.grow(-1.)))
-            .collect::<Vec<_>>();
-        let [span] = lanes.as_slice() else {
-            return None;
-        };
-        let (x, y) = area.mid();
-        let center = if vertical && span.a.0 == span.b.0 {
-            (span.a.0, y)
-        } else if !vertical && span.a.1 == span.b.1 {
-            (x, span.a.1)
-        } else {
-            return None;
-        };
-        let r = frame(0., 0., vlan.len() as f32 * 8. + 6., 18.).centered(center);
-        if r.x < area.x + 2.
-            || r.right() > area.right() - 2.
-            || r.y < area.y + 2.
-            || r.bottom() > area.bottom() - 2.
-            || tags
-                .iter()
-                .any(|(_, other, text)| text == vlan || r.grow(3.).overlaps(*other))
-        {
-            return None;
-        }
-        tags.push((*id, r, vlan.to_string()));
-    }
-    Some(tags)
-}
-
 pub(super) fn place(
     doc: &Document,
     sheet: &Sheet,
@@ -819,70 +728,40 @@ pub(super) fn place(
             }
         }
     }
-    let mut grouped = HashSet::new();
-    for g in sheet.shapes.iter().filter(|s| s.kind == Kind::Trunk) {
-        // Hover and exported alternative text still identify each lane
-        // when only the trunk name is printed.
-        for l in g.members.iter().filter_map(|id| sheet.link(*id).ok()) {
-            let label = link_description(doc, l);
-            if !label.is_empty() {
-                items.get_mut(&l.id).unwrap().description =
-                    Some(format!("{}　{label}", g.name).trim().into());
-            }
-        }
-        let item = items.get_mut(&g.id).unwrap();
-        let all = trunk_group(doc, sheet, g, true);
-        item.description = Some(format!("{}　{}", g.name, all).trim().into());
-        if item.bundle_frames().count() != 1 {
-            // After a move there may be no shared span. In that case,
-            // let each separated run carry its normal label again.
-            continue;
-        }
-        grouped.extend(g.members.iter().copied());
-        let area = item.bundle_frames().next().unwrap();
-        let mut detail = String::new();
-        if g.show_details {
-            if let Some(tags) = lane_tags(doc, sheet, g, area) {
-                for (id, r, text) in tags {
-                    layout.note(
-                        items.get_mut(&id).unwrap(),
-                        r,
-                        "VLAN ID",
-                        &text,
-                        &label(12, true),
-                    );
-                }
-            } else {
-                detail = trunk_group(doc, sheet, g, false);
-            }
-        }
-        let item = items.get_mut(&g.id).unwrap();
-        let mut face = label(13, true).with(&g.display_style(doc));
+    // The caption belongs to the frame. It never replaces a VLAN label or
+    // names, selects, moves or exports an underlying wire.
+    for shape in sheet
+        .shapes
+        .iter()
+        .filter(|s| s.kind == Kind::Trunk && !s.name.trim().is_empty())
+    {
+        let area = Frame::from(shape.bounds);
+        let item = items.get_mut(&shape.id).unwrap();
+        let mut face = label(13, true).with(&shape.display_style(doc));
         face.wrap = Some(false);
-        let size = face.size.unwrap_or(13);
-        let title = trunk_caption(&g.name, &detail, size);
-        if title.is_empty() {
-            continue;
-        }
-        let dims = measure(&title, size);
+        let dims = measure(&shape.name, face.size.unwrap_or(13));
         let (x, y) = area.mid();
-        let dx = (area.w + dims.w) * 0.5 + 7.;
-        let dy = (area.h + dims.h) * 0.5 + 7.;
-        if let Some(r) = [(x, y - dy), (x + dx, y), (x, y + dy), (x - dx, y)]
+        let dx = (area.w + dims.w) * 0.5 + 6.;
+        let dy = (area.h + dims.h) * 0.5 + 6.;
+        let mut locations = [(x + dx, y), (x, y - dy), (x - dx, y), (x, y + dy)];
+        if area.h > area.w {
+            locations.rotate_left(1);
+        }
+        if let Some(r) = locations
             .into_iter()
             .map(|center| dims.centered(center))
             .find(|r| layout.clear(*r, None))
         {
-            layout.note(item, r, "トランク名", &title, &face);
+            layout.note(item, r, "トランク名", &shape.name, &face);
         } else {
-            layout.leader(item, (area.right(), y), "トランク名", &title, &face);
+            // Avoid hiding an adjacent device when all four sides are occupied.
+            layout.leader(item, (area.right(), y), "トランク名", &shape.name, &face);
         }
     }
 
     let networks = NetworkLabels::new(sheet);
     for (i, l) in sheet.links.iter().enumerate() {
-        let already_labelled =
-            grouped.contains(&l.id) || l.network_label.is_none() && networks.shared(doc, l);
+        let already_labelled = l.network_label.is_none() && networks.shared(doc, l);
         let title = if l.is_trunk() {
             caption(doc, l, Caption::TrunkHeading)
         } else if already_labelled {
@@ -901,7 +780,7 @@ pub(super) fn place(
         let dims = measure(&title, size);
         if l.is_trunk() && !l.hide_summary {
             let allowed = if l.show_trunk_vlans {
-                self::networks(doc, l.allowed_networks(), std::iter::empty(), false)
+                self::networks(doc, l.allowed_networks(), false)
             } else {
                 String::new()
             };

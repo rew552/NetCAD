@@ -361,12 +361,6 @@ impl App {
                 }
             }
             Dialog::Trunk(id, trunk, show) => {
-                if let Ok(mut shape) = self.sheet().shape(id).cloned() {
-                    shape.extra_networks = trunk;
-                    shape.show_details = show;
-                    self.exec(Command::UpdateShape { shape });
-                    return;
-                }
                 let Ok(mut link) = self.sheet().link(id).cloned() else {
                     return;
                 };
@@ -482,7 +476,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "トランク",
-                "並走する論理線を Shift+クリックで複数選択し「トランクにまとめる」。内訳は「詳細」から",
+                "複数の論理線を選んで「トランク枠を追加」。枠と線は別々に移動・削除できます",
             ),
             (
                 "配線の編集",

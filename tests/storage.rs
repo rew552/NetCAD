@@ -239,3 +239,65 @@ fn hard_link_alias_cannot_acquire_a_writer_or_split_an_existing_document() {
     assert_eq!(revision(&path).unwrap(), Some(old.clone()));
     assert_eq!(revision(&alias).unwrap(), Some(old));
 }
+
+#[test]
+fn previous_test_drawings_open_with_independent_frames_and_plain_notes() {
+    let mut e = Editor::new();
+    let mut ids = vec![];
+    for x in [5, 7] {
+        let mut link = Link::new(Endpoint::free(x, 3), Endpoint::free(x, 13));
+        link.relation = Relation::Network;
+        ids.push(link.id);
+        e.apply(&[AddLink { link }]).unwrap();
+    }
+    let allowed = Id::new_v4();
+    e.apply(&[
+        AddPreset {
+            preset: Preset {
+                id: allowed,
+                name: "管理".into(),
+                category: Category::Network,
+                attrs: [("vlan".into(), "300".into())].into(),
+                ..Default::default()
+            },
+        },
+        AddShape {
+            shape: Shape::new(Kind::Trunk, "TRK", rect(4, 7, 4, 2)),
+        },
+    ])
+    .unwrap();
+    let mut value = serde_json::to_value(e.doc()).unwrap();
+    value["sheets"][0]["shapes"][0]["members"] = serde_json::json!(ids);
+    value["sheets"][0]["shapes"][0]["extra_networks"] = serde_json::json!([allowed]);
+    let decoded = decode(&serde_json::to_vec(&value).unwrap()).unwrap();
+    let frame = &decoded.sheets[0].shapes[0];
+    assert!(frame.members.is_empty());
+    assert!(frame.attrs["notes"].contains("300"));
+    assert!(frame.attrs["notes"].contains("管理"));
+    assert_eq!(decoded.sheets[0].links, e.sheet().links);
+    assert_eq!(decoded.presets, e.doc().presets);
+    let bytes = encode(&decoded).unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("extra_networks"));
+    assert_eq!(decode(&bytes).unwrap(), decoded);
+    // A portable library contains only definitions used inside the part.
+    // Once its old additional VLAN is a note, it is no longer a dependency.
+    let portable = serde_json::json!({
+        "version": parts::Library::default().version,
+        "parts": [{
+            "category": "作例",
+            "drawing": value["sheets"][0],
+            "presets": [e.doc().preset(allowed).unwrap()],
+        }],
+    });
+    let library = parts::Library::decode(&serde_json::to_vec(&portable).unwrap()).unwrap();
+    let part = &library.parts[0];
+    assert_eq!(part.drawing, decoded.sheets[0]);
+    assert!(part.presets.is_empty());
+    assert_eq!(
+        parts::Library::decode(&library.encode().unwrap()).unwrap(),
+        library
+    );
+
+    value["sheets"][0]["shapes"][0]["members"] = serde_json::json!([ids[0], ids[0]]);
+    assert!(decode(&serde_json::to_vec(&value).unwrap()).is_err());
+}

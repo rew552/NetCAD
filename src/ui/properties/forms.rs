@@ -859,6 +859,7 @@ pub(in crate::ui) fn font_family(ui: &mut Ui, current: &Style, width: f32) -> Op
     let mut next = None;
     eg::ComboBox::from_id_salt("font-family")
         .width(width)
+        .height(260.)
         .truncate()
         .selected_text(font)
         .show_ui(ui, |ui| {

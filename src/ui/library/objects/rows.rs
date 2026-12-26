@@ -100,15 +100,7 @@ impl Outline<'_> {
             summary.push(format!("{} ポート・空き {free}", s.ports.len()));
         }
         let kind = actions::shape_name(s);
-        let mut info = if s.kind == Kind::Trunk {
-            format!(
-                "{} 本  {}",
-                s.members.len(),
-                render::trunk_group(self.doc, self.sheet, s, true)
-            )
-        } else {
-            self.details(s.preset, &s.attrs)
-        };
+        let mut info = self.details(s.preset, &s.attrs);
         for entry in &s.entries {
             info.push_str("  ");
             info.push_str(&self.doc.entry_info(entry).0);
@@ -121,17 +113,11 @@ impl Outline<'_> {
         } else {
             format!("{kind}  {info}")
         };
-        let mut details = format!(
+        let details = format!(
             "{path}  {}\n{kind}  {}  {info}",
             cell_name(at),
             summary.join("  ")
         );
-        if s.kind == Kind::Trunk {
-            for &id in &s.extra_networks {
-                details.push_str("  ");
-                details.push_str(&self.details(Some(id), &Attributes::new()));
-            }
-        }
         let matched = self.matches(&details);
         let searching = !self.query.is_empty();
         let open = self.expanded.contains(&s.id);

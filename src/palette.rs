@@ -480,14 +480,12 @@ impl Document {
         self.sheets
             .iter()
             .filter(|s| {
-                s.shapes.iter().any(|x| {
-                    x.preset == Some(id)
-                        || x.extra_networks.contains(&id)
-                        || x.entries.iter().any(|e| e.preset == Some(id))
-                }) || s
-                    .links
+                s.shapes
                     .iter()
-                    .any(|x| x.preset == Some(id) || x.trunk.contains(&id))
+                    .any(|x| x.preset == Some(id) || x.entries.iter().any(|e| e.preset == Some(id)))
+                    || s.links
+                        .iter()
+                        .any(|x| x.preset == Some(id) || x.trunk.contains(&id))
                     || s.breakouts.iter().any(|x| x.preset == Some(id))
             })
             .map(|s| s.name.clone())
@@ -594,14 +592,7 @@ impl Document {
             .enumerate()
             .map(|(i, e)| (key(e), i))
             .collect();
-        let bundled: HashSet<_> = sheet
-            .shapes
-            .iter()
-            .filter(|s| s.kind == Kind::Trunk && selection.contains(&s.id))
-            .flat_map(|s| s.members.iter().copied())
-            .collect();
-        let include =
-            |id: Id| selection.is_empty() || selection.contains(&id) || bundled.contains(&id);
+        let include = |id: Id| selection.is_empty() || selection.contains(&id);
         let mut add = |id: Option<Id>,
                        local: Style,
                        attrs: Attributes,
@@ -656,17 +647,8 @@ impl Document {
         for s in sheet
             .shapes
             .iter()
-            .filter(|s| include(s.id) && s.kind != Kind::Legend)
+            .filter(|s| include(s.id) && !matches!(s.kind, Kind::Legend | Kind::Trunk))
         {
-            for &id in &s.extra_networks {
-                add(
-                    Some(id),
-                    Style::default(),
-                    Attributes::new(),
-                    String::new(),
-                    None,
-                );
-            }
             if s.preset.is_some() || matches!(s.kind, Kind::Region | Kind::Segment) {
                 add(
                     s.preset,

@@ -204,7 +204,6 @@ impl App {
         ui.separator();
         if let Some(wire) = link
             && !links::rough_flow(self.prefs.mode, wire)
-            && sheet.trunk_for(wire.id).is_none()
         {
             ui.add_enabled_ui(!has_lock, |ui| links::wire_type(ui, wire));
         }
@@ -300,7 +299,10 @@ impl App {
         }
         let table = cells && self.prefs.mode == Mode::Table;
         ui.separator();
-        let title = if cells {
+        let frame = self.frame_selected();
+        let title = if frame {
+            "文字・枠線"
+        } else if cells {
             "文字"
         } else if stroke_only {
             "線の書式"
@@ -313,7 +315,11 @@ impl App {
             .open(show.then_some(true))
             .show_unindented(ui, |ui| {
                 if !stroke_only {
-                    let patch = forms::font_fields(ui, &style, cells);
+                    let patch = ui
+                        .add_enabled_ui(self.font_enabled(), |ui| {
+                            forms::font_fields(ui, &style, cells)
+                        })
+                        .inner;
                     if patch != Style::default() {
                         self.format(patch);
                     }
@@ -325,7 +331,7 @@ impl App {
                     let trunk = self
                         .single()
                         .is_some_and(|id| self.sheet().link(id).is_ok_and(Link::is_trunk));
-                    let mut patch = forms::line_options(ui, &style, !stroke_only, trunk);
+                    let mut patch = forms::line_options(ui, &style, !stroke_only && !frame, trunk);
                     if stroke_only
                         && self.selection.ids().iter().all(|id| {
                             self.sheet().link(*id).is_ok()
@@ -377,7 +383,7 @@ impl App {
                         }
                     });
                     let r = button(ui, Mark::Grid, "罫線", "選択範囲の罫線を設定", false);
-                    eg::Popup::menu(&r).show(|ui| self.border_menu(ui));
+                    self.border_popup(&r);
                 });
                 if ui.button("文字と書式を消去").clicked() {
                     self.exec(Command::ClearCells {
@@ -423,29 +429,27 @@ impl App {
             }
             self.device_contents(ui, s, sheet);
         }
-        if s.kind != Kind::Trunk {
-            group(
-                ui,
-                "位置・サイズ・重なり",
-                !matches!(s.kind, Kind::Device | Kind::Segment) && !s.kind.is_bundle(),
-                |ui| {
-                    let mut r = s.bounds;
-                    ui.label(subtle("セル単位"));
-                    numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
-                    numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
-                    ui.menu_button("配置と重なり順", |ui| self.arrange_menu(ui));
-                    if r != s.bounds {
-                        AfterEdit::apply(
-                            ui,
-                            Command::Resize {
-                                id: s.id,
-                                bounds: r,
-                            },
-                        );
-                    }
-                },
-            );
-        }
+        group(
+            ui,
+            "位置・サイズ・重なり",
+            !matches!(s.kind, Kind::Device | Kind::Segment) && !s.kind.is_bundle(),
+            |ui| {
+                let mut r = s.bounds;
+                ui.label(subtle("セル単位"));
+                numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
+                numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
+                ui.menu_button("配置と重なり順", |ui| self.arrange_menu(ui));
+                if r != s.bounds {
+                    AfterEdit::apply(
+                        ui,
+                        Command::Resize {
+                            id: s.id,
+                            bounds: r,
+                        },
+                    );
+                }
+            },
+        );
         match s.kind {
             Kind::Device if s.logical_role.is_none() => {
                 let preset = s.preset.and_then(|id| doc.preset(id).ok());
@@ -489,7 +493,10 @@ impl App {
                     edit.set_line(b, a);
                 }
             }
-            Kind::Lag | Kind::Team | Kind::Trunk => self.members(ui, &mut edit),
+            Kind::Trunk if s.attrs.contains_key("notes") => {
+                forms::attributes(ui, &mut edit.attrs, None, &[("notes", "備考")]);
+            }
+            Kind::Lag | Kind::Team => self.members(ui, &mut edit),
             Kind::Legend => {
                 if ui.button("項目と並び順を編集…").clicked() {
                     self.legend_dialog(Some(s.id), false);
@@ -584,12 +591,12 @@ impl App {
         if is_grouped && ui.button("グループ解除").clicked() {
             self.exec(Command::Ungroup { ids: ids.to_vec() });
         }
-        if self.can_bundle_trunk(ids) {
-            if primary(ui, "トランクにまとめる")
-                .on_hover_text("並走する区間を囲みます。各 VLAN の線は個別に編集できます")
+        if self.can_frame_links(ids) {
+            if primary(ui, "トランク枠を追加")
+                .on_hover_text("選択した線の途中を囲みます。枠と線は別々に移動できます")
                 .clicked()
             {
-                self.bundle(Kind::Trunk);
+                self.add_trunk_frame();
             }
         } else if ids.iter().all(|id| {
             self.sheet()

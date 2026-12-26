@@ -538,9 +538,6 @@ impl State {
                     s.order.push(shape.id)
                 }
                 s.shapes.push(shape);
-                if let Some(bundle) = s.shapes.last().filter(|s| s.kind == Kind::Trunk) {
-                    s.require_common_run(bundle, &doc.presets)?;
-                }
             }
             UpdateShape { shape } => {
                 let s = &mut doc.sheets[i];
@@ -557,14 +554,7 @@ impl State {
                     "ポートの編集操作を使用してください"
                 );
                 ensure!(shape.bounds.valid(), "大きさまたは位置が不正です");
-                // Removing a middle lane may separate the rest. Treat it
-                // like a move, with a separate badge for each remaining wire.
-                let check = shape.kind == Kind::Trunk
-                    && shape.members.iter().any(|id| !prev.members.contains(id));
                 s.replace_shape(shape.clone())?;
-                if check {
-                    s.require_common_run(shape, &doc.presets)?;
-                }
             }
             Move { ids, delta } => doc.sheets[i].translate(ids, *delta)?,
             SetLocked { ids, value } => {
@@ -756,8 +746,7 @@ impl Editor {
             return Ok(());
         }
         self.wire = None;
-        let slide = matches!(&op, Command::Move { ids, .. } if ids.len() == 1 &&
-            (self.sheet().link(ids[0]).is_ok()||self.sheet().shape(ids[0]).is_ok_and(|s|s.kind==Kind::Trunk)));
+        let slide = matches!(&op, Command::Move { ids, .. } if ids.len() == 1 && self.sheet().link(ids[0]).is_ok());
         ensure!(
             slide
                 || matches!(

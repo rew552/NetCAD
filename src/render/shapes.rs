@@ -111,7 +111,12 @@ impl Shape {
             let preset = self.preset.and_then(|id| doc.preset(id).ok());
             Style::lan_line(preset).with(&self.style)
         } else {
-            doc.style(self.preset, &self.style)
+            let mut style = doc.style(self.preset, &self.style);
+            if self.kind == Kind::Trunk {
+                style.dashed.get_or_insert(true);
+                style.fill = Some("none".into());
+            }
+            style
         }
     }
 }
@@ -332,7 +337,10 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                 ));
             }
         }
-        Kind::Lag | Kind::Team | Kind::Trunk => {
+        Kind::Trunk => {
+            body.add(Primitive::new("トランク枠", Geometry::Round, r, outline));
+        }
+        Kind::Lag | Kind::Team => {
             let face = label(13, true).with(&style);
             for m in marks {
                 let r = Frame::from(m.area);
@@ -353,11 +361,6 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                         r,
                         outline.clone(),
                     ));
-                    // Logical wires remain visible and clickable through the
-                    // shared interval. Place the caption next to the outline.
-                    if s.kind == Kind::Trunk {
-                        continue;
-                    }
                     let w = (text_width(&name, face.size.unwrap_or(13)) + 10.).min(r.w - 4.);
                     let h = bundles::label_height(&name, face.size.unwrap_or(13)).min(r.h - 4.);
                     let tag = frame(r.mid().0 - w / 2., r.mid().1 - h / 2., w, h);

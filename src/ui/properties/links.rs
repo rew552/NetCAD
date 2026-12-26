@@ -217,9 +217,6 @@ fn physical_fields(ui: &mut Ui, doc: &Document, wire: &mut Link) {
 }
 
 fn wire_summary(ui: &mut Ui, doc: &Document, sheet: &Sheet, edit: &mut Link, attrs: &Attributes) {
-    if sheet.trunk_for(edit.id).is_some() {
-        return;
-    }
     let has = |k| attrs.get(k).is_some_and(|v| !v.trim().is_empty());
     let (vlan, subnet) = (has("vlan"), has("subnet"));
     if edit.is_trunk() {
@@ -413,7 +410,7 @@ impl App {
                 forms::focus_wire_field(ui);
             }
             let attributes = doc.attributes(edit.preset, &edit.attrs);
-            if self.sheet().trunk_for(l.id).is_none() && trunk_shortcut(&edit, &attributes) {
+            if trunk_shortcut(&edit, &attributes) {
                 ui.horizontal(|ui| {
                     let mut on = edit.is_trunk();
                     let checkbox = ui
@@ -544,155 +541,7 @@ impl App {
             self.exec(Command::UpdateLink { link: edit });
         }
     }
-    fn trunk_fields(&mut self, ui: &mut Ui, s: &mut Shape) {
-        let mut details = false;
-        let mut remove = false;
-        let sheet = self.sheet();
-        let doc = self.edit().doc();
-        let title = |l: &Link| {
-            let mut names = doc.network_labels(l.preset, &doc.attributes(l.preset, &l.attrs));
-            names.sort_by_key(|n| !n.starts_with("VLAN "));
-            let mut name = names.join("  ");
-            let description = render::link_description(doc, l);
-            let ends = format!(
-                "{} ― {}",
-                endpoint_label(doc, sheet, &l.start),
-                endpoint_label(doc, sheet, &l.end)
-            );
-            if name.is_empty() {
-                name = if description.is_empty() {
-                    ends.clone()
-                } else {
-                    description.clone()
-                };
-            }
-            let hint = if description.is_empty() {
-                ends
-            } else {
-                format!("{description}\n{ends}")
-            };
-            (name, hint)
-        };
-        let summary = render::trunk_group(doc, sheet, s, true);
-        ui.horizontal(|ui| {
-            if ui
-                .button("詳細…")
-                .on_hover_text("許可 VLAN と図への表示を設定")
-                .clicked()
-            {
-                details = true;
-            }
-            if !summary.is_empty() {
-                ui.add(eg::Label::new(&summary).truncate())
-                    .on_hover_text(&summary);
-            }
-        });
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.label(emphasis(&format!("論理配線  {} 本", s.members.len())));
-            let candidates: Vec<_> = sheet
-                .links
-                .iter()
-                .filter(|l| {
-                    l.relation == Relation::Network
-                        && !l.locked
-                        && !l.is_trunk()
-                        && sheet.trunk_for(l.id).is_none()
-                        && !rough_flow(self.prefs.mode, l)
-                })
-                .collect();
-            if !candidates.is_empty() {
-                structure::choice_menu(ui, "配線を追加", |ui| {
-                    let query =
-                        structure::menu_filter(ui, candidates.len(), "VLAN ID・接続先で検索");
-                    for l in candidates {
-                        let (name, ends) = title(l);
-                        let row = if name == ends {
-                            name
-                        } else {
-                            format!("{name}　{ends}")
-                        };
-                        if row.to_lowercase().contains(&query) && ui.button(row).clicked() {
-                            s.members.push(l.id);
-                            ui.close();
-                        }
-                    }
-                });
-            }
-        });
-        let mut detach = None;
-        for id in &s.members {
-            let Ok(l) = sheet.link(*id) else { continue };
-            let (name, ends) = title(l);
-            ui.push_id(*id, |ui| {
-                ui.horizontal(|ui| {
-                    let style = l.display_style(doc);
-                    let (r, _) = ui.allocate_exact_size(vec2(26., 10.), eg::Sense::hover());
-                    line(
-                        ui.painter(),
-                        r.left_center(),
-                        r.right_center(),
-                        eg::Stroke::new(2_f32, rgb(style.stroke.as_deref().unwrap_or("#305770"))),
-                        style.dashed.unwrap_or(false),
-                    );
-                    if s.members.len() > 2
-                        && ui
-                            .small_button("−")
-                            .on_hover_text("この線をトランクから外す")
-                            .clicked()
-                    {
-                        detach = Some(*id);
-                    }
-                    if ui
-                        .add(
-                            eg::Label::new(
-                                eg::RichText::new(name).color(ui.visuals().hyperlink_color),
-                            )
-                            .sense(eg::Sense::click())
-                            .truncate(),
-                        )
-                        .on_hover_text(ends)
-                        .on_hover_cursor(eg::CursorIcon::PointingHand)
-                        .clicked()
-                    {
-                        AfterEdit::inspect(ui, l.id, None, false);
-                    }
-                });
-            });
-        }
-        if let Some(id) = detach {
-            s.members.retain(|m| *m != id);
-        }
-        ui.separator();
-        if ui
-            .button("トランクを解除")
-            .on_hover_text(if s.extra_networks.is_empty() {
-                "配線と接続先はそのまま残します"
-            } else {
-                "配線と接続先は残り、枠に追加した許可 VLAN は外れます"
-            })
-            .clicked()
-        {
-            remove = true;
-        }
-        if details {
-            self.modal(Dialog::Trunk(
-                s.id,
-                s.extra_networks.clone(),
-                s.show_details,
-            ));
-        } else if remove {
-            self.exec(Command::Delete {
-                ids: vec![s.id],
-                confirm: false,
-            });
-        }
-    }
     pub(super) fn members(&mut self, ui: &mut Ui, s: &mut Shape) {
-        if s.kind == Kind::Trunk {
-            self.trunk_fields(ui, s);
-            return;
-        }
         let mut remove = false;
         let count = self
             .scene()

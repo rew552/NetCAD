@@ -128,7 +128,7 @@ impl App {
                 for &group in AutoShape::GROUPS {
                     let common: &[Kind] = match group {
                         "四角形" => &[Kind::Rectangle, Kind::RoundRect],
-                        "基本図形" => &[Kind::Ellipse, Kind::Text, Kind::Region],
+                        "基本図形" => &[Kind::Ellipse, Kind::Text, Kind::Region, Kind::Trunk],
                         "注釈用の線" => &[Kind::Line, Kind::Arrow],
                         _ => &[],
                     };

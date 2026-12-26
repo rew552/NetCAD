@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 131;
+const CAMPUS: usize = 134;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -223,7 +223,6 @@ impl Capture {
         );
         link.relation = Relation::Network;
         let id = link.id;
-        let mut mark = None;
         if self.step < 123 {
             link.trunk.clone_from(&networks);
             link.style = Style {
@@ -232,56 +231,88 @@ impl Capture {
             };
             link.show_trunk_vlans = self.step == 122;
             assert!(app.exec(Command::AddLink { link }));
-        } else {
-            let mut second = link.clone();
-            second.id = Id::new_v4();
-            let members = vec![id, second.id];
-            for (mut lane, offset, network) in [(link, 6, networks[4]), (second, 8, networks[5])] {
-                lane.preset = Some(network);
-                for end in [&mut lane.start, &mut lane.end] {
-                    if let Endpoint::Anchor { offset: i, .. } = end {
-                        *i = offset;
-                    }
-                }
-                assert!(app.exec(Command::AddLink { link: lane }));
-            }
-            if self.step == 127 {
-                app.objects(members, None);
-            } else {
-                let mut shape = Shape::automatic_bundle(Kind::Trunk, "トランク 1", members);
-                mark = Some(shape.id);
-                shape.show_details = true;
-                if self.step == 126 {
-                    shape.extra_networks = networks
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| !matches!(i, 4 | 5))
-                        .map(|(_, id)| *id)
-                        .collect();
-                }
-                assert!(app.exec(Command::AddShape { shape }));
-            }
-        }
-        assert!(app.sheet().links.iter().all(|l| !l.route.unresolved));
-        app.prefs.zoom = 1.25;
-        app.view.jump = None;
-        if self.step != 127 {
             app.objects(
                 vec![match self.step {
                     115 => vrf,
                     116 => svi,
-                    123 | 125 | 126 => mark.unwrap(),
                     _ => id,
                 }],
                 None,
             );
+        } else {
+            // Reproduce the two independent SVIs five cells apart, including
+            // their parent VRF and the path through the two nested containers.
+            assert!(app.batch(vec![
+                Command::Delete {
+                    ids: vec![upper],
+                    confirm: true
+                },
+                Command::Move {
+                    ids: vec![lower],
+                    delta: pt(0, -8)
+                }
+            ]));
+            let outgoing: Vec<_> = app.sheet().children(vrf).cloned().collect();
+            let mut lanes = vec![];
+            let y = app.sheet().shape(lower).unwrap().bounds.bottom() + 6;
+            for (mut s, net) in outgoing.into_iter().zip([networks[4], networks[5]]) {
+                let x = s.bounds.center().x;
+                let start = s.anchor_at(pt(x, s.bounds.bottom()));
+                s.id = Id::new_v4();
+                s.parent = None;
+                s.bounds.y = y;
+                let mut lane = Link::new(start, s.anchor_at(pt(x, y)));
+                lane.relation = Relation::Network;
+                lane.preset = Some(net);
+                lanes.push(lane.id);
+                assert!(app.batch(vec![
+                    Command::AddShape { shape: s },
+                    Command::AddLink { link: lane }
+                ]));
+            }
+            app.objects(lanes.clone(), None);
+            if self.step != 127 {
+                app.add_trunk_frame();
+                let frame = app.single().unwrap();
+                assert_eq!(app.sheet().shape(frame).unwrap().kind, Kind::Trunk);
+                if self.step == 123 {
+                    let host = render::Frame::from(app.sheet().shape(lower).unwrap().bounds);
+                    let labels = app.scene();
+                    let tags = labels
+                        .items
+                        .iter()
+                        .flat_map(|i| &i.parts)
+                        .filter(|p| p.name == "配線ラベル")
+                        .collect::<Vec<_>>();
+                    assert_eq!(tags.len(), 2);
+                    assert!(
+                        tags.iter().all(|tag| tag.frame.y > host.bottom()),
+                        "labels must fit below the chassis"
+                    );
+                }
+                if self.step == 124 {
+                    app.objects(vec![lanes[0]], None);
+                } else if self.step == 125 {
+                    app.move_selection(pt(0, 2));
+                } else if self.step == 126 {
+                    app.cell(pt(1, 1), false);
+                }
+            }
         }
+        assert!(
+            app.sheet().links.iter().all(|l| !l.route.unresolved),
+            "step {}: {:?}",
+            self.step,
+            app.sheet().links
+        );
+        app.prefs.zoom = 1.25;
+        app.view.jump = None;
         app.open_inspector();
         if let Some(file) = match self.step {
             114 => Some("trunk.ncad"),
             122 => Some("trunk-detail.ncad"),
             123 => Some("trunk-logical.ncad"),
-            126 => Some("trunk-extra.ncad"),
+            125 => Some("trunk-moved.ncad"),
             127 => Some("trunk-before.ncad"),
             _ => None,
         } {
@@ -290,8 +321,6 @@ impl Capture {
                 storage::encode(app.edit().doc()).unwrap(),
             )
             .unwrap();
-        } else if self.step == 125 {
-            app.modal(Dialog::Trunk(mark.unwrap(), vec![], true));
         } else if self.step == 117 {
             app.modal(Dialog::Trunk(id, networks, false));
         } else if self.step == 118 {
@@ -409,9 +438,15 @@ impl eframe::App for Capture {
             }
         }
         self.app.show(ctx);
-        if matches!(self.step, 96..=103 | 105 | 108 | 109 | 111 | 128 | 130) && self.frame == 4 {
+        if matches!(
+            self.step,
+            96..=103 | 105 | 108 | 109 | 111 | 128 | 130 | 131 | 132
+        ) && self.frame == 4
+        {
             let (label, offset) = match self.step {
                 96..=98 => ("部品を追加", 0.),
+                131 => ("罫線", 0.),
+                132 => (render::FONT, 0.),
                 128 => ("機器情報", 0.),
                 130 => ("部品を追加", 0.),
                 99 => ("ファイル", 0.),
@@ -526,7 +561,8 @@ impl eframe::App for Capture {
                         vec![
                             PortRow::default(),
                             PortRow {
-                                prefix: "TE".into(),
+                                prefix: "２５GE".into(),
+                                start: "１/０/０８".into(),
                                 side: Side::Top,
                                 ..PortRow::default()
                             },
@@ -1445,6 +1481,24 @@ impl eframe::App for Capture {
                     self.app.place_part(id, pt(1, 2), None);
                     if self.step == 130 {
                         ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    }
+                }
+                131..=133 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Table;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 131 {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    if self.step == 133 {
+                        let link = Link::new(Endpoint::free(3, 5), Endpoint::free(15, 5));
+                        let id = link.id;
+                        assert!(self.app.exec(Command::AddLink { link }));
+                        self.app.objects(vec![id], None);
+                    } else {
+                        self.app.cell(pt(1, 1), false);
+                        self.app.cell(pt(5, 4), true);
                     }
                 }
                 COMPOSITE => {

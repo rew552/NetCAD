@@ -66,12 +66,7 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                 .then(|| shape.segment_label(shape.preset.and_then(|id| doc.preset(id).ok())));
             if matches(&shape.name, shape.id)
                 || lan.as_deref().is_some_and(found)
-                || shape.kind == Kind::Trunk && found(&render::trunk_group(doc, s, shape, true))
                 || uses(shape.preset, &shape.attrs)
-                || shape
-                    .extra_networks
-                    .iter()
-                    .any(|id| uses(Some(*id), &Attributes::new()))
                 || shape
                     .entries
                     .iter()

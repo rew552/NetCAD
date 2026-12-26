@@ -123,7 +123,6 @@ fn resources(s: &Sheet) -> (HashSet<Id>, HashSet<Id>) {
     let mut assets = HashSet::new();
     for shape in &s.shapes {
         presets.extend(shape.preset);
-        presets.extend(shape.extra_networks.iter().copied());
         presets.extend(shape.entries.iter().filter_map(|e| e.preset));
         assets.extend(shape.asset);
     }
@@ -222,8 +221,8 @@ impl Part {
         let source = &doc.sheets[doc.sheet_index(sheet)?];
         source.require_ids(ids, false)?;
         // A library entry only owns connections between captured shapes.
-        // A copied trunk explicitly includes its wires. Derive the marks
-        // from complete internal connections instead when saving a part.
+        // LAG and team marks require complete internal connections.
+        // A trunk frame, like a text annotation, is explicitly selected.
         let selected: HashSet<_> = ids.iter().copied().collect();
         let shapes = source
             .shapes
@@ -441,9 +440,6 @@ impl Part {
             }
             s.asset = s.asset.map(|id| assets[&id]);
             s.preset = s.preset.map(remap);
-            for id in &mut s.extra_networks {
-                *id = remap(*id);
-            }
             for e in &mut s.entries {
                 e.preset = e.preset.map(remap);
             }
@@ -497,7 +493,15 @@ impl Library {
     }
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         ensure!(bytes.len() <= MAX_DOCUMENT, "部品集が32 MiBを超えています");
-        let lib: Self = serde_json::from_slice(bytes)?;
+        let mut lib: Self = serde_json::from_slice(bytes)?;
+        for part in &mut lib.parts {
+            let detached = storage::detach_frames(&mut part.drawing, &part.presets)?;
+            if !detached.is_empty() {
+                let (used, _) = resources(&part.drawing);
+                part.presets
+                    .retain(|p| used.contains(&p.id) || !detached.contains(&p.id));
+            }
+        }
         lib.validate()?;
         Ok(lib)
     }

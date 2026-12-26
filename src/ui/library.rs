@@ -55,6 +55,16 @@ fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
         Tool::Draw(Kind::Arrow) => {
             p.arrow(c - vec2(11., -8.) * scale, vec2(22., -16.) * scale, edge)
         }
+        Tool::Draw(Kind::Trunk) => {
+            for x in [-5., 5.] {
+                p.line_segment([c + vec2(x, -11.) * scale, c + vec2(x, 11.) * scale], edge);
+            }
+            dashed_box(
+                p,
+                eg::Rect::from_center_size(c, vec2(24., 12.) * scale),
+                edge,
+            );
+        }
         Tool::Draw(Kind::Region) => dashed_box(
             p,
             eg::Rect::from_center_size(c, vec2(26., 19.) * scale),
@@ -319,7 +329,8 @@ const COMMON: [Kind; 7] = [
     Kind::Text,
     Kind::Region,
 ];
-const SPECIAL: [(Tool, &str); 6] = [
+const SPECIAL: [(Tool, &str); 7] = [
+    (Tool::Draw(Kind::Trunk), "トランク枠"),
     (Tool::Draw(Kind::Device), "機器"),
     (Tool::Draw(Kind::Segment), "LANを描く"),
     (Tool::Link(PathMode::Orthogonal), "線を引く"),
@@ -852,6 +863,7 @@ impl App {
                 .filter(|(t, n)| {
                     n.to_lowercase().contains(&needle)
                         || *t == Tool::Draw(Kind::Segment) && "セグメント".contains(&needle)
+                        || *t == Tool::Draw(Kind::Trunk) && "trunk".contains(&needle)
                 })
                 .copied()
                 .chain(

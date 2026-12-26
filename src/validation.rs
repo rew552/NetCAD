@@ -201,7 +201,6 @@ impl Document {
                 }
                 Ok(())
             };
-            let mut trunk_members = HashSet::new();
             for s in &sheet.shapes {
                 item(s.id, &s.name, &s.style, s.preset, &s.attrs)?;
                 ensure!(s.bounds.valid(), "図形の大きさか位置が範囲外です");
@@ -266,31 +265,10 @@ impl Document {
                     s.bounds.w >= size.x && s.bounds.h >= size.y,
                     "図形が最小外形を下回っています"
                 );
-                if s.kind == Kind::Trunk {
-                    ensure!(
-                        !s.manual_bundle,
-                        "トランクの枠は配線に合わせて自動配置します"
-                    );
-                    ensure!(
-                        s.members.iter().all(|id| trunk_members.insert(*id)
-                            && sheet
-                                .link(*id)
-                                .is_ok_and(|l| l.relation == Relation::Network && !l.is_trunk())),
-                        "トランクにはほかのトランクに属していない論理配線を指定してください"
-                    );
-                    ensure!(
-                        unique(&s.extra_networks)
-                            && s.extra_networks.iter().all(|id| self
-                                .preset(*id)
-                                .is_ok_and(|p| p.category == Category::Network)),
-                        "トランクの追加ネットワークを確認してください"
-                    );
-                } else {
-                    ensure!(
-                        s.extra_networks.is_empty(),
-                        "追加ネットワークはトランクにだけ指定できます"
-                    );
-                }
+                ensure!(
+                    s.imported_networks.is_empty(),
+                    "トランク枠にネットワークは設定できません"
+                );
                 if s.kind.is_bundle() {
                     ensure!(
                         s.members.len() >= 2

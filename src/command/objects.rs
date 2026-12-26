@@ -90,23 +90,9 @@ impl Sheet {
         }
     }
 
-    // Moving or copying a trunk by its enclosure carries the underlying
-    // wires. Selecting a single wire or removing the enclosure does not.
-    pub(super) fn with_trunk_wires(&self, ids: &[Id]) -> HashSet<Id> {
-        let mut ids = self.with_contents(ids);
-        if !ids.is_empty() {
-            for trunk in self.shapes.iter().filter(|s| s.kind == Kind::Trunk) {
-                if ids.contains(&trunk.id) {
-                    ids.extend(&trunk.members);
-                }
-            }
-        }
-        ids
-    }
-
     pub(super) fn translate(&mut self, ids: &[Id], delta: Point) -> Result<()> {
         self.require_ids(ids, true)?;
-        let ids = self.with_trunk_wires(ids);
+        let ids = self.with_contents(ids);
         if delta != Point::default() {
             self.protect_cables(|e| e.owner().is_some_and(|id| ids.contains(&id)))?;
         }

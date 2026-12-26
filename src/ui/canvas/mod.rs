@@ -250,7 +250,7 @@ impl Map {
                         self.point(a).distance(pos) <= self.point(b).distance(pos),
                     ));
                 }
-            } else if s.kind != Kind::Trunk && near(s.resize_handle()) {
+            } else if near(s.resize_handle()) {
                 return Some(Hit::Resize(id));
             }
         }
@@ -363,28 +363,19 @@ impl Map {
                 }
                 match s.kind {
                     Kind::Trunk => {
-                        // A common span is transparent. Keep its individual
-                        // VLANs selectable even while the outline is selected.
-                        if self.bundle_frame_at(item, pos).is_some() {
-                            if let Some(lane) = scene.items.iter().find(|i| {
-                                s.members.contains(&i.id)
-                                    && i.parts.iter().any(|p| {
-                                        p.name == "VLAN ID" && self.rect(p.frame).contains(pos)
-                                    })
-                            }) {
-                                return Hit::Object(lane.id);
-                            }
-                            if let Some(id) = s.members.iter().find(|id| {
-                                sheet.link(**id).is_ok_and(|l| {
-                                    l.route.points.windows(2).any(|p| {
-                                        distance(pos, self.point(p[0]), self.point(p[1])) <= 5.
-                                    })
-                                })
-                            }) {
-                                return Hit::Object(*id);
-                            }
+                        // Only the outline and caption belong to the annotation.
+                        // Empty space and wires inside it stay selectable.
+                        let edge = self.rect(s.bounds.into());
+                        let d = 4_f32.min(self.step() * 0.25);
+                        if edge.expand(d).contains(pos) && !edge.shrink(d).contains(pos)
+                            || item
+                                .parts
+                                .iter()
+                                .any(|p| p.name == "トランク名" && self.rect(p.frame).contains(pos))
+                        {
                             return Hit::Object(s.id);
                         }
+                        continue;
                     }
                     Kind::Lag | Kind::Team => {
                         if self.bundle_frame_at(item, pos).is_some() {
