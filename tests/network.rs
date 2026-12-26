@@ -353,7 +353,7 @@ fn a_tap_slides_along_a_fixed_port_to_port_run_during_column_edits() {
         .find(|w| w[0].y == w[1].y)
         .unwrap()[0]
         .y;
-    let end = if y < 15 { 20 } else { 10 };
+    let end = if y < 15 { 11 } else { 20 };
     let branch = Link::new(parent.tap_at(pt(16, y)).unwrap(), Endpoint::free(16, end));
     e.apply(&[link(&branch)]).unwrap();
     let before = e.snapshot();
@@ -372,6 +372,162 @@ fn a_tap_slides_along_a_fixed_port_to_port_run_during_column_edits() {
         );
     }
     assert_eq!(e.snapshot(), before);
+    // A second branch with a stationary far port keeps the shared join
+    // from sliding away from that port.
+    let c = Shape::new(Kind::Device, "C", rect(5, 13, 12, 5));
+    e.apply(&[
+        add(&c),
+        row(c.id, if y < 15 { Side::Top } else { Side::Bottom }, 6),
+    ])
+    .unwrap();
+    let held = Link::new(
+        branch.start.clone(),
+        port(e.sheet().shape(c.id).unwrap(), 5),
+    );
+    e.apply(&[link(&held)]).unwrap();
+    assert_eq!(e.sheet().link(branch.id).unwrap().route.points.len(), 2);
+    e.apply(&[Space {
+        axis: Axis::Column,
+        at: 13,
+        count: 3,
+        confirm: false,
+    }])
+    .unwrap();
+    for l in &e.sheet().links[1..] {
+        assert_eq!(l.start, branch.start);
+    }
+}
+
+#[test]
+fn taps_at_or_beyond_a_fixed_bend_survive_grid_round_trips() {
+    for axis in [Axis::Column, Axis::Row] {
+        let mut e = Editor::new();
+        let point = |x, y| {
+            if axis == Axis::Column {
+                pt(x, y)
+            } else {
+                pt(y, x)
+            }
+        };
+        let (a, b, start, end) = if axis == Axis::Column {
+            (
+                rect(4, 2, 16, 5),
+                rect(4, 25, 16, 5),
+                Side::Bottom,
+                Side::Top,
+            )
+        } else {
+            (
+                rect(2, 4, 5, 16),
+                rect(25, 4, 5, 16),
+                Side::Right,
+                Side::Left,
+            )
+        };
+        let a = Shape::new(Kind::Device, "A", a);
+        let b = Shape::new(Kind::Device, "B", b);
+        e.apply(&[add(&a), add(&b), row(a.id, start, 8), row(b.id, end, 8)])
+            .unwrap();
+        for (i, j) in [(2, 0), (0, 2)] {
+            let wire = Link::new(
+                port(e.sheet().shape(a.id).unwrap(), i),
+                port(e.sheet().shape(b.id).unwrap(), j),
+            );
+            e.apply(&[link(&wire)]).unwrap();
+            let parent = e.sheet().link(wire.id).unwrap();
+            let cross = parent
+                .route
+                .points
+                .windows(2)
+                .find_map(|w| {
+                    let at = if axis == Axis::Column { w[0].y } else { w[0].x };
+                    (Rect::between(w[0], w[1]).contains(point(7, at))).then_some(at)
+                })
+                .unwrap();
+            let far = if cross < 15 { 15 } else { 12 };
+            let tap = parent.tap_at(point(7, cross)).unwrap();
+            let free = Endpoint::Free { at: point(7, far) };
+            let branch = if i == 0 {
+                Link::new(free, tap)
+            } else {
+                Link::new(tap, free)
+            };
+            e.apply(&[link(&branch)]).unwrap();
+            let before = e.snapshot();
+            let edit = |count| Space {
+                axis,
+                at: 5,
+                count,
+                confirm: false,
+            };
+            for n in [1, 2, 3, 4, 8] {
+                e.apply(&[edit(n)]).unwrap();
+                assert_eq!(e.sheet().links[0], before.sheets[0].links[0]);
+                if n <= 2 {
+                    assert_eq!(e.sheet().links[1].route.points.len(), 2);
+                } else {
+                    // The drop no longer fits, but should leave the junction
+                    // perpendicularly instead of covering the parent.
+                    let mut corners = e.sheet().links[1].route.points.clone();
+                    if i == 0 {
+                        corners.reverse();
+                    }
+                    assert_eq!(corners[0], point(7, cross));
+                    assert_eq!(corners[1], point(7, far));
+                }
+                e.apply(&[edit(-n)]).unwrap();
+                assert_eq!(e.sheet().links, before.sheets[0].links, "{axis:?} {i} {n}");
+                assert!(e.undo() && e.undo());
+                assert_eq!(e.snapshot(), before);
+            }
+            assert!(e.undo() && e.undo());
+        }
+    }
+}
+
+#[test]
+fn a_tapped_bend_can_close_and_reopen_when_one_switch_moves() {
+    let mut e = Editor::new();
+    let a = Shape::new(Kind::Device, "A", rect(4, 2, 16, 5));
+    let b = Shape::new(Kind::Device, "B", rect(14, 25, 16, 5));
+    e.apply(&[
+        add(&a),
+        add(&b),
+        row(a.id, Side::Bottom, 8),
+        row(b.id, Side::Top, 8),
+    ])
+    .unwrap();
+    let source = port(e.sheet().shape(a.id).unwrap(), 6);
+    let dest = port(e.sheet().shape(b.id).unwrap(), 0);
+    for (from, to) in [(source.clone(), dest.clone()), (dest, source)] {
+        let wire = Link::new(from, to);
+        e.apply(&[link(&wire)]).unwrap();
+        let parent = e.sheet().link(wire.id).unwrap();
+        let y = parent.route.points[1].y;
+        let join = parent.tap_at(pt(16, y)).unwrap();
+        let far = Endpoint::free(16, 15);
+        for branch in [Link::new(join.clone(), far.clone()), Link::new(far, join)] {
+            e.apply(&[link(&branch)]).unwrap();
+            let before = e.snapshot();
+            for n in [2, 3, 4, 8] {
+                for count in [n, -n] {
+                    e.apply(&[Space {
+                        axis: Axis::Column,
+                        at: 5,
+                        count,
+                        confirm: false,
+                    }])
+                    .unwrap();
+                    assert!(e.sheet().links.iter().all(|l| !l.route.unresolved));
+                }
+                assert_eq!(e.sheet().links, before.sheets[0].links, "{n}");
+                assert!(e.undo() && e.undo());
+                assert_eq!(e.snapshot(), before);
+            }
+            assert!(e.undo());
+        }
+        assert!(e.undo());
+    }
 }
 
 #[test]

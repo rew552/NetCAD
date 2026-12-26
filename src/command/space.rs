@@ -86,7 +86,7 @@ impl Transform {
     }
     // Keep the straight run at a stationary endpoint on its original
     // grid line. Only the bends beyond it move with the inserted cells.
-    fn automatic_path(&self, points: &mut [Point], start_fixed: bool, end_fixed: bool) {
+    fn automatic_path(&self, points: &mut Vec<Point>, start_fixed: bool, end_fixed: bool) {
         let mut lo = 0;
         let mut hi = points.len();
         if start_fixed {
@@ -99,6 +99,12 @@ impl Transform {
             while hi > 0 && self.coordinate(points[hi - 1]) == axis {
                 hi -= 1;
             }
+        }
+        // When the two ports lined up, the two bends became one point.
+        // Reopen the span at that point as the moving port passes back.
+        if lo == hi && points.len() == 3 && self.point(points[1]) != points[1] {
+            points.insert(1, points[1]);
+            (lo, hi) = if start_fixed { (2, 4) } else { (0, 2) };
         }
         for p in &mut points[lo..hi] {
             *p = self.point(*p);
@@ -115,6 +121,65 @@ impl Transform {
             *n = (*n + f64::from(self.count)).max(f64::from(self.at));
         }
         (x, y)
+    }
+    // When a run gets too short a perpendicular branch may need a bend.
+    // On deletion use its far end's row/column, whichever end bent.
+    fn branch_targets(
+        &self,
+        links: &[Link],
+        fixed: impl Fn(&Endpoint) -> bool,
+    ) -> HashMap<(Id, u32), Option<Point>> {
+        let mut targets = HashMap::new();
+        for l in links {
+            for (join, far, start) in [(&l.start, &l.end, true), (&l.end, &l.start, false)] {
+                let Endpoint::Tap { link, position } = join else {
+                    continue;
+                };
+                let target = match l.route.points.as_slice() {
+                    [a, b] if self.coordinate(*a) == self.coordinate(*b) => {
+                        Some(if start { *a } else { *b })
+                    }
+                    [a, _, b] if self.count < 0 => {
+                        let (near, far) = if start { (*a, *b) } else { (*b, *a) };
+                        Some(self.position(self.coordinate(far), self.across(near)))
+                    }
+                    _ => None,
+                }
+                .filter(|p| l.route.via.is_empty() && !fixed(far) && self.point(*p) != *p)
+                .map(|p| self.point(p));
+                // A shared junction moves only if all branches agree.
+                let common = targets.entry((*link, *position)).or_insert(target);
+                if *common != target {
+                    *common = None;
+                }
+            }
+        }
+        targets
+    }
+    // Both positions must lie on the same run. Clamping to the nearest
+    // bend would lose the original join when those cells are deleted.
+    fn slide(link: &Link, position: u32, to: Point) -> Result<u32> {
+        let (run, (x, y)) = link.tap_location(position)?;
+        let at = pt(x.round() as i32, y.round() as i32);
+        if at == to {
+            return Ok(position);
+        }
+        // At a bend either adjacent run can own the original point. Never
+        // jump to a different run at a self-crossing.
+        let points = &link.route.points;
+        for i in run.saturating_sub(1)..=(run + 1).min(points.len() - 2) {
+            let (a, b) = (points[i], points[i + 1]);
+            let bounds = Rect::between(a, b);
+            if (a.x == b.x || a.y == b.y)
+                && bounds.contains(at)
+                && bounds.contains(to)
+                && let Some(Endpoint::Tap { position, .. }) =
+                    link.project_tap(f64::from(to.x), f64::from(to.y), Some(i))
+            {
+                return Ok(position);
+            }
+        }
+        Ok(position)
     }
     fn merged_edges(&self, sheet: &Sheet) -> Result<HashMap<Point, Style>> {
         let mut edges = HashMap::new();
@@ -311,19 +376,26 @@ impl Sheet {
             Endpoint::Port { port, .. } => fixed_ports.contains(port),
             _ => false,
         };
+        let sliding = shift.branch_targets(&self.links, fixed);
         for l in &mut self.links {
             // The grid may shift under two stationary ports. Moving the
             // cached path alone would displace it into a neighbouring lane.
             // Refresh still checks for newly moved obstacles.
             let automatic = l.route.via.is_empty();
             let (start_fixed, end_fixed) = (fixed(&l.start), fixed(&l.end));
+            if automatic && start_fixed && end_fixed {
+                if let Some(positions) = taps.get_mut(&l.id) {
+                    for (&pos, next) in positions {
+                        if let Some(&Some(target)) = sliding.get(&(l.id, pos)) {
+                            *next = Transform::slide(l, pos, target)?;
+                        }
+                    }
+                }
+                continue;
+            }
             shift.endpoint(&mut l.start, &segments);
             shift.endpoint(&mut l.end, &segments);
             let transform = |route: &mut Route| {
-                if automatic && start_fixed && end_fixed {
-                    // Only the joins slide along this stationary path.
-                    return;
-                }
                 if automatic && route.points.len() > 2 {
                     shift.automatic_path(&mut route.points, start_fixed, end_fixed);
                 } else {
@@ -351,10 +423,20 @@ impl Sheet {
                         Ok((pos, run, shift.tap(xy)))
                     })
                     .collect::<Result<Vec<_>>>()?;
+                let point_count = l.route.points.len();
                 transform(&mut l.route);
                 for (pos, run, (x, y)) in old {
+                    // Reopening a span inserted a run after the first lead.
+                    let run = run + usize::from(run > 0 && l.route.points.len() > point_count);
                     if let Some(Endpoint::Tap { position, .. }) = l.project_tap(x, y, Some(run)) {
-                        positions.insert(pos, position);
+                        let mut next = position;
+                        if automatic
+                            && (start_fixed || end_fixed)
+                            && let Some(&Some(target)) = sliding.get(&(l.id, pos))
+                        {
+                            next = Transform::slide(l, position, target)?;
+                        }
+                        positions.insert(pos, next);
                     }
                 }
             } else {

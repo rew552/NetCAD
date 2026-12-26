@@ -696,7 +696,18 @@ impl Sheet {
                 (l.start.owner(), l.end.owner()),
             ) {
                 let id = l.id;
-                let mut route = map.route(id, a, b, l.mode, &l.route)?;
+                // The grid can move a branch farther than the run it taps.
+                // Reusing the displaced path would draw a second line over
+                // its parent. Keep user waypoints and all other valid joins.
+                let moved_join = (l.start.tap_link().is_some()
+                    && l.route.points.first() != Some(&a.0))
+                    || (l.end.tap_link().is_some() && l.route.points.last() != Some(&b.0));
+                let prior = if moved_join && l.route.via.is_empty() {
+                    &Route::default()
+                } else {
+                    &l.route
+                };
+                let mut route = map.route(id, a, b, l.mode, prior)?;
                 // Only the new connection made by PlacePartConnected is free
                 // to change sides. Never move a user's existing anchors.
                 if Some(id) == auto_link
