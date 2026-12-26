@@ -5113,3 +5113,44 @@ fn a_reused_network_shows_and_draws_the_same_stroke_without_copying_arrowheads()
     assert_eq!(choices[0].style().width, Some(2));
     assert_eq!(app.sheet().link(wire.id).unwrap().style, wire.style);
 }
+
+#[test]
+fn parallel_move_by_keyboard_and_drag_keeps_the_same_two_device_faces_and_preview() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Logical);
+    let a = Shape::new(Kind::Device, "SW", rect(2, 2, 14, 4));
+    let b = Shape::new(Kind::Device, "L3", rect(2, 15, 14, 4));
+    let mut wire = Link::new(a.anchor_at(pt(9, 6)), b.anchor_at(pt(9, 15)));
+    wire.relation = Relation::Network;
+    let id = wire.id;
+    assert!(app.batch(vec![
+        Command::AddShape { shape: a },
+        Command::AddShape { shape: b },
+        Command::AddLink { link: wire }
+    ]));
+    app.objects(vec![id], None);
+    draw_ui(&mut app, &ctx, vec![]);
+    let m = app.view.map.unwrap();
+    let from = m.point(pt(9, 10));
+    let to = m.point(pt(11, 11));
+    wire_button(&mut app, &ctx, from, true);
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(to)]);
+    let preview = app.edit().wire_preview().unwrap().1.clone();
+    assert_eq!(
+        preview.sheets[0].link(id).unwrap().route.points,
+        [pt(11, 6), pt(11, 15)]
+    );
+    wire_button(&mut app, &ctx, to, false);
+    assert_eq!(app.edit().doc(), &preview);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::ArrowLeft, Default::default())],
+    );
+    assert_eq!(
+        app.sheet().link(id).unwrap().route.points,
+        [pt(10, 6), pt(10, 15)]
+    );
+    assert_eq!(app.sheet().links.len(), 1);
+}

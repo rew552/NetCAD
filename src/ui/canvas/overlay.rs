@@ -582,6 +582,15 @@ impl App {
                 };
                 connection_label(p, m, pos, doc, s, link, title);
             }
+            Command::Move { ids, .. } => {
+                if let Some(link) = ids.first().and_then(|id| s.link(*id).ok()) {
+                    for end in [&link.start, &link.end] {
+                        if let Some(at) = m.endpoint(s, end) {
+                            handle(p, at, TARGET);
+                        }
+                    }
+                }
+            }
             Command::SetPath { .. } | Command::UpdateBreakout { .. } => {
                 handle(p, m.point(m.snap(pos)), TARGET)
             }

@@ -367,7 +367,19 @@ impl App {
             return;
         }
         let ids = self.selection.ids().to_vec();
+        let serial = self.edit().serial();
         if self.exec(Command::Move { ids, delta }) {
+            if serial == self.edit().serial()
+                && let Some(id) = self.single()
+                && let Ok(link) = self.sheet().link(id)
+            {
+                self.notify(if link.mode == PathMode::Straight {
+                    "接続位置を保って移動できません。線の途中をドラッグすると曲げられます"
+                } else {
+                    "この方向には移動できません。端点をドラッグすると接続位置を変えられます"
+                });
+                return;
+            }
             self.remember(Repeatable::Move(delta));
         }
     }

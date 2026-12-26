@@ -864,7 +864,9 @@ impl App {
                             (false, false) => "離して移動   Ctrl でコピー   Shift で縦横に固定",
                         }
                     }
-                    Tool::Select if self.single().is_some_and(|id| s.link(id).is_ok() || s.cable(id).is_ok()) =>
+                    Tool::Select if self.single().is_some_and(|id| s.link(id).is_ok()) =>
+                        "矢印キー・ドラッグで線を移動   端点で接続を変更   Ctrl+ドラッグでコピー",
+                    Tool::Select if self.single().is_some_and(|id| s.cable(id).is_ok()) =>
                         "Ctrl+ドラッグで線をコピー   端点をドラッグして接続",
                     Tool::Select if self.single().is_some_and(|id| s.shape(id).is_ok_and(Shape::is_lan_line)) =>
                         "両端で長さを調整   線をドラッグして移動   「線を引く」でこの LAN につなぐ",

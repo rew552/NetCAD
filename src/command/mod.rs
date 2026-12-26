@@ -725,14 +725,16 @@ impl Editor {
             return Ok(());
         }
         self.wire = None;
+        let slide = matches!(&op, Command::Move { ids, .. } if ids.len() == 1 && self.sheet().link(ids[0]).is_ok());
         ensure!(
-            matches!(
-                op,
-                Command::AddLink { .. }
-                    | Command::UpdateLink { .. }
-                    | Command::SetPath { .. }
-                    | Command::UpdateBreakout { .. }
-            ),
+            slide
+                || matches!(
+                    op,
+                    Command::AddLink { .. }
+                        | Command::UpdateLink { .. }
+                        | Command::SetPath { .. }
+                        | Command::UpdateBreakout { .. }
+                ),
             "配線の操作を指定してください"
         );
         let mut next = self.state.clone();

@@ -342,6 +342,12 @@ impl App {
                     }
                     Gesture::Move(at)
                 }
+                Hit::Segment(id, _) | Hit::Bend(id, _) => {
+                    if !self.selection.ids().contains(&id) {
+                        self.objects(vec![id], None);
+                    }
+                    Gesture::Handle(hit, at)
+                }
                 _ => Gesture::Handle(hit, at),
             },
             tool => Gesture::Draw(tool, at),
@@ -520,6 +526,26 @@ impl App {
                     return None;
                 };
                 let p = &link.route.points;
+                if matches!(hit, Hit::Segment(..)) && p.len() == 2 {
+                    let mut delta = to.delta(at);
+                    // Ignore small motion along the line. Free ends can move in
+                    // both axes, but an attached end must stay on its own face.
+                    for end in [&link.start, &link.end] {
+                        if let Endpoint::Anchor { side, .. } = end {
+                            if side.horizontal() {
+                                delta.y = 0;
+                            } else {
+                                delta.x = 0;
+                            }
+                        }
+                    }
+                    if delta != Point::default() && sheet.sliding_ends(link, delta).is_some() {
+                        return Some(Command::Move {
+                            ids: vec![id],
+                            delta,
+                        });
+                    }
+                }
                 if link.mode == PathMode::Straight && p[0].x != p[1].x && p[0].y != p[1].y {
                     return Some(Command::SetPath {
                         id,

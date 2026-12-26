@@ -2844,3 +2844,96 @@ fn the_same_network_uses_the_same_legend_symbol_before_and_after_registration() 
         assert_eq!(a.style, b.style);
     }
 }
+
+#[test]
+fn parallel_move_slides_anchors_along_faces_with_taps_locked_dependents_and_undo() {
+    for mode in [PathMode::Orthogonal, PathMode::Straight] {
+        let mut e = Editor::new();
+        let a = Shape::new(Kind::Device, "A", rect(2, 2, 14, 4));
+        let b = Shape::new(Kind::Device, "B", rect(6, 15, 14, 4));
+        let mut wire = Link::new(a.anchor_at(pt(9, 6)), b.anchor_at(pt(9, 15)));
+        wire.mode = mode;
+        let id = wire.id;
+        e.apply(&[add(&a), add(&b), link(&wire)]).unwrap();
+        let tap = e.sheet().link(id).unwrap().tap_at(pt(9, 10)).unwrap();
+        let branch = Link::new(tap, Endpoint::free(25, 10));
+        e.apply(&[link(&branch)]).unwrap();
+        let before = e.snapshot();
+        let shift = Move {
+            ids: vec![id],
+            delta: pt(2, 0),
+        };
+        e.apply(std::slice::from_ref(&shift)).unwrap();
+        let moved = e.sheet().link(id).unwrap();
+        assert_eq!(moved.start, a.anchor_at(pt(11, 6)));
+        assert_eq!(moved.end, b.anchor_at(pt(11, 15)));
+        assert_eq!(moved.route.points, [pt(11, 6), pt(11, 15)]);
+        assert_eq!(moved.mode, mode);
+        assert!(moved.route.via.is_empty() && !moved.route.unresolved);
+        assert_eq!(
+            e.sheet().link(branch.id).unwrap().route.points[0],
+            pt(11, 10)
+        );
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+        e.apply(&[SetLocked {
+            ids: vec![branch.id],
+            value: true,
+        }])
+        .unwrap();
+        let locked = e.snapshot();
+        assert!(e.apply(&[shift]).is_err());
+        assert_eq!(e.snapshot(), locked);
+    }
+}
+
+#[test]
+fn parallel_move_offsets_the_middle_but_never_reassigns_numbered_ports() {
+    let mut e = Editor::new();
+    let a = dev("A", 5, 2);
+    let b = dev("B", 5, 24);
+    e.apply(&[
+        add(&a),
+        add(&b),
+        row(a.id, Side::Bottom, 4),
+        row(b.id, Side::Top, 4),
+    ])
+    .unwrap();
+    let wire = Link::new(
+        port(e.sheet().shape(a.id).unwrap(), 1),
+        port(e.sheet().shape(b.id).unwrap(), 1),
+    );
+    e.apply(&[link(&wire)]).unwrap();
+    let points = e.sheet().link(wire.id).unwrap().route.points.clone();
+    assert_eq!(points.len(), 2);
+    let x = points[0].x;
+    for dx in [1, 1, -1, -1] {
+        let i = e
+            .sheet()
+            .link(wire.id)
+            .unwrap()
+            .route
+            .points
+            .iter()
+            .map(|p| p.x)
+            .max()
+            .unwrap()
+            - x;
+        e.apply(&[Move {
+            ids: vec![wire.id],
+            delta: pt(dx, 0),
+        }])
+        .unwrap();
+        let moved = e.sheet().link(wire.id).unwrap();
+        assert_eq!(moved.start, wire.start);
+        assert_eq!(moved.end, wire.end);
+        assert!(!moved.route.unresolved);
+        assert_eq!(
+            moved.route.points.iter().map(|p| p.x).max(),
+            Some(x + i + dx)
+        );
+    }
+    let moved = e.sheet().link(wire.id).unwrap();
+    assert_eq!(moved.route.points, points);
+    assert!(moved.route.via.is_empty());
+}

@@ -26,6 +26,70 @@ impl Sheet {
         );
         Ok(())
     }
+    /// A drag along a pair of device edges moves the attachment points together.
+    /// A numbered port, a tap or the end of either edge stops that translation.
+    pub fn sliding_ends(&self, link: &Link, delta: Point) -> Option<[Endpoint; 2]> {
+        let slide = |end: &Endpoint| match *end {
+            Endpoint::Free { at } => Some(Endpoint::Free {
+                at: at.shifted(delta),
+            }),
+            Endpoint::Anchor {
+                shape,
+                side,
+                offset,
+            } => {
+                let face = self.shape(shape).ok()?;
+                let offset =
+                    offset.checked_add(if side.horizontal() { delta.x } else { delta.y })?;
+                let point = face.anchor(side, offset).ok()?;
+                if (if side.horizontal() { delta.y } else { delta.x }) != 0
+                    || (!face.ports.is_empty()
+                        && face.port_layout().iter().any(|p| p.point == point))
+                {
+                    return None;
+                }
+                Some(Endpoint::Anchor {
+                    shape,
+                    side,
+                    offset,
+                })
+            }
+            _ => None,
+        };
+        Some([slide(&link.start)?, slide(&link.end)?])
+    }
+
+    // Leave a one-cell lead at each fixed end, just as for a segment drag.
+    // Removing the offset with the opposite arrow also releases the two pins.
+    fn offset_span(&self, l: &Link, delta: Point) -> Option<Vec<Point>> {
+        if l.mode != PathMode::Orthogonal
+            || l.start.target_id().is_none()
+            || l.end.target_id().is_none()
+        {
+            return None;
+        }
+        let tip = |e: &Endpoint| {
+            let (at, side) = self.resolve(e).ok()?;
+            Some((at, side.map_or(at, |s| at.shifted(s.normal()))))
+        };
+        let ((a, start), (b, end)) = (tip(&l.start)?, tip(&l.end)?);
+        let vertical = a.x == b.x && a.y != b.y && delta.y == 0;
+        let horizontal = a.y == b.y && a.x != b.x && delta.x == 0;
+        if !(vertical || horizontal)
+            || (vertical
+                && (start.x != end.x || (b.y - a.y).signum() != (end.y - start.y).signum()))
+            || (horizontal
+                && (start.y != end.y || (b.x - a.x).signum() != (end.x - start.x).signum()))
+        {
+            return None;
+        }
+        match l.route.via.as_slice() {
+            [] if l.route.points.len() == 2 => Some(vec![start.shifted(delta), end.shifted(delta)]),
+            [u, v] if u.shifted(delta) == start && v.shifted(delta) == end => Some(vec![]),
+            _ => None,
+        }
+    }
+
     pub(super) fn translate(&mut self, ids: &[Id], delta: Point) -> Result<()> {
         self.require_ids(ids, true)?;
         let ids = self.with_contents(ids);
@@ -47,10 +111,34 @@ impl Sheet {
         };
         let mut moved = ids.clone();
         for i in self.link_order()? {
-            let l = &mut self.links[i];
+            let l = &self.links[i];
             let direct = ids.contains(&l.id);
             let follows = |e: &Endpoint| e.target_id().map_or(direct, |id| moved.contains(&id));
-            if follows(&l.start) && follows(&l.end) {
+            let moving_both = follows(&l.start) && follows(&l.end);
+            if direct
+                && !moving_both
+                && delta != Point::default()
+                && ![&l.start, &l.end]
+                    .iter()
+                    .any(|e| e.target_id().is_some_and(|id| moved.contains(&id)))
+            {
+                if let Some([start, end]) = self.sliding_ends(l, delta) {
+                    let l = &mut self.links[i];
+                    l.start = start;
+                    l.end = end;
+                    super::copy::offset_path(&mut l.route, delta);
+                    continue;
+                }
+                if let Some(via) = self.offset_span(l, delta) {
+                    self.links[i].route = Route {
+                        via,
+                        ..Default::default()
+                    };
+                    continue;
+                }
+            }
+            let l = &mut self.links[i];
+            if moving_both {
                 // Both ends can be taps, including on wires which themselves
                 // followed a parent. Check before moving the cached path.
                 ensure!(
