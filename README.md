@@ -2,14 +2,14 @@
 
 NetCAD は、方眼上にインフラ構成図と表を一緒に描ける日本語のデスクトップアプリです。機器の中にカードや仮想スイッチを追加し、共有先と物理配線を別々にたどれます。作図、保存、Excel・PNG・SVG 出力はすべてローカルで動作します。Office、アカウント、ネット接続は不要です。
 
-**[NetCAD v0.2.0](https://github.com/rew552/NetCAD/releases/tag/v0.2.0)**　[Windows x64 用 ZIP](https://github.com/rew552/NetCAD/releases/download/v0.2.0/NetCAD-0.2.0-windows-x64.zip) · [Apple シリコン搭載 Mac 用 DMG](https://github.com/rew552/NetCAD/releases/download/v0.2.0/NetCAD-0.2.0-macos-arm64.dmg) · [Mac 用 ZIP](https://github.com/rew552/NetCAD/releases/download/v0.2.0/NetCAD-0.2.0-macos-arm64.zip)
+**[NetCAD v0.3.0](https://github.com/rew552/NetCAD/releases/tag/v0.3.0)**　[Windows x64 用 ZIP](https://github.com/rew552/NetCAD/releases/download/v0.3.0/NetCAD-0.3.0-windows-x64.zip) · [Apple シリコン搭載 Mac 用 DMG](https://github.com/rew552/NetCAD/releases/download/v0.3.0/NetCAD-0.3.0-macos-arm64.dmg) · [Mac 用 ZIP](https://github.com/rew552/NetCAD/releases/download/v0.3.0/NetCAD-0.3.0-macos-arm64.zip)
 
 > [!IMPORTANT]
-> **旧形式のファイルは開けません。** v0.2.0 は図面 `.ncad` の形式 3、部品集 `.ncadlib` の形式 2 を使用します。以前のテスト版を含め、旧形式の読み込み・変換・旧版向け保存には対応していません。[v0.1.0](https://github.com/rew552/NetCAD/releases/tag/v0.1.0) の図面を編集する場合は v0.1.0 をお使いください。
+> **旧形式のファイルは開けません。** v0.3.0 は v0.2.0 と同じく、図面 `.ncad` の形式 3、部品集 `.ncadlib` の形式 2 を使用します。以前のテスト版を含め、旧形式の読み込み・変換・旧版向け保存には対応していません。[v0.1.0](https://github.com/rew552/NetCAD/releases/tag/v0.1.0) の図面を編集する場合は v0.1.0 をお使いください。
 
 ![物理構成図のコアスイッチを選択。左にポートごとの接続先と空き状況、右にポートの配置と編集操作](Docs/media/component-ports.png)
 
-**Excel 出力の作例**　[インフラ構成図 14 シート](https://github.com/rew552/NetCAD/releases/download/v0.2.0/Infrastructure.xlsx) · [汎用テンプレート 18 種](https://github.com/rew552/NetCAD/releases/download/v0.2.0/Templates.xlsx) · [ポートと分岐配線](https://github.com/rew552/NetCAD/releases/download/v0.2.0/Port-Test.xlsx) · [物理・論理構成図と作業メモ](https://github.com/rew552/NetCAD/releases/download/v0.2.0/NetCAD.xlsx)
+**Excel 出力の作例**　[インフラ構成図 14 シート](https://github.com/rew552/NetCAD/releases/download/v0.3.0/Infrastructure.xlsx) · [汎用テンプレート 18 種](https://github.com/rew552/NetCAD/releases/download/v0.3.0/Templates.xlsx) · [ポートと分岐配線](https://github.com/rew552/NetCAD/releases/download/v0.3.0/Port-Test.xlsx) · [物理・論理構成図と作業メモ](https://github.com/rew552/NetCAD/releases/download/v0.3.0/NetCAD.xlsx)
 
 Mac 版はアドホック署名で未公証、Windows 版は未署名です。Windows 11 実機での起動・日本語入力・高 DPI 表示と、デスクトップ版 Excel での修復警告の有無や再編集は未検証です。[検証結果と実機での確認項目](Docs/verification-editor.md)を参照してください。
 

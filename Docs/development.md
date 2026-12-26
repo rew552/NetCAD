@@ -95,7 +95,7 @@ python3 scripts/package.py --target x86_64-pc-windows-gnullvm
 [第三者通知](../scripts/notices.py)はターゲットごとの実行時依存、使用素材、Rust標準ライブラリ、該当する場合はMinGWランタイムの帰属・文面を収集する。[ZIP検査](../tests/verify_package.py)はチェックサム、アーキテクチャ、GUI・コンソール種別、アイコン、試料、ライセンス、ローカルパスの混入を確認する。Pythonはアサーションを有効にして使う。
 
 ```sh
-python3 tests/verify_package.py dist/NetCAD-0.2.0-windows-x64.zip dist/NetCAD-0.2.0-macos-arm64.zip
+python3 tests/verify_package.py dist/NetCAD-0.3.0-windows-x64.zip dist/NetCAD-0.3.0-macos-arm64.zip
 ```
 
 ## Mac用の読み取り専用DMG
@@ -106,14 +106,14 @@ macOS 27.3では検査済みのMac用ZIPから次の手順で作成した。作�
 (
   set -e
   work=$(mktemp -d /private/tmp/netcad-dmg.XXXXXXXX)
-  base=NetCAD-0.2.0-macos-arm64
+  base=NetCAD-0.3.0-macos-arm64
   image="$PWD/dist/$base.dmg"
   test ! -e "$image"
   (cd dist && shasum -a 256 -c "$base.zip.sha256")
   unzip -q "dist/$base.zip" -d "$work"
   codesign --verify --strict "$work/NetCAD/NetCAD.app"
   codesign --verify --strict "$work/NetCAD/netcad-cli"
-  diskutil image create from --format UDZO --volumeName 'NetCAD 0.2.0' "$work/NetCAD" "$image"
+  diskutil image create from --format UDZO --volumeName 'NetCAD 0.3.0' "$work/NetCAD" "$image"
   mkdir "$work/mounted"
   diskutil image attach --readOnly --nobrowse --mountPoint "$work/mounted" "$image"
   trap 'diskutil eject "$work/mounted"' EXIT
