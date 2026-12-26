@@ -2,12 +2,16 @@
 
 このディレクトリはNetCADの製品仕様の正本である。2026-12-09時点の構想、合意事項、レビュー結果を初期ベースラインとする。ポートやグリッドなどの設計判断と、仕様レビューで採用した改善事項を反映している。ここに記載された機能が実装済みであることを意味しない。開発時の共通ルールは [AGENTS.md](../AGENTS.md) を参照する。実装着手前の検証計画は [第18章](18-testing.md) を参照する。
 
-## NetCAD 0.1.0
+## NetCAD v0.2.0
 
-- [ダウンロードとリリースノート](https://github.com/rew552/NetCAD/releases/tag/v0.1.0)
+- [v0.2.0 のダウンロードと変更点](https://github.com/rew552/NetCAD/releases/tag/v0.2.0)・[保存形式と制約](14-document.md)
+- [汎用テンプレート 18 種](parts.md#汎用テンプレートを使う)・[製品別の部品集](parts.md#製品別の部品集を使う)
+- [部品集の作成・共有・定義](parts.md)・[ショートカットと確認結果](shortcuts.md)・[編集画面の比較](editor-check.md)
+- [修正版 A の検証と作例](verification-editor.md)・[変更前の検証](verification-0.2.0.md)・[Windows と Excel での受け入れ手順](windows-check.md)
+- [旧版 0.1.0 のリリース記録](https://github.com/rew552/NetCAD/releases/tag/v0.1.0)
 - [最初の図を描く](../README.md)・[CLIとMCPの例](cli.md)
 - [開発環境と試験コマンド](development.md)・[判断記録](decisions.md)
-- [実行結果](18-testing.md#開発時の検証記録)・[WindowsとExcelでの確認表](windows-check.md)
+- [旧版の検証記録](18-testing.md#開発時の検証記録)
 
 ## 参照方法
 - 実装対象に対応する主担当章を先に読む。必要になった関連章のみ追加参照する。全章の一括読み込みを前提にしない。

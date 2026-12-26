@@ -1,0 +1,51 @@
+{
+  "version": 2,
+  "parts": [
+    {
+      "category": "現場設備",
+      "aliases": ["edge", "ゲートウェイ"],
+      "additions": ["dcff17e5-28cf-4abc-9c2e-e227c8c7c402"],
+      "drawing": {
+        "id": "db7f3edc-cab0-454c-b448-729294b33ab2",
+        "name": "設備監視ユニット",
+        "cells": [], "merges": [],
+        "shapes": [
+          {
+            "id": "a9ac53ab-6e70-4621-9d15-648bc9e7ccb3",
+            "kind": "device",
+            "name": "Edge-01",
+            "bounds": {"x": 0, "y": 0, "w": 16, "h": 9},
+            "container": true,
+            "style": {"fill": "#E3F4FC", "stroke": "#176CAB"}
+          }
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["a9ac53ab-6e70-4621-9d15-648bc9e7ccb3"]
+      }
+    },
+    {
+      "category": "現場設備",
+      "aliases": ["serial", "RS-485"],
+      "drawing": {
+        "id": "dcff17e5-28cf-4abc-9c2e-e227c8c7c402",
+        "name": "通信モジュール",
+        "cells": [], "merges": [],
+        "shapes": [
+          {
+            "id": "245168ac-0747-411f-8475-7adc47b17cec",
+            "kind": "device",
+            "name": "RS-485",
+            "bounds": {"x": 0, "y": 0, "w": 14, "h": 5},
+            "ports": [
+              {"id": "00d49a26-bb17-4e7a-9f11-b893acdf18e7", "name": "A", "side": "bottom"},
+              {"id": "075f8914-7afc-4fc2-9cfb-59f07fc28120", "name": "B", "side": "bottom"}
+            ],
+            "depths": [0, 3, 0, 0]
+          }
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["245168ac-0747-411f-8475-7adc47b17cec"]
+      }
+    }
+  ]
+}

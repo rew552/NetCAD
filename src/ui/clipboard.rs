@@ -18,10 +18,6 @@ impl App {
                 }
             }
         } else {
-            if data.content.order.is_empty() {
-                self.warn("配線を複製するには接続先も選択してください");
-                return;
-            }
             format!(
                 "NetCAD 図形 {} 点  {}",
                 data.content.order.len(),
@@ -50,6 +46,21 @@ impl App {
             .as_ref()
             .filter(|c| !plain && c.text.replace("\r\n", "\n") == text.replace("\r\n", "\n"))
             .cloned();
+        if std::mem::take(&mut self.paste_formats) {
+            let Some(clip) = clip.filter(|c| c.data.with_cells && !c.cut) else {
+                self.warn("コピー元が変わりました。セルをコピーし直してください");
+                return;
+            };
+            let from = clip.data.area;
+            if self.exec(Command::PasteFormats {
+                from,
+                cells: clip.data.content.cells,
+                to: at,
+            }) {
+                self.select_range(rect(at.x, at.y, from.w, from.h));
+            }
+            return;
+        }
         let (area, op, objects, cut) = if let Some(clip) = clip {
             if self.single().is_some() || !self.selection.ids().is_empty() {
                 at = self
@@ -106,25 +117,16 @@ impl App {
             );
             (r, Command::PasteTsv { at, text }, false, false)
         };
-        let before = self.sheet().order.clone();
+        let before = self.sheet().order.len();
         if self.exec(op) {
-            if cut {
-                self.clip = None
-            }
             if objects {
-                let ids = self
-                    .sheet()
-                    .order
-                    .iter()
-                    .filter(|id| !before.contains(id))
-                    .copied()
-                    .collect::<Vec<_>>();
-                if !ids.is_empty() {
-                    self.objects(ids, None)
-                }
+                self.select_pasted_objects(before);
             } else {
                 self.cell(area.origin(), false);
                 self.cell(area.last(), true);
+            }
+            if cut {
+                self.clip = None;
             }
             self.notify(format!(
                 "{} ～ {} に貼り付けました",
@@ -133,8 +135,57 @@ impl App {
             ));
         }
     }
+    // Drag-copy uses the same fragment and validation as paste without
+    // replacing the user's clipboard or pending cut.
+    pub(super) fn drag_copy(&mut self, delta: Point) {
+        if delta == Point::default() {
+            return;
+        }
+        let data = match self.sheet().copy(&self.selection) {
+            Ok(d) => d,
+            Err(e) => return self.warn(e),
+        };
+        let to = data.area.origin().shifted(delta);
+        let before = self.sheet().order.len();
+        let source = data.content.order.clone();
+        if self.exec(Command::Paste {
+            data: Box::new(data),
+            to,
+        }) {
+            let ids = pasted_ids(&self.selection, &source, &self.sheet().order[before..]);
+            self.objects(ids, None);
+        }
+    }
+
+    // Paste appends the fragment in its original draw order. Restore only
+    // explicitly selected objects, not their implicit contents or wiring.
+    pub(super) fn select_pasted_objects(&mut self, before: usize) {
+        let Some(clip) = &self.clip else { return };
+        if clip.data.with_cells {
+            return;
+        }
+        let source = &clip.data.content.order;
+        let pasted = if clip.cut && clip.source == self.sheet().id {
+            source.as_slice()
+        } else {
+            &self.sheet().order[before..]
+        };
+        let ids = pasted_ids(&clip.sel, source, pasted);
+        self.objects(ids, None);
+    }
+
     pub fn request_clipboard(&mut self, ctx: &Context, plain: bool) {
         self.request_paste = plain;
+        self.paste_formats = false;
         ctx.send_viewport_cmd(eg::ViewportCommand::RequestPaste);
     }
+}
+
+fn pasted_ids(sel: &Selection, source: &[Id], pasted: &[Id]) -> Vec<Id> {
+    let selected: std::collections::HashSet<_> = sel.ids().iter().collect();
+    source
+        .iter()
+        .zip(pasted)
+        .filter_map(|(old, new)| selected.contains(old).then_some(*new))
+        .collect()
 }

@@ -4,26 +4,36 @@
 
 ## Rust
 
-Rust 2024のプロジェクト。検証環境はRust / Cargo 1.100.1、macOS arm64、Apple M4。MacではCommand Line Tools、WindowsのMSVCを使う場合はC++用ビルドツールとWindows SDKが必要。日本語の表示にはOSの日本語フォントを使用する。
+Rust 2024のプロジェクト。検証環境はRust / Cargo 1.100.1、macOS 27.3 arm64、Apple M6。MacではCommand Line Tools、WindowsのMSVCを使う場合はC++用ビルドツールとWindows SDKが必要。日本語の表示にはOSの日本語フォントを使用する。
 
 ```sh
 cargo fetch --locked
 cargo fmt --check
 cargo clippy --locked --offline --all-targets --all-features -- -D warnings
 cargo test --locked --offline --all-targets --all-features
-cargo test --locked --offline --no-default-features
-cargo test --locked --offline --release --no-default-features --test scale -- --nocapture
+cargo test --locked --offline --all-targets --no-default-features
+cargo test --locked --offline --release --no-default-features --test scale -- --test-threads=1 --nocapture
 cargo build --locked --offline --release --bins
 cargo run --locked --offline --release --bin netcad
 ```
 
-`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac上では次のコマンドで合成図面13場面を描画し、初回UI処理とスクロール時の間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
+`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 140 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
 
 ```sh
 NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
 ```
 
-[画面試験](../src/ui/smoke.rs)は空白と合成例だけを使用し、実図面や他アプリの画面を読み取らない。設定していないと通常起動になる。配布物にこの試験機能は含まれない。
+画面 114～121 ではトランクと VRF・SVI、配線の待機中と入力中、定義の登録を確認する。122 は許可 VLAN 10 件、123～127 は 5 マス間隔の SVI と独立した枠、128～130 はスイッチと LUN の情報、部品の候補。131～133 は小画面の罫線メニューとホームのフォント選択を確認する。134～135 は同じポートを下面と右面に追加する前の外形と警告を比較する。比較用の `trunk*.ncad` も出力する。
+
+[画面試験](../src/ui/smoke.rs)は白紙と合成例だけを使用し、実図面や他アプリの画面を読み取らない。図種ごとの初期表示と編集時の画面は [4 モードの画面](editor-check.md#4-モードの画面)で確認できる。`NETCAD_TEST_OUTPUT` を設定していないと通常起動になる。配布物にこの試験機能は含まれない。
+
+## 基本図形の見本
+
+```sh
+NETCAD_TEST_OUTPUT=target/shapes cargo test --locked --offline --no-default-features --test export every_gallery
+```
+
+空の出力先に追加図形 181 点を並べた `gallery.ncad`、`gallery.png`、`gallery.xlsx` を生成する。輪郭の曲線処理には従来から推移的に含まれていた kurbo 0.11.3（Apache-2.0 OR MIT）を直接使う。同梱のライセンス通知で確認できる。XLSX は下記の Open XML 検査と[実機確認](windows-check.md)を分ける。
 
 ## XLSXと描画の再現
 
@@ -32,19 +42,23 @@ NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --feat
 ```sh
 cargo run --locked --offline --no-default-features --example draw -- target/normal-check
 cargo run --locked --offline --no-default-features --example acceptance -- target/ports-check
+cargo run --locked --offline --no-default-features --example infrastructure -- target/infra-check
 ```
 
-通常例と四面・48ポートの検証例が、それぞれ編集用 .ncad、XLSX、シート別PNGで作られる。通常例にはSVGも含む。次のオプション検査は.NET 10 SDK、Microsoft Open XML SDK 3.3.0、[ibisOffice 0.8.13](https://github.com/ibisjp/ibis-office/tree/v0.8.13) を使用した。ibisOfficeは実行ファイルの場所を指定する。
+通常例と四面・48ポートの検証例が、それぞれ編集用 .ncad、XLSX、シート別PNGで作られる。通常例にはSVGも含む。追加の14シート作例には Infrastructure.ncad、Infrastructure.xlsx、Modules.ncadlib、各シートのPNGとSVGが含まれる。Templates.ncad と Templates.xlsx には汎用の構成テンプレート全 18 種が 1 シートずつ入る。作例とテンプレートの PNG・SVG を開き、[図の狙い](parts.md)と照合する。次のオプション検査は.NET 10 SDK、Microsoft Open XML SDK 3.3.0、[ibisOffice 0.8.13](https://github.com/ibisjp/ibis-office/tree/v0.8.13) を使用した。ibisOfficeは実行ファイルの場所を指定する。
 
 ```sh
 dotnet restore tests/validate/Validate.csproj --locked-mode
 dotnet build tests/validate/Validate.csproj --no-restore -warnaserror
 validator=tests/validate/bin/Debug/net10.0/Validate.dll
 ibis=/Applications/ibisOffice.app/Contents/MacOS/ibisOffice
-dotnet "$validator" target/normal-check/NetCAD.xlsx target/ports-check/Port-Test.xlsx
+dotnet "$validator" target/normal-check/NetCAD.xlsx target/ports-check/Port-Test.xlsx target/infra-check/Infrastructure.xlsx target/infra-check/Templates.xlsx
+dotnet "$validator" --edit-sample target/infra-check/Infrastructure.xlsx target/infra-check/Edited.xlsx
 python3 tests/ibis_roundtrip.py target/normal-check/NetCAD.xlsx --binary "$ibis" --validator "$validator"
 python3 tests/ibis_roundtrip.py target/ports-check/Port-Test.xlsx --binary "$ibis" --validator "$validator"
 ```
+
+`--edit-sample` は Open XML SDK で「増設・分岐」の本体と内部のカード、ポート、凡例、配線ラベルを編集し、別ファイルに保存して再読込する。Windows 版 Excel の動作確認は [実機手順](windows-check.md) を使う。
 
 [再保存試験](../tests/ibis_roundtrip.py)は合成例専用。試料のコピーを一時ディレクトリに作り、ibisOfficeのローカルMCPをそのディレクトリに限定する。機器グループの移動、文字・塗り・線・セル編集、再保存と座標照合を行う。[Windows版Excelの受け入れ確認](windows-check.md)は別途必要。
 
@@ -76,28 +90,30 @@ python3 scripts/package.py --target x86_64-pc-windows-gnullvm
 
 `dist` にZIPとSHA-256を作成する。テスト用の実行ファイルとの入れ替わりを避けるため、配布用バイナリは専用の出力先（既定で `target/portable`）から取得する。Mac版はアドホック署名、Windows版は署名なし。検証用であり公開用署名・公証は実施しない。WindowsのMSVCビルドは未検証。
 
+同梱の製品別部品集を追加するときは、エクスポートした単独で読み込める `.ncadlib` を [resources/libraries](../resources/libraries) に置く。ファイル名の `_` を空白に置き換えたものが表示名になる。[ビルド処理](../build.rs)で実行ファイルに取り込み、ZIP には同じファイルを `samples/libraries/` に収録する。共通部品の ID が一致するときは内容も一致させる。`cargo test --locked --test parts` で依存する定義・同一 ID の不一致・単独取込・再取込・配置を確認する。利用者による通常の部品追加には再ビルド不要。
+
 [第三者通知](../scripts/notices.py)はターゲットごとの実行時依存、使用素材、Rust標準ライブラリ、該当する場合はMinGWランタイムの帰属・文面を収集する。[ZIP検査](../tests/verify_package.py)はチェックサム、アーキテクチャ、GUI・コンソール種別、アイコン、試料、ライセンス、ローカルパスの混入を確認する。Pythonはアサーションを有効にして使う。
 
 ```sh
-python3 tests/verify_package.py dist/NetCAD-0.1.0-windows-x64.zip dist/NetCAD-0.1.0-macos-arm64.zip
+python3 tests/verify_package.py dist/NetCAD-0.2.0-windows-x64.zip dist/NetCAD-0.2.0-macos-arm64.zip
 ```
 
 ## Mac用の読み取り専用DMG
 
-macOS 27.2.1では検査済みのMac用ZIPから次の手順で作成した。作業用フォルダーは同期対象外の一時領域を使う。新しいファイル名で実行する。DMGにはZIPの中の `NetCAD` フォルダーの内容を展開した状態で収録する。同梱ガイドのZIP展開は不要。
+macOS 27.3では検査済みのMac用ZIPから次の手順で作成した。作業用フォルダーは同期対象外の一時領域を使う。新しいファイル名で実行する。DMGにはZIPの中の `NetCAD` フォルダーの内容を展開した状態で収録する。同梱ガイドのZIP展開は不要。
 
 ```sh
 (
   set -e
   work=$(mktemp -d /private/tmp/netcad-dmg.XXXXXXXX)
-  base=NetCAD-0.1.0-macos-arm64
+  base=NetCAD-0.2.0-macos-arm64
   image="$PWD/dist/$base.dmg"
   test ! -e "$image"
   (cd dist && shasum -a 256 -c "$base.zip.sha256")
   unzip -q "dist/$base.zip" -d "$work"
   codesign --verify --strict "$work/NetCAD/NetCAD.app"
   codesign --verify --strict "$work/NetCAD/netcad-cli"
-  diskutil image create from --format UDZO --volumeName 'NetCAD 0.1.0' "$work/NetCAD" "$image"
+  diskutil image create from --format UDZO --volumeName 'NetCAD 0.2.0' "$work/NetCAD" "$image"
   mkdir "$work/mounted"
   diskutil image attach --readOnly --nobrowse --mountPoint "$work/mounted" "$image"
   trap 'diskutil eject "$work/mounted"' EXIT
@@ -109,4 +125,4 @@ macOS 27.2.1では検査済みのMac用ZIPから次の手順で作成した。�
 
 アプリとCLIのアドホック署名を検査する。開発者IDによる署名、Appleの公証や別の端末での実行許可はこの手順では確認できない。
 
-各試験の実測と限界は[第18章](18-testing.md#開発時の検証記録)に記録する。
+[0.2.0の検証記録](verification-0.2.0.md)と[以前の試験](18-testing.md#開発時の検証記録)を分けて参照する。

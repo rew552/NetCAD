@@ -1,9 +1,12 @@
 mod actions;
+mod catalog;
+use catalog::{Catalog, LibraryAction};
 mod bar;
 mod clipboard;
 mod files;
 mod keys;
 mod menus;
+mod navigation;
 mod state;
 mod widgets;
 use state::*;
@@ -21,6 +24,9 @@ use workspace::Workspace;
 mod dialogs;
 mod library;
 mod properties;
+#[cfg(any(test, feature = "ui-test"))]
+#[path = "../../tests/fixtures/rack.rs"]
+mod rack;
 #[cfg(feature = "ui-test")]
 mod smoke;
 #[cfg(test)]
@@ -52,7 +58,7 @@ fn icon() -> eg::IconData {
         height: 256,
     }
 }
-pub fn run(path: Option<PathBuf>) -> eframe::Result {
+pub fn run(path: Option<PathBuf>, example: Option<&'static sample::ExampleInfo>) -> eframe::Result {
     #[cfg(feature = "ui-test")]
     let start = std::time::Instant::now();
     let options = eframe::NativeOptions {
@@ -75,7 +81,7 @@ pub fn run(path: Option<PathBuf>) -> eframe::Result {
             if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
                 return Ok(Box::new(smoke::Capture::new(dir.into(), start)));
             }
-            Ok(Box::new(App::init(path)))
+            Ok(Box::new(App::init(path, example)))
         }),
     )
 }
@@ -120,7 +126,7 @@ fn close_requested(input: &eg::InputState) -> bool {
             matches!(
                 event,
                 eg::Event::Key {
-                    key: eg::Key::Q | eg::Key::W,
+                    key: eg::Key::Q | eg::Key::W | eg::Key::F4,
                     modifiers,
                     pressed: true,
                     repeat: false,
@@ -131,6 +137,38 @@ fn close_requested(input: &eg::InputState) -> bool {
 }
 
 impl App {
+    fn sync_inspector(&mut self, ctx: &Context, panel: eg::Id, default_width: f32) {
+        let open = self.needs_inspector();
+        if open == self.view.inspector_open
+            || self.view.drag.is_some()
+            || self.view.inline.is_some()
+        {
+            return;
+        }
+        // If the panel would cover or move the clicked object, let egui
+        // finish recognizing a double-click before changing the viewport.
+        if open
+            && !self.view.fit
+            && self.view.hover.is_some()
+            && let Some(id) = self.single()
+            && let Some(map) = self.view.map
+            && let Some(r) = self.sheet().object_rect(id)
+        {
+            let width = eg::containers::panel::PanelState::load(ctx, panel)
+                .map_or(default_width, |state| state.rect.width());
+            if map.rect(r.into()).right() + 10. > map.zone.right() - width {
+                let delay = ctx.options(|o| o.input_options.max_double_click_delay) as f32
+                    - ctx.input(|i| i.pointer.time_since_last_click());
+                if delay > 0. {
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f32(delay));
+                    return;
+                }
+            }
+        }
+        self.view.inspector_open = open;
+        self.view.fitted = None;
+    }
+
     fn show(&mut self, ctx: &Context) {
         if self.quitting {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
@@ -155,7 +193,21 @@ impl App {
             self.last_title = title.clone();
             ctx.send_viewport_cmd(eg::ViewportCommand::Title(title));
         }
+        self.view.primary.update(ctx);
+        // A click can trigger the IME to commit, even after mouse-up in
+        // this frame. Deliver the whole composition to its original editor.
+        if ctx.input(|i| i.pointer.any_click())
+            && (self.view.inline.as_ref().is_some_and(|e| e.composing)
+                || properties::forms::composing(ctx))
+        {
+            ctx.input_mut(|i| i.events.sort_by_key(|e| !matches!(e, eg::Event::Ime(_))));
+        }
         self.keys(ctx);
+        let width = ctx.content_rect().width();
+        let compact = width < 1170.;
+        let right = eg::Id::new(("right", compact));
+        let right_width = if compact { 226. } else { 274. };
+        self.sync_inspector(ctx, right, right_width);
         let white = eg::Frame::NONE.fill(Color::WHITE);
         let soft = eg::Frame::NONE.fill(PAPER);
         eg::TopBottomPanel::top("header")
@@ -174,28 +226,54 @@ impl App {
             .exact_height(40.)
             .frame(white)
             .show(ctx, |ui| self.footer(ui));
-        let compact = ctx.content_rect().width() < 1170.;
+        // Keep user-resized widths per layout. The content keeps a single
+        // identity so changing width doesn't interrupt text entry or search.
         if self.prefs.left {
-            eg::SidePanel::left("left")
+            eg::SidePanel::left(eg::Id::new(("left", compact)))
                 .resizable(true)
-                .default_width(if compact { 191. } else { 224. })
-                .width_range(180.0..=350.0)
-                .frame(white.inner_margin(eg::Margin::symmetric(12, 10)))
-                .show(ctx, |ui| self.library(ui));
+                .default_width(if compact { 196. } else { 240. })
+                .width_range(180.0..=(width * 0.218).clamp(196., 350.))
+                .frame(white.inner_margin(eg::Margin::symmetric(if compact { 9 } else { 12 }, 10)))
+                .show(ctx, |ui| {
+                    ui.set_min_width(ui.available_width().floor());
+                    ui.scope_builder(eg::UiBuilder::new().id("library-content"), |ui| {
+                        self.library(ui)
+                    });
+                });
         }
         let before_properties = self.edit().serial();
-        if self.prefs.right {
-            eg::SidePanel::right("right")
+        if self.view.inspector_open {
+            eg::SidePanel::right(right)
                 .resizable(true)
-                .default_width(if compact { 218. } else { 256. })
-                .width_range(208.0..=420.0)
-                .frame(white.inner_margin(eg::Margin::symmetric(14, 12)))
-                .show(ctx, |ui| self.properties(ui));
+                .default_width(right_width)
+                .width_range(208.0..=(width * 0.25).clamp(225., 420.))
+                .frame(white.inner_margin(eg::Margin::symmetric(if compact { 10 } else { 14 }, 12)))
+                .show(ctx, |ui| {
+                    if ui.rect_contains_pointer(ui.max_rect())
+                        && ctx.input(|i| i.pointer.any_pressed())
+                    {
+                        self.focus = Focus::Right;
+                    }
+                    ui.scope_builder(eg::UiBuilder::new().id("property-content"), |ui| {
+                        self.properties(ui)
+                    });
+                });
         }
-        eg::CentralPanel::default()
-            .frame(white)
-            .show(ctx, |ui| self.canvas(ui));
-        if self.finish_properties(ctx, before_properties) && self.dialog.is_none() {
+        // A canvas click can change the selected cell or wire. Resolve the
+        // inspector first, while its original target is still selected.
+        let pending = self.finish_properties(ctx, before_properties);
+        let ready = pending.is_ok();
+        eg::CentralPanel::default().frame(white).show(ctx, |ui| {
+            self.canvas(ui, ready && !properties::forms::composing(ctx))
+        });
+        // The inline editor must also receive this frame's text before a
+        // save or navigation requested in the same frame can run.
+        if let Ok(Some(action)) = pending
+            && self.dialog.is_none()
+        {
+            self.after_edit(ctx, action);
+        }
+        if ready && self.dialog.is_none() {
             if closing {
                 self.request(Next::Quit);
                 ctx.request_repaint();
@@ -207,8 +285,16 @@ impl App {
                     .is_some_and(|x| x.eq_ignore_ascii_case("ncad"))
                 {
                     self.request(Next::Open(path));
+                } else if path
+                    .extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("ncadlib"))
+                {
+                    match parts::Library::read(&path) {
+                        Ok(lib) => self.modal(Dialog::Library(LibraryAction::Import(lib))),
+                        Err(e) => self.warn(e),
+                    }
                 } else {
-                    self.warn("開ける図面は .ncad 形式です");
+                    self.warn("図面は .ncad、部品集は .ncadlib 形式です");
                 }
             }
         }
@@ -245,12 +331,21 @@ impl App {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.set_max_width(590.);
-                            ui.label(eg::RichText::new(&msg.message).color(Color::WHITE));
+                            if msg.error {
+                                ui.label(
+                                    eg::RichText::new("!").font(bold(16.)).color(Color::WHITE),
+                                );
+                            }
+                            ui.add(
+                                eg::Label::new(eg::RichText::new(&msg.message).color(Color::WHITE))
+                                    .wrap(),
+                            );
                             close = ui
                                 .add(
                                     eg::Button::new(eg::RichText::new("×").color(Color::WHITE))
                                         .frame(false),
                                 )
+                                .on_hover_text("通知を閉じる")
                                 .clicked();
                         });
                     });

@@ -1,4 +1,7 @@
 use super::*;
+#[path = "../../tests/fixtures/network.rs"]
+mod net_fixture;
+
 use tempfile::tempdir;
 
 #[test]
@@ -227,8 +230,16 @@ fn replacing_dirty_document_can_be_cancelled_and_failed_open_keeps_state() {
 }
 
 fn draw_ui(app: &mut App, ctx: &Context, events: Vec<eg::Event>) -> eg::FullOutput {
+    draw_ui_size(app, ctx, vec2(1450., 900.), events)
+}
+fn draw_ui_size(
+    app: &mut App,
+    ctx: &Context,
+    size: Vec2,
+    events: Vec<eg::Event>,
+) -> eg::FullOutput {
     let input = eg::RawInput {
-        screen_rect: Some(eg::Rect::from_min_size(Pos2::ZERO, vec2(1450., 900.))),
+        screen_rect: Some(eg::Rect::from_min_size(Pos2::ZERO, size)),
         events,
         ..Default::default()
     };
@@ -318,7 +329,7 @@ fn settings_row_preserves_individual_names_until_explicit_renumber() {
         side: Side::Left,
         prefix: "GE".into(),
         start: "01".into(),
-        count: 6,
+        count: "6".into(),
     };
     let shape = app.sheet().shape(id).unwrap();
     let ports = spec.update(shape, p.row, false).unwrap();
@@ -337,7 +348,7 @@ fn all_property_panels_render_without_side_effects() {
     app.proceed(Next::Sample);
     for mode in [Mode::Rough, Mode::Logical, Mode::Physical, Mode::Table] {
         app.prefs.mode = mode;
-        for panel in [Panel::Parts, Panel::Styles, Panel::Objects] {
+        for panel in [Panel::Parts, Panel::Definitions, Panel::Objects] {
             app.lib.panel = panel;
             draw_ui(&mut app, &ctx, vec![]);
         }
@@ -384,19 +395,18 @@ fn modal_previews_show_and_cancel_without_committing() {
         Dialog::Rename(s.id, s.name.clone()),
         Dialog::Ports(shape.id, vec![PortRow::default()]),
         Dialog::Preset(Box::new(doc.presets[0].clone()), false),
-        Dialog::Legend(None, doc.legend_candidates(s, &[]), false),
+        Dialog::Legend(LegendDraft::new(None, doc.legend_candidates(s, &[]), false)),
         Dialog::Cable(CableConfig::default()),
-        Dialog::Trunk(s.links[0].id, vec![]),
+        Dialog::Trunk(s.links[0].id, vec![], false),
         Dialog::Bundle(
             Kind::Lag,
             vec![s.links[0].id, s.links[1].id],
             "LAG 1".into(),
         ),
         Dialog::Space(Axis::Column, 5, -2),
-        Dialog::Repeat(Axis::Row, 2, 1, false),
         Dialog::Unsaved(Next::Blank),
         Dialog::Help,
-        Dialog::Paste,
+        Dialog::Paste(PasteKind::All),
     ] {
         app.modal(dialog);
         for _ in 0..2 {
@@ -458,6 +468,20 @@ fn os_close_request_with_unsaved_text_waits_for_a_decision() {
 }
 
 /// Drive actual painted controls instead of duplicating their positions in tests.
+fn open_options(app: &mut App, ctx: &Context) {
+    click_label(app, ctx, "オプション", |p| p.y < 52.);
+}
+
+fn option_action(app: &mut App, ctx: &Context, label: &str) {
+    open_options(app, ctx);
+    click_label(app, ctx, label, |p| p.y > 36. && p.x > 500.);
+}
+
+fn file_action(app: &mut App, ctx: &Context, action: &str) {
+    click_label(app, ctx, "ファイル", |p| p.y < 52.);
+    click_label(app, ctx, action, |p| p.y > 36. && p.x < 390.);
+}
+
 fn click_label(app: &mut App, ctx: &Context, text: &str, area: impl Fn(Pos2) -> bool) {
     let pos = label_position(app, ctx, text, area);
     click(app, ctx, pos);
@@ -480,7 +504,25 @@ fn label_position(app: &mut App, ctx: &Context, text: &str, area: impl Fn(Pos2) 
             }
             None
         })
-        .unwrap_or_else(|| panic!("visible control not found {text:?}"))
+        .unwrap_or_else(|| {
+            let labels = output
+                .shapes
+                .iter()
+                .filter_map(|s| {
+                    if let eg::Shape::Text(t) = &s.shape {
+                        let p = t.pos + t.galley.size() * 0.5;
+                        if s.clip_rect.contains(p)
+                            && (area(p) || t.galley.text() == text || p.y < 55.)
+                        {
+                            return Some(format!("{}@{:.0},{:.0}", t.galley.text(), p.x, p.y));
+                        }
+                    }
+                    None
+                })
+                .take(45)
+                .collect::<Vec<_>>();
+            panic!("visible control not found {text:?}, visible labels {labels:?}")
+        })
 }
 
 #[test]
@@ -523,10 +565,19 @@ fn library_favorites_and_recent_tools_survive_restart_without_document_data() {
     };
     let ctx = Context::default();
     install(&ctx);
-    click_label(&mut app, &ctx, "お気に入り", |p| p.x < 300.);
+    click_label(&mut app, &ctx, "★", |p| {
+        p.x < 300. && p.y > 95. && p.y < 147.
+    });
+    click_label(&mut app, &ctx, "お気に入り", |p| p.x < 400.);
+    assert_eq!(app.lib.parts, Parts::Favorites);
     click_label(&mut app, &ctx, "スイッチ", |p| p.x < 300.);
-    assert_eq!(app.tool, Tool::Icon("switch"));
-    click_label(&mut app, &ctx, "最近", |p| p.x < 300.);
+    assert!(
+        matches!(app.tool,Tool::Part(id) if app.catalog.all.get(id).unwrap().name()=="スイッチ")
+    );
+    click_label(&mut app, &ctx, "★", |p| {
+        p.x < 300. && p.y > 95. && p.y < 147.
+    });
+    click_label(&mut app, &ctx, "最近", |p| p.x < 400.);
     click_label(&mut app, &ctx, "機器", |p| p.x < 300.);
     assert_eq!(app.tool, Tool::Draw(Kind::Device));
     assert!(!app.ws.dirty());
@@ -537,12 +588,13 @@ fn from_blank_through_port_dialog_drag_and_file_round_trip() {
     let mut app = App::default();
     let ctx = Context::default();
     install(&ctx);
+    click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
     for x in [4, 21] {
-        click_label(&mut app, &ctx, "機器", |p| p.x < 250. && p.y > 100.);
+        click_label(&mut app, &ctx, "汎用機器", |p| p.y < 100.);
         assert_eq!(app.tool, Tool::Draw(Kind::Device));
         let pos = app.view.map.unwrap().point(pt(x, 4));
         click(&mut app, &ctx, pos);
-        click_label(&mut app, &ctx, "＋  追加", |p| p.x > 1100.);
+        click_label(&mut app, &ctx, "ポートを追加", |p| p.x > 1100.);
         assert!(matches!(app.dialog, Some(Dialog::Ports(..))));
         click_label(&mut app, &ctx, "追加", |p| p.x < 1100.);
         assert!(app.dialog.is_none());
@@ -650,14 +702,10 @@ fn lines_and_arrows_keep_the_drag_direction_even_on_a_single_axis() {
         app.place(Tool::Draw(Kind::Arrow), a, Some(b));
         let scene = app.scene();
         let part = &scene.items.last().unwrap().parts[0];
-        let render::Geometry::Line {
-            a: from,
-            b: to,
-            arrow: true,
-        } = part.geom
-        else {
+        let render::Geometry::Line { a: from, b: to } = part.geom else {
             panic!("missing arrow")
         };
+        assert_eq!(part.style.markers(false)[1].kind, MarkerKind::Arrow);
         assert_eq!(from, (a.x as f32 * 24., a.y as f32 * 24.));
         assert_eq!(to, (b.x as f32 * 24., b.y as f32 * 24.));
     }
@@ -666,15 +714,24 @@ fn lines_and_arrows_keep_the_drag_direction_even_on_a_single_axis() {
     assert_eq!(*app.edit().doc(), doc);
 }
 #[test]
-fn each_library_symbol_has_distinct_geometry() {
-    let mut symbols = std::collections::HashSet::new();
-    for (key, _) in actions::ICONS {
-        let parts = render::symbol(key, render::frame(0., 0., 32., 32.), "#134B6A");
-        let geometry = parts
-            .iter()
-            .map(|p| format!("{:?} {:?}", p.frame, p.geom))
-            .collect::<String>();
-        assert!(symbols.insert(geometry), "duplicate library icon {key}");
+fn icon_picker_covers_all_bundled_equipment_without_duplicates() {
+    let catalog = Catalog::default();
+    let mut keys = std::collections::HashSet::new();
+    for (key, name) in catalog.icons() {
+        assert!(
+            !name.is_empty() && keys.insert(key),
+            "duplicate or unnamed {key}"
+        );
+    }
+    for part in &catalog.all.parts {
+        for shape in &part.drawing.shapes {
+            assert!(
+                shape.icon.is_empty() || keys.contains(shape.icon.as_str()),
+                "{} in {}",
+                shape.icon,
+                part.name()
+            );
+        }
     }
 }
 
@@ -881,9 +938,10 @@ fn adding_legend_items_again_keeps_the_edited_description_without_duplicates() {
     }));
     app.objects(vec![id], None);
     app.legend_dialog(Some(legend.id), true);
-    let Some(Dialog::Legend(_, entries, _)) = app.dialog else {
+    let Some(Dialog::Legend(draft)) = app.dialog else {
         panic!("missing editor")
     };
+    let entries = draft.entries();
     assert_eq!(entries.len(), edit.entries.len());
     assert_eq!(entries[0], edit.entries[0]);
 }
@@ -935,12 +993,86 @@ fn invalid_or_composing_text_stays_editable_when_switching_context() {
 
 fn enter_property_text(app: &mut App, ctx: &Context, value: &str) {
     install(ctx);
-    draw_ui(app, ctx, vec![]);
+    draw_ui(app, ctx, vec![pressed(eg::Key::Num1, eg::Modifiers::CTRL)]);
     let title = label_position(app, ctx, "セルの内容", |pos| pos.x > 1100.);
     click(app, ctx, title + vec2(0., 26.));
     assert!(ctx.wants_keyboard_input());
     draw_ui(app, ctx, vec![eg::Event::Text(value.into())]);
     assert!(app.view.inline.is_none());
+}
+
+fn edit_device_name(host_selected: bool, text: &str) -> (App, Context, Id, Id) {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    let mut host = Shape::new(Kind::Device, "Host-01", rect(3, 3, 20, 17));
+    host.container = true;
+    let mut nic = Shape::new(Kind::Device, "NIC-01", rect(4, 8, 8, 3));
+    nic.parent = Some(host.id);
+    let (parent, child) = (host.id, nic.id);
+    assert!(app.batch(vec![
+        Command::AddShape { shape: host },
+        Command::AddShape { shape: nic },
+    ]));
+    app.objects(vec![if host_selected { parent } else { child }], None);
+    let name = label_position(&mut app, &ctx, "名前", |p| p.x > 1100.);
+    click(&mut app, &ctx, name + vec2(0., 26.));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::A, eg::Modifiers::COMMAND)],
+    );
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text(text.into())]);
+    assert!(ctx.wants_keyboard_input());
+    (app, ctx, parent, child)
+}
+
+#[test]
+fn inspector_parent_navigation_commits_the_name_to_the_child() {
+    let (mut app, ctx, host, nic) = edit_device_name(false, "管理 LAN");
+    click_label(&mut app, &ctx, "Host-01", |p| p.x > 1100.);
+    assert_eq!(app.single(), Some(host));
+    assert_eq!(app.sheet().shape(host).unwrap().name, "Host-01");
+    assert_eq!(app.sheet().shape(nic).unwrap().name, "管理 LAN");
+}
+
+#[test]
+fn inspector_header_change_preserves_the_pending_name() {
+    let (mut app, ctx, host, _) = edit_device_name(true, "監視");
+    click_label(&mut app, &ctx, "見出しの上", |p| p.x > 1100.);
+    let s = app.sheet().shape(host).unwrap();
+    assert_eq!(s.name, "監視");
+    assert!(s.heading_bottom);
+}
+
+#[test]
+fn inspector_does_not_leave_a_child_with_an_invalid_name() {
+    let (mut app, ctx, host, nic) = edit_device_name(false, &"x".repeat(32768));
+    click_label(&mut app, &ctx, "Host-01", |p| p.x > 1100.);
+    assert_eq!(app.single(), Some(nic));
+    assert_eq!(app.sheet().shape(host).unwrap().name, "Host-01");
+    assert!(ctx.wants_keyboard_input());
+}
+
+#[test]
+fn inspector_changes_path_without_undoing_a_vlan_edit() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.switch_mode(&ctx, Mode::Logical);
+    app.connect(
+        Endpoint::free(3, 2),
+        Endpoint::free(9, 1),
+        PathMode::Orthogonal,
+    );
+    let label = label_position(&mut app, &ctx, "VLAN ID", |p| p.x > 1100.);
+    click(&mut app, &ctx, label + vec2(67., 0.));
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("100".into())]);
+    click_label(&mut app, &ctx, "直線", |p| p.x > 1100.);
+    let wire = &app.sheet().links[0];
+    assert_eq!(wire.attrs["vlan"], "100");
+    assert_eq!(wire.mode, PathMode::Straight);
+    assert_eq!(wire.route.points, [pt(3, 2), pt(9, 1)]);
 }
 
 fn close_window(app: &mut App, ctx: &Context) {
@@ -990,6 +1122,432 @@ fn keyboard_save_commits_property_draft_to_the_file() {
             .text,
         "接続先ポート"
     );
+}
+
+#[test]
+fn property_buttons_save_once_and_prompt_before_replacing_the_drawing() {
+    let mut app = App::default();
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("図面.ncad");
+    app.ws.save_as(&file, None).unwrap();
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, "上流回線");
+    file_action(&mut app, &ctx, "保存");
+    assert!(!app.ws.dirty());
+    assert_eq!(
+        storage::read(&file).unwrap().0.sheets[0]
+            .cell(pt(0, 0))
+            .unwrap()
+            .text,
+        "上流回線"
+    );
+
+    app.cell(pt(0, 1), false);
+    enter_property_text(&mut app, &ctx, "下流回線");
+    click_label(&mut app, &ctx, "ファイル", |p| p.y < 52.);
+    let pos = label_position(&mut app, &ctx, "新規", |p| p.y > 42.);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            eg::Event::PointerMoved(pos),
+            pointer(pos, true),
+            pointer(pos, false),
+        ],
+    );
+    assert!(matches!(app.dialog, Some(Dialog::Unsaved(Next::Blank))));
+    assert_eq!(app.sheet().cell(pt(0, 1)).unwrap().text, "下流回線");
+}
+
+#[test]
+fn property_buttons_keep_the_old_sheet_until_the_draft_is_valid() {
+    let mut app = App::default();
+    app.add_sheet();
+    app.sheet_step(-1);
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, &"x".repeat(32768));
+    click_label(&mut app, &ctx, "Sheet2", |p| p.y > 790.);
+    assert_eq!(app.index(), 0);
+    assert!(ctx.wants_keyboard_input());
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Backspace, eg::Modifiers::NONE)],
+    );
+    click_label(&mut app, &ctx, "Sheet2", |p| p.y > 790.);
+    assert_eq!(app.index(), 1);
+    assert_eq!(
+        app.edit().doc().sheets[0]
+            .cell(pt(0, 0))
+            .unwrap()
+            .text
+            .len(),
+        32767
+    );
+}
+
+#[test]
+fn property_buttons_do_not_discard_ime_preedit() {
+    use eg::{Event::Ime, ImeEvent::*};
+    let mut app = App::default();
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, "");
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Ime(Enabled), Ime(Preedit("かいせん".into()))],
+    );
+    file_action(&mut app, &ctx, "新規");
+    assert!(ctx.wants_keyboard_input() && app.dialog.is_none() && !app.ws.dirty());
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Ime(Preedit(String::new())),
+            Ime(Commit("回線".into())),
+            Ime(Disabled),
+        ],
+    );
+    click_label(&mut app, &ctx, "＋", |p| p.y > 790. && p.x < 100.);
+    assert_eq!(app.index(), 1);
+    assert_eq!(
+        app.edit().doc().sheets[0].cell(pt(0, 0)).unwrap().text,
+        "回線"
+    );
+}
+
+#[test]
+fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
+    for action in ["新規", "保存", "閉じる", "自動復旧データ…", "別セル"] {
+        let mut app = App::default();
+        let ctx = Context::default();
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("編集中.ncad");
+        if action == "自動復旧データ…" {
+            let mut recovery = storage::Recovery::create(dir.path()).unwrap();
+            recovery.write(&Document::default()).unwrap();
+            drop(recovery);
+            (app.local, app.prefs) = Local::init(dir.path().to_owned()).unwrap();
+        }
+        app.ws.save_as(&file, None).unwrap();
+        enter_property_text(&mut app, &ctx, "本社");
+        open_options(&mut app, &ctx);
+        label_position(&mut app, &ctx, "作例を見る", |_| true);
+        assert!(!app.ws.dirty());
+        if action == "閉じる" {
+            close_window(&mut app, &ctx);
+        } else if action == "別セル" {
+            let pos = app.view.map.unwrap().point(pt(11, 12));
+            click(&mut app, &ctx, pos);
+            assert_eq!(app.cursor, pt(0, 0));
+            file_action(&mut app, &ctx, "保存");
+        } else if action == "自動復旧データ…" {
+            click_label(&mut app, &ctx, action, |p| p.y > 33.);
+            assert!(matches!(app.dialog, Some(Dialog::Recovery)));
+            click_label(&mut app, &ctx, "開く", |p| p.y > 200.);
+            assert!(matches!(
+                app.dialog,
+                Some(Dialog::Unsaved(Next::Recover(_)))
+            ));
+        } else {
+            file_action(&mut app, &ctx, action);
+        }
+        assert!(!app.quitting);
+        assert_eq!(
+            app.sheet()
+                .cell(pt(0, 0))
+                .unwrap_or_else(|| panic!("missing draft for {action}"))
+                .text,
+            "本社"
+        );
+        if matches!(action, "保存" | "別セル") {
+            assert_eq!(
+                storage::read(&file).unwrap().0.sheets[0]
+                    .cell(pt(0, 0))
+                    .unwrap()
+                    .text,
+                "本社"
+            );
+        } else {
+            assert!(matches!(app.dialog, Some(Dialog::Unsaved(_))));
+        }
+    }
+}
+
+#[test]
+fn a_save_click_keeps_the_complete_ime_commit_in_either_editor() {
+    use eg::{Event, ImeEvent::*};
+    for inline in [false, true] {
+        for order in 0..=4 {
+            let mut app = App::default();
+            let ctx = Context::default();
+            let dir = tempdir().unwrap();
+            let file = dir.path().join("拠点.ncad");
+            app.ws.save_as(&file, None).unwrap();
+            if inline {
+                install(&ctx);
+                draw_ui(&mut app, &ctx, vec![]);
+                app.begin_text(Some("支店".into()));
+                draw_ui(&mut app, &ctx, vec![]);
+            } else {
+                enter_property_text(&mut app, &ctx, "支店");
+            }
+            let save = label_position(&mut app, &ctx, "ファイル", |p| p.y < 52.);
+            if order != 0 {
+                draw_ui(
+                    &mut app,
+                    &ctx,
+                    vec![
+                        Event::Ime(Enabled),
+                        Event::Ime(Preedit("とうきょう".into())),
+                    ],
+                );
+            }
+            let (down, up) = (pointer(save, true), pointer(save, false));
+            let clear = Event::Ime(Preedit(String::new()));
+            let commit = Event::Ime(Commit("東京".into()));
+            let end = Event::Ime(Disabled);
+            let mut events = vec![Event::PointerMoved(save)];
+            events.extend(match order {
+                0 => vec![Event::Paste("東京".into()), down, up],
+                1 => vec![clear, commit, end, down, up],
+                2 => vec![down, clear, commit, end, up],
+                3 => vec![clear, down, commit, end, up],
+                _ => vec![down, up, clear, commit, end],
+            });
+            draw_ui(&mut app, &ctx, events);
+            click_label(&mut app, &ctx, "保存", |p| p.y > 42.);
+            let doc = storage::read(&file).unwrap().0;
+            assert_eq!(
+                doc.sheets[0].cell(pt(0, 0)).unwrap().text,
+                "支店東京",
+                "inline={inline} order={order}"
+            );
+            assert!(!app.ws.dirty());
+        }
+    }
+}
+
+#[test]
+fn switching_from_the_inspector_to_search_does_not_paste_twice() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    app.search_panel(false);
+    enter_property_text(&mut app, &ctx, "拠点");
+    let pos = label_position(&mut app, &ctx, "シート内を検索", |p| p.x < 270.);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            eg::Event::Paste("東京".into()),
+            eg::Event::PointerMoved(pos),
+            pointer(pos, true),
+            pointer(pos, false),
+            eg::Event::Text("回線".into()),
+        ],
+    );
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "拠点東京");
+    assert_eq!(app.lib.find, "回線");
+}
+
+#[test]
+fn clicking_again_in_one_field_keeps_text_on_both_sides_of_the_click() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    enter_property_text(&mut app, &ctx, "A");
+    let pos = label_position(&mut app, &ctx, "セルの内容", |p| p.x > 1100.) + vec2(60., 26.);
+    // Let the original focus click fall outside the double-click interval.
+    for _ in 0..40 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            eg::Event::Text("B".into()),
+            eg::Event::PointerMoved(pos),
+            pointer(pos, true),
+            pointer(pos, false),
+            eg::Event::Text("C".into()),
+        ],
+    );
+    file_action(&mut app, &ctx, "新規");
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "ABC");
+}
+
+#[test]
+fn save_in_the_same_frame_keeps_the_last_inline_character() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("入力中.ncad");
+    app.ws.save_as(&file, None).unwrap();
+    draw_ui(&mut app, &ctx, vec![]);
+    let save = label_position(&mut app, &ctx, "ファイル", |p| p.y < 52.);
+    app.begin_text(Some("本".into()));
+    draw_ui(&mut app, &ctx, vec![]);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            eg::Event::Text("社".into()),
+            eg::Event::PointerMoved(save),
+            pointer(save, true),
+            pointer(save, false),
+        ],
+    );
+    click_label(&mut app, &ctx, "保存", |p| p.y > 42.);
+    let doc = storage::read(&file).unwrap().0;
+    assert_eq!(doc.sheets[0].cell(pt(0, 0)).unwrap().text, "本社");
+    assert!(!app.ws.dirty());
+}
+
+#[test]
+fn picking_a_search_result_commits_the_previous_inspector_target() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("検索.ncad");
+    let mut link = Link::new(Endpoint::free(10, 8), Endpoint::free(20, 8));
+    link.name = "Link-99".into();
+    let id = link.id;
+    assert!(app.exec(Command::AddLink { link }));
+    app.cell(pt(0, 0), false);
+    app.ws.save_as(&file, None).unwrap();
+    app.search_panel(false);
+    enter_property_text(&mut app, &ctx, "本社");
+    click_label(&mut app, &ctx, "Link-99", |p| p.x < 270.);
+    assert_eq!(app.single(), Some(id));
+    file_action(&mut app, &ctx, "保存");
+    let doc = storage::read(&file).unwrap().0;
+    assert_eq!(doc.sheets[0].cell(pt(0, 0)).unwrap().text, "本社");
+    assert_eq!(doc.sheets[0].links[0].name, "Link-99");
+}
+
+#[test]
+fn canvas_selection_waits_for_an_invalid_or_composing_field() {
+    use eg::{Event::Ime, ImeEvent::*};
+    for ime in [true, false] {
+        let mut app = App::default();
+        let ctx = Context::default();
+        if ime {
+            enter_property_text(&mut app, &ctx, "拠点");
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Ime(Enabled), Ime(Preedit("とうきょう".into()))],
+            );
+        } else {
+            enter_property_text(&mut app, &ctx, &"A".repeat(32768));
+        }
+        let cell = app.view.map.unwrap().point(pt(11, 12));
+        click(&mut app, &ctx, cell);
+        assert_eq!(app.cursor, pt(0, 0));
+        assert!(ctx.wants_keyboard_input());
+        assert!(!app.ws.dirty());
+        if ime {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Ime(Commit("東京".into())), Ime(Disabled)],
+            );
+        } else {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![pressed(eg::Key::Backspace, eg::Modifiers::NONE)],
+            );
+        }
+        click(&mut app, &ctx, cell);
+        assert_eq!(app.cursor, pt(11, 12));
+        let text = &app.sheet().cell(pt(0, 0)).unwrap().text;
+        if ime {
+            assert_eq!(text, "拠点東京");
+        } else {
+            assert_eq!(text.len(), 32767);
+        }
+    }
+}
+
+#[test]
+fn hiding_drawings_commits_the_selected_wires_properties() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.prefs.mode = Mode::Logical;
+    app.connect(
+        Endpoint::free(3, 3),
+        Endpoint::free(13, 3),
+        PathMode::Orthogonal,
+    );
+    let pos = label_position(&mut app, &ctx, "VLAN ID", |p| p.x > 1100.);
+    click(&mut app, &ctx, pos + vec2(67., 0.));
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("123".into())]);
+    click_label(&mut app, &ctx, "図形 0   配線 1", |p| p.y > 820.);
+    assert!(app.view.hide_drawings);
+    assert_eq!(app.sheet().links[0].attrs["vlan"], "123");
+}
+
+#[test]
+fn sheet_context_menu_never_copies_a_stale_cell_or_drops_a_draft() {
+    use eg::{Event::Ime, ImeEvent::*};
+    for ime in [false, true] {
+        let mut app = App::default();
+        let ctx = Context::default();
+        if ime {
+            enter_property_text(&mut app, &ctx, "本社");
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Ime(Enabled), Ime(Preedit("かいせん".into()))],
+            );
+        } else {
+            enter_property_text(&mut app, &ctx, &"x".repeat(32768));
+        }
+        let duplicate = |app: &mut App| {
+            let pos = label_position(app, &ctx, "Sheet1", |p| p.y > 790.);
+            for pressed in [true, false] {
+                draw_ui(
+                    app,
+                    &ctx,
+                    vec![
+                        eg::Event::PointerMoved(pos),
+                        eg::Event::PointerButton {
+                            pos,
+                            button: eg::PointerButton::Secondary,
+                            pressed,
+                            modifiers: Default::default(),
+                        },
+                    ],
+                );
+            }
+            click_label(app, &ctx, "複製", |p| p.y > 630.);
+        };
+        duplicate(&mut app);
+        assert_eq!(app.edit().doc().sheets.len(), 1);
+        assert!(ctx.wants_keyboard_input());
+        let value = if ime {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Ime(Commit("回線".into())), Ime(Disabled)],
+            );
+            "本社回線".to_string()
+        } else {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![pressed(eg::Key::Backspace, eg::Modifiers::NONE)],
+            );
+            "x".repeat(32767)
+        };
+        duplicate(&mut app);
+        assert_eq!(app.edit().doc().sheets.len(), 2);
+        for sheet in &app.edit().doc().sheets {
+            assert_eq!(sheet.cell(pt(0, 0)).unwrap().text, value);
+        }
+    }
 }
 
 #[test]
@@ -1105,7 +1663,7 @@ fn selected_wire_highlight_does_not_cross_over_text() {
 }
 #[test]
 fn quit_shortcuts_confirm_focused_changes_and_save_preferences_on_clean_exit() {
-    for key in [eg::Key::Q, eg::Key::W] {
+    for key in [eg::Key::Q, eg::Key::W, eg::Key::F4] {
         let mut app = App::default();
         let dir = tempdir().unwrap();
         (app.local, app.prefs) = Local::init(dir.path().to_owned()).unwrap();
@@ -1332,7 +1890,7 @@ fn annotation_lines_do_not_capture_wires_through_their_bounding_box() {
 #[test]
 fn hiding_a_current_preset_does_not_apply_it_to_new_objects() {
     let mut app = App::default();
-    let id = app.edit().doc().presets[1].id;
+    let id = net_fixture::register(&mut app.ws.editor, "業務系");
     app.lib.style = Some(id);
     app.place(Tool::Draw(Kind::Segment), pt(1, 1), None);
     assert_eq!(app.sheet().shapes[0].preset, Some(id));
@@ -1344,3 +1902,7 @@ fn hiding_a_current_preset_does_not_apply_it_to_new_objects() {
     assert_eq!(app.sheet().shapes[1].preset, None);
     assert_eq!(app.sheet().shapes[0].preset, Some(id));
 }
+mod catalog_ui;
+mod shortcuts;
+
+mod visual;

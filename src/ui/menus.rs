@@ -8,6 +8,7 @@ pub(super) const BORDERS: &[(Border, &str)] = &[
     (Border::Bottom, "下罫線"),
     (Border::Left, "左罫線"),
     (Border::Right, "右罫線"),
+    (Border::ClearOutline, "外枠を解除"),
     (Border::None, "罫線なし"),
 ];
 pub(super) const ARRANGE: &[(Layout, &str)] = &[
@@ -72,7 +73,41 @@ pub(super) fn colors(ui: &mut Ui, base: &str, transparent: bool) -> Option<Strin
     choice
 }
 impl App {
-    pub fn paint_button(&mut self, ui: &mut Ui, n: u8) {
+    fn can_format_text(&self, id: Id) -> bool {
+        self.sheet()
+            .shape(id)
+            .is_ok_and(|s| !s.is_lan_line() && !matches!(s.kind, Kind::Line | Kind::Arrow))
+    }
+    pub(super) fn font_enabled(&self) -> bool {
+        self.tool == Tool::Select
+            && self
+                .selection
+                .ids()
+                .iter()
+                .all(|&id| self.can_format_text(id))
+    }
+    pub fn stroke_only(&self) -> bool {
+        let ids = self.selection.ids();
+        !ids.is_empty() && ids.iter().all(|&id| !self.can_format_text(id))
+    }
+    pub(super) fn frame_selected(&self) -> bool {
+        !self.selection.ids().is_empty()
+            && self
+                .selection
+                .ids()
+                .iter()
+                .all(|id| self.sheet().shape(*id).is_ok_and(|s| s.kind == Kind::Trunk))
+    }
+    pub fn paint_buttons(&mut self, ui: &mut Ui) {
+        self.paint_button(ui, 0);
+        if !self.stroke_only() && !self.frame_selected() {
+            self.paint_button(ui, 1);
+        }
+        if self.selection.range().is_none() {
+            self.paint_button(ui, 2);
+        }
+    }
+    fn paint_button(&mut self, ui: &mut Ui, n: u8) {
         let style = self.current_style();
         let (mark, name, base) = match n {
             0 => (
@@ -111,17 +146,89 @@ impl App {
             }
         });
     }
-    pub fn border_menu(&mut self, ui: &mut Ui) {
+    pub(super) fn border_popup(&mut self, button: &eg::Response) {
+        eg::Popup::menu(button)
+            .close_behavior(eg::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| self.border_menu(ui));
+    }
+    fn border_menu(&mut self, ui: &mut Ui) {
+        ui.set_width(212.);
         for &(mode, label) in BORDERS {
-            if menu(ui, label, "") {
+            if matches!(mode, Border::Top | Border::ClearOutline) {
+                ui.separator();
+            }
+            if icon_menu(
+                ui,
+                Mark::Border(mode),
+                label,
+                match mode {
+                    Border::Outline => "Ctrl+Shift+&",
+                    Border::ClearOutline => "Ctrl+Shift+_",
+                    _ => "",
+                },
+            ) {
                 self.repeat(Repeatable::Border(mode));
             }
         }
+        ui.separator();
+        let style = self.current_style();
+        let color = style
+            .stroke
+            .as_deref()
+            .filter(|c| *c != "none")
+            .unwrap_or(render::BORDER);
+        ui.horizontal(|ui| {
+            ui.label(subtle("罫線の色"));
+            if ui
+                .selectable_label(color == render::BORDER, "自動")
+                .clicked()
+            {
+                self.format(Style {
+                    stroke: Some(render::BORDER.into()),
+                    ..Default::default()
+                });
+            }
+        });
+        if let Some(stroke) = colors(ui, color, false) {
+            self.format(Style {
+                stroke: Some(stroke),
+                ..Default::default()
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.;
+            for (title, width, dashed) in
+                [("細線", 1, false), ("太線", 2, false), ("破線", 1, true)]
+            {
+                let on = style.dashed.unwrap_or(false) == dashed
+                    && (dashed || style.width.unwrap_or(1).min(2) == width);
+                if ui
+                    .add_sized([67., 26.], eg::Button::selectable(on, title))
+                    .clicked()
+                {
+                    self.format(Style {
+                        width: Some(width),
+                        dashed: Some(dashed),
+                        ..Default::default()
+                    });
+                }
+            }
+        });
     }
     pub fn arrange_menu(&mut self, ui: &mut Ui) {
+        let count = self
+            .sheet()
+            .alignment_targets(self.selection.ids())
+            .map_or(0, |items| items.len());
         for &(op, name) in ARRANGE {
-            if op == Layout::Front {
-                ui.separator();
+            match op {
+                Layout::Front if count > 0 => {
+                    ui.separator();
+                }
+                Layout::Front | Layout::Forward | Layout::Backward | Layout::Back => {}
+                Layout::DistributeX | Layout::DistributeY if count < 3 => continue,
+                _ if count < 2 => continue,
+                _ => {}
             }
             if menu(ui, name, "") {
                 self.repeat(Repeatable::Arrange(op));
@@ -143,8 +250,80 @@ impl App {
                 .doc()
                 .append_legend(&mut entries, self.sheet(), filter);
         }
-        self.modal(Dialog::Legend(id, entries, horizontal));
+        let current = entries.len();
+        if id.is_some() || selected {
+            self.edit()
+                .doc()
+                .append_legend(&mut entries, self.sheet(), &[]);
+        }
+        let mut draft = LegendDraft::new(id, entries, horizontal);
+        for row in &mut draft.rows[current..] {
+            row.included = false;
+        }
+        self.modal(Dialog::Legend(draft));
     }
+    pub(super) fn can_frame_links(&self, ids: &[Id]) -> bool {
+        ids.len() >= 2
+            && ids.iter().all(|id| {
+                self.sheet().link(*id).is_ok_and(|l| {
+                    l.relation == Relation::Network
+                        && !properties::links::rough_flow(self.prefs.mode, l)
+                })
+            })
+    }
+
+    // Only use the selected paths to suggest an initial rectangle. There is
+    // no maximum gap or membership test, and no IDs are copied into the frame.
+    fn frame_span(&self, vertical: bool) -> Option<(i32, Rect)> {
+        let axes = |p: Point| if vertical { (p.x, p.y) } else { (p.y, p.x) };
+        let (across, along) = if vertical { (COLS, ROWS) } else { (ROWS, COLS) };
+        let (mut left, mut right, mut top, mut bottom) = (across, 0, 0, along);
+        for &id in self.selection.ids() {
+            let route = &self.sheet().link(id).ok()?.route;
+            let (lane, start, end) = route
+                .points
+                .windows(2)
+                .filter_map(|pair| {
+                    let (x, a) = axes(pair[0]);
+                    let (y, b) = axes(pair[1]);
+                    (x == y && a != b).then_some((x, a.min(b), a.max(b)))
+                })
+                .max_by_key(|(_, start, end)| end - start)?;
+            left = left.min(lane);
+            right = right.max(lane);
+            top = top.max(start);
+            bottom = bottom.min(end);
+        }
+        if bottom <= top || left == right {
+            return None;
+        }
+        let h = (bottom - top).min(2);
+        let y = (top + bottom - h) / 2;
+        let x = (left - 1).max(0);
+        let w = (right + 1).min(across) - x;
+        Some((
+            bottom - top,
+            if vertical {
+                rect(x, y, w, h)
+            } else {
+                rect(y, x, h, w)
+            },
+        ))
+    }
+    pub(super) fn add_trunk_frame(&mut self) {
+        let tool = Tool::Draw(Kind::Trunk);
+        if let Some((_, area)) = [true, false]
+            .into_iter()
+            .filter_map(|axis| self.frame_span(axis))
+            .max_by_key(|p| p.0)
+        {
+            self.place(tool, area.origin(), Some(area.end()));
+        } else {
+            self.select_drawing_tool(tool);
+            self.notify("トランク枠を描く範囲をドラッグしてください");
+        }
+    }
+
     pub fn bundle(&mut self, kind: Kind) {
         let members = self
             .selection
@@ -153,17 +332,11 @@ impl App {
             .copied()
             .filter(|id| self.sheet().link(*id).is_ok())
             .collect();
-        let count = self
-            .sheet()
-            .shapes
-            .iter()
-            .filter(|s| s.kind == kind)
-            .count();
-        self.modal(Dialog::Bundle(
-            kind,
-            members,
-            format!("{} {}", actions::kind_name(kind), count + 1),
-        ));
+        let name = (1..)
+            .map(|n| format!("{} {n}", actions::kind_name(kind)))
+            .find(|name| !self.sheet().shapes.iter().any(|s| s.name == *name))
+            .unwrap();
+        self.modal(Dialog::Bundle(kind, members, name));
     }
     pub fn context_menu(&mut self, ui: &mut Ui) {
         ui.set_min_width(185.);
@@ -181,11 +354,23 @@ impl App {
         if menu(ui, "貼り付け", "Ctrl+V") {
             self.request_clipboard(ui.ctx(), false);
         }
-        if menu(ui, "形式を選択して貼り付け…", "") {
-            self.modal(Dialog::Paste);
+        if is_cells && menu(ui, "文字のみ貼り付け", "Ctrl+Shift+V") {
+            self.request_clipboard(ui.ctx(), true);
+        }
+        if menu(ui, "形式を選択して貼り付け…", "Ctrl+Alt+V") {
+            self.modal(Dialog::Paste(PasteKind::All));
         }
         ui.separator();
         if is_cells {
+            if menu(ui, "下方向へコピー", "Ctrl+D") {
+                self.repeat(Repeatable::Fill(Axis::Row));
+            }
+            if menu(ui, "右方向へコピー", "Ctrl+R") {
+                self.repeat(Repeatable::Fill(Axis::Column));
+            }
+            if menu(ui, "ジャンプ…", "Ctrl+G") {
+                self.modal(Dialog::Goto(String::new()));
+            }
             let axis = self.header.unwrap_or(Axis::Row);
             let row = axis == Axis::Row;
             if menu(
@@ -221,22 +406,38 @@ impl App {
             if menu(ui, "結合 / 解除", "") {
                 self.merge();
             }
-            ui.menu_button("罫線", |ui| self.border_menu(ui));
+            use eg::containers::menu::{MenuConfig, SubMenuButton};
+            SubMenuButton::new("罫線")
+                .config(
+                    MenuConfig::default()
+                        .close_behavior(eg::PopupCloseBehavior::CloseOnClickOutside),
+                )
+                .ui(ui, |ui| self.border_menu(ui));
         } else {
             if let Some(id) = self.single() {
                 let kind = self.sheet().shape(id).ok().map(|s| s.kind);
-                if kind == Some(Kind::Device) && menu(ui, "ポートを追加…", "") {
+                if self
+                    .sheet()
+                    .shape(id)
+                    .is_ok_and(|s| self.catalog.offers_ports(s))
+                    && menu(ui, "ポートを追加…", "")
+                {
                     self.modal(Dialog::Ports(id, vec![PortRow::default()]));
                 }
                 if kind == Some(Kind::Legend) && menu(ui, "凡例を編集…", "") {
                     self.legend_dialog(Some(id), false);
                 }
-                if self.sheet().link(id).is_ok() {
-                    if menu(ui, "トランク設定…", "") {
-                        self.modal(Dialog::Trunk(
-                            id,
-                            self.sheet().link(id).unwrap().trunk.clone(),
-                        ));
+                if let Ok(link) = self.sheet().link(id).cloned() {
+                    let attrs = self.edit().doc().attributes(link.preset, &link.attrs);
+                    if !properties::links::rough_flow(self.prefs.mode, &link)
+                        && properties::links::trunk_shortcut(&link, &attrs)
+                        && menu(ui, "トランクを設定…", "")
+                    {
+                        self.modal(Dialog::Trunk(id, link.trunk.clone(), link.show_trunk_vlans));
+                    }
+                    if link.relation != Relation::Storage && menu(ui, "ストレージ利用に変更", "")
+                    {
+                        properties::forms::AfterEdit::Relation(id, Relation::Storage).queue(ui);
                     }
                     for (mode, name) in [
                         (PathMode::Orthogonal, "自動配線に戻す"),
@@ -252,11 +453,16 @@ impl App {
                     }
                 }
             }
-            if ids
-                .iter()
-                .filter(|id| self.sheet().link(**id).is_ok())
-                .count()
-                >= 2
+            if self.can_frame_links(&ids) {
+                if menu(ui, "トランク枠を追加", "") {
+                    self.add_trunk_frame();
+                }
+            } else if ids.len() >= 2
+                && ids.iter().all(|id| {
+                    self.sheet()
+                        .link(*id)
+                        .is_ok_and(|l| l.relation == Relation::Physical)
+                })
             {
                 if menu(ui, "LAG を作成…", "") {
                     self.bundle(Kind::Lag);
@@ -280,6 +486,13 @@ impl App {
                     }
                 }
             });
+            if ids
+                .iter()
+                .any(|id| self.sheet().shape(*id).is_ok_and(|s| !s.kind.is_bundle()))
+                && menu(ui, "マイ部品に保存", "")
+            {
+                self.register_selection();
+            }
             ui.menu_button("配置・重なり順", |ui| self.arrange_menu(ui));
             if ids.len() > 1 {
                 if menu(ui, "グループ化", "Ctrl+G") {
@@ -289,43 +502,32 @@ impl App {
                     self.exec(Command::Ungroup { ids: ids.clone() });
                 }
             }
-            let locked = ids.iter().any(|id| self.sheet().locked(*id));
-            if menu(
-                ui,
-                if locked {
-                    "ロックを解除"
-                } else {
-                    "ロック"
-                },
-                "",
-            ) {
-                self.exec(Command::SetLocked {
-                    ids,
-                    value: !locked,
-                });
-            }
         }
-        ui.menu_button("文字の書式", |ui| {
-            for (k, v) in [
-                (eg::Key::B, "太字"),
-                (eg::Key::I, "斜体"),
-                (eg::Key::U, "下線"),
-            ] {
-                if menu(ui, v, "") {
-                    self.font_toggle(k);
-                }
+        if self.stroke_only() {
+            if menu(ui, "線の書式…", "Ctrl+1") {
+                self.open_inspector();
+                self.show_format = true;
             }
-            ui.horizontal(|ui| {
-                for n in 0..3 {
-                    self.paint_button(ui, n);
+        } else {
+            ui.menu_button("文字の書式", |ui| {
+                for (k, v) in [
+                    (eg::Key::B, "太字"),
+                    (eg::Key::I, "斜体"),
+                    (eg::Key::U, "下線"),
+                ] {
+                    if menu(ui, v, "") {
+                        self.font_toggle(k);
+                    }
                 }
+                ui.horizontal(|ui| self.paint_buttons(ui));
             });
-        });
-        if menu(ui, "プロパティ", "Ctrl+1") {
-            self.prefs.right = true;
         }
-        if menu(ui, "繰り返し展開…", "") {
-            self.modal(Dialog::Repeat(Axis::Row, 1, 1, false));
+        if menu(
+            ui,
+            "プロパティ",
+            if self.stroke_only() { "" } else { "Ctrl+1" },
+        ) {
+            self.open_inspector();
         }
         ui.separator();
         if menu(

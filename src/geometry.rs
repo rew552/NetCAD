@@ -36,6 +36,22 @@ pub fn text_width(s: &str, size: u8) -> f32 {
 pub fn columns(s: &str, size: u8) -> i32 {
     ((text_width(s, size) + 18.) / PITCH).ceil() as i32
 }
+/// Convert decimal digits only. In particular, preserve interface prefixes,
+/// leading zeroes, separators, Japanese names and all other user text.
+pub fn halfwidth_digits(value: &str) -> std::borrow::Cow<'_, str> {
+    if !value.contains(|c| matches!(c, '０'..='９')) {
+        return value.into();
+    }
+    value
+        .chars()
+        .map(|c| match c {
+            '０'..='９' => char::from(b'0' + (c as u32 - '０' as u32) as u8),
+            _ => c,
+        })
+        .collect::<String>()
+        .into()
+}
+
 pub fn port_series(prefix: &str, start: &str, count: u16) -> Result<Vec<String>> {
     ensure!(
         (1..=MAX_PORTS).contains(&(count as usize)),
@@ -47,6 +63,8 @@ pub fn port_series(prefix: &str, start: &str, count: u16) -> Result<Vec<String>>
     );
     crate::validation::text(prefix, 128)?;
     crate::validation::text(start, 128)?;
+    let prefix = halfwidth_digits(prefix);
+    let start = halfwidth_digits(start);
     let head = start.trim_end_matches(|c: char| c.is_ascii_digit());
     let tail = &start[head.len()..];
     if count == 1 && tail.is_empty() {
@@ -76,16 +94,56 @@ impl Shape {
             .or_else(|| preset.and_then(|p| p.style.size))
             .unwrap_or(fallback)
     }
+    /// The network label is derived at display time, including for connection
+    /// menus where a segment with no custom title still needs a name.
+    pub fn segment_label(&self, preset: Option<&Preset>) -> String {
+        let mut parts = palette::network_parts(preset, &self.attrs);
+        if parts.is_empty() && self.name.is_empty() {
+            if let Some(subnet) = palette::network_value(preset, &self.attrs, "subnet")
+                .filter(|s| !s.trim().is_empty())
+            {
+                return subnet.to_owned();
+            }
+            if self.attrs.contains_key("vlan") || self.attrs.contains_key("network") {
+                return "VLAN 未指定".into();
+            }
+            if let Some(p) = preset.filter(|p| p.category == Category::Network) {
+                return p.name.clone();
+            }
+        }
+        if !self.name.is_empty() && !parts.contains(&self.name) && parts.join("  ") != self.name {
+            parts.insert(0, self.name.clone());
+        }
+        parts.join("  ")
+    }
     pub fn central_label(&self, preset: Option<&Preset>) -> String {
         let mut label = self.name.clone();
         if self.show_details {
-            for key in ["role", "model", "network", "vlan", "subnet", "notes"] {
+            // System names belong in the inventory and legend. On the
+            // drawing keep only explicit titles and address information.
+            for key in [
+                "role", "model", "vlan", "subnet", "ip", "protocol", "path", "policy", "lun",
+                "notes",
+            ] {
                 if let Some(s) = self
                     .attrs
                     .get(key)
                     .or_else(|| preset.and_then(|p| p.attrs.get(key)))
                     .filter(|s| !s.is_empty())
                 {
+                    if self.kind == Kind::Segment
+                        && (self.name == *s || key == "vlan" && self.name == format!("VLAN {s}"))
+                    {
+                        continue;
+                    }
+                    if self.logical_role == Some(LogicalRole::Interface)
+                        && key == "vlan"
+                        && !label.is_empty()
+                    {
+                        label.push(' ');
+                        label.push_str(s);
+                        continue;
+                    }
                     if !label.is_empty() {
                         if self.kind == Kind::Segment {
                             label.push_str("  ");
@@ -95,6 +153,8 @@ impl Shape {
                     }
                     if key == "vlan" {
                         label.push_str("VLAN ");
+                    } else if key == "lun" && s.bytes().all(|c| c.is_ascii_digit()) {
+                        label.push_str("LUN ID ");
                     }
                     label.push_str(s);
                 }
@@ -160,14 +220,24 @@ impl Shape {
                 } else {
                     0
                 };
-                let center_width = 6.max(label_width + icon);
+                // A title and two ports fit in four cells. Keep room for
+                // side ports, an icon or the heading of an enclosure.
+                let base = if !self.container && icon == 0 && n[2] == 0 && n[3] == 0 {
+                    4
+                } else {
+                    6
+                };
+                let center_width = base.max(label_width + icon);
                 pt(
                     (n[0].max(n[1]) * 2).max(l + r + center_width),
-                    t + b + (n[2].max(n[3]) * 2).max(2.max(label_height)),
+                    t + b
+                        + (n[2].max(n[3]) * 2)
+                            .max(2.max(label_height))
+                            .max(self.heading_rows()),
                 )
             }
             Kind::Text => pt(label_width.max(1), label_height.max(1)),
-            Kind::Segment if self.show_details && !label.is_empty() => {
+            Kind::Segment if !self.thin && self.show_details && !label.is_empty() => {
                 let across = ((label.lines().count().max(1) as f32 * size as f32 * 1.4 + 4.)
                     / PITCH)
                     .ceil() as i32;
@@ -202,6 +272,7 @@ impl Shape {
         self.bounds = bounds;
     }
     pub fn fit(&mut self, preset: Option<&Preset>) {
+        self.title_rows = self.preset_rows(preset);
         if self.kind == Kind::Device {
             let required = self.required_depths(preset);
             for (d, req) in self.depths.iter_mut().zip(required) {
@@ -211,6 +282,56 @@ impl Shape {
         let min = self.min_size(preset);
         self.bounds.w = self.bounds.w.max(min.x);
         self.bounds.h = self.bounds.h.max(min.y);
+    }
+    /// For a named target (no pointer position), face the other end.
+    /// Picking the nearest infinite edge would use a side even for a
+    /// device directly above or below this one.
+    pub fn anchor_towards(&self, p: Point) -> Endpoint {
+        let r = self.bounds;
+        if self.kind == Kind::Segment || r.covers(p) {
+            return self.anchor_at(p);
+        }
+        let dx = p.x.abs_diff(p.x.clamp(r.x, r.right()));
+        let dy = p.y.abs_diff(p.y.clamp(r.y, r.bottom()));
+        let side = if dx > dy {
+            if p.x < r.x { Side::Left } else { Side::Right }
+        } else if p.y < r.y {
+            Side::Top
+        } else {
+            Side::Bottom
+        };
+        Endpoint::Anchor {
+            shape: self.id,
+            side,
+            offset: side.length(r) / 2,
+        }
+    }
+    /// Resolve an exact grid intersection on the outline without projecting
+    /// an unrelated free endpoint onto the closest device.
+    pub fn edge_target(&self, p: Point) -> Option<Endpoint> {
+        let r = self.bounds;
+        if !self.kind.connectable()
+            || !r.covers(p)
+            || (p.x != r.x && p.x != r.right() && p.y != r.y && p.y != r.bottom())
+        {
+            return None;
+        }
+        if !self.ports.is_empty()
+            && let Some(slot) = self.port_layout().into_iter().find(|slot| slot.point == p)
+        {
+            return Some(Endpoint::Port {
+                shape: self.id,
+                port: slot.id,
+            });
+        }
+        let target = self.anchor_at(p);
+        // A thin segment accepts connections only on its actual line.
+        if let Endpoint::Anchor { side, offset, .. } = target
+            && side.point(r, offset) == p
+        {
+            return Some(target);
+        }
+        None
     }
     pub fn anchor_at(&self, p: Point) -> Endpoint {
         let r = self.bounds;
@@ -269,8 +390,52 @@ impl Shape {
     }
 }
 impl Sheet {
+    /// The cell extent of a sheet selection, including standalone wire runs.
+    pub fn used_area(&self) -> Option<Rect> {
+        self.used_cells()
+            .into_iter()
+            .chain(self.drawing_bounds(|_| true))
+            .reduce(Rect::union)
+    }
+
+    /// Measure whole drawings and clipboard selections alike. Cable vertices
+    /// are intersections, so a port on the right edge adds no extra cell.
+    pub(crate) fn drawing_bounds(&self, include: impl Fn(Id) -> bool) -> Option<Rect> {
+        let routes = self
+            .links
+            .iter()
+            .filter(|l| include(l.id))
+            .map(|l| &l.route)
+            .chain(
+                self.breakouts
+                    .iter()
+                    .filter(|b| include(b.id))
+                    .flat_map(Breakout::ends)
+                    .map(|l| &l.route),
+            );
+        let bounds = self
+            .shapes
+            .iter()
+            .filter(|s| include(s.id))
+            .map(|s| s.bounds)
+            .chain(routes.flat_map(|r| r.points.iter().map(|p| rect(p.x, p.y, 0, 0))))
+            .reduce(Rect::union)?;
+        // A selection consisting of a single line still occupies a cell,
+        // even on the last grid intersection.
+        Some(rect(
+            bounds.x.min(COLS - 1),
+            bounds.y.min(ROWS - 1),
+            bounds.w.max(1),
+            bounds.h.max(1),
+        ))
+    }
+
     pub fn resolve(&self, e: &Endpoint) -> Result<(Point, Option<Side>)> {
         match e {
+            Endpoint::Tap { link, position } => {
+                let (x, y) = self.link(*link)?.tap_xy(*position)?;
+                Ok((pt(x.round() as i32, y.round() as i32), None))
+            }
             Endpoint::Free { at } => {
                 ensure!(at.inside(), "端点が範囲外です");
                 Ok((*at, None))

@@ -4,7 +4,10 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 12;
+const CAMPUS: usize = 136;
+const COMPOSITE: usize = CAMPUS + 1;
+const CAMPUS_EDIT: usize = COMPOSITE + 1;
+const LABELED: usize = CAMPUS_EDIT + 1;
 const WARMUP: u32 = 30;
 const FRAMES: u32 = 120;
 pub(super) struct Capture {
@@ -14,6 +17,7 @@ pub(super) struct Capture {
     step: usize,
     start: Instant,
     last: Instant,
+    pointer: Option<Pos2>,
     gaps: Vec<f64>,
     work: Vec<f64>,
 }
@@ -27,13 +31,334 @@ impl Capture {
             step: 0,
             start,
             last: start,
+            pointer: None,
             gaps: vec![],
             work: vec![],
         }
     }
-    fn campus(&mut self) {
+    fn mixed_labels(&mut self, z: f32) {
+        self.app = App::default();
+        self.app.prefs.mode = Mode::Physical;
+        for (i, name) in [
+            "ポート 12",
+            "VLAN 100 業務",
+            "10 GbE",
+            "vmnic0",
+            "IOM B",
+            "漢字Ａ1",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = 2 + (i % 3) as i32 * 12;
+            let y = 1 + (i / 3) as i32 * 12;
+            let mut s = Shape::new(Kind::Device, name, rect(x, y + 1, 10, 7));
+            s.style.bold = Some(i % 2 == 0);
+            s.ports.push(Port {
+                id: Id::new_v4(),
+                name: name.into(),
+                side: Side::Top,
+                row: 1,
+                ..Default::default()
+            });
+            self.app
+                .ws
+                .editor
+                .apply(&[
+                    Command::AddShape { shape: s },
+                    Command::SetCell {
+                        at: pt(x, y),
+                        text: name.into(),
+                    },
+                ])
+                .unwrap();
+        }
+        self.app.prefs.zoom = z;
+        self.app.objects(vec![self.app.sheet().shapes[0].id], None);
+    }
+    fn management_networks(&mut self) {
+        let app = &mut self.app;
+        *app = App::default();
+        app.prefs.mode = Mode::Logical;
+        let id = Id::new_v4();
+        assert!(app.exec(Command::AddPreset {
+            preset: Preset {
+                id,
+                name: "管理系".into(),
+                category: Category::Network,
+                style: Style {
+                    dashed: Some(false),
+                    ..render::stroke("#16803D", 2)
+                },
+                ..Default::default()
+            }
+        }));
+        app.start_connection(id);
+        let device = |app: &mut App, name: &str, icon: &str, x, y, side, offset| {
+            let mut shape = Shape::new(Kind::Device, name, rect(x, y, 9, 4));
+            shape.icon = icon.into();
+            let shape_id = shape.id;
+            assert!(app.exec(Command::AddShape { shape }));
+            Endpoint::Anchor {
+                shape: shape_id,
+                side,
+                offset,
+            }
+        };
+        for (index, (vlan, suffix, y)) in
+            [("100", "A", 5), ("200", "B", 19)].into_iter().enumerate()
+        {
+            app.lib.wire.fields.insert("vlan".into(), vlan.into());
+            app.lib.wire.fields.insert(
+                "subnet".into(),
+                if index == 0 {
+                    "198.51.100.0/24"
+                } else {
+                    "203.0.113.0/24"
+                }
+                .into(),
+            );
+            let left = device(
+                app,
+                &format!("管理 SW-{suffix}"),
+                "switch",
+                2,
+                y - 2,
+                Side::Right,
+                2,
+            );
+            let right = device(
+                app,
+                &format!("運用端末 {suffix}"),
+                "pc",
+                23,
+                y - 2,
+                Side::Left,
+                2,
+            );
+            app.connect(left, right, PathMode::Orthogonal);
+            let mut link = app.sheet().links.last().unwrap().clone();
+            link.attrs.insert("start_ip".into(), ".254".into());
+            link.attrs.insert("end_ip".into(), ".11".into());
+            assert!(app.exec(Command::UpdateLink { link }));
+            if index == 0 {
+                let monitor = device(app, "監視サーバー", "server", 11, 10, Side::Top, 4);
+                let tap = app.sheet().links[0].tap_at(pt(15, y)).unwrap();
+                app.connect(tap, monitor, PathMode::Orthogonal);
+            }
+        }
+        assert_eq!(app.sheet().links.len(), 3);
+        app.view.fit = true;
+    }
+
+    /// One vertical trunk with ten nonconsecutive VLAN IDs. Only two
+    /// networks have their gateway on the local L3 switch.
+    fn trunk_example(&mut self) {
+        let app = &mut self.app;
+        *app = App::default();
+        app.prefs.mode = Mode::Logical;
+        let all = app.catalog.all.clone();
+        let part = |name| all.parts.iter().find(|p| p.name() == name).unwrap().id();
+        let mut networks = vec![];
+        for (i, vlan) in [10, 20, 30, 50, 100, 200, 120, 300, 310, 910]
+            .into_iter()
+            .enumerate()
+        {
+            let id = Id::new_v4();
+            let mut attrs = Attributes::from([("vlan".into(), vlan.to_string())]);
+            let (name, ink) = match vlan {
+                100 => ("業務端末".into(), "#166DB9"),
+                200 => ("業務サーバー".into(), "#007968"),
+                _ => (format!("VLAN {vlan}"), "#486A89"),
+            };
+            if vlan == 100 || vlan == 200 {
+                attrs.insert("network".into(), name.clone());
+                attrs.insert("subnet".into(), format!("10.{vlan}.0.0/24"));
+            }
+            assert!(app.exec(Command::AddPreset {
+                preset: Preset {
+                    id,
+                    name,
+                    attrs,
+                    category: Category::Network,
+                    style: Style {
+                        dashed: Some(i == 5),
+                        ..render::stroke(ink, 2)
+                    },
+                    ..Default::default()
+                }
+            }));
+            networks.push(id);
+        }
+        app.place_part(part("L2 スイッチ"), pt(6, 2), None);
+        let upper = app.single().unwrap();
+        app.place_part(part("L3 スイッチ"), pt(6, 10), None);
+        let lower = app.single().unwrap();
+        app.place_part(part("VRF"), pt(0, 0), Some(lower));
+        let vrf = app.single().unwrap();
+        assert!(app.set_text("VRF 業務".into()));
+        for (i, vlan) in [(4, "100"), (5, "200")] {
+            app.place_part(part("VLAN インターフェース"), pt(0, 0), Some(vrf));
+            let mut shape = app.sheet().shape(app.single().unwrap()).unwrap().clone();
+            shape.attrs.insert("vlan".into(), vlan.into());
+            shape.attrs.insert("ip".into(), ".254".into());
+            shape
+                .style
+                .stroke
+                .clone_from(&app.edit().doc().preset(networks[i]).unwrap().style.stroke);
+            assert!(app.exec(Command::UpdateShape { shape }));
+        }
+        let svi = app.single().unwrap();
+        let mut link = Link::new(
+            Endpoint::Anchor {
+                shape: upper,
+                side: Side::Bottom,
+                offset: 7,
+            },
+            Endpoint::Anchor {
+                shape: lower,
+                side: Side::Top,
+                offset: 7,
+            },
+        );
+        link.relation = Relation::Network;
+        let id = link.id;
+        if self.step < 123 {
+            link.trunk.clone_from(&networks);
+            link.style = Style {
+                dashed: Some(false),
+                ..render::stroke("#196BAB", 2)
+            };
+            link.show_trunk_vlans = self.step == 122;
+            assert!(app.exec(Command::AddLink { link }));
+            app.objects(
+                vec![match self.step {
+                    115 => vrf,
+                    116 => svi,
+                    _ => id,
+                }],
+                None,
+            );
+        } else {
+            // Reproduce the two independent SVIs five cells apart, including
+            // their parent VRF and the path through the two nested containers.
+            assert!(app.batch(vec![
+                Command::Delete {
+                    ids: vec![upper],
+                    confirm: true
+                },
+                Command::Move {
+                    ids: vec![lower],
+                    delta: pt(0, -8)
+                }
+            ]));
+            let outgoing: Vec<_> = app.sheet().children(vrf).cloned().collect();
+            let mut lanes = vec![];
+            let y = app.sheet().shape(lower).unwrap().bounds.bottom() + 6;
+            for (mut s, net) in outgoing.into_iter().zip([networks[4], networks[5]]) {
+                let x = s.bounds.center().x;
+                let start = s.anchor_at(pt(x, s.bounds.bottom()));
+                s.id = Id::new_v4();
+                s.parent = None;
+                s.attrs.insert("ip".into(), ".253".into());
+                s.bounds.y = y;
+                let mut lane = Link::new(start, s.anchor_at(pt(x, y)));
+                lane.relation = Relation::Network;
+                lane.preset = Some(net);
+                lanes.push(lane.id);
+                assert!(app.batch(vec![
+                    Command::AddShape { shape: s },
+                    Command::AddLink { link: lane }
+                ]));
+            }
+            app.objects(lanes.clone(), None);
+            if self.step != 127 {
+                app.add_trunk_frame();
+                let frame = app.single().unwrap();
+                assert_eq!(app.sheet().shape(frame).unwrap().kind, Kind::Trunk);
+                if self.step == 123 {
+                    let host = render::Frame::from(app.sheet().shape(lower).unwrap().bounds);
+                    let labels = app.scene();
+                    let tags = labels
+                        .items
+                        .iter()
+                        .flat_map(|i| &i.parts)
+                        .filter(|p| p.name == "配線ラベル")
+                        .collect::<Vec<_>>();
+                    assert_eq!(tags.len(), 2);
+                    assert!(
+                        tags.iter().all(|tag| tag.frame.y > host.bottom()),
+                        "labels must fit below the chassis"
+                    );
+                }
+                if self.step == 124 {
+                    app.objects(vec![lanes[0]], None);
+                } else if self.step == 125 {
+                    app.move_selection(pt(0, 2));
+                } else if self.step == 126 {
+                    app.cell(pt(1, 1), false);
+                } else if matches!(self.step, 134 | 135) {
+                    app.objects(vec![lower], None);
+                    app.modal(Dialog::Ports(
+                        lower,
+                        vec![PortRow {
+                            side: if self.step == 134 {
+                                Side::Bottom
+                            } else {
+                                Side::Right
+                            },
+                            prefix: "25GE".into(),
+                            start: "1/0/08".into(),
+                            ..Default::default()
+                        }],
+                    ));
+                }
+            }
+        }
+        assert!(
+            app.sheet().links.iter().all(|l| !l.route.unresolved),
+            "step {}: {:?}",
+            self.step,
+            app.sheet().links
+        );
+        app.prefs.zoom = 1.25;
+        app.view.jump = None;
+        app.open_inspector();
+        if let Some(file) = match self.step {
+            114 => Some("trunk.ncad"),
+            122 => Some("trunk-detail.ncad"),
+            123 => Some("trunk-logical.ncad"),
+            125 => Some("trunk-moved.ncad"),
+            127 => Some("trunk-before.ncad"),
+            _ => None,
+        } {
+            std::fs::write(
+                self.dir.join(file),
+                storage::encode(app.edit().doc()).unwrap(),
+            )
+            .unwrap();
+        } else if self.step == 117 {
+            app.modal(Dialog::Trunk(id, networks, false));
+        } else if self.step == 118 {
+            app.view.fit = true;
+        } else if self.step == 119 {
+            app.cell(pt(1, 1), false);
+            app.start_connection(networks[5]);
+        } else if self.step == 120 {
+            app.cell(pt(1, 1), false);
+        } else if self.step == 121 {
+            app.cell(pt(1, 1), false);
+            app.start_connection(networks[5]);
+            app.new_preset(false);
+        }
+    }
+    fn campus(&mut self, labeled: bool) {
         let mut app = App::default();
-        let (commands, _) = fixture::campus();
+        let (commands, _) = if labeled {
+            fixture::labeled_campus()
+        } else {
+            fixture::campus()
+        };
         app.ws.editor.apply(&commands).unwrap();
         let id = app.sheet().id;
         app.ws
@@ -59,7 +384,13 @@ impl Capture {
         self.work.sort_by(f64::total_cmp);
         let p95 = self.gaps.len() * 95 / 100 - 1;
         eprintln!(
-            "NetCAD native size={:?} scale={} {} frames | {:.1} updates/s | p95 interval {:.2} ms | p95 UI work {:.2} ms",
+            "NetCAD native {} size={:?} scale={} {} frames | {:.1} updates/s | p95 interval {:.2} ms | p95 UI work {:.2} ms",
+            match self.step {
+                CAMPUS => "campus pan",
+                CAMPUS_EDIT => "campus edit",
+                LABELED => "campus labeled edit",
+                _ => "composite edit",
+            },
             ctx.content_rect().size(),
             ctx.pixels_per_point(),
             FRAMES,
@@ -70,37 +401,124 @@ impl Capture {
     }
 }
 impl eframe::App for Capture {
+    // These inputs are local to the synthetic test window. Never move the OS
+    // pointer or click other apps. Locate controls using the rendered labels.
+    fn raw_input_hook(&mut self, _: &Context, input: &mut eg::RawInput) {
+        if (106..CAMPUS).contains(&self.step) && self.frame == 1 {
+            input.events.push(eg::Event::PointerGone);
+        }
+        if let Some(pos) = self.pointer {
+            if self.frame == 5 {
+                input.events.push(eg::Event::PointerMoved(pos));
+            }
+            if !matches!(self.step, 102 | 105) && matches!(self.frame, 6 | 7) {
+                input.events.push(eg::Event::PointerButton {
+                    pos,
+                    button: eg::PointerButton::Primary,
+                    pressed: self.frame == 6,
+                    modifiers: Default::default(),
+                });
+            }
+        }
+    }
+
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        if self.step > CAMPUS {
+        if self.step > LABELED {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
             return;
         }
         let tick = Instant::now();
         if self.step == CAMPUS {
+            if self.frame == 2 {
+                ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+            }
             self.app.view.offset.x = self.frame.min(WARMUP + FRAMES) as f32 * 3.;
         }
+        if self.step >= COMPOSITE && self.frame < WARMUP + FRAMES {
+            // Repaint and edit through the same application actions as the keyboard.
+            let zoom = if self.step == COMPOSITE { 0.6 } else { 0.35 };
+            let id = self.app.selection.ids()[0];
+            match self.frame % 6 {
+                0 => {
+                    let old = self.app.sheet().shape(id).unwrap().bounds;
+                    self.app.move_selection(pt(1, 0));
+                    assert_eq!(self.app.sheet().shape(id).unwrap().bounds.x, old.x + 1);
+                }
+                1 | 3 => self.app.history(false),
+                2 => {
+                    assert!(self.app.set_text("試験-01".to_owned()));
+                    assert_eq!(self.app.sheet().shape(id).unwrap().name, "試験-01");
+                }
+                4 => self.app.set_zoom(zoom + 0.1, None),
+                _ => self.app.set_zoom(zoom, None),
+            }
+        }
         self.app.show(ctx);
+        if matches!(
+            self.step,
+            96..=103 | 105 | 108 | 109 | 111 | 128 | 130 | 131 | 132
+        ) && self.frame == 4
+        {
+            let (label, offset) = match self.step {
+                96..=98 => ("部品を追加", 0.),
+                131 => ("罫線", 0.),
+                132 => (render::FONT, 0.),
+                128 => ("機器情報", 0.),
+                130 => ("部品を追加", 0.),
+                99 => ("ファイル", 0.),
+                100 => ("オプション", 0.),
+                101 => ("罫線", 0.),
+                102 | 105 => ("凡例を挿入", 0.),
+                103 => ("線の色", 67.),
+                108 => ("VLAN ID", 174.),
+                109 => ("用途", 136.),
+                111 => ("VLAN 100", 0.),
+                _ => unreachable!(),
+            };
+
+            self.pointer = ctx.graphics(|g| {
+                g.get(eg::LayerId::background())?
+                    .all_entries()
+                    .find_map(|s| {
+                        let eg::Shape::Text(t) = &s.shape else {
+                            return None;
+                        };
+                        let at = t.pos + t.galley.size() * 0.5;
+                        (t.galley.text() == label
+                            && s.clip_rect.contains(at)
+                            && (!(108..=111).contains(&self.step) || at.x < 230.))
+                            .then(|| at + vec2(offset, 0.))
+                    })
+            });
+            assert!(self.pointer.is_some(), "missing {label}");
+        }
         if self.step == 0 && self.frame == 0 {
             eprintln!(
                 "NetCAD GUI entry to first UI pass {:.2} ms",
                 self.start.elapsed().as_secs_f64() * 1000.
             );
         }
-        if self.step == CAMPUS && (WARMUP..WARMUP + FRAMES).contains(&self.frame) {
+        if self.step >= CAMPUS && (WARMUP..WARMUP + FRAMES).contains(&self.frame) {
             self.gaps
                 .push(tick.duration_since(self.last).as_secs_f64() * 1000.);
             self.work.push(tick.elapsed().as_secs_f64() * 1000.);
         }
         self.last = tick;
         self.frame += 1;
-        let goal = if self.step == CAMPUS {
+        let goal = if self.step >= CAMPUS {
             WARMUP + FRAMES
+        } else if matches!(self.step, 102 | 105) {
+            122
+        } else if self.pointer.is_some() {
+            34
         } else {
             18
         };
         if self.frame == goal {
-            if self.step == CAMPUS {
+            if self.step >= CAMPUS {
                 self.report(ctx);
+                self.gaps.clear();
+                self.work.clear();
             }
             ctx.send_viewport_cmd(eg::ViewportCommand::Screenshot(eg::UserData::default()));
         }
@@ -118,6 +536,9 @@ impl eframe::App for Capture {
             buffer
                 .save_png(self.dir.join(format!("screen-{}.png", self.step)))
                 .unwrap();
+            if self.pointer.take().is_some() {
+                eg::Popup::close_all(ctx);
+            }
             self.step += 1;
             self.frame = 0;
             match self.step {
@@ -133,7 +554,7 @@ impl eframe::App for Capture {
                     self.app.sheet_step(1);
                     self.app.view.fit = true;
                     self.app.prefs.mode = Mode::Logical;
-                    self.app.lib.panel = Panel::Styles;
+                    self.app.lib.panel = Panel::Definitions;
                     let id = self.app.sheet().links.last().unwrap().id;
                     self.app.objects(vec![id], None);
                 }
@@ -156,7 +577,8 @@ impl eframe::App for Capture {
                         vec![
                             PortRow::default(),
                             PortRow {
-                                prefix: "TE".into(),
+                                prefix: "２５GE".into(),
+                                start: "１/０/０８".into(),
                                 side: Side::Top,
                                 ..PortRow::default()
                             },
@@ -183,9 +605,940 @@ impl eframe::App for Capture {
                         vec![PortRow::default(), PortRow::default()],
                     ));
                 }
+                12 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "vsphere".into();
+                    for (name, at) in [
+                        ("ESXi 内部ネットワーク", pt(2, 3)),
+                        ("ESXi 内部ネットワーク", pt(34, 3)),
+                        ("分散スイッチ vDS", pt(5, 33)),
+                        ("共有データストア", pt(40, 33)),
+                    ] {
+                        let id = self
+                            .app
+                            .catalog
+                            .all
+                            .parts
+                            .iter()
+                            .find(|p| p.name() == name)
+                            .unwrap()
+                            .id();
+                        self.app.place_part(id, at, None);
+                    }
+                    let ids: Vec<_> = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .filter(|s| s.parent.is_none())
+                        .map(|s| s.id)
+                        .collect();
+                    self.app.objects(vec![ids[1]], None);
+                    self.app.set_text("ESXi-02".into());
+                    for i in 0..2 {
+                        for (j, relation) in [(2, Relation::Network), (3, Relation::Storage)] {
+                            let a = self.app.sheet().shape(ids[i]).unwrap();
+                            let b = self.app.sheet().shape(ids[j]).unwrap();
+                            let start = a.anchor_at(pt(
+                                a.bounds.x + 7 + (j - 2) as i32 * 11,
+                                a.bounds.bottom(),
+                            ));
+                            let end = b.anchor_at(pt(b.bounds.x + 3 + i as i32 * 7, b.bounds.y));
+                            self.app
+                                .connect_as(start, end, PathMode::Orthogonal, relation);
+                        }
+                    }
+                    self.app.objects(vec![ids[0]], None);
+                    self.app.view.fit = true;
+                }
+                13 => {
+                    self.app.register_selection();
+                }
+                14 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.lib.query = "SAS".into();
+                    for (name, at) in [
+                        ("ディスクシェルフ", pt(3, 2)),
+                        ("ディスクシェルフ", pt(3, 20)),
+                    ] {
+                        let id = self
+                            .app
+                            .catalog
+                            .all
+                            .parts
+                            .iter()
+                            .find(|p| p.name() == name)
+                            .unwrap()
+                            .id();
+                        self.app.place_part(id, at, None);
+                    }
+                    self.app.set_text("Shelf 02".into());
+                    for i in 1..=2 {
+                        let a = &self.app.sheet().shapes[i];
+                        let b = &self.app.sheet().shapes[i + 3];
+                        self.app.connect(
+                            Endpoint::Port {
+                                shape: a.id,
+                                port: a.ports[2].id,
+                            },
+                            Endpoint::Port {
+                                shape: b.id,
+                                port: b.ports[0].id,
+                            },
+                            PathMode::Orthogonal,
+                        );
+                        self.app.set_text(if i == 1 {
+                            "SAS A".into()
+                        } else {
+                            "SAS B".into()
+                        });
+                    }
+                    self.app.view.fit = true;
+                }
+                15 => {
+                    self.app.set_zoom(1.5, None);
+                    let s = &self.app.sheet().shapes[1];
+                    self.app.objects(vec![s.id], Some(s.ports[2].id));
+                    self.app.focus_selection();
+                }
+                16 => {
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example("vsphere").unwrap();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "vSphere".into();
+                    let id = self.app.sheet().shapes[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                17 => self.app.modal(Dialog::Help),
+                18 => {
+                    self.app.dialog = None;
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example("sas").unwrap();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.lib.query = "SAS".into();
+                    let id = self.app.sheet().links[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                19 => {
+                    ctx.set_zoom_factor(1.5);
+                    let s = &self.app.sheet().shapes[3];
+                    self.app.objects(vec![s.id], Some(s.ports[2].id));
+                    self.app.set_zoom(1., None);
+                    self.app.focus_selection();
+                }
+                20 => {
+                    ctx.set_zoom_factor(1.);
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example("ontap").unwrap();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "ONTAP".into();
+                    let id = self.app.sheet().links[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                21 => {
+                    let id = self.app.sheet().shapes[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.register_selection();
+                }
+                22 => {
+                    self.app.show_examples();
+                }
+                23 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "Hyper-V 構成".into();
+                    let id = self
+                        .app
+                        .catalog
+                        .all
+                        .parts
+                        .iter()
+                        .find(|p| p.name() == "外部（管理共有＋SET）")
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(2, 2), None);
+                    self.app.view.fit = true;
+                }
+                24 => {
+                    ctx.set_zoom_factor(1.5);
+                    let lib = parts::Library::decode(include_bytes!(
+                        "../../examples/edge-device.ncadlib"
+                    ))
+                    .unwrap();
+                    self.app.modal(Dialog::Library(LibraryAction::Import(lib)));
+                }
+                25 => {
+                    ctx.set_zoom_factor(1.);
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example("network").unwrap();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.lib.parts = Parts::Templates;
+                    self.app.view.fit = true;
+                    let id = self.app.sheet().shapes[0].id;
+                    self.app.objects(vec![id], None);
+                }
+                26 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.lib.parts = Parts::Templates;
+                    let id = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.name() == "SAN 二重化")
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(3, 3), None);
+                    let hba = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.name == "HBA-A")
+                        .unwrap()
+                        .id;
+                    self.app.objects(vec![hba], None);
+                    self.app.view.fit = true;
+                }
+                27 => {
+                    self.app.lib.parts = Parts::Product("NetApp ONTAP");
+                    ctx.set_zoom_factor(1.5);
+                }
+                28 => {
+                    ctx.set_zoom_factor(1.);
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.parts = Parts::Templates;
+                    let id = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.name() == "拠点間 VPN")
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(3, 3), None);
+                    let link = self.app.sheet().links.last().unwrap().id;
+                    self.app.objects(vec![link], None);
+                    self.app.view.fit = true;
+                }
+                29 => self.mixed_labels(1.),
+                30 => self.mixed_labels(1.5),
+                31 => self.app.begin_text(None),
+                32 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.ws = Workspace::from_example("sas").unwrap();
+                    self.app.view.fit = true;
+                    self.app.objects(vec![self.app.sheet().links[0].id], None);
+                    let id = self
+                        .app
+                        .edit()
+                        .doc()
+                        .presets
+                        .iter()
+                        .find(|p| p.name == "10GbE")
+                        .unwrap()
+                        .id;
+                    self.app.start_connection(id);
+                }
+                33..=44 => {
+                    let index = (self.step - 33) % 4;
+                    let narrow = self.step >= 37;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if narrow {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    self.app = App::default();
+                    self.app.prefs.mode =
+                        [Mode::Rough, Mode::Physical, Mode::Logical, Mode::Table][index];
+                    if self.step < 41 {
+                        if index == 3 {
+                            self.app.proceed(Next::Sample);
+                            self.app.sheet_step(1);
+                            self.app.sheet_step(1);
+                            self.app.cell(pt(2, 5), false);
+                        } else {
+                            self.app.ws =
+                                Workspace::from_example(["architecture", "sas", "vsphere"][index])
+                                    .unwrap();
+                            if index == 1 {
+                                self.app.objects(vec![self.app.sheet().links[0].id], None);
+                            }
+                        }
+                        self.app.view.fit = true;
+                    }
+                }
+                45 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let (id, _, _) = rack::rack(&mut self.app.ws.editor);
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = false;
+                    self.app.prefs.zoom = 1.;
+                }
+                46 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "ESXi".into();
+                    let key = |name: &str| {
+                        self.app
+                            .catalog
+                            .all
+                            .parts
+                            .iter()
+                            .find(|p| p.name() == name)
+                            .unwrap()
+                            .id()
+                    };
+                    let (host, vm) = (key("ESXi 内部ネットワーク"), key("VM と仮想 NIC"));
+                    self.app.place_part(host, pt(1, 1), None);
+                    let owner = self.app.single();
+                    let target = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.name == "PG-業務")
+                        .unwrap()
+                        .id;
+                    self.app
+                        .place_with_target(vm, Point::default(), owner, Some(target));
+                    self.app.view.fit = true;
+                }
+                47 => {
+                    self.app = App::default();
+                    self.app.proceed(Next::Sample);
+                    self.app.sheet_step(1);
+                    self.app.prefs.mode = Mode::Logical;
+                    let wire = self.app.sheet().links.last().unwrap();
+                    let id = wire.id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                48 => {
+                    let l = self.app.sheet().links.last().unwrap();
+                    self.app.modal(Dialog::Trunk(l.id, vec![l.trunk[0]], true));
+                }
+                49 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    for x in [5, 27, 16] {
+                        self.app.connect(
+                            Endpoint::free(x, 3),
+                            Endpoint::free(x, 19),
+                            PathMode::Orthogonal,
+                        );
+                    }
+                    let ids = self.app.sheet().links[..2].iter().map(|l| l.id).collect();
+                    self.app.objects(ids, None);
+                    self.app.bundle(Kind::Lag);
+                }
+                50 => {
+                    self.app.dialog = None;
+                    let members = self.app.sheet().links[..2].iter().map(|l| l.id).collect();
+                    let shape = Shape::automatic_bundle(Kind::Lag, "LAG 1", members);
+                    let id = shape.id;
+                    assert!(self.app.exec(Command::AddShape { shape }));
+                    self.app.objects(vec![id], None);
+                }
+                51..=54 => {
+                    let (key, selected) = [
+                        ("vsphere", "プロキシスイッチ"),
+                        ("ontap", "lif01"),
+                        ("storage", "Share-01"),
+                        ("san", "LUN 01"),
+                    ][self.step - 51];
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example(key).unwrap();
+                    self.app.prefs.mode = Mode::Logical;
+                    let id = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.name == selected)
+                        .unwrap()
+                        .id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                55 | 56 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Rough;
+                    let icons: Vec<_> = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .filter(|p| p.drawing.shapes[0].kind == Kind::Icon)
+                        .map(|p| {
+                            (
+                                p.name().to_owned(),
+                                p.drawing.shapes[0].icon.clone(),
+                                p.drawing.shapes[0].style.clone(),
+                            )
+                        })
+                        .collect();
+                    for (i, (name, key, mut style)) in icons.into_iter().enumerate() {
+                        if self.step == 56 {
+                            style.stroke = Some("#151515".into());
+                        }
+                        let mut s = Shape::new(
+                            Kind::Icon,
+                            name,
+                            rect(1 + (i % 5) as i32 * 9, 1 + (i / 5) as i32 * 7, 8, 5),
+                        );
+                        s.icon = key;
+                        s.style = style;
+                        assert!(self.app.exec(Command::AddShape { shape: s }));
+                    }
+                    self.app.cell(pt(0, 0), false);
+                    self.app.prefs.grid = false;
+                    self.app.view.fit = true;
+                }
+                57..=60 => {
+                    let key = ["architecture", "wiring", "routing", "trunk"][self.step - 57];
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example(key).unwrap();
+                    self.app.prefs.mode = sample::example_info(key).unwrap().usage.into();
+                    self.app.lib.parts = Parts::Templates;
+                    let sheet = self.app.sheet();
+                    let id = match self.step {
+                        57 => sheet.links[0].id,
+                        58 => sheet.links[1].id,
+                        59 => {
+                            sheet
+                                .shapes
+                                .iter()
+                                .find(|s| s.name == "PG-業務")
+                                .unwrap()
+                                .id
+                        }
+                        _ => {
+                            sheet
+                                .shapes
+                                .iter()
+                                .find(|s| s.kind == Kind::Lag)
+                                .unwrap()
+                                .id
+                        }
+                    };
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                61 | 62 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = if self.step == 61 {
+                        Mode::Rough
+                    } else {
+                        Mode::Logical
+                    };
+                    self.app.show_examples();
+                }
+                63..=66 => {
+                    self.app = App::default();
+                    self.app.prefs.mode =
+                        [Mode::Rough, Mode::Physical, Mode::Logical, Mode::Table][self.step - 63];
+                }
+                67 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let (id, start, _) = rack::rack(&mut self.app.ws.editor);
+                    self.app.objects(vec![id], None);
+                    let definition = self
+                        .app
+                        .edit()
+                        .doc()
+                        .presets
+                        .iter()
+                        .find(|p| p.name == "10GbE")
+                        .unwrap()
+                        .id;
+                    self.app.start_connection(definition);
+                    self.app.view.wire = Some(start);
+                }
+                68 => {
+                    self.app.cancel();
+                    self.app.search_panel(false);
+                    self.app.lib.find = "ESXi-02".into();
+                }
+                69 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.panel = Panel::Definitions;
+                    let p = Preset {
+                        id: Id::new_v4(),
+                        name: "業務 LAN".into(),
+                        category: Category::Network,
+                        attrs: [
+                            ("vlan".into(), "20".into()),
+                            ("subnet".into(), "192.0.2.0/24".into()),
+                        ]
+                        .into(),
+                        style: Style {
+                            dashed: Some(true),
+                            stroke: Some("#2161A3".into()),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    };
+                    self.app.modal(Dialog::Preset(Box::new(p), true));
+                }
+                70 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.show_examples();
+                }
+                71 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.ws = Workspace::from_example("routing").unwrap();
+                    self.app.ws.path = Some(
+                        self.dir
+                            .join("東京事業所　仮想化ホストと管理系ネットワーク.ncad"),
+                    );
+                    assert!(self.app.ws.read_only());
+                    self.app.view.fit = true;
+                    self.app
+                        .warn("保存できません。別の名前で保存してください。");
+                }
+                72 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.lib.query = "存在しない部品".into();
+                    self.app.new_preset(false);
+                }
+                73 => {
+                    self.app.dialog = None;
+                    self.app.focus = Focus::Left;
+                    self.app.focus_next = true;
+                }
+                74 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.ws = Workspace::from_example("trunk").unwrap();
+                    let ids = self.app.sheet().links.iter().map(|l| l.id).collect();
+                    self.app.objects(ids, None);
+                    self.app.view.fit = true;
+                }
+                75 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.ws = Workspace::from_example("hyperv").unwrap();
+                    self.app.lib.query = "Hyper-V 構成".into();
+                    self.app.objects(vec![self.app.sheet().shapes[0].id], None);
+                    self.app.view.fit = true;
+                }
+                76 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.ws = Workspace::from_example("ontap").unwrap();
+                    self.app.lib.query = "LIF".into();
+                    let lif = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.name == "lif01")
+                        .unwrap()
+                        .id;
+                    self.app.objects(vec![lif], None);
+                    self.app.view.fit = true;
+                }
+                77 => self.management_networks(),
+                78 => self.app.legend_dialog(None, false),
+                79 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    let id = self
+                        .app
+                        .catalog
+                        .all
+                        .parts
+                        .iter()
+                        .find(|p| p.name() == "ESXi 内部ネットワーク")
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(2, 2), None);
+                    let mut shape = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.container && s.parent.is_none())
+                        .unwrap()
+                        .clone();
+                    let id = shape.id;
+                    shape.heading_bottom = true;
+                    assert!(self.app.exec(Command::UpdateShape { shape }));
+                    self.app.objects(vec![id], None);
+                    self.app.change_parts(Parts::Product("VMware vSphere"));
+                    self.app.view.fit = true;
+                }
+                80 | 81 => {
+                    if self.step == 81 {
+                        ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    }
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    eg::Popup::open_id(ctx, eg::Id::new("shape-gallery"));
+                }
+                82 => {
+                    eg::Popup::close_all(ctx);
+                    self.management_networks();
+                }
+                83 => {
+                    self.app.legend_dialog(None, false);
+                }
+                84 => {
+                    self.app = App::default();
+                    self.app.proceed(Next::Sample);
+                    self.app.prefs.mode = Mode::Physical;
+                    let id = self.app.sheet().links[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.search_panel(false);
+                    self.app.lib.filter = ObjectFilter::Links;
+                }
+                85 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app.view.fit = true;
+                }
+                86 => {
+                    self.app.lib.filter = ObjectFilter::Devices;
+                    let id = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| !s.ports.is_empty())
+                        .unwrap()
+                        .id;
+                    self.app.objects(vec![id], None);
+                }
+                87 => {
+                    let id = self.app.single().unwrap();
+                    let port = self.app.sheet().shape(id).unwrap().ports[0].id;
+                    self.app.objects(vec![id], Some(port));
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                }
+                88 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Rough;
+                    let icons: Vec<_> = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .filter(|p| p.drawing.shapes[0].kind == Kind::Icon && !p.is_template())
+                        .map(parts::Part::id)
+                        .collect();
+                    for (i, id) in icons.into_iter().enumerate() {
+                        self.app.place_part(
+                            id,
+                            pt(2 + (i % 5) as i32 * 8, 2 + (i / 5) as i32 * 6),
+                            None,
+                        );
+                    }
+                    self.app.cell(pt(0, 0), false);
+                    self.app.view.fit = true;
+                }
+                89 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let mut host = Shape::new(Kind::Device, "SV-01", rect(4, 4, 16, 11));
+                    host.container = true;
+                    host.heading_bottom = true;
+                    host.icon = "server".into();
+                    host.part = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.aliases[0] == "server")
+                        .map(parts::Part::id);
+                    let id = host.id;
+                    assert!(self.app.exec(Command::AddShape { shape: host }));
+                    for key in ["nic", "nic", "hba"] {
+                        let card = self
+                            .app
+                            .catalog
+                            .generic()
+                            .iter()
+                            .find(|p| p.aliases[0] == key)
+                            .unwrap()
+                            .id();
+                        self.app.place_part(card, Point::default(), Some(id));
+                    }
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                90 => {
+                    let nic = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.name == "NIC 2")
+                        .unwrap();
+                    self.app.objects(vec![nic.id], Some(nic.ports[0].id));
+                    self.app.search_panel(false);
+                    self.app.lib.filter = ObjectFilter::Devices;
+                }
+                91 => {
+                    self.app.lib.find = "NIC 2 p1".into();
+                }
+                92 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.parts = Parts::Templates;
+                    let id = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.matches("l3_segments"))
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(2, 2), None);
+                    self.app.view.fit = true;
+                    let id = self
+                        .app
+                        .sheet()
+                        .shapes
+                        .iter()
+                        .find(|s| s.kind == Kind::Segment)
+                        .unwrap()
+                        .id;
+                    self.app.objects(vec![id], None);
+                }
+                93 => {
+                    self.app.lib.parts = Parts::All;
+                    let id = self.app.sheet().links[0].id;
+                    self.app.objects(vec![id], None);
+                }
+                94 => {
+                    self.app.cell(pt(0, 0), false);
+                    self.app.use_tool(Tool::Draw(Kind::Segment));
+                    self.app.lib.style = self.app.sheet().links[1].preset;
+                }
+                95 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.start_connection(None);
+                    self.app
+                        .lib
+                        .wire
+                        .fields
+                        .insert("network".into(), "ストレージ系".into());
+                    self.app.lib.wire.style.stroke = Some("#9333EA".into());
+                    self.app
+                        .lib
+                        .wire
+                        .fields
+                        .insert("vlan".into(), "4094".into());
+                }
+                96..=98 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = if self.step == 98 {
+                        Mode::Logical
+                    } else {
+                        Mode::Physical
+                    };
+                    if self.step == 97 {
+                        self.app.place(Tool::Draw(Kind::Device), pt(1, 2), None);
+                    } else {
+                        let name = if self.step == 96 {
+                            "サーバー"
+                        } else {
+                            "ESXi ホスト"
+                        };
+                        let id = self
+                            .app
+                            .catalog
+                            .all
+                            .parts
+                            .iter()
+                            .find(|p| p.name() == name)
+                            .unwrap()
+                            .id();
+                        self.app.place_part(id, pt(1, 2), None);
+                    }
+                }
+                99 | 100 | 102 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.management_networks();
+                    self.app.cancel();
+                    self.app.cell(pt(0, 0), false);
+                }
+                101 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Table;
+                    self.app.proceed(Next::Sample);
+                    self.app.sheet_step(1);
+                    self.app.sheet_step(1);
+                    self.app.cell(pt(3, 6), false);
+                    self.app.cell(pt(12, 8), true);
+                    self.app.view.fit = true;
+                }
+                103 | 104 => {
+                    let width = if self.step == 103 {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    };
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(width));
+                    self.management_networks();
+                    self.app.lib.style = None;
+                    self.app.lib.wire.fields = [
+                        ("network".into(), "監視".into()),
+                        ("vlan".into(), "310".into()),
+                    ]
+                    .into();
+                    self.app.lib.wire.style.stroke = Some("#7741BD".into());
+                }
+                105 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app = App::default();
+                }
+                106 | 107 => {
+                    self.pointer = None;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 106 {
+                        vec2(1440., 900.)
+                    } else {
+                        vec2(900., 600.)
+                    }));
+                    self.management_networks();
+                    self.app.use_tool(Tool::Select);
+                    let id = self.app.sheet().links[2].id;
+                    self.app.objects(vec![id], None);
+                    self.app.format(Style {
+                        start_marker: Some(LineMarker {
+                            kind: MarkerKind::Circle,
+                            size: MarkerSize::Medium,
+                        }),
+                        end_marker: Some(LineMarker {
+                            kind: MarkerKind::Arrow,
+                            size: MarkerSize::Large,
+                        }),
+                        ..Style::default()
+                    });
+                    self.app.open_inspector();
+                    self.app.show_format = self.step == 107;
+                }
+                108..=113 => {
+                    self.pointer = None;
+                    let small = matches!(self.step, 109 | 112);
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if small {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    self.management_networks();
+                    if (110..=112).contains(&self.step) {
+                        self.app.manage_presets();
+                    }
+                    if self.step == 113 {
+                        self.app.use_tool(Tool::Select);
+                        let mut l = self.app.sheet().links[2].clone();
+                        let id = l.id;
+                        l.relation = Relation::Physical;
+                        l.attrs.insert("speed".into(), "25GbE".into());
+                        l.attrs.insert("medium".into(), "DAC".into());
+                        l.attrs.insert("standard".into(), "25GBASE-CR".into());
+                        assert!(self.app.exec(Command::UpdateLink { link: l }));
+                        self.app.objects(vec![id], None);
+                        self.app.open_inspector();
+                    }
+                }
+                114..=127 | 134 | 135 => {
+                    self.pointer = None;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 118 {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    self.trunk_example();
+                }
+                128..=130 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = if self.step == 129 {
+                        Mode::Logical
+                    } else {
+                        Mode::Physical
+                    };
+                    let name = if self.step == 129 {
+                        "LUN"
+                    } else {
+                        "スイッチ"
+                    };
+                    let id = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.name() == name)
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(1, 2), None);
+                    if self.step == 130 {
+                        ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    }
+                }
+                131..=133 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Table;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 131 {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    if self.step == 133 {
+                        let link = Link::new(Endpoint::free(3, 5), Endpoint::free(15, 5));
+                        let id = link.id;
+                        assert!(self.app.exec(Command::AddLink { link }));
+                        self.app.objects(vec![id], None);
+                    } else {
+                        self.app.cell(pt(1, 1), false);
+                        self.app.cell(pt(5, 4), true);
+                    }
+                }
+                COMPOSITE => {
+                    self.app = App::default();
+                    self.app.ws.editor =
+                        Editor::from_document(sample::infrastructure().unwrap()).unwrap();
+                    assert_eq!(self.app.edit().doc().sheets.len(), sample::EXAMPLES.len());
+                    self.app.sheet_step(1);
+                    self.app.prefs.mode = Mode::Logical;
+                    self.app.lib.query = "vSphere".into();
+                    let id = self.app.sheet().shapes[0].id;
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = false;
+                    self.app.prefs.zoom = 0.6;
+                }
+                CAMPUS_EDIT | LABELED => {
+                    self.campus(self.step == LABELED);
+                    let id = self.app.sheet().shapes[45].id;
+                    self.app.objects(vec![id], None);
+                }
                 CAMPUS => {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
-                    self.campus();
+                    ctx.set_zoom_factor(1.);
+                    self.campus(false);
                 }
                 _ => {}
             }

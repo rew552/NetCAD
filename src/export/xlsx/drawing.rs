@@ -1,6 +1,6 @@
 //! Editable DrawingML, in the same paint order and coordinate system as the screen.
-use super::*;
-use crate::render::{Frame, Geometry, Primitive, Scene};
+use super::{sites::Midpoints, *};
+use crate::render::{Frame, Geometry, Item, Primitive, Scene};
 use std::collections::HashMap;
 const CELL_EMU: i64 = 228_600;
 fn emu(px: f32) -> i64 {
@@ -38,9 +38,12 @@ fn xfrm(out: &mut String, r: Frame, origin: Frame, flip: &str, group: bool) {
     }
     out.push_str("</a:xfrm>");
 }
-fn properties(id: usize, name: &str) -> String {
+fn properties(id: usize, name: &str, description: Option<&str>) -> String {
     let name = xml(&truncate_utf16(&name.replace(['\r', '\n', '\t'], " "), 180));
-    format!(r#"<xdr:cNvPr id="{id}" name="{name} {id}"/>"#)
+    let detail = description
+        .map(|d| format!(r#" descr="{}""#, xml(d)))
+        .unwrap_or_default();
+    format!(r#"<xdr:cNvPr id="{id}" name="{name} {id}"{detail}/>"#)
 }
 fn color(out: &mut String, c: Option<&str>) {
     if let Some(rgb) = c.and_then(|s| s.strip_prefix('#')) {
@@ -55,6 +58,37 @@ fn color(out: &mut String, c: Option<&str>) {
 }
 fn style(out: &mut String, kind: &str, s: &Style) {
     write!(out, r#"<a:prstGeom prst="{kind}"><a:avLst/></a:prstGeom>"#).unwrap();
+    paint(out, s);
+}
+
+// Keep curves and disjoint details of one ink layer together as an editable
+// freeform. Its edges are not diagram connectors or connection sites.
+fn symbol_geometry(out: &mut String, path: &kurbo::BezPath) {
+    use kurbo::PathEl::*;
+    const UNITS: i32 = 32_000;
+    write!(out, r#"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="{UNITS}" h="{UNITS}" stroke="0">"#).unwrap();
+    let coord = |x: f64| (x * f64::from(UNITS)).round() as i32;
+    for &el in path.elements() {
+        let (cmd, pts): (_, &[kurbo::Point]) = match el {
+            MoveTo(p) => ("moveTo", &[p]),
+            LineTo(p) => ("lnTo", &[p]),
+            QuadTo(p, q) => ("quadBezTo", &[p, q]),
+            CurveTo(p, q, r) => ("cubicBezTo", &[p, q, r]),
+            ClosePath => {
+                out.push_str("<a:close/>");
+                continue;
+            }
+        };
+        write!(out, "<a:{cmd}>").unwrap();
+        for p in pts {
+            write!(out, r#"<a:pt x="{}" y="{}"/>"#, coord(p.x), coord(p.y)).unwrap();
+        }
+        write!(out, "</a:{cmd}>").unwrap();
+    }
+    out.push_str("</a:path></a:pathLst></a:custGeom>");
+}
+
+fn paint(out: &mut String, s: &Style) {
     color(out, s.fill.as_deref());
     write!(
         out,
@@ -92,7 +126,12 @@ fn text(out: &mut String, contents: &str, angle: i16, s: &Style) {
         } else {
             "none"
         };
-        write!(out,r#"<a:p><a:pPr algn="{align}"/><a:r><a:rPr lang="ja-JP" sz="{sz}" b="{}" i="{}" u="{u}">"#,u8::from(s.bold.unwrap_or(false)),u8::from(s.italic.unwrap_or(false))).unwrap();
+        let strike = if s.strike == Some(true) {
+            r#" strike="sngStrike""#
+        } else {
+            ""
+        };
+        write!(out,r#"<a:p><a:pPr algn="{align}"/><a:r><a:rPr lang="ja-JP" sz="{sz}" b="{}" i="{}" u="{u}"{strike}>"#,u8::from(s.bold.unwrap_or(false)),u8::from(s.italic.unwrap_or(false))).unwrap();
         color(out, Some(s.color.as_deref().unwrap_or(render::INK)));
         write!(out,r#"<a:latin typeface="{font}"/><a:ea typeface="{font}"/></a:rPr><a:t>{}</a:t></a:r></a:p>"#,xml(line)).unwrap();
     }
@@ -101,11 +140,11 @@ fn text(out: &mut String, contents: &str, angle: i16, s: &Style) {
 /// Assign targets before writing any connectors. Port bands are shapes within the device group.
 #[derive(Default)]
 struct Sites {
-    ports: HashMap<Id, (usize, Side)>,
-    bodies: HashMap<Id, (usize, Rect)>,
+    ports: HashMap<Id, (usize, u8)>,
+    bodies: HashMap<Id, (usize, Rect, Midpoints)>,
 }
 impl Sites {
-    fn new(scene: &Scene, sheet: &Sheet) -> Self {
+    fn new(items: &[Item], sheet: &Sheet) -> Self {
         let mut sites = Self::default();
         let mut id = 1;
         let sides: HashMap<_, _> = sheet
@@ -115,20 +154,20 @@ impl Sites {
             .map(|p| (p.id, p.side))
             .collect();
         let shapes: HashMap<_, _> = sheet.shapes.iter().map(|s| (s.id, s.bounds)).collect();
-        for item in &scene.items {
+        for item in items {
             if item.group && item.parts.len() > 1 {
                 id += 1;
             }
             for part in &item.parts {
-                if matches!(part.geom, Geometry::Box | Geometry::Round | Geometry::Oval) {
+                if let Some(points) = Midpoints::new(&part.geom) {
                     if let Some(port) = part.port {
-                        if let Some(&side) = sides.get(&port) {
-                            sites.ports.insert(port, (id, side));
+                        if let Some(index) = sides.get(&port).and_then(|&side| points.get(side)) {
+                            sites.ports.insert(port, (id, index));
                         }
                     } else if let Some(&bounds) = shapes.get(&item.id)
                         && part.frame == Frame::from(bounds)
                     {
-                        sites.bodies.entry(item.id).or_insert((id, bounds));
+                        sites.bodies.entry(item.id).or_insert((id, bounds, points));
                     }
                 }
                 id += 1;
@@ -138,7 +177,7 @@ impl Sites {
     }
     fn endpoint(&self, out: &mut String, tag: &str, end: &Endpoint) {
         let site = match end {
-            Endpoint::Free { .. } => None,
+            Endpoint::Free { .. } | Endpoint::Tap { .. } => None,
             Endpoint::Port { port, .. } => self.ports.get(port).copied(),
             Endpoint::Anchor {
                 shape,
@@ -147,16 +186,10 @@ impl Sites {
             } => self
                 .bodies
                 .get(shape)
-                .filter(|(_, bounds)| *offset * 2 == side.length(*bounds))
-                .map(|(id, _)| (*id, *side)),
+                .filter(|(_, bounds, _)| *offset * 2 == side.length(*bounds))
+                .and_then(|(id, _, points)| points.get(*side).map(|idx| (*id, idx))),
         };
-        if let Some((id, side)) = site {
-            let idx = match side {
-                Side::Top => 0,
-                Side::Left => 1,
-                Side::Bottom => 2,
-                Side::Right => 3,
-            };
+        if let Some((id, idx)) = site {
             write!(out, r#"<a:{tag} id="{id}" idx="{idx}"/>"#).unwrap();
         }
     }
@@ -197,11 +230,15 @@ fn shape(out: &mut String, nv: &str, origin: Frame, p: &Primitive) {
     .unwrap();
     xfrm(out, p.frame, origin, "", false);
     let geom = match p.geom {
+        Geometry::AutoShape(auto) => auto.office(),
         Geometry::Oval => "ellipse",
         Geometry::Round => "roundRect",
         _ => "rect",
     };
-    if is_text {
+    if let Geometry::Symbol(outline) = p.geom {
+        symbol_geometry(out, &outline.filled);
+        paint(out, &p.style);
+    } else if is_text {
         style(out, geom, &Style::default());
     } else {
         style(out, geom, &p.style);
@@ -226,41 +263,61 @@ pub(super) fn write(
     let mut out = format!(
         r#"<xdr:wsDr xmlns:xdr="{BASE}/drawingml/2006/spreadsheetDrawing" xmlns:a="{BASE}/drawingml/2006/main" xmlns:r="{REL}">"#
     );
-    let sites = Sites::new(scene, sheet);
+    ensure!(
+        scene.items.len() == sheet.order.len(),
+        "描画要素の所属を確認してください"
+    );
+    let sites = Sites::new(&scene.items, sheet);
     let mut pictures = Pictures::default();
-    let links: HashMap<_, _> = sheet.links.iter().map(|l| (l.id, l)).collect();
     let mut id = 1;
+    let mut stack = Vec::<Frame>::new();
     for item in &scene.items {
+        let depth = item.depth;
+        while stack.len() > depth {
+            stack.pop();
+            out.push_str("</xdr:grpSp>");
+            if stack.is_empty() {
+                out.push_str(END);
+            }
+        }
+        ensure!(stack.len() == depth, "グループの深さが不正です");
         let group = item.group && item.parts.len() > 1;
         let r = item.bounds;
-        let mut origin = Frame::default();
+        let mut origin = stack.last().copied().unwrap_or_default();
         if group {
-            anchor(&mut out, r);
+            if depth == 0 {
+                anchor(&mut out, r);
+            }
             write!(
                 out,
                 "<xdr:grpSp><xdr:nvGrpSpPr>{}<xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr>",
-                properties(id, &item.name)
+                properties(id, &item.name, item.description.as_deref())
             )
             .unwrap();
             xfrm(&mut out, r, origin, "", true);
             out.push_str("</xdr:grpSpPr>");
             origin = r;
+            stack.push(r);
             id += 1;
         }
         for (i, p) in item.parts.iter().enumerate() {
-            if !group {
+            if !group && depth == 0 {
                 anchor(&mut out, p.frame);
             }
-            let nv = properties(id, &p.name);
+            // Connectors are separate editable Excel shapes. Keep the full
+            // allowed list accessible on the wire and its short caption.
+            let detail = item
+                .description
+                .as_deref()
+                .filter(|_| i == 0 || p.name == "配線ラベル");
+            let nv = properties(id, &p.name, detail);
             match p.geom {
-                Geometry::Line { a, b, arrow } => {
+                Geometry::Line { a, b } => {
                     write!(out, "<xdr:cxnSp><xdr:nvCxnSpPr>{nv}<xdr:cNvCxnSpPr>").unwrap();
-                    if let Some(link) = links.get(&item.id) {
-                        if i == 0 {
-                            sites.endpoint(&mut out, "stCxn", &link.start);
-                        }
-                        if i + 2 == link.route.points.len() {
-                            sites.endpoint(&mut out, "endCxn", &link.end);
+                    // An outline stem may be the real first or last segment.
+                    for (tag, attachment) in ["stCxn", "endCxn"].into_iter().zip(&p.attachments) {
+                        if let Some(endpoint) = attachment {
+                            sites.endpoint(&mut out, tag, endpoint);
                         }
                     }
                     out.push_str("</xdr:cNvCxnSpPr></xdr:nvCxnSpPr><xdr:spPr>");
@@ -271,8 +328,21 @@ pub(super) fn write(
                     );
                     xfrm(&mut out, p.frame, origin, &flip, false);
                     style(&mut out, "line", &p.style);
-                    if arrow {
-                        out.push_str(r#"<a:tailEnd type="triangle"/>"#);
+                    for (tag, marker) in ["headEnd", "tailEnd"]
+                        .into_iter()
+                        .zip(p.style.markers(false))
+                    {
+                        let kind = match marker.kind {
+                            MarkerKind::None => continue,
+                            MarkerKind::Arrow => "triangle",
+                            MarkerKind::Circle => "oval",
+                        };
+                        let size = match marker.size {
+                            MarkerSize::Small => "sm",
+                            MarkerSize::Medium => "med",
+                            MarkerSize::Large => "lg",
+                        };
+                        write!(out, r#"<a:{tag} type="{kind}" w="{size}" len="{size}"/>"#).unwrap();
                     }
                     out.push_str("</a:ln></xdr:spPr></xdr:cxnSp>");
                 }
@@ -286,19 +356,21 @@ pub(super) fn write(
                 }
                 _ => shape(&mut out, &nv, origin, p),
             }
-            if !group {
+            if !group && depth == 0 {
                 out.push_str(END);
             }
             id += 1;
-        }
-        if group {
-            out.push_str("</xdr:grpSp>");
-            out.push_str(END);
         }
         ensure!(
             out.len() < 128 * 1024 * 1024,
             "図面が大きすぎます。シートを分けてください"
         );
+    }
+    while stack.pop().is_some() {
+        out.push_str("</xdr:grpSp>");
+        if stack.is_empty() {
+            out.push_str(END);
+        }
     }
     package.xml(
         &format!("xl/drawings/drawing{n}.xml"),

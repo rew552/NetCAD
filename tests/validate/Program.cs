@@ -2,9 +2,9 @@
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 if (args.Length == 0) return 2;
-if (args is ["--excel-sample", var cli]) {
+if (args is ["--excel-sample" or "--excel-infrastructure", var cli]) {
     try {
-        return ExcelCheck.Run(Path.GetFullPath(cli));
+        return ExcelCheck.Run(Path.GetFullPath(cli), args[0] == "--excel-infrastructure");
     } catch (Exception error) {
         Console.Error.WriteLine($"Excel check failed: {error.Message}");
         return 1;

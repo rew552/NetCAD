@@ -208,6 +208,26 @@ impl Document {
                     s.line_direction.is_none() || matches!(s.kind, Kind::Line | Kind::Arrow),
                     "線と矢印以外に線の向きは指定できません"
                 );
+                ensure!(
+                    s.component.is_none() || s.kind == Kind::Device && s.logical_role.is_none(),
+                    "内部部品の種類は通常の機器にだけ指定できます"
+                );
+                if let Some(role) = s.logical_role {
+                    ensure!(
+                        s.kind == Kind::Device
+                            && s.ports.is_empty()
+                            && s.container == (role == LogicalRole::Vrf),
+                        "論理インターフェースと VRF の構造を確認してください"
+                    );
+                }
+                ensure!(
+                    !s.heading_bottom || s.container,
+                    "下見出しは内部領域のある機器に指定してください"
+                );
+                ensure!(
+                    s.auto_shape.is_some() == (s.kind == Kind::AutoShape),
+                    "図形の種類とプリセットが一致しません"
+                );
                 text(&s.icon, 64)?;
                 ensure!(
                     s.asset
@@ -226,6 +246,10 @@ impl Document {
                 ensure!(
                     s.ports.is_empty() || s.font_size(preset, 13) <= 32,
                     "2セルのポート区画には32px以下の文字サイズを指定してください"
+                );
+                ensure!(
+                    s.title_rows == s.preset_rows(preset),
+                    "見出しの高さが書式と一致しません"
                 );
                 let required = s.required_depths(preset);
                 ensure!(
@@ -249,7 +273,10 @@ impl Document {
                         "リンクグループの所属が不正です"
                     );
                 } else {
-                    ensure!(s.members.is_empty(), "所属リンクが不正です");
+                    ensure!(
+                        s.members.is_empty() && !s.manual_bundle,
+                        "所属リンクが不正です"
+                    );
                 }
                 ensure!(
                     s.entries.len() <= 512 && (s.kind == Kind::Legend || s.entries.is_empty()),
@@ -301,6 +328,7 @@ impl Document {
                     register(&mut seen, leg.id)?;
                 }
             }
+            sheet.check_ownership()?;
             check_groups(sheet, &ids, &mut seen)?;
             check_paths(sheet)?;
         }
@@ -308,6 +336,7 @@ impl Document {
     }
 }
 fn check_paths(sheet: &Sheet) -> Result<()> {
+    sheet.link_order()?;
     for (e, r) in sheet
         .links
         .iter()
@@ -320,6 +349,9 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
         )
     {
         match e {
+            Endpoint::Tap { .. } => {
+                sheet.resolve(e)?;
+            }
             Endpoint::Free { at } => ensure!(at.inside(), "自由端点が範囲外です"),
             Endpoint::Port { shape, port } => {
                 sheet.shape(*shape)?.port(*port)?;
@@ -357,7 +389,7 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
                 r.points
                     .windows(2)
                     .all(|w| w[0].x == w[1].x || w[0].y == w[1].y),
-                "直交経路に斜線があります"
+                "カギ線に斜めの区間があります"
             );
             ensure!(
                 r.unresolved || r.follows_via(),
@@ -365,7 +397,7 @@ fn check_paths(sheet: &Sheet) -> Result<()> {
             );
             ensure!(
                 r.unresolved || r.leaves_outward(start.1, end.1),
-                "直交配線が接続面の外向きに出ていません"
+                "カギ線が接続面から外向きに出ていません"
             );
         } else {
             ensure!(

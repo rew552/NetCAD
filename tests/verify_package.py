@@ -1,9 +1,12 @@
 """Check the exact ZIP bytes and notices before handing a build to a tester."""
 import hashlib
+from io import BytesIO
+import json
 from pathlib import Path, PurePosixPath
 import re
 import struct
 import sys
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 def verify(path):
@@ -27,12 +30,44 @@ def verify(path):
                 for encoding in ("utf-8", "utf-16-le"):
                     assert marker.encode(encoding) not in data, f"Local path in {name}"
         for name in ["LICENSE", "README.txt", "samples/NetCAD.ncad", "samples/NetCAD.xlsx",
-                     "samples/Port-Test.ncad", "samples/Port-Test.xlsx", "licenses/Rust.html"]:
+                     "samples/Port-Test.ncad", "samples/Port-Test.xlsx", "licenses/Rust.html",
+                     "samples/Infrastructure.ncad", "samples/Infrastructure.xlsx",
+                     "samples/Modules.ncadlib", "samples/Standard.ncadlib"]:
             assert get(name)
-        commands = Path(__file__).resolve().parents[1] / "examples/commands.json"
-        assert get("samples/commands.json") == commands.read_bytes()
+        for stem in ["NetCAD", "Port-Test", "Infrastructure", "Templates"]:
+            doc = json.loads(get(f"samples/{stem}.ncad"))
+            assert doc["schemaVersion"] == 3
+            names = [s["name"] for s in doc["sheets"]]
+            with ZipFile(BytesIO(get(f"samples/{stem}.xlsx"))) as book:
+                assert book.testzip() is None
+                root = ElementTree.fromstring(book.read("xl/workbook.xml"))
+                assert [s.attrib["name"] for s in root.findall(".//{*}sheet")] == names
+            if stem == "Infrastructure":
+                assert names[0] == "冗長ネットワーク"
+                assert {"増設・分岐", "LAG とトランク", "SAS とシェルフ", "NAS 利用", "SAN 利用",
+                        "業務システム 概要", "業務システム 配線", "業務システム 経路"} <= set(names)
+                assert all(not link["route"]["unresolved"] for s in doc["sheets"] for link in s["links"])
+            if stem == "Templates":
+                parts = json.loads(get("samples/Standard.ncadlib"))["parts"]
+                expected = [p["drawing"] for p in parts if p.get("template")]
+                assert [s["name"] for s in doc["sheets"]] == [t["name"] for t in expected]
+                for s, t in zip(doc["sheets"], expected):
+                    for field in ("shapes", "links", "breakouts"):
+                        assert len(s[field]) == len(t[field])
+                    assert all(not link["route"]["unresolved"] for link in s["links"])
+        standard = Path(__file__).resolve().parents[1] / "resources/standard.ncadlib"
+        assert get("samples/Standard.ncadlib") == standard.read_bytes()
+        libraries = sorted((standard.parent / "libraries").glob("*.ncadlib"))
+        assert libraries
+        for file in libraries:
+            assert get("samples/libraries/" + file.name) == file.read_bytes()
+        lib = json.loads(get("samples/Modules.ncadlib"))
+        assert lib["version"] == 2 and len(lib["parts"]) >= 2
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        for name in ("commands.json", "edge-device.ncadlib"):
+            assert get("samples/" + name) == (examples / name).read_bytes()
         notices = get("THIRD_PARTY_NOTICES.txt").decode()
-        for key in ("eframe 0.33.3", "resvg 0.45.1", "Unicode", "LICENCE Version 1.0",
+        for key in ("eframe 0.33.3", "resvg 0.45.1", "chrono 0.4.46", "Unicode", "LICENCE Version 1.0",
                     "SIL OPEN FONT LICENSE", "Google Inc.", "John Slegers", "Canonical Ltd.",
                     "Bitstream", "Source Foundry", "Apache License", "Permission is hereby granted"):
             assert key in notices, key

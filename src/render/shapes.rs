@@ -1,5 +1,6 @@
 use super::*;
 const LINK_COLOR: &str = "#42617D";
+const NETWORK_COLOR: &str = "#176CAB";
 fn cable_styles(base: &Style, output: &Style) -> (Style, Style) {
     (
         stroke("#2563EB", 3).with(base),
@@ -9,9 +10,25 @@ fn cable_styles(base: &Style, output: &Style) -> (Style, Style) {
 
 /// The dialog, canvas and all exporters share the same sample geometry.
 pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> {
-    let base = doc.style(entry.preset, &entry.style);
+    let base = doc.entry_style(entry);
     let (x, y) = r.mid();
     let name = "凡例見本";
+    let network = entry
+        .preset
+        .and_then(|id| doc.preset(id).ok())
+        .is_some_and(|p| p.category == Category::Network)
+        || matches!(
+            entry.sample,
+            Some(LegendSample::Link {
+                relation: Relation::Network,
+                ..
+            })
+        ) && ["network", "vlan", "subnet"].iter().any(|key| {
+            entry
+                .attrs
+                .get(*key)
+                .is_some_and(|value| !value.trim().is_empty())
+        });
     match &entry.sample {
         Some(LegendSample::Breakout { output }) => {
             let (incoming, outgoing) = cable_styles(&base, output);
@@ -40,11 +57,7 @@ pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> 
             r,
             stroke(EDGE, 1).with(&base),
         )],
-        None if entry
-            .preset
-            .and_then(|id| doc.preset(id).ok())
-            .is_some_and(|p| p.category == Category::Network) =>
-        {
+        None | Some(LegendSample::Link { .. }) if network => {
             let c = base
                 .stroke
                 .as_deref()
@@ -55,7 +68,7 @@ pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> 
                 Primitive::new(name, Geometry::Box, frame(x - 7., y - 4., 14., 8.), fill(c)),
             ]
         }
-        None => vec![Primitive::line(
+        None | Some(LegendSample::Link { .. }) => vec![Primitive::line(
             name,
             (r.x, y),
             (r.right(), y),
@@ -83,8 +96,34 @@ fn icon(item: &mut Item, s: &Shape, r: Frame, color: &str) {
     }
 }
 
-pub fn shape(doc: &Document, s: &Shape) -> Item {
-    let r = Frame::from(s.bounds);
+impl Style {
+    /// Palette, placement guide and final drawing share the same defaults.
+    pub fn lan_line(preset: Option<&Preset>) -> Self {
+        let mut style = preset.map(|p| p.style.clone()).unwrap_or_default();
+        style.stroke.get_or_insert_with(|| NETWORK_COLOR.into());
+        style.width = Some(style.width.unwrap_or(2).max(4));
+        style
+    }
+}
+
+impl Shape {
+    pub fn display_style(&self, doc: &Document) -> Style {
+        if self.is_lan_line() {
+            let preset = self.preset.and_then(|id| doc.preset(id).ok());
+            Style::lan_line(preset).with(&self.style)
+        } else {
+            let mut style = doc.style(self.preset, &self.style);
+            if self.kind == Kind::Trunk {
+                style.dashed.get_or_insert(true);
+                style.fill = Some("none".into());
+            }
+            style
+        }
+    }
+}
+
+pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item {
+    let r = Frame::from(marks.first().map_or(s.bounds, |m| m.area));
     let mut body = Item::new(
         s.id,
         if s.name.is_empty() {
@@ -94,7 +133,7 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
         },
         r,
     );
-    let style = doc.style(s.preset, &s.style);
+    let style = s.display_style(doc);
     let color = style.stroke.as_deref().unwrap_or(EDGE);
     let mut outline = stroke(color, 1).with(&style);
     let face = label(14, s.kind == Kind::Device).with(&style);
@@ -107,9 +146,33 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
             } else {
                 color
             };
-            let base = style.fill.as_deref().unwrap_or("#FFFFFF");
+            let base = if s.container {
+                "none"
+            } else {
+                style.fill.as_deref().unwrap_or("#FFFFFF")
+            };
             body.add(Primitive::new("機器外形", Geometry::Box, r, fill(base)));
-            let mut central = Frame::from(s.center_box());
+            let mut central = Frame::from(s.heading_box());
+            if s.container {
+                let edge = if s.heading_bottom {
+                    central.y
+                } else {
+                    central.bottom()
+                };
+                let panel = style.fill.clone().unwrap_or_else(|| tint(color, 0.10));
+                body.add(Primitive::new(
+                    "機器見出し",
+                    Geometry::Box,
+                    central,
+                    fill(&panel),
+                ));
+                body.add(Primitive::line(
+                    "見出し境界",
+                    (central.x, edge),
+                    (central.right(), edge),
+                    &stroke(color, 1),
+                ));
+            }
             let placements = s.port_layout();
             let mut edges = Edges::default();
             for (p, b) in s.ports.iter().zip(placements) {
@@ -171,6 +234,47 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
             let mut item_style = label(13, false).with(&style);
             item_style.align = Some(Align::Left);
             let size = item_style.size.unwrap_or(13);
+            if let Some(table) = doc.network_table(s, size)
+                && s.bounds.w >= table.size().x
+                && s.bounds.h >= table.size().y + doc.legend_title_rows(s)
+            {
+                let mut header = item_style.clone();
+                header.bold = Some(true);
+                let stride = table.stride;
+                body.add(Primitive::new(
+                    "凡例の列見出し",
+                    Geometry::Box,
+                    frame(r.x + 1., y, r.w - 2., stride),
+                    fill("#EFF5F9"),
+                ));
+                for (i, row) in table.rows.iter().enumerate() {
+                    if i > 0 {
+                        for part in legend_sample(
+                            doc,
+                            &s.entries[i - 1],
+                            frame(x, y + stride / 2. - 6., 48., 12.),
+                        ) {
+                            body.add(part);
+                        }
+                    }
+                    let mut left = x + 58.;
+                    for (cell, width) in row.iter().zip(table.widths) {
+                        if width == 0 {
+                            continue;
+                        }
+                        let w = width as f32 * U;
+                        text(
+                            &mut body,
+                            frame(left, y, w - 8., stride),
+                            cell,
+                            if i == 0 { &header } else { &item_style },
+                        );
+                        left += w;
+                    }
+                    y += stride;
+                }
+                return body;
+            }
             for e in &s.entries {
                 let (desc, _) = doc.entry_info(e);
                 let dims = Document::legend_item_size(&desc, size);
@@ -212,7 +316,6 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
         }
         Kind::Segment => {
             if s.thin {
-                outline.width.get_or_insert(3);
                 let end = if s.vertical {
                     (r.x, r.bottom())
                 } else {
@@ -223,7 +326,9 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
                 outline.fill.get_or_insert_with(|| tint(color, 0.12));
                 body.add(Primitive::new("セグメント", Geometry::Box, r, outline));
             }
-            if !name.is_empty() {
+            // The label of a line has to avoid incoming connections, which
+            // are only known once the whole sheet has been assembled.
+            if !s.thin && !name.is_empty() {
                 body.add(Primitive::text(
                     "セグメント名",
                     r,
@@ -233,31 +338,59 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
                 ));
             }
         }
+        Kind::Trunk => {
+            body.add(Primitive::new("トランク枠", Geometry::Round, r, outline));
+        }
         Kind::Lag | Kind::Team => {
-            outline.dashed.get_or_insert(true);
-            outline.fill = Some("none".into());
-            body.add(Primitive::new(
-                "リンクグループ",
-                Geometry::Round,
-                r,
-                outline,
-            ));
-            let w = (text_width(&s.name, 13) + 10.).min(r.w - 4.);
-            let tag = frame(r.mid().0 - w / 2., r.mid().1 - 9., w, 18.);
-            body.add(Primitive::new(
-                "ラベル背景",
-                Geometry::Box,
-                tag,
-                fill("#FFFFFF"),
-            ));
-            text(&mut body, tag, &name, &label(13, true).with(&style));
+            let face = label(13, true).with(&style);
+            for m in marks {
+                let r = Frame::from(m.area);
+                if let Some(at) = m.leader {
+                    body.add(Primitive::line(
+                        "引き出し線",
+                        xy(at),
+                        r.mid(),
+                        &stroke(color, 1),
+                    ));
+                }
+                let tag = if marks.len() == 1 {
+                    outline.dashed.get_or_insert(true);
+                    outline.fill = Some("none".into());
+                    body.add(Primitive::new(
+                        "リンクグループ",
+                        Geometry::Round,
+                        r,
+                        outline.clone(),
+                    ));
+                    let w = (text_width(&name, face.size.unwrap_or(13)) + 10.).min(r.w - 4.);
+                    let h = bundles::label_height(&name, face.size.unwrap_or(13)).min(r.h - 4.);
+                    let tag = frame(r.mid().0 - w / 2., r.mid().1 - h / 2., w, h);
+                    body.add(Primitive::new(
+                        "ラベル背景",
+                        Geometry::Box,
+                        tag,
+                        fill("#FFFFFF"),
+                    ));
+                    tag
+                } else {
+                    outline.fill = Some("#FFFFFF".into());
+                    body.add(Primitive::new(
+                        "リンクグループ",
+                        Geometry::Box,
+                        r,
+                        outline.clone(),
+                    ));
+                    r
+                };
+                text(&mut body, tag, &name, &face);
+            }
         }
         Kind::Line | Kind::Arrow => {
             let (a, b) = s.line_points();
             let mut p = Primitive::line("線", xy(a), xy(b), &outline);
-            if let Geometry::Line { arrow, .. } = &mut p.geom {
-                *arrow = s.kind == Kind::Arrow;
-            }
+            let [start, end] = style.markers(s.kind == Kind::Arrow);
+            p.style.start_marker = (start.kind != MarkerKind::None).then_some(start);
+            p.style.end_marker = (end.kind != MarkerKind::None).then_some(end);
             body.add(p);
             text(&mut body, r, &name, &face);
         }
@@ -266,15 +399,26 @@ pub fn shape(doc: &Document, s: &Shape) -> Item {
                 let geom = match s.kind {
                     Kind::RoundRect => Geometry::Round,
                     Kind::Ellipse => Geometry::Oval,
+                    Kind::AutoShape => Geometry::AutoShape(s.auto_shape.expect("validated preset")),
                     _ => Geometry::Box,
                 };
                 if s.kind == Kind::Text {
                     outline.stroke = Some("none".into());
                 }
                 outline.fill.get_or_insert("#FFFFFF".into());
-                body.add(Primitive::new("図形", geom, r, outline));
+                body.add(Primitive::new(
+                    s.auto_shape.map_or("図形", AutoShape::name),
+                    geom,
+                    r,
+                    outline,
+                ));
             }
-            text(&mut body, r, &name, &face);
+            text(
+                &mut body,
+                s.auto_shape.map_or(r, |auto| auto.text_box(r)),
+                &name,
+                &face,
+            );
         }
     }
     body
@@ -335,7 +479,37 @@ impl Edges {
         result
     }
 }
-pub fn link(doc: &Document, l: &Link, tags: &std::collections::HashMap<Id, String>) -> Item {
+impl Relation {
+    pub fn line_style(self, mut style: Style) -> Style {
+        let stroke_color = match self {
+            Relation::Physical => LINK_COLOR,
+            Relation::Network => NETWORK_COLOR,
+            Relation::Storage => "#7D4598",
+        };
+        style.stroke.get_or_insert_with(|| stroke_color.into());
+        style.width.get_or_insert(2);
+        if self != Relation::Physical {
+            style.dashed.get_or_insert(true);
+        }
+        style
+    }
+
+    pub(crate) fn wire_style(self, base: Style, trunk: bool) -> Style {
+        let mut style = self.line_style(base);
+        if trunk {
+            style.width = Some(style.width.unwrap_or(2).max(4));
+            style.dashed = Some(false);
+        }
+        style
+    }
+}
+impl Link {
+    pub fn display_style(&self, doc: &Document) -> Style {
+        let base = doc.style(self.diagram_preset(doc), &self.style);
+        self.relation.wire_style(base, self.is_trunk())
+    }
+}
+pub fn link(doc: &Document, l: &Link) -> Item {
     let p = &l.route.points;
     let anchor = xy(p[0]);
     let mut item = Item::new(
@@ -345,81 +519,25 @@ pub fn link(doc: &Document, l: &Link, tags: &std::collections::HashMap<Id, Strin
     );
     item.group = false;
     item.unresolved = l.route.unresolved;
-    let style = stroke(LINK_COLOR, 2).with(&doc.style(l.preset, &l.style));
+    if l.is_trunk() {
+        item.description = Some(if l.trunk.is_empty() {
+            "トランク　許可 VLAN は未指定".into()
+        } else {
+            format!("トランク　許可ネットワーク  {}", trunk_members(doc, l))
+        });
+    }
+    let style = l.display_style(doc);
     item.polyline(p, &style);
-    let (x, y) = item
-        .parts
-        .iter()
-        .max_by_key(|p| (p.frame.w + p.frame.h) as i32)
-        .unwrap()
-        .frame
-        .mid();
-    let mut title = l.name.clone();
-    if l.show_details {
-        for (k, v) in doc.attributes(l.preset, &l.attrs) {
-            if !v.is_empty() {
-                if !title.is_empty() {
-                    title.push(' ');
-                }
-                if k == "vlan" {
-                    title.push_str("VLAN ");
-                }
-                title.push_str(&v);
-            }
-        }
+    let [start, end] = style.markers(l.arrow);
+    if let Some(first) = item.parts.first_mut()
+        && start.kind != MarkerKind::None
+    {
+        first.style.start_marker = Some(start);
     }
-    let mut tag_y = y + 11.;
-    if !title.trim().is_empty() {
-        let size = style.size.unwrap_or(13);
-        let w = text_width(&title, size) + 12.;
-        let h = (f32::from(size) * 1.4 * title.lines().count().max(1) as f32).ceil() + 2.;
-        let box_ = frame((x - w / 2.).max(0.), (y - h / 2.).max(0.), w, h);
-        item.add(Primitive::new(
-            "リンク名背景",
-            Geometry::Box,
-            box_,
-            fill("#FFFFFF"),
-        ));
-        tag_y = box_.bottom() + 2.;
-        text(&mut item, box_, &title, &label(13, false).with(&style));
-    }
-    let mut offset = 0.;
-    for (i, &id) in l.trunk.iter().enumerate() {
-        let Ok(p) = doc.preset(id) else {
-            continue;
-        };
-        let color = p.tag_color();
-        let tag = tags.get(&id);
-        let w = tag.map_or(15., |s| text_width(s, 11) + 10.);
-        if i % 6 == 0 {
-            offset = 0.;
-        }
-        let r = frame(
-            (x - 12.).max(0.) + offset,
-            tag_y + (i / 6) as f32 * 19.,
-            w,
-            if tag.is_some() { 16. } else { 10. },
-        );
-        item.add(Primitive::new(
-            &format!("トランク {}", p.name),
-            Geometry::Box,
-            r,
-            fill(color),
-        ));
-        if let Some(tag) = tag {
-            let rgb = u32::from_str_radix(color.trim_start_matches('#'), 16).unwrap_or(0);
-            let light = (rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114;
-            text(
-                &mut item,
-                r,
-                tag,
-                &Style {
-                    color: Some(if light > 145000 { INK } else { "#FFFFFF" }.into()),
-                    ..label(11, true)
-                },
-            );
-        }
-        offset += w + 3.;
+    if let Some(last) = item.parts.last_mut()
+        && end.kind != MarkerKind::None
+    {
+        last.style.end_marker = Some(end);
     }
     item
 }

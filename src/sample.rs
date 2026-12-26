@@ -127,13 +127,11 @@ pub fn example() -> Result<Document> {
             ops.push(AddLink { link });
         }
         if i == 0 || i == 3 {
-            let mut g = Shape::bundle(
+            let mut g = Shape::automatic_bundle(
                 if i == 0 { Kind::Lag } else { Kind::Team },
                 if i == 0 { "LAG 1" } else { "Team A" },
                 ids,
-                pt(x, 13),
             );
-            g.bounds.w = 4;
             g.style.stroke = Some("#658098".into());
             ops.push(AddShape { shape: g });
         }
@@ -149,18 +147,27 @@ pub fn example() -> Result<Document> {
         "02    セグメント        •        ネットワーク定義と VLAN",
     )?;
     let mut networks = vec![];
-    for (name, vlan, subnet) in [
-        ("業務系", "10", "192.0.2.0/24"),
-        ("管理系", "20", "198.51.100.0/24"),
+    for (name, vlan, subnet, color) in [
+        ("業務系", "10", "192.0.2.0/24", "#2563EB"),
+        ("管理系", "20", "198.51.100.0/24", "#16803D"),
     ] {
-        let mut p = e.doc().preset(preset(&e, name))?.clone();
-        p.attrs.insert("vlan".into(), vlan.into());
-        p.attrs.insert("subnet".into(), subnet.into());
-        networks.push(p.id);
-        e.apply(&[UpdatePreset {
-            preset: p,
-            confirm: true,
-        }])?;
+        let preset = Preset {
+            id: Id::new_v4(),
+            category: Category::Network,
+            name: name.into(),
+            attrs: [
+                ("vlan".into(), vlan.into()),
+                ("subnet".into(), subnet.into()),
+            ]
+            .into(),
+            style: Style {
+                dashed: Some(false),
+                ..render::stroke(color, 2)
+            },
+            ..Default::default()
+        };
+        networks.push(preset.id);
+        e.apply(&[AddPreset { preset }])?;
     }
     let mut top = Shape::new(Kind::Segment, "業務ネットワーク", rect(3, 6, 40, 2));
     top.preset = Some(networks[0]);
@@ -175,15 +182,17 @@ pub fn example() -> Result<Document> {
         .map(|s| AddShape { shape: s.clone() })
         .collect::<Vec<_>>();
     for (d, i) in [(&a, 8), (&b, 32)] {
-        ops.push(AddLink {
-            link: Link::new(attach(&top, Side::Bottom, i), attach(d, Side::Top, 5)),
-        });
-        ops.push(AddLink {
-            link: Link::new(attach(d, Side::Bottom, 5), attach(&bottom, Side::Top, i)),
-        });
+        for (start, end) in [
+            (attach(&top, Side::Bottom, i), attach(d, Side::Top, 5)),
+            (attach(d, Side::Bottom, 5), attach(&bottom, Side::Top, i)),
+        ] {
+            let mut link = Link::new(start, end);
+            link.relation = Relation::Network;
+            ops.push(AddLink { link });
+        }
     }
     let mut l = Link::new(attach(&a, Side::Right, 1), attach(&b, Side::Left, 1));
-    l.name = "トランク".into();
+    l.relation = Relation::Network;
     l.trunk = networks;
     ops.push(AddLink { link: l });
     e.apply(&ops)?;
@@ -248,3 +257,6 @@ pub fn example() -> Result<Document> {
     e.apply(&rows)?;
     Ok(e.doc().clone())
 }
+
+mod infrastructure;
+pub use infrastructure::{EXAMPLES, ExampleInfo, example_info, example_sheet, infrastructure};

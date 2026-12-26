@@ -2,9 +2,11 @@
 use crate::*;
 use std::{
     cmp::Reverse,
-    collections::{BinaryHeap, HashMap},
+    collections::{BinaryHeap, HashMap, HashSet},
     time::{Duration, Instant},
 };
+
+mod taps;
 
 type Line = (Point, Point);
 type Connection = (Point, Option<Side>);
@@ -44,35 +46,34 @@ impl Route {
     }
 }
 
-/// Capture only the geometry needed to distinguish translated routes from
-/// unaffected routes. Changing a label never requires copying the paths.
-#[derive(Default)]
+/// A larger heading or port band can translate an enclosing device's children
+/// and their wires. Detect movement from the result of layout, not the command.
 pub(crate) struct Before {
-    bounds: HashMap<Id, Rect>,
-    paths: Option<HashMap<Id, Vec<Point>>>,
+    bounds: HashSet<Block>,
+    pub(crate) insets: HashMap<Id, Point>,
+    paths: HashMap<Id, Vec<Point>>,
 }
 impl Before {
-    pub(crate) fn new(sheet: &Sheet, shift_paths: bool) -> Self {
+    pub(crate) fn new(sheet: &Sheet) -> Self {
         Self {
-            bounds: sheet
+            bounds: sheet.shapes.iter().flat_map(obstacles).collect(),
+            insets: sheet
                 .shapes
                 .iter()
-                .filter(|s| obstacle(s))
-                .map(|s| (s.id, s.bounds))
+                .filter(|s| s.container)
+                .map(|s| (s.id, s.content_area().origin().delta(s.bounds.origin())))
                 .collect(),
-            paths: shift_paths.then(|| {
-                sheet
-                    .links
-                    .iter()
-                    .map(|l| (l.id, l.route.points.clone()))
-                    .chain(
-                        sheet
-                            .breakouts
-                            .iter()
-                            .flat_map(|b| b.ends().map(|l| (l.id, l.route.points.clone()))),
-                    )
-                    .collect()
-            }),
+            paths: sheet
+                .links
+                .iter()
+                .map(|l| (l.id, l.route.points.clone()))
+                .chain(
+                    sheet
+                        .breakouts
+                        .iter()
+                        .flat_map(|b| b.ends().map(|l| (l.id, l.route.points.clone()))),
+                )
+                .collect(),
         }
     }
 }
@@ -102,6 +103,9 @@ fn overlap((a, b): Line, (c, d): Line) -> i32 {
     }
 }
 fn compact(path: impl IntoIterator<Item = Point>) -> Vec<Point> {
+    simplify(path, false)
+}
+pub(crate) fn simplify(path: impl IntoIterator<Item = Point>, remove_folds: bool) -> Vec<Point> {
     let mut out: Vec<Point> = Vec::new();
     for p in path {
         if out.last() == Some(&p) {
@@ -110,10 +114,17 @@ fn compact(path: impl IntoIterator<Item = Point>) -> Vec<Point> {
         if out.len() >= 2 {
             let a = out[out.len() - 2];
             let b = out[out.len() - 1];
-            if (a.x == b.x && b.x == p.x && (a.y.min(p.y)..=a.y.max(p.y)).contains(&b.y))
-                || (a.y == b.y && b.y == p.y && (a.x.min(p.x)..=a.x.max(p.x)).contains(&b.x))
+            if (a.x == b.x
+                && b.x == p.x
+                && (remove_folds || (a.y.min(p.y)..=a.y.max(p.y)).contains(&b.y)))
+                || (a.y == b.y
+                    && b.y == p.y
+                    && (remove_folds || (a.x.min(p.x)..=a.x.max(p.x)).contains(&b.x)))
             {
                 out.pop();
+                if a == p {
+                    continue;
+                }
             }
         }
         out.push(p);
@@ -129,28 +140,102 @@ fn axis_aligned(a: Point, b: Point) -> bool {
 fn segments(points: &[Point]) -> impl Iterator<Item = Line> + '_ {
     points.windows(2).map(|w| (w[0], w[1]))
 }
-fn obstacle(s: &Shape) -> bool {
-    !matches!(
-        s.kind,
-        Kind::Region | Kind::Segment | Kind::Team | Kind::Lag | Kind::Line | Kind::Arrow
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Block {
+    id: Id,
+    bounds: Rect,
+}
+
+fn obstacles(s: &Shape) -> impl Iterator<Item = Block> {
+    // A chassis leaves its interior open, but the occupied part of each
+    // port row blocks routes independently of the title and child cards.
+    let mut faces: [Option<Rect>; 4] = [None; 4];
+    if s.container && !s.ports.is_empty() {
+        for p in s.port_layout() {
+            let band = &mut faces[p.side as usize];
+            *band = Some(band.map_or(p.bounds, |area| area.union(p.bounds)));
+        }
+    }
+    main_obstacle(s).into_iter().chain(
+        faces
+            .into_iter()
+            .flatten()
+            .map(|bounds| Block { id: s.id, bounds }),
     )
+}
+
+fn main_obstacle(s: &Shape) -> Option<Block> {
+    if matches!(
+        s.kind,
+        Kind::Region
+            | Kind::Segment
+            | Kind::Team
+            | Kind::Lag
+            | Kind::Trunk
+            | Kind::Line
+            | Kind::Arrow
+    ) {
+        return None;
+    }
+    // Route through empty space inside equipment, but never across a title.
+    // The lower grid line remains available for the first row of inner ports.
+    let bounds = if s.container {
+        let center = s.heading_box();
+        // A left-aligned switch can leave clear lanes to its internal ports.
+        // Without the document's preset, reserve the full heading when its
+        // effective size or alignment could be inherited.
+        let width = if s.style.align == Some(Align::Left) && s.preset.is_none() {
+            let icon = !s.hide_icon && (!s.icon.is_empty() || s.asset.is_some());
+            (geometry::columns(&s.central_label(None), s.font_size(None, 14)) + 2 * i32::from(icon))
+                .min(center.w)
+        } else {
+            center.w
+        };
+        rect(
+            center.x,
+            center.y + i32::from(s.heading_bottom && center.h > 1),
+            width,
+            (center.h - 1).max(1),
+        )
+    } else {
+        s.bounds
+    };
+    Some(Block { id: s.id, bounds })
 }
 
 struct Map {
     blocks: Vec<Rect>,
+    frames: Vec<Line>,
+    auto_link: Option<Id>,
     lines: Vec<(Id, Line)>,
 }
 impl Map {
+    fn shared_length(&self, id: Id, segment: Line) -> i32 {
+        self.lines
+            .iter()
+            .filter(|(other, _)| *other != id)
+            .map(|(_, line)| overlap(segment, *line))
+            .max()
+            .unwrap_or(0)
+    }
+
     fn record(&mut self, id: Id, r: &Route) {
         self.lines.extend(segments(&r.points).map(|seg| (id, seg)));
     }
-    fn new(sheet: &Sheet) -> Self {
+    fn new(sheet: &Sheet, blocks: &[Block], auto_link: Option<Id>) -> Self {
         let mut map = Self {
-            blocks: sheet
+            auto_link,
+            blocks: blocks.iter().map(|s| s.bounds).collect(),
+            frames: sheet
                 .shapes
                 .iter()
-                .filter(|s| obstacle(s))
-                .map(|s| s.bounds)
+                .filter(|s| s.container)
+                .flat_map(|s| {
+                    let r = s.bounds;
+                    Side::ALL
+                        .iter()
+                        .map(move |side| (side.point(r, 0), side.point(r, side.length(r))))
+                })
                 .collect(),
             lines: vec![],
         };
@@ -203,6 +288,105 @@ impl Map {
         })
     }
 
+    // An adapter can sit just below a title. A detour along the host's
+    // outline can look like part of its frame instead of a separate link.
+    fn alternate_anchors(
+        &self,
+        sheet: &Sheet,
+        link: &Link,
+        initial: &Route,
+    ) -> Option<(Endpoint, Endpoint, Route)> {
+        let from = sheet.shape(link.start.owner()?).ok()?;
+        let to = sheet.shape(link.end.owner()?).ok()?;
+        let frame = sheet
+            .drawing_parents()
+            .ok()?
+            .get(&link.id)
+            .and_then(|id| sheet.shape(*id).ok())
+            .map(|s| s.bounds);
+        let conflicts = |route: &Route| {
+            let outside = frame.is_some_and(|r| {
+                route
+                    .points
+                    .iter()
+                    .any(|p| p.x <= r.x || p.x >= r.right() || p.y <= r.y || p.y >= r.bottom())
+            });
+            let shared: i32 = segments(&route.points)
+                .map(|seg| self.shared_length(link.id, seg))
+                .sum();
+            (outside, shared)
+        };
+        let prior = conflicts(initial);
+        if !initial.unresolved && prior == (false, 0) {
+            return None;
+        }
+        // Also try the two one-turn paths between perpendicular faces.
+        let a = from.bounds.center();
+        let b = to.bounds.center();
+        let x = if a.x < b.x { Side::Right } else { Side::Left };
+        let y = if a.y < b.y { Side::Bottom } else { Side::Top };
+        let centered = Side::ALL
+            .iter()
+            .map(|&side| (side, side))
+            .chain([(x, y.opposite()), (y, x.opposite())])
+            .flat_map(|(first, last)| {
+                // On odd spans choose the nearer centre. Even spans share
+                // one centre, so try its neighbour on the incoming side too.
+                let high = if last.horizontal() {
+                    a.x > b.x
+                } else {
+                    a.y > b.y
+                };
+                let length = last.length(to.bounds);
+                let mid = (length + i32::from(high)) / 2;
+                let adjacent = (length >= 4 && length % 2 == 0).then_some((
+                    first,
+                    last,
+                    mid + if high { 1 } else { -1 },
+                ));
+                std::iter::once((first, last, mid)).chain(adjacent)
+            });
+        // Project both edges of the new component onto the facing side of a
+        // wide switch. More adapters can then avoid a crowded central lane.
+        let projected = Side::ALL.iter().filter_map(|&first| {
+            let edge = first.point(from.bounds, 0);
+            let (last, offset) = if first.horizontal() {
+                (x.opposite(), edge.y - to.bounds.y)
+            } else {
+                (y.opposite(), edge.x - to.bounds.x)
+            };
+            (1..last.length(to.bounds))
+                .contains(&offset)
+                .then_some((first, last, offset))
+        });
+        centered
+            .chain(projected)
+            .filter_map(|(first, last, offset)| {
+                let start = Endpoint::Anchor {
+                    shape: from.id,
+                    side: first,
+                    offset: first.length(from.bounds) / 2,
+                };
+                let end = Endpoint::Anchor {
+                    shape: to.id,
+                    side: last,
+                    offset,
+                };
+                let a = sheet.resolve(&start).ok()?;
+                let b = sheet.resolve(&end).ok()?;
+                let route = self.route(link.id, a, b, link.mode, &link.route).ok()?;
+                if route.unresolved || !route.leaves_outward(a.1, b.1) {
+                    return None;
+                }
+                let cost = conflicts(&route);
+                let length: i32 = segments(&route.points).map(|(a, b)| dist(a, b)).sum();
+                let rank = (cost, route.points.len(), length);
+                (initial.unresolved || cost < prior).then_some((rank, (start, end, route)))
+            })
+            .min_by_key(|(rank, _)| *rank)
+            .map(|(_, best)| best)
+    }
+
     fn route(
         &self,
         id: Id,
@@ -237,6 +421,15 @@ impl Map {
         };
         let start = tip(a);
         let finish = tip(b);
+        // On a one-cell gap the two outward leads are the same segment.
+        // Only an obstacle spanning both ends can block its interior.
+        if prior.via.is_empty() && start == b.0 && finish == a.0 && a.0 != b.0 {
+            return Ok(Route {
+                points: vec![a.0, b.0],
+                unresolved: self.blocks.iter().any(|r| r.covers(a.0) && r.covers(b.0)),
+                ..Default::default()
+            });
+        }
         let mut result = vec![a.0];
         if start != a.0 {
             result.push(start);
@@ -254,7 +447,12 @@ impl Map {
                 from = to;
                 continue;
             }
-            let (points, ok) = self.between(id, from, to, prior, deadline);
+            let leads = if prior.via.is_empty() {
+                (a.0, b.0)
+            } else {
+                (from, to)
+            };
+            let (points, ok) = self.between(id, (from, to), leads, prior, deadline);
             fail |= !ok;
             result.extend(points.into_iter().skip(1));
             from = to;
@@ -278,8 +476,8 @@ impl Map {
     fn between(
         &self,
         id: Id,
-        a: Point,
-        b: Point,
+        (a, b): Line,
+        leads: Line,
         prior: &Route,
         deadline: Instant,
     ) -> (Vec<Point>, bool) {
@@ -305,28 +503,44 @@ impl Map {
             ys.extend([r.y - 1, r.bottom() + 1]);
         }
         let mut best = None;
-        let mut score = (i32::MAX, i32::MAX, usize::MAX, i32::MAX);
+        let mut score = (i32::MAX, i32::MAX, usize::MAX, i32::MAX, i32::MAX);
         let mut consider = |path: Vec<Point>| {
-            if path.iter().any(|p| !p.inside()) || self.blocks.iter().any(|r| hits(&path, *r)) {
+            // compact removes straight runs. A remaining collinear triple
+            // doubles back and would count the same old segment as reused twice.
+            // A container has no solid wall to stop a path from turning
+            // back along the one-cell lead outside the search interval.
+            if overlap((leads.0, a), (a, path[1])) > 0
+                || overlap((b, leads.1), (b, path[path.len() - 2])) > 0
+                || path.windows(3).any(|w| axis_aligned(w[0], w[2]))
+                || path.iter().any(|p| !p.inside())
+                || self.blocks.iter().any(|r| hits(&path, *r))
+            {
                 return;
             }
             let len: i32 = segments(&path).map(|(p, q)| dist(p, q)).sum();
             let mut shared = 0;
             let mut reused = 0;
+            let mut on_frame = 0;
             for seg in segments(&path) {
-                shared += self
-                    .lines
-                    .iter()
-                    .filter(|(other, _)| *other != id)
-                    .map(|(_, l)| overlap(seg, *l))
-                    .max()
-                    .unwrap_or(0);
+                shared += self.shared_length(id, seg);
+                // A newly placed part has its own whole-route comparison
+                // in alternate_anchors, including the choice of sides.
+                if Some(id) != self.auto_link {
+                    on_frame += self
+                        .frames
+                        .iter()
+                        .map(|&edge| overlap(seg, edge))
+                        .max()
+                        .unwrap_or(0);
+                }
                 reused += segments(&prior.points)
                     .map(|l| overlap(seg, l))
                     .max()
                     .unwrap_or(0);
             }
-            let cost = (-reused, shared, path.len(), len);
+            // Crossing a container is fine. Break ties by keeping a wire
+            // visible beside its outline without moving the connection sites.
+            let cost = (-reused, shared, path.len(), len, on_frame);
             if cost < score {
                 score = cost;
                 best = Some(path);
@@ -344,12 +558,12 @@ impl Map {
             return (path, true);
         }
         // Complex paths which need more than two bends.
-        match self.search(a, b, deadline) {
+        match self.search(a, b, leads, deadline) {
             Some(v) => (v, true),
             None => (fallback(), false),
         }
     }
-    fn search(&self, a: Point, b: Point, deadline: Instant) -> Option<Vec<Point>> {
+    fn search(&self, a: Point, b: Point, leads: Line, deadline: Instant) -> Option<Vec<Point>> {
         let mut frontier = BinaryHeap::new();
         let mut prev = HashMap::new();
         let mut costs = HashMap::new();
@@ -376,7 +590,11 @@ impl Map {
             for side in Side::ALL {
                 let q = p.shifted(side.normal());
                 let way = *side as usize;
-                if !q.inside() || self.blocks.iter().any(|r| r.covers(q)) {
+                if (p == a && q == leads.0)
+                    || (q == b && p == leads.1)
+                    || !q.inside()
+                    || self.blocks.iter().any(|r| r.covers(q))
+                {
                     continue;
                 }
                 let new_cost = cost + 1 + if last != 4 && last != way { 4 } else { 0 };
@@ -394,15 +612,20 @@ impl Map {
 }
 
 impl Sheet {
-    pub(crate) fn refresh(&mut self, before: Option<&Before>) -> Result<()> {
+    pub(crate) fn refresh(
+        &mut self,
+        before: Option<&Before>,
+        presets: &[Preset],
+        auto_link: Option<Id>,
+    ) -> Result<()> {
         if self.links.is_empty() && self.breakouts.is_empty() {
             return Ok(());
         }
-        let blocks: Vec<_> = self.shapes.iter().filter(|s| obstacle(s)).collect();
+        let blocks: Vec<_> = self.shapes.iter().flat_map(obstacles).collect();
         let changed: Vec<_> = blocks
             .iter()
             .copied()
-            .filter(|s| before.is_some_and(|old| old.bounds.get(&s.id) != Some(&s.bounds)))
+            .filter(|s| before.is_some_and(|old| !old.bounds.contains(s)))
             .collect();
         let mut vacated = vec![];
         if let Some(old) = before
@@ -412,14 +635,10 @@ impl Sheet {
                     .iter()
                     .any(|b| b.ends().any(|leg| leg.route.unresolved)))
         {
-            let current: HashMap<_, _> = blocks.iter().map(|s| (s.id, s.bounds)).collect();
-            vacated.extend(
-                old.bounds
-                    .iter()
-                    .filter_map(|(id, r)| (current.get(id) != Some(r)).then_some(*r)),
-            );
+            let current = blocks.iter().copied().collect();
+            vacated.extend(old.bounds.difference(&current).map(|s| s.bounds));
         }
-        let mut map = Map::new(self);
+        let mut map = Map::new(self, &blocks, auto_link);
         let needs = |id: Id,
                      r: &Route,
                      a: Connection,
@@ -433,9 +652,12 @@ impl Sheet {
             if mode == PathMode::Straight {
                 return false;
             }
-            let moved = before
-                .and_then(|p| p.paths.as_ref())
-                .is_some_and(|paths| paths.get(&id) != Some(&r.points));
+            let moved = before.is_some_and(|prior| {
+                prior
+                    .paths
+                    .get(&id)
+                    .is_none_or(|old| *old != r.points && !old.iter().rev().eq(&r.points))
+            });
             if r.unresolved {
                 return moved
                     || vacated.iter().any(|r0| hits(&r.points, *r0))
@@ -461,8 +683,8 @@ impl Sheet {
                 }
             })
         };
-        let mut updates = vec![];
-        for (i, l) in self.links.iter().enumerate() {
+        for i in self.link_order()? {
+            let l = &self.links[i];
             let a = self.resolve(&l.start)?;
             let b = self.resolve(&l.end)?;
             if needs(
@@ -473,10 +695,39 @@ impl Sheet {
                 l.mode,
                 (l.start.owner(), l.end.owner()),
             ) {
-                let route = map.route(l.id, a, b, l.mode, &l.route)?;
-                map.lines.retain(|(id, _)| *id != l.id);
-                map.record(l.id, &route);
-                updates.push((i, route));
+                let id = l.id;
+                // The grid can move a branch farther than the run it taps.
+                // Reusing the displaced path would draw a second line over
+                // its parent. Keep user waypoints and all other valid joins.
+                let moved_join = (l.start.tap_link().is_some()
+                    && l.route.points.first() != Some(&a.0))
+                    || (l.end.tap_link().is_some() && l.route.points.last() != Some(&b.0));
+                let prior = if moved_join && l.route.via.is_empty() {
+                    &Route::default()
+                } else {
+                    &l.route
+                };
+                let mut route = map.route(id, a, b, l.mode, prior)?;
+                // Only the new connection made by PlacePartConnected is free
+                // to change sides. Never move a user's existing anchors.
+                if Some(id) == auto_link
+                    && (route.unresolved || route.points.len() > 3)
+                    && let Some((start, end, alternate)) = map.alternate_anchors(self, l, &route)
+                {
+                    self.links[i].start = start;
+                    self.links[i].end = end;
+                    route = alternate;
+                }
+                map.lines.retain(|(other, _)| *other != id);
+                map.record(id, &route);
+                if let Some(old) = before.and_then(|prior| prior.paths.get(&id)) {
+                    // A grid edit has already transformed the cached route and
+                    // its taps. A rewire instead cleared the cached points.
+                    let prior = std::mem::take(&mut self.links[i].route.points);
+                    let from = if prior.len() >= 2 { &prior } else { old };
+                    self.follow_segment(id, from, &route.points);
+                }
+                self.links[i].route = route;
             }
         }
         let mut branches = HashMap::new();
@@ -524,9 +775,6 @@ impl Sheet {
                 }
             }
         }
-        for (i, r) in updates {
-            self.links[i].route = r;
-        }
         for b in &mut self.breakouts {
             for leg in b.ends_mut() {
                 if let Some(r) = branches.remove(&leg.id) {
@@ -534,6 +782,7 @@ impl Sheet {
                 }
             }
         }
+        self.refresh_bundle_anchors(presets);
         Ok(())
     }
     pub(crate) fn clamp_anchors(&mut self) {

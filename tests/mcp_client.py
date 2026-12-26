@@ -43,6 +43,34 @@ async def check(executable):
             assert link["end"]["port"] == sheet["shapes"][1]["ports"][0]["id"]
             assert not link["route"]["unresolved"]
             assert (await invoke("search", path=name, query="試験"))["matches"][0]["name"] == "疎通試験"
+            parts_file = "標準.ncadlib"
+            source = example.parents[1] / "resources/standard.ncadlib"
+            (Path(tmp) / parts_file).write_bytes(source.read_bytes())
+            library = (await invoke("inspect", path=parts_file))["library"]
+            definitions = {p["drawing"]["id"]: p for p in library["parts"]}
+            matches = (await invoke("search", path=parts_file, query="シャーシ"))["matches"]
+            base = next(h for h in matches if h["name"] == "モジュール式スイッチ")
+            module = definitions[base["additions"][0]]
+            at = {"x": 6, "y": 20}
+            ops = [{"op": "place_part", "part": definitions[base["id"]], "at": at},
+                   {"op": "fill", "range": {"x": 0, "y": 0, "w": 1, "h": 3}, "axis": "row"}]
+            Draft202012Validator(schema).validate(ops)
+            placed = await invoke("apply", path=name, revision=inspected["revision"], commands=ops)
+            owner = placed["diff"]["changed_sheets"][0]["added"][0]
+            add = {"op": "place_part", "part": module, "parent": owner}
+            Draft202012Validator(schema).validate([add])
+            placed = await invoke("apply", path=name, revision=placed["revision"], commands=[add, add])
+            installed = (await invoke("inspect", path=name))["document"]["sheets"][0]
+            cards = [s for s in installed["shapes"] if s.get("parent") == owner]
+            assert len(cards) == 2 and all(len(s["ports"]) == 8 for s in cards)
+            assert len((await invoke("search", path=name, query=owner))["matches"]) == 3
+            assert len([c for c in installed["cells"] if c["text"] == "疎通試験"]) == 3
+            failure = await client.call_tool("netcad_apply", arguments={
+                "path": name, "revision": placed["revision"],
+                "commands": [add, {"op": "set_parent", "id": owner, "parent": cards[0]["id"]}],
+            })
+            assert failure.isError
+            assert (await invoke("inspect", path=name))["revision"] == placed["revision"]
             image = await client.call_tool("netcad_render", arguments={"path": name})
             assert image.content[0].type == "image" and image.content[0].mimeType == "image/png"
             await invoke("export", path=name, output="検証.xlsx")

@@ -6,6 +6,9 @@ macro_rules! ensure {
         if !$ok { return Err($crate::Error::invalid(format!($($why)*))) }
     }
 }
+pub mod autoshape;
+mod bundles;
+pub use autoshape::AutoShape;
 pub mod command;
 mod error;
 pub mod model;
@@ -19,6 +22,7 @@ pub mod export;
 pub mod geometry;
 pub mod integration;
 pub mod palette;
+pub mod parts;
 pub mod render;
 pub mod routing;
 pub mod sample;

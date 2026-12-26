@@ -1,5 +1,5 @@
 use crate::*;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 fn add_edge(target: &mut Style, source: &Style, mask: u8) {
     let existing = target.borders.unwrap_or(0);
@@ -66,16 +66,138 @@ impl Transform {
         }
         out
     }
-    fn endpoint(&self, e: &mut Endpoint) {
-        if let Endpoint::Free { at } = e {
-            *at = self.point(*at)
+    fn endpoint(&self, e: &mut Endpoint, segments: &HashMap<Id, i32>) {
+        match e {
+            Endpoint::Free { at } => *at = self.point(*at),
+            Endpoint::Anchor { shape, offset, .. } => {
+                // LAN attachments are offsets from a moving origin. A grid
+                // edit inside the LAN moves the attachment, not the origin.
+                if let Some(&start) = segments.get(shape) {
+                    *offset = self.shift(start + *offset) - self.shift(start);
+                }
+            }
+            _ => {}
         }
     }
     fn route(&self, route: &mut Route) {
         for p in route.via.iter_mut().chain(&mut route.points) {
             *p = self.point(*p);
         }
-        route.points.dedup();
+    }
+    // Keep the straight run at a stationary endpoint on its original
+    // grid line. Only the bends beyond it move with the inserted cells.
+    fn automatic_path(&self, points: &mut Vec<Point>, start_fixed: bool, end_fixed: bool) {
+        let mut lo = 0;
+        let mut hi = points.len();
+        if start_fixed {
+            let axis = self.coordinate(points[0]);
+            while lo < hi && self.coordinate(points[lo]) == axis {
+                lo += 1;
+            }
+        } else if end_fixed {
+            let axis = self.coordinate(points[hi - 1]);
+            while hi > 0 && self.coordinate(points[hi - 1]) == axis {
+                hi -= 1;
+            }
+        }
+        // When the two ports lined up, the two bends became one point.
+        // Reopen the span at that point as the moving port passes back.
+        if lo == hi && points.len() == 3 && self.point(points[1]) != points[1] {
+            points.insert(1, points[1]);
+            (lo, hi) = if start_fixed { (2, 4) } else { (0, 2) };
+        }
+        for p in &mut points[lo..hi] {
+            *p = self.point(*p);
+        }
+    }
+    fn tap(&self, (mut x, mut y): (f64, f64)) -> (f64, f64) {
+        // A diagonal may meet the branch between grid points.
+        let n = if self.axis == Axis::Column {
+            &mut x
+        } else {
+            &mut y
+        };
+        if *n >= f64::from(self.at) {
+            *n = (*n + f64::from(self.count)).max(f64::from(self.at));
+        }
+        (x, y)
+    }
+    // When a run gets too short a perpendicular branch may need a bend.
+    // On deletion use its far end's row/column, whichever end bent.
+    fn branch_targets(
+        &self,
+        links: &[Link],
+        fixed: impl Fn(&Endpoint) -> bool,
+    ) -> HashMap<(Id, u32), Option<Point>> {
+        let mut targets = HashMap::new();
+        // Only a moving port can reopen a span. A pre-existing elbow
+        // joined in the middle of a run must never pull that join over to
+        // the far end's column just because a column was deleted.
+        let mut moving = HashMap::new();
+        if self.count < 0 {
+            for parent in links {
+                let points = &parent.route.points;
+                if points.len() > 2
+                    && parent.route.via.is_empty()
+                    && fixed(&parent.start) != fixed(&parent.end)
+                {
+                    moving.insert(parent.id, &points[1..points.len() - 1]);
+                }
+            }
+        }
+        for l in links {
+            for (join, far, start) in [(&l.start, &l.end, true), (&l.end, &l.start, false)] {
+                let Endpoint::Tap { link, position } = join else {
+                    continue;
+                };
+                let target = match l.route.points.as_slice() {
+                    [a, b] if self.coordinate(*a) == self.coordinate(*b) => {
+                        Some(if start { *a } else { *b })
+                    }
+                    [a, _, b] if self.count < 0 => {
+                        let (near, far) = if start { (*a, *b) } else { (*b, *a) };
+                        moving
+                            .get(link)
+                            .filter(|turns| self.point(near) != near && turns.contains(&near))
+                            .map(|_| self.position(self.coordinate(far), self.across(near)))
+                    }
+                    _ => None,
+                }
+                .filter(|p| l.route.via.is_empty() && !fixed(far) && self.point(*p) != *p)
+                .map(|p| self.point(p));
+                // A shared junction moves only if all branches agree.
+                let common = targets.entry((*link, *position)).or_insert(target);
+                if *common != target {
+                    *common = None;
+                }
+            }
+        }
+        targets
+    }
+    // Both positions must lie on the same run. Clamping to the nearest
+    // bend would lose the original join when those cells are deleted.
+    fn slide(link: &Link, position: u32, to: Point) -> Result<u32> {
+        let (run, (x, y)) = link.tap_location(position)?;
+        let at = pt(x.round() as i32, y.round() as i32);
+        if at == to {
+            return Ok(position);
+        }
+        // At a bend either adjacent run can own the original point. Never
+        // jump to a different run at a self-crossing.
+        let points = &link.route.points;
+        for i in run.saturating_sub(1)..=(run + 1).min(points.len() - 2) {
+            let (a, b) = (points[i], points[i + 1]);
+            let bounds = Rect::between(a, b);
+            if (a.x == b.x || a.y == b.y)
+                && bounds.contains(at)
+                && bounds.contains(to)
+                && let Some(Endpoint::Tap { position, .. }) =
+                    link.project_tap(f64::from(to.x), f64::from(to.y), Some(i))
+            {
+                return Ok(position);
+            }
+        }
+        Ok(position)
     }
     fn merged_edges(&self, sheet: &Sheet) -> Result<HashMap<Point, Style>> {
         let mut edges = HashMap::new();
@@ -231,47 +353,136 @@ impl Sheet {
             }));
         }
         self.sort_cells();
+        let mut segments = HashMap::new();
+        let mut frames = HashMap::new();
+        let mut fixed_ports = HashSet::new();
         for s in &mut self.shapes {
-            let stretch = s.kind == Kind::Region
-                || (s.kind == Kind::Segment && s.vertical == (axis == Axis::Row));
+            let along_lan = s.kind == Kind::Segment && s.vertical == (axis == Axis::Row);
+            if along_lan && (count < 0 || at < shift.coordinate(s.bounds.end())) {
+                segments.insert(s.id, shift.coordinate(s.bounds.origin()));
+            }
+            let stretch = s.container || s.kind == Kind::Region || along_lan;
             let mut next = shift.interval(s.bounds, stretch);
             next.w = next.w.max(1);
             next.h = next.h.max(1);
-            ensure!(
-                !s.locked || next == s.bounds,
-                "ロックされた図形の位置が変わります"
-            );
+            if !along_lan {
+                frames.insert(s.id, (s.bounds, next));
+            }
+            // The port pitch and inset from the start of each face are
+            // constant even when the opposite face of a chassis moves.
+            for port in &s.ports {
+                if port.side.point(s.bounds, 0) == port.side.point(next, 0) {
+                    fixed_ports.insert(port.id);
+                }
+            }
             s.bounds = next;
         }
+        // A tap stores distance as a fraction of the whole wire. Shift the
+        // actual join with its cell and recompute that fraction on the new path.
+        let mut taps: HashMap<Id, HashMap<u32, u32>> = HashMap::new();
+        for (id, position) in self.taps_mut() {
+            taps.entry(id).or_default().insert(*position, *position);
+        }
+        let fixed = |e: &Endpoint| match e {
+            Endpoint::Anchor {
+                shape,
+                side,
+                offset,
+            } => frames
+                .get(shape)
+                .is_some_and(|&(a, b)| side.point(a, *offset) == side.point(b, *offset)),
+            Endpoint::Port { port, .. } => fixed_ports.contains(port),
+            _ => false,
+        };
+        let sliding = if taps.is_empty() {
+            HashMap::new()
+        } else {
+            shift.branch_targets(&self.links, fixed)
+        };
         for l in &mut self.links {
-            ensure!(
-                !l.locked
-                    || l.route
-                        .points
-                        .iter()
-                        .chain(&l.route.via)
-                        .all(|&p| shift.point(p) == p),
-                "ロックされた配線の位置が変わります"
-            );
-            shift.endpoint(&mut l.start);
-            shift.endpoint(&mut l.end);
-            shift.route(&mut l.route);
+            // The grid may shift under two stationary ports. Moving the
+            // cached path alone would displace it into a neighbouring lane.
+            // Refresh still checks for newly moved obstacles.
+            let automatic = l.route.via.is_empty();
+            let (start_fixed, end_fixed) = (fixed(&l.start), fixed(&l.end));
+            if automatic && start_fixed && end_fixed {
+                if let Some(positions) = taps.get_mut(&l.id) {
+                    for (&pos, next) in positions {
+                        if let Some(&Some(target)) = sliding.get(&(l.id, pos)) {
+                            *next = Transform::slide(l, pos, target)?;
+                        }
+                    }
+                }
+                continue;
+            }
+            shift.endpoint(&mut l.start, &segments);
+            shift.endpoint(&mut l.end, &segments);
+            let transform = |route: &mut Route| {
+                if automatic && route.points.len() > 2 {
+                    shift.automatic_path(&mut route.points, start_fixed, end_fixed);
+                } else {
+                    shift.route(route);
+                }
+            };
+            // Fractions on a rigid translation are already exact. When a
+            // fixed endpoint holds one run in place its displacement is zero.
+            let taps_can_shift = |points: &[Point]| {
+                let delta = |p| shift.point(p).delta(p);
+                let base = if automatic && (start_fixed || end_fixed) {
+                    Point::default()
+                } else {
+                    points.first().copied().map(delta).unwrap_or_default()
+                };
+                points.iter().any(|&p| delta(p) != base)
+            };
+            if let Some(positions) = taps.get_mut(&l.id)
+                && taps_can_shift(&l.route.points)
+            {
+                let old = positions
+                    .keys()
+                    .map(|&pos| {
+                        let (run, xy) = l.tap_location(pos)?;
+                        Ok((pos, run, shift.tap(xy)))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                let point_count = l.route.points.len();
+                transform(&mut l.route);
+                for (pos, run, (x, y)) in old {
+                    // Reopening a span inserted a run after the first lead.
+                    let run = run + usize::from(run > 0 && l.route.points.len() > point_count);
+                    if let Some(Endpoint::Tap { position, .. }) = l.project_tap(x, y, Some(run)) {
+                        let mut next = position;
+                        if automatic
+                            && (start_fixed || end_fixed)
+                            && let Some(&Some(target)) = sliding.get(&(l.id, pos))
+                        {
+                            next = Transform::slide(l, position, target)?;
+                        }
+                        positions.insert(pos, next);
+                    }
+                }
+            } else {
+                transform(&mut l.route);
+            }
+            // Keep the original segment indices until all taps are mapped.
+            // Removing a gap can leave several points on one straight run.
+            // Preserve folds (their length matters for taps) and user vias.
+            if automatic && count < 0 && l.route.points.windows(2).any(|w| w[0] == w[1]) {
+                l.route.points =
+                    routing::simplify(l.route.points.iter().copied(), !taps.contains_key(&l.id));
+            } else {
+                l.route.points.dedup();
+            }
+        }
+        for (id, position) in self.taps_mut() {
+            *position = taps[&id][position];
         }
         for b in &mut self.breakouts {
-            ensure!(
-                !b.locked
-                    || b.ends().all(|leg| leg
-                        .route
-                        .points
-                        .iter()
-                        .chain(&leg.route.via)
-                        .all(|&p| shift.point(p) == p)),
-                "ロックされたブレークアウトの位置が変わります"
-            );
             b.junction = shift.point(b.junction);
             for leg in b.ends_mut() {
-                shift.endpoint(&mut leg.end);
+                shift.endpoint(&mut leg.end, &segments);
                 shift.route(&mut leg.route);
+                leg.route.points.dedup();
             }
         }
         Ok(())

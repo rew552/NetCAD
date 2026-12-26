@@ -30,7 +30,12 @@ pub fn svg(scene: &Scene, doc: &Document) -> Result<String> {
             out,
             r#"<g id="obj-{}"><title>{}</title>"#,
             item.id,
-            xml(&item.name)
+            xml(item
+                .description
+                .as_ref()
+                .map(|d| format!("{}  {d}", item.name))
+                .as_deref()
+                .unwrap_or(&item.name))
         )
         .unwrap();
         for p in &item.parts {
@@ -61,7 +66,17 @@ fn draw(out: &mut String, p: &Primitive, doc: &Document, num: usize) -> Result<(
             r.x, r.y, r.w, r.h
         )
     };
+    let mut paths = |outline: &autoshape::Outline| {
+        for (closed, d) in outline.svg_paths(r) {
+            if !d.is_empty() {
+                let color = if closed { fill } else { "none" };
+                write!(out,r#"<path d="{d}" fill="{color}" fill-rule="evenodd" stroke="{stroke}" stroke-width="{width}" stroke-linejoin="round"{dash}/>"#).unwrap();
+            }
+        }
+    };
     match &p.geom {
+        Geometry::AutoShape(auto) => paths(auto.outline()),
+        Geometry::Symbol(outline) => paths(outline),
         Geometry::Box | Geometry::Round => {
             let radius = if matches!(p.geom, Geometry::Round) {
                 5
@@ -77,16 +92,35 @@ fn draw(out: &mut String, p: &Primitive, doc: &Document, num: usize) -> Result<(
             r.h / 2.
         )
         .unwrap(),
-        Geometry::Line { a, b, arrow } => {
+        Geometry::Line { a, b } => {
             write!(
                 out,
                 r#"<path d="M {} {} L {} {}" {attrs}/>"#,
                 a.0, a.1, b.0, b.1
             )
             .unwrap();
-            if *arrow {
-                let angle = (b.1 - a.1).atan2(b.0 - a.0).to_degrees();
-                write!(out,r#"<path transform="translate({} {}) rotate({angle})" fill="{stroke}" d="M0 0 L-12 -5 L-12 5 Z"/>"#,b.0,b.1).unwrap();
+            if a != b {
+                for ((start, tip, from), marker) in [(true, a, b), (false, b, a)]
+                    .into_iter()
+                    .zip(s.markers(false))
+                {
+                    let length = marker.extent(width);
+                    let (x, y) = p.circle_center(start).unwrap_or(*tip);
+                    match marker.kind {
+                        MarkerKind::None => {}
+                        MarkerKind::Circle => write!(
+                            out,
+                            r#"<circle cx="{x}" cy="{y}" r="{}" fill="{stroke}"/>"#,
+                            length * 0.5
+                        )
+                        .unwrap(),
+                        MarkerKind::Arrow => {
+                            let angle = (y - from.1).atan2(x - from.0).to_degrees();
+                            let half = length * 0.42;
+                            write!(out,r#"<path transform="translate({x} {y}) rotate({angle})" fill="{stroke}" d="M0 0 L-{length} -{half} L-{length} {half} Z"/>"#).unwrap();
+                        }
+                    }
+                }
             }
         }
         Geometry::Text { text, angle } => {
@@ -101,10 +135,11 @@ fn draw(out: &mut String, p: &Primitive, doc: &Document, num: usize) -> Result<(
             } else {
                 "normal"
             };
-            let deco = if s.underline == Some(true) {
-                "underline"
-            } else {
-                "none"
+            let deco = match (s.underline == Some(true), s.strike == Some(true)) {
+                (true, true) => "underline line-through",
+                (true, false) => "underline",
+                (false, true) => "line-through",
+                (false, false) => "none",
             };
             let font = xml(s.font.as_deref().unwrap_or(FONT));
             let size = s.size.unwrap_or(14);

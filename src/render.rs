@@ -1,5 +1,9 @@
 //! GUI-neutral, ordered drawing instructions in 96 dpi logical pixels.
+use std::collections::{HashMap, HashSet};
 mod icons;
+mod labels;
+use crate::palette::NetworkLabels;
+pub use labels::{link_description, link_label, trunk_members};
 mod shapes;
 use crate::{
     geometry::{PITCH as U, text_width},
@@ -10,6 +14,7 @@ pub use shapes::legend_sample;
 
 pub const INK: &str = "#162D47";
 pub const EDGE: &str = "#345A7B";
+pub const BORDER: &str = "#93A5B7";
 pub const FONT: &str = "Yu Gothic";
 #[derive(Default, Debug, Clone, Copy, PartialEq)]
 pub struct Frame {
@@ -68,15 +73,46 @@ impl Frame {
     }
 }
 
+/// Grid routing ends at the bounding box. The renderer and the canvas
+/// handles share the exact meeting point inside non-rectangular shapes.
+pub fn anchor_xy(shape: &Shape, side: Side, offset: i32) -> Result<(f32, f32)> {
+    let grid = xy(shape.anchor(side, offset)?);
+    let r = shape.bounds;
+    let t = offset as f32 / side.length(r).max(1) as f32;
+    let (along, depth) = match shape.kind {
+        Kind::AutoShape => shape
+            .auto_shape
+            .ok_or_else(|| Error::invalid("図形の種類がありません"))?
+            .outline()
+            .contact(side, t),
+        Kind::Ellipse => (t, 0.5 - (t * (1. - t)).sqrt()),
+        Kind::RoundRect if offset == 0 || offset == side.length(r) => {
+            let n = side.normal();
+            return Ok((grid.0 - n.x as f32 * 7., grid.1 - n.y as f32 * 7.));
+        }
+        _ => return Ok(grid),
+    };
+    let (x, y) = match side {
+        Side::Top => (along, depth),
+        Side::Bottom => (along, 1. - depth),
+        Side::Left => (depth, along),
+        Side::Right => (1. - depth, along),
+    };
+    let area = Frame::from(r);
+    Ok((area.x + x * area.w, area.y + y * area.h))
+}
+
 #[derive(Debug, Clone)]
 pub enum Geometry {
+    AutoShape(AutoShape),
+    /// A filled, built-in pictogram layer. Never parsed from document data.
+    Symbol(&'static autoshape::Outline),
     Box,
     Round,
     Oval,
     Line {
         a: (f32, f32),
         b: (f32, f32),
-        arrow: bool,
     },
     Text {
         text: String,
@@ -91,6 +127,8 @@ pub struct Primitive {
     pub style: Style,
     pub name: String,
     pub port: Option<Id>,
+    /// Device or port touched by each visible end of this segment.
+    pub(crate) attachments: [Option<Box<Endpoint>>; 2],
 }
 impl Primitive {
     pub fn new(name: &str, geom: Geometry, frame: Frame, style: Style) -> Self {
@@ -100,19 +138,44 @@ impl Primitive {
             frame,
             style,
             port: None,
+            attachments: [None, None],
         }
     }
+    /// A round end at a device should touch its face, without losing
+    /// half of the circle behind the device. Routing, snaps and native
+    /// Excel connectors still use the original connection coordinates.
+    pub fn circle_center(&self, start: bool) -> Option<(f32, f32)> {
+        let Geometry::Line { a, b } = self.geom else {
+            return None;
+        };
+        let index = usize::from(!start);
+        let marker = self.style.markers(false)[index];
+        if marker.kind != MarkerKind::Circle {
+            return None;
+        }
+        let (at, from) = if start { (a, b) } else { (b, a) };
+        if self.attachments[index].is_none() || at == from {
+            return Some(at);
+        }
+        let (dx, dy) = (from.0 - at.0, from.1 - at.1);
+        let radius = marker.extent(self.style.width.unwrap_or(1)) * 0.5;
+        let ratio = (radius / dx.hypot(dy)).min(0.5);
+        Some((at.0 + dx * ratio, at.1 + dy * ratio))
+    }
+
     pub fn line(name: &str, a: (f32, f32), b: (f32, f32), style: &Style) -> Self {
         Self::new(
             name,
-            Geometry::Line { a, b, arrow: false },
+            Geometry::Line { a, b },
             frame(
                 a.0.min(b.0),
                 a.1.min(b.1),
                 (a.0 - b.0).abs(),
                 (a.1 - b.1).abs(),
             ),
-            style.clone(),
+            // Only the outside ends of a path get markers. Other lines can
+            // share its stroke (edges, guides, legends) but not its direction.
+            style.clone().without_markers(),
         )
     }
     pub fn text(name: &str, r: Frame, text: impl Into<String>, style: &Style, angle: i16) -> Self {
@@ -131,25 +194,136 @@ impl Primitive {
 pub struct Item {
     pub id: Id,
     pub name: String,
+    /// Extra connection details used for hover and exported alternate text.
+    pub description: Option<String>,
     pub bounds: Frame,
     pub parts: Vec<Primitive>,
     pub group: bool,
+    /// Enclosing groups in the depth-first paint order, also used by Excel.
+    pub(crate) depth: usize,
     pub unresolved: bool,
 }
 impl Item {
+    /// Individual group marks. The bounding box may contain unrelated equipment.
+    pub fn bundle_frames(&self) -> impl Iterator<Item = Frame> + '_ {
+        self.parts
+            .iter()
+            .filter(|p| p.name == "リンクグループ")
+            .map(|p| p.frame)
+    }
+
     fn new(id: Id, name: impl Into<String>, bounds: Frame) -> Self {
         Self {
             id,
             name: name.into(),
+            description: None,
             bounds,
             parts: vec![],
             group: true,
+            depth: 0,
             unresolved: false,
         }
     }
     fn add(&mut self, p: Primitive) {
         self.bounds = self.bounds.union(p.frame);
         self.parts.push(p);
+    }
+    fn finish_endpoint(&mut self, sheet: &Sheet, e: &Endpoint, index: usize, start: bool) {
+        let tip = usize::from(!start);
+        if e.owner().is_some()
+            && let Some(part) = self.parts.get_mut(index)
+        {
+            part.attachments[tip] = Some(Box::new(e.clone()));
+        }
+        if let Endpoint::Anchor {
+            shape,
+            side,
+            offset,
+        } = e
+            && let Ok(s) = sheet.shape(*shape)
+            && let Ok(point) = anchor_xy(s, *side, *offset)
+            && let Some(part) = self.parts.get_mut(index)
+            && let Geometry::Line { a, b } = part.geom
+        {
+            let (at, other) = if start { (a, b) } else { (b, a) };
+            if point == at {
+                return;
+            }
+            // Continue the segment without restarting a dash pattern.
+            if at.0 == other.0 && at.0 == point.0 || at.1 == other.1 && at.1 == point.1 {
+                let (a, b) = if start { (point, b) } else { (a, point) };
+                part.frame = frame(
+                    a.0.min(b.0),
+                    a.1.min(b.1),
+                    (a.0 - b.0).abs(),
+                    (a.1 - b.1).abs(),
+                );
+                part.geom = Geometry::Line { a, b };
+                self.bounds = self.bounds.union(part.frame);
+            } else {
+                let (from, to) = if start { (point, at) } else { (at, point) };
+                let mut stem = Primitive::line("接続部", from, to, &part.style);
+                stem.attachments[tip] = part.attachments[tip].take();
+                if start {
+                    stem.style.start_marker = part.style.start_marker.take();
+                } else {
+                    stem.style.end_marker = part.style.end_marker.take();
+                }
+                self.add(stem);
+            }
+            return;
+        }
+        let Endpoint::Tap { link, position } = e else {
+            return;
+        };
+        let Ok((x, y)) = sheet.link(*link).and_then(|l| l.tap_xy(*position)) else {
+            return;
+        };
+        let actual = (x as f32 * U, y as f32 * U);
+        let snapped = (x.round() as f32 * U, y.round() as f32 * U);
+        let custom = self
+            .parts
+            .get(index)
+            .is_some_and(|p| p.style.markers(false)[usize::from(!start)].kind != MarkerKind::None);
+        if actual != snapped {
+            let (a, b) = if start {
+                (actual, snapped)
+            } else {
+                (snapped, actual)
+            };
+            let mut stem = Primitive::line("接続部", a, b, &stroke("#202D40", 2));
+            if let Some(part) = self.parts.get_mut(index) {
+                if start {
+                    stem.style.start_marker = part.style.start_marker.take();
+                } else {
+                    stem.style.end_marker = part.style.end_marker.take();
+                }
+                if custom {
+                    stem.style.stroke.clone_from(&part.style.stroke);
+                    stem.style.width = part.style.width;
+                }
+            }
+            self.add(stem);
+        }
+        // A custom tip already marks the branch point. The ordinary
+        // junction disk would hide small circles and cover arrow heads.
+        if !custom {
+            self.junction(actual, "#202D40");
+        }
+    }
+    fn junction(&mut self, actual: (f32, f32), color: &str) {
+        let size = 8.;
+        self.add(Primitive::new(
+            "接続点",
+            Geometry::Oval,
+            frame(
+                (actual.0 - size / 2.).clamp(0., COLS as f32 * U - size),
+                (actual.1 - size / 2.).clamp(0., ROWS as f32 * U - size),
+                size,
+                size,
+            ),
+            fill(color),
+        ));
     }
     fn polyline(&mut self, points: &[Point], style: &Style) {
         for w in points.windows(2) {
@@ -165,6 +339,23 @@ pub struct Scene {
 }
 fn xy(p: Point) -> (f32, f32) {
     (p.x as f32 * U, p.y as f32 * U)
+}
+impl LineMarker {
+    /// Logical pixels at 100% zoom. Keep thin markers legible, including
+    /// against a thick stroke, and use the same proportions for image export.
+    pub fn extent(self, width: u8) -> f32 {
+        let scale = match self.size {
+            MarkerSize::Small => 0.68,
+            MarkerSize::Medium => 1.,
+            MarkerSize::Large => 1.45,
+        };
+        let width = width as f32;
+        match self.kind {
+            MarkerKind::None => 0.,
+            MarkerKind::Circle => (7. + width * 1.4) * scale,
+            MarkerKind::Arrow => (8. + width * 1.8) * scale,
+        }
+    }
 }
 pub fn stroke(color: &str, width: u8) -> Style {
     Style {
@@ -228,10 +419,12 @@ pub fn text_lines(text: &str, style: &Style, r: Frame) -> Vec<(f32, f32, String)
     let lines = lines(text, style, (r.w - 6.).max(1.));
     let h = size * 1.22;
     let len = lines.len() as f32 * h;
+    // Prefer the entire line box when the frame only fits part of its padding.
+    let margin = ((r.h - len) * 0.5).clamp(0., 2.);
     let y = match style.vertical.unwrap_or_default() {
         Vertical::Middle => r.mid().1 - len / 2.,
-        Vertical::Top => r.y + 2.,
-        Vertical::Bottom => r.bottom() - len - 2.,
+        Vertical::Top => r.y + margin,
+        Vertical::Bottom => r.bottom() - len - margin,
     };
     let x = match style.align.unwrap_or_default() {
         Align::Left => r.x + 3.,
@@ -245,8 +438,72 @@ pub fn text_lines(text: &str, style: &Style, r: Frame) -> Vec<(f32, f32, String)
         .collect()
 }
 
+pub fn legend_item(doc: &Document, legend: &Shape) -> Item {
+    shapes::shape(doc, legend, &[])
+}
+
+fn wire_item(sheet: &Sheet, doc: &Document, l: &Link) -> Item {
+    let mut item = shapes::link(doc, l);
+    item.finish_endpoint(sheet, &l.start, 0, true);
+    item.finish_endpoint(sheet, &l.end, l.route.points.len().saturating_sub(2), false);
+    item
+}
+fn breakout_item(sheet: &Sheet, doc: &Document, b: &Breakout) -> Item {
+    let mut item = shapes::breakout(doc, b);
+    let mut index = 0;
+    for leg in b.ends() {
+        item.finish_endpoint(sheet, &leg.end, index, true);
+        index += leg.route.points.len().saturating_sub(1);
+    }
+    item
+}
+
+// Only group actual descendants. Unrelated shapes must be able to move
+// behind a host as well as in front of it.
+fn paint_order(sheet: &Sheet, mut items: HashMap<Id, Item>) -> Vec<Item> {
+    let mut order: Vec<_> = sheet
+        .order
+        .iter()
+        .filter_map(|id| items.remove(id))
+        .collect();
+    let regions: HashSet<_> = sheet
+        .shapes
+        .iter()
+        .filter(|s| s.kind == Kind::Region)
+        .map(|s| s.id)
+        .collect();
+    if !regions.is_empty() {
+        order.sort_by_key(|i| !regions.contains(&i.id));
+    }
+    let Ok(owner) = sheet.drawing_parents() else {
+        return order;
+    };
+    if owner.is_empty() {
+        return order;
+    }
+    let mut groups: HashMap<Option<Id>, Vec<Item>> = HashMap::new();
+    let mut result = Vec::with_capacity(order.len());
+    for item in order {
+        groups
+            .entry(owner.get(&item.id).copied())
+            .or_default()
+            .push(item);
+    }
+    let mut stack = groups.remove(&None).unwrap_or_default();
+    stack.reverse();
+    while let Some(item) = stack.pop() {
+        if let Some(children) = groups.remove(&Some(item.id)) {
+            stack.extend(children.into_iter().rev().map(|mut child| {
+                child.depth = item.depth + 1;
+                child
+            }));
+        }
+        result.push(item);
+    }
+    result
+}
+
 pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
-    use std::collections::HashMap;
     let mut cells = vec![];
     let mut borders = vec![];
     let mut texts = vec![];
@@ -285,7 +542,7 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
                 {
                     continue;
                 }
-                let line = stroke("#93A5B7", 1).with(&c.style);
+                let line = stroke(BORDER, 1).with(&c.style);
                 borders.push(Primitive::line(
                     "罫線",
                     points[i],
@@ -340,21 +597,21 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
     cells.extend(borders);
     cells.extend(texts);
     let mut items = HashMap::new();
+    let bundles = sheet.bundle_layout(&doc.presets);
     for s in &sheet.shapes {
-        items.insert(s.id, shapes::shape(doc, s));
+        items.insert(
+            s.id,
+            shapes::shape(doc, s, bundles.get(&s.id).map_or(&[], Vec::as_slice)),
+        );
     }
-    let tags = doc.trunk_labels(sheet);
     for l in &sheet.links {
-        items.insert(l.id, shapes::link(doc, l, &tags));
+        items.insert(l.id, wire_item(sheet, doc, l));
     }
     for b in &sheet.breakouts {
-        items.insert(b.id, shapes::breakout(doc, b));
+        items.insert(b.id, breakout_item(sheet, doc, b));
     }
-    let items: Vec<_> = sheet
-        .order
-        .iter()
-        .filter_map(|id| items.remove(id))
-        .collect();
+    labels::place(doc, sheet, &cells, &mut items);
+    let items = paint_order(sheet, items);
     let bounds = cells
         .iter()
         .map(|c| c.frame)

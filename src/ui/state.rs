@@ -8,7 +8,8 @@ pub(super) enum Tool {
     Select,
     Pan,
     Draw(Kind),
-    Icon(&'static str),
+    AutoShape(AutoShape),
+    Part(Id),
     Asset(Id),
     Link(PathMode),
     Cable,
@@ -17,20 +18,24 @@ pub(super) enum Tool {
 pub(super) enum Panel {
     #[default]
     Parts,
-    Styles,
+    Definitions,
     Objects,
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) enum Parts {
     #[default]
     All,
+    Templates,
+    Product(&'static str),
     Recent,
     Favorites,
+    Mine,
 }
 #[derive(Clone, Debug)]
 pub(super) enum Next {
     Blank,
     Open(PathBuf),
+    #[cfg(any(test, feature = "ui-test"))]
     Sample,
     Recover(PathBuf),
     Quit,
@@ -54,12 +59,12 @@ impl Default for CableConfig {
         }
     }
 }
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub(super) struct PortRow {
     pub side: Side,
     pub prefix: String,
     pub start: String,
-    pub count: u16,
+    pub count: String,
 }
 impl Default for PortRow {
     fn default() -> Self {
@@ -67,11 +72,51 @@ impl Default for PortRow {
             side: Side::Bottom,
             prefix: "GE".into(),
             start: "1".into(),
-            count: 4,
+            count: "4".into(),
+        }
+    }
+}
+pub(super) struct ExamplePreview {
+    pub key: &'static str,
+    pub scene: render::Scene,
+}
+pub(super) struct LegendRow {
+    pub entry: Entry,
+    pub included: bool,
+    pub editing: bool,
+}
+pub(super) struct LegendDraft {
+    pub id: Option<Id>,
+    pub horizontal: bool,
+    pub rows: Vec<LegendRow>,
+}
+impl LegendDraft {
+    pub fn entries(&self) -> Vec<Entry> {
+        self.rows
+            .iter()
+            .filter(|row| row.included)
+            .map(|row| row.entry.clone())
+            .collect()
+    }
+    pub fn new(id: Option<Id>, entries: Vec<Entry>, horizontal: bool) -> Self {
+        let rows = entries
+            .into_iter()
+            .map(|entry| LegendRow {
+                entry,
+                included: true,
+                editing: false,
+            })
+            .collect();
+        Self {
+            id,
+            horizontal,
+            rows,
         }
     }
 }
 pub(super) enum Dialog {
+    Examples(Box<ExamplePreview>),
+    Library(LibraryAction),
     Confirm { message: String, ops: Vec<Command> },
     Unsaved(Next),
     Recovery,
@@ -79,13 +124,14 @@ pub(super) enum Dialog {
     Ports(Id, Vec<PortRow>),
     EditRow(Id, u32, PortRow, bool),
     Preset(Box<Preset>, bool),
-    Legend(Option<Id>, Vec<Entry>, bool),
-    Trunk(Id, Vec<Id>),
+    SheetNetwork(Box<library::networks::Usage>),
+    Legend(LegendDraft),
+    Trunk(Id, Vec<Id>, bool),
     Bundle(Kind, Vec<Id>, String),
     Cable(CableConfig),
-    Paste,
+    Paste(PasteKind),
+    Goto(String),
     Space(Axis, i32, i32),
-    Repeat(Axis, u32, i32, bool),
     Help,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -98,7 +144,6 @@ pub(super) struct Inline {
     pub target: Target,
     pub text: String,
     pub initial: bool,
-    pub replace: bool,
     pub composing: bool,
 }
 #[derive(Clone)]
@@ -115,8 +160,48 @@ pub(super) struct Notice {
     pub error: bool,
     pub time: Instant,
 }
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum ObjectFilter {
+    #[default]
+    All,
+    Devices,
+    Links,
+}
+
+/// Only network fields and line stroke, width and dash pattern can
+/// carry across consecutive wires. Endpoints and markers stay local.
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
+pub(super) struct WireSettings {
+    pub fields: Attributes,
+    pub style: Style,
+}
+
+impl WireSettings {
+    pub fn preview(&self, preset: Option<&Preset>, lan: bool) -> Style {
+        if lan {
+            // A shared LAN has its own minimum width, independent of its drops.
+            let mut base = Style::lan_line(preset);
+            if self.style.stroke.is_some() {
+                base.stroke.clone_from(&self.style.stroke);
+            }
+            base.dashed = self.style.dashed.or(base.dashed);
+            base
+        } else {
+            preset
+                .map_or_else(
+                    || Relation::Network.line_style(Style::default()),
+                    Preset::preview_style,
+                )
+                .with(&self.style)
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Library {
+    pub filter: ObjectFilter,
+    pub expanded: std::collections::HashSet<Id>,
+    pub revealed: Option<Target>,
     pub panel: Panel,
     pub parts: Parts,
     pub query: String,
@@ -124,22 +209,94 @@ pub(super) struct Library {
     pub replace: String,
     pub replacing: bool,
     pub focus_search: bool,
+    pub registered: Option<Id>,
+    pub definitions: String,
+    pub category: Category,
     pub style: Option<Id>,
+    pub wire: WireSettings,
     pub cable: CableConfig,
     pub legend: Vec<Entry>,
     pub horizontal: bool,
 }
+pub(super) struct PartPreview {
+    pub id: Id,
+    pub doc: Document,
+    pub scene: render::Scene,
+    pub images: canvas::paint::Images,
+}
+
+// Press and release can both arrive before egui reports drag_started.
+// Capture the actual button positions, including the originating popup layer.
+#[derive(Default)]
+pub(super) struct PrimaryDrag {
+    start: Option<(Pos2, eg::LayerId)>,
+    pub end: Option<Pos2>,
+}
+
+impl PrimaryDrag {
+    pub fn update(&mut self, ctx: &Context) {
+        if self.end.take().is_some() {
+            self.start = None;
+        }
+        let pressed = ctx.input(|input| {
+            if input.key_pressed(eg::Key::Escape) {
+                self.start = None;
+                return None;
+            }
+            let mut start = None;
+            for event in &input.events {
+                if let eg::Event::PointerButton {
+                    button: eg::PointerButton::Primary,
+                    pos,
+                    pressed,
+                    modifiers,
+                } = event
+                {
+                    if *pressed {
+                        self.start = None;
+                        start = (!modifiers.alt).then_some(*pos);
+                    } else {
+                        self.end = Some(*pos);
+                        break;
+                    }
+                }
+            }
+            start
+        });
+        if let Some(p) = pressed {
+            self.start = ctx.layer_id_at(p).map(|layer| (p, layer));
+        }
+    }
+    pub fn release_from(&self, r: &eg::Response) -> Option<(Pos2, Pos2)> {
+        let end = self.end?;
+        let (start, layer) = self.start?;
+        (r.layer_id == layer && r.enabled() && r.interact_rect.contains(start))
+            .then_some((start, end))
+    }
+    pub fn drag_started(&self, r: &eg::Response) -> bool {
+        r.drag_started_by(eg::PointerButton::Primary)
+            || (self.release_from(r).is_some() && !r.ctx.input(|i| i.pointer.any_click()))
+    }
+}
+
 #[derive(Default)]
 pub(super) struct View {
     pub offset: Vec2,
+    pub inspect_cells: bool,
+    pub inspector_open: bool,
     pub map: Option<canvas::Map>,
     pub fit: bool,
+    pub fitted: Option<(u64, Vec2, f32)>,
+    pub hide_drawings: bool,
     pub jump: Option<Rect>,
     pub drag: Option<canvas::Gesture>,
     pub wire: Option<Endpoint>,
+    pub primary: PrimaryDrag,
+    pub wire_scene: Option<Arc<render::Scene>>,
     pub inline: Option<Inline>,
     pub scene: Option<(u64, Arc<render::Scene>)>,
     pub images: canvas::paint::Images,
+    pub preview: Option<PartPreview>,
     pub hover: Option<Point>,
     pub drop: Option<Tool>,
 }
@@ -147,10 +304,18 @@ pub(super) struct View {
 pub(super) enum Repeatable {
     Format(Style),
     Border(Border),
+    Fill(Axis),
     Arrange(Layout),
     Move(Point),
     Repeat(Axis, u32, i32, bool),
     Preset(Id),
+}
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Focus {
+    #[default]
+    Canvas,
+    Left,
+    Right,
 }
 pub(super) struct App {
     pub ws: Workspace,
@@ -159,15 +324,24 @@ pub(super) struct App {
     pub view: View,
     pub tool: Tool,
     pub lib: Library,
+    pub catalog: Catalog,
     pub selection: Selection,
     pub pivot: Point,
     pub cursor: Point,
+    pub active: Point,
+    pub end_mode: bool,
+    pub extending: bool,
+    pub focus: Focus,
+    pub focus_next: bool,
+    pub show_format: bool,
+    pub keyboard_menu: bool,
+    pub paste_formats: bool,
     pub header: Option<Axis>,
     pub port: Option<Id>,
     pub clip: Option<Clip>,
     pub dialog: Option<Dialog>,
     pub notice: Option<Notice>,
-    pub last: Option<Repeatable>,
+    pub last: Option<(Repeatable, bool)>,
     pub job: Option<std::sync::mpsc::Receiver<Result<String>>>,
     pub quitting: bool,
     pub request_paste: bool,
@@ -183,9 +357,18 @@ impl Default for App {
             view: View::default(),
             tool: Tool::Select,
             lib: Library::default(),
+            catalog: Catalog::default(),
             selection: Selection::cells(rect(0, 0, 1, 1)),
             pivot: pt(0, 0),
             cursor: pt(0, 0),
+            active: pt(0, 0),
+            end_mode: false,
+            extending: false,
+            focus: Focus::Canvas,
+            focus_next: false,
+            show_format: false,
+            keyboard_menu: false,
+            paste_formats: false,
             header: None,
             port: None,
             clip: None,
@@ -202,6 +385,31 @@ impl Default for App {
 }
 
 impl App {
+    pub fn open_inspector(&mut self) {
+        self.prefs.right = true;
+        self.view.inspector_open = true;
+        self.view.fitted = None;
+        self.view.inspect_cells =
+            self.prefs.mode != Mode::Table && self.selection.range().is_some();
+    }
+    pub fn toggle_inspector(&mut self) {
+        if !self.view.inspector_open {
+            self.open_inspector();
+        } else if self.view.inspect_cells {
+            self.view.inspect_cells = false;
+        } else {
+            self.prefs.right = false;
+        }
+    }
+    pub fn needs_inspector(&self) -> bool {
+        // A completed wire is selected for undo or editing. Keep the canvas
+        // width stable for the next wire until Esc or explicit inspection.
+        let auto = self.view.inspector_open || !matches!(self.tool, Tool::Link(_));
+        self.prefs.right
+            && (self.prefs.mode == Mode::Table
+                || self.view.inspect_cells
+                || (auto && !self.selection.ids().is_empty()))
+    }
     pub fn edit(&self) -> &Editor {
         &self.ws.editor
     }
@@ -218,7 +426,11 @@ impl App {
         {
             return scene.clone();
         }
-        let scene = Arc::new(render::render(self.sheet(), self.edit().doc()));
+        let mut scene = render::render(self.sheet(), self.edit().doc());
+        if self.view.hide_drawings {
+            scene.items.clear();
+        }
+        let scene = Arc::new(scene);
         self.view.scene = Some((serial, scene.clone()));
         scene
     }
@@ -240,6 +452,10 @@ impl App {
         self.dialog = Some(dialog);
         self.first_focus = true;
     }
+    pub fn remember(&mut self, action: Repeatable) {
+        self.last = Some((action, self.selection.range().is_some()));
+    }
+
     pub fn exec(&mut self, command: Command) -> bool {
         self.batch(vec![command])
     }
@@ -251,6 +467,12 @@ impl App {
         match self.ws.editor.apply(&ops) {
             Ok(()) => {
                 self.notice = None;
+                if ops
+                    .iter()
+                    .any(|op| !matches!(op, Command::SelectSheet { .. }))
+                {
+                    self.last = None;
+                }
                 self.reconcile(sheet);
                 true
             }
@@ -273,8 +495,31 @@ impl App {
                 confirm(op);
             }
             let is_cut = ops.iter().any(|op| matches!(op, Command::Cut { .. }));
-            if self.batch(ops) && is_cut {
-                self.clip = None;
+            let addition = match ops.as_slice() {
+                [
+                    Command::PlacePart {
+                        part,
+                        parent: Some(owner),
+                        ..
+                    }
+                    | Command::PlacePartConnected {
+                        part,
+                        parent: owner,
+                        ..
+                    },
+                ] => Some((part.id(), *owner, self.sheet().shapes.len())),
+                _ => None,
+            };
+            let before = self.sheet().order.len();
+            if self.batch(ops) {
+                if is_cut {
+                    self.select_pasted_objects(before);
+                    self.clip = None;
+                }
+                if let Some((part, owner, first)) = addition {
+                    self.select_placed_part(first, part, Some(owner));
+                    self.focus_selection();
+                }
             }
         }
     }
@@ -282,9 +527,20 @@ impl App {
         if self.sheet().id != before {
             self.cell(pt(0, 0), false);
             self.view.offset = Vec2::ZERO;
-            self.view.wire = None;
-            self.view.drag = None;
-            self.view.inline = None;
+            self.lib.find.clear();
+            self.lib.expanded.clear();
+            self.lib.revealed = None;
+            self.lib.query.clear();
+            self.lib.replacing = false;
+            self.lib.focus_search = false;
+            if self.lib.panel != Panel::Objects {
+                self.lib.panel = Panel::Parts;
+            }
+            self.request_paste = false;
+            self.paste_formats = false;
+            self.show_format = false;
+            self.view.inspect_cells = false;
+            self.cancel();
         } else if let Selection::Objects { ids } = &mut self.selection {
             let s = self.ws.editor.sheet();
             ids.retain(|id| s.order.contains(id));
@@ -304,19 +560,20 @@ impl App {
         {
             self.selection = Selection::cells(m);
         }
-        if self
-            .lib
-            .style
-            .is_some_and(|id| !self.edit().doc().preset(id).is_ok_and(|p| !p.hidden))
-        {
-            self.lib.style = None;
+        if self.lib.style.is_some() && self.wire_definition().is_none() {
+            self.cancel();
         }
     }
     pub fn history(&mut self, redo: bool) {
         if !self.commit_text() {
             return;
         }
-        self.cancel();
+        // Undo one connection without carrying its unfinished endpoints forward.
+        if self.active_wiring().is_some() || self.manual_network() {
+            self.reset_pointer();
+        } else {
+            self.cancel();
+        }
         let before = self.sheet().id;
         let changed = if redo {
             self.ws.editor.redo()
@@ -328,18 +585,55 @@ impl App {
             self.notice = None;
         }
     }
-    pub fn cancel(&mut self) {
+    fn reset_pointer(&mut self) {
+        let _ = self.ws.editor.preview_wire(None);
+        self.view.wire_scene = None;
         self.view.drag = None;
-        self.view.inline = None;
         self.view.wire = None;
+        self.view.primary.start = None;
+    }
+    pub fn cancel(&mut self) {
+        self.reset_pointer();
+        self.view.inline = None;
+        self.lib.style = None;
+        self.lib.wire = WireSettings::default();
+        self.extending = false;
+        self.end_mode = false;
         self.view.drop = None;
+        self.view.preview = None;
         self.tool = Tool::Select;
+    }
+    pub fn toggle_drawings(&mut self) {
+        if !self.commit_text() {
+            return;
+        }
+        self.cancel();
+        if !self.selection.ids().is_empty() {
+            self.cell(self.active, false);
+        }
+        self.view.hide_drawings = !self.view.hide_drawings;
+        self.view.scene = None;
+    }
+    pub fn switch_mode(&mut self, ctx: &Context, mode: Mode) {
+        if self.prefs.mode == mode || properties::forms::composing(ctx) || !self.commit_text() {
+            return;
+        }
+        self.cancel();
+        self.prefs.mode = mode;
+        self.view.inspect_cells = false;
+        self.lib = Library::default();
+        self.focus = Focus::Canvas;
+        self.focus_next = false;
+        ctx.memory_mut(|m| m.stop_text_input());
     }
     pub fn use_tool(&mut self, t: Tool) {
         if !self.commit_text() {
             return;
         }
         self.cancel();
+        if self.view.hide_drawings && !matches!(t, Tool::Pan | Tool::Select) {
+            self.toggle_drawings();
+        }
         self.tool = t;
     }
     pub fn cell(&mut self, at: Point, extend: bool) {
@@ -352,6 +646,7 @@ impl App {
         if !extend {
             self.pivot = at;
         }
+        self.active = self.sheet().cell_rect(self.pivot).origin();
         self.selection = Selection::cells(
             self.sheet()
                 .cell_rect(self.pivot)
@@ -359,11 +654,17 @@ impl App {
         );
     }
     pub fn objects(&mut self, ids: Vec<Id>, port: Option<Id>) {
+        self.extending = false;
         if ids.is_empty() {
             self.cell(self.cursor, false);
             return;
         }
+        if self.view.hide_drawings {
+            self.view.hide_drawings = false;
+            self.view.scene = None;
+        }
         self.port = if ids.len() == 1 { port } else { None };
+        self.view.inspect_cells = false;
         self.header = None;
         self.selection = Selection::objects(ids);
     }
@@ -390,7 +691,11 @@ impl App {
     }
     pub fn target(&self) -> Option<Target> {
         if let Some(r) = self.selection.range() {
-            Some(Target::Cell(r.origin()))
+            Some(Target::Cell(if r.contains(self.active) {
+                self.active
+            } else {
+                r.origin()
+            }))
         } else {
             let id = self.single()?;
             Some(
@@ -412,6 +717,7 @@ impl App {
             Target::Port(id, p) => sheet.shape(id).ok()?.port(p).ok()?.name.clone(),
         })
     }
+    #[cfg(any(test, feature = "ui-test"))]
     pub fn set_text(&mut self, text: String) -> bool {
         self.target().is_some_and(|t| self.set_label(t, text))
     }
@@ -469,4 +775,11 @@ pub(super) fn confirm(op: &mut Command) {
         | Cut { confirm, .. } => *confirm = true,
         _ => {}
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PasteKind {
+    All,
+    Text,
+    Formats,
 }

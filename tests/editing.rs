@@ -335,28 +335,29 @@ fn shrinking_a_blank_merge_preserves_surviving_style_and_does_not_prompt_for_ret
 }
 
 #[test]
-fn row_and_column_operations_refuse_to_displace_a_locked_cable() {
+fn row_and_column_operations_translate_free_wires_and_undo_in_one_step() {
     let mut e = Editor::new();
     let l = Link::new(Endpoint::free(2, 4), Endpoint::free(14, 4));
-    e.apply(&[
-        AddLink { link: l.clone() },
-        SetLocked {
-            ids: vec![l.id],
-            value: true,
-        },
-    ])
-    .unwrap();
+    e.apply(&[AddLink { link: l.clone() }]).unwrap();
     let before = e.snapshot();
     for axis in Axis::ALL {
-        assert!(
-            e.apply(&[Space {
-                axis: *axis,
-                at: 1,
-                count: 2,
-                confirm: true
-            }])
-            .is_err()
+        e.apply(&[Space {
+            axis: *axis,
+            at: 1,
+            count: 2,
+            confirm: false,
+        }])
+        .unwrap();
+        let delta = if *axis == Axis::Row {
+            pt(0, 2)
+        } else {
+            pt(2, 0)
+        };
+        assert_eq!(
+            e.sheet().link(l.id).unwrap().route.points,
+            [pt(2, 4).shifted(delta), pt(14, 4).shifted(delta)]
         );
+        assert!(e.undo());
         assert_eq!(e.snapshot(), before);
     }
 }

@@ -56,10 +56,17 @@ impl Workspace {
             msg,
         ))
     }
+    #[cfg(any(test, feature = "ui-test"))]
     pub fn example() -> Result<Self> {
         Ok(Self {
             editor: Editor::from_document(sample::example()?)?,
             untitled: true,
+            ..Default::default()
+        })
+    }
+    pub fn from_example(key: &str) -> Result<Self> {
+        Ok(Self {
+            editor: Editor::from_document(sample::example_sheet(key)?)?,
             ..Default::default()
         })
     }
@@ -147,6 +154,7 @@ impl Default for Settings {
 pub(super) struct Local {
     folder: Option<PathBuf>,
     pub settings_warning: Option<String>,
+    pub temporary_view: bool,
     backup: Option<Recovery>,
     last_serial: Option<u64>,
     next_backup: Option<Instant>,
@@ -161,7 +169,7 @@ impl Local {
         let settings = folder.join("view.json");
         let mut settings_warning = None;
         let mut prefs = if settings.is_file() {
-            storage::bounded_read(&settings, 16_384)
+            storage::bounded_read(&settings, 1024 * 1024)
                 .and_then(|s| Ok(serde_json::from_slice::<Settings>(&s)?))
                 .unwrap_or_else(|e| {
                     settings_warning = Some(format!(
@@ -183,9 +191,15 @@ impl Local {
             prefs,
         ))
     }
+    pub fn parts_path(&self) -> Option<PathBuf> {
+        self.folder
+            .as_ref()
+            .map(|p| p.join(format!("parts-v{}.ncadlib", parts::VERSION)))
+    }
     pub fn save_settings(&self, prefs: &Settings) -> Result<()> {
         if let Some(folder) = &self.folder
             && self.settings_warning.is_none()
+            && !self.temporary_view
         {
             storage::write_output(
                 &folder.join("view.json"),

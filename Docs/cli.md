@@ -44,13 +44,63 @@ printf '%s\n' "$dir"
 
 1セルに見出し、2台の機器、上面にGE01〜04、TE1同士を結ぶ10Gの線ができる。変更は5コマンドで1回の保存。新規作成の代わりに `sample` を指定すると、GUIと同じ3シートの合成例ができる。
 
+## 部品集を検索する
+
+展開先の `samples/Standard.ncadlib` は汎用部品、`samples/libraries/` の各ファイルは製品別の部品集。CLI と MCP の検索は指定したファイルが対象。製品別ファイルには、内部構成や追加候補が必要とする共通部品も含む。
+
+```sh
+./netcad-cli search samples/Standard.ncadlib "SAN 二重化"
+./netcad-cli search samples/libraries/VMware_vSphere.ncadlib vmk
+./netcad-cli search samples/libraries/Microsoft_Hyper-V.ncadlib "外部スイッチ構成"
+./netcad-cli search samples/libraries/NetApp_ONTAP.ncadlib LIF
+```
+
+## 内部部品のある機器を置く
+
+展開した `NetCAD` フォルダーで次の例を Python 3 から実行する。書込先は新規の一時フォルダー。部品名は検索に使い、追加先には配置後の機器の ID を渡す。`Standard.ncadlib` を自作部品集に置き換えるときは、部品名と追加候補も変更する。
+
+```python
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+cli = Path("netcad-cli.exe" if os.name == "nt" else "netcad-cli").resolve()
+work = Path(tempfile.mkdtemp())
+file = work / "増設.ncad"
+
+def run(*args, commands=None):
+    data = None if commands is None else json.dumps(commands).encode("utf-8")
+    return json.loads(subprocess.check_output([cli, *args], input=data))
+
+library = Path("samples/Standard.ncadlib")
+parts = {p["drawing"]["id"]: p for p in run("inspect", library)["library"]["parts"]}
+found = run("search", library, "シャーシ")["matches"]
+base = next(m for m in found if m["name"] == "モジュール式スイッチ")
+card = parts[base["additions"][0]]
+rev = run("new", file)["revision"]
+place = {"op": "place_part", "part": parts[base["id"]], "at": {"x": 2, "y": 2}}
+result = run("apply", file, "--revision", rev, "-", commands=[place])
+owner = result["diff"]["changed_sheets"][0]["added"][0]
+add = {"op": "place_part", "part": card, "parent": owner}
+run("apply", file, "--revision", result["revision"], "-", commands=[add, add])
+sheet = run("inspect", file)["document"]["sheets"][0]
+cards = [s for s in sheet["shapes"] if s.get("parent") == owner]
+assert len(cards) == 2 and all(len(c["ports"]) == 8 for c in cards)
+run("export", file, work / "増設.xlsx")
+print(work)
+```
+
+`set_parent` の `id` に移す図形、`parent` に新しい所属先を指定する。`parent` を `null` にすると現在位置で所属だけを外す。共有先はリンクの `relation` に `network` または `storage` を設定する。物理配線には `physical` を使う。
+
 ## 編集と確認
 
 | コマンド | 入出力 |
 |---|---|
-| `new FILE`、`sample FILE` | 新しい .ncad、最初のシートIDとリビジョン |
-| `inspect FILE` | 文書全体とリビジョン。`--summary` で各シート名、ID、件数を取得 |
-| `search FILE TEXT` | 名称、ID、セル、属性、参照先などの検索。最大1,000件と `truncated` |
+| `new FILE`、`sample FILE [--infrastructure]` | 新しい .ncad、最初のシートIDとリビジョン。`sample FILE --infrastructure` は14シートのインフラ作例 |
+| `inspect FILE` | 文書全体とリビジョン、または部品集。`--summary` で各シートまたは部品の概要を取得 |
+| `search FILE TEXT` | 文書の名称、ID、セル、属性、所属先、または部品集の名前・分類・別名などの検索。最大1,000件と `truncated` |
 | `schema` | 編集コマンドの配列に対応したJSON Schema |
 | `apply FILE --revision SHA256 COMMANDS` | UTF-8のJSON配列を一括適用。`COMMANDS` はファイル名または標準入力を表す `-`。結果のリビジョン、シートID、件数、差分を返す |
 | `export FILE OUTPUT` | .xlsxは全シート。.svgと.pngは `--sheet 2` などで指定、既定は1。出力先は未使用の名前を指定 |

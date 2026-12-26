@@ -21,7 +21,7 @@ fn disk_round_trip_is_stable_even_after_atomic_replacement() {
     let mut lease = Lease::acquire(&path).unwrap();
     let revision = lease.save(edit.doc(), None).unwrap();
     let first = fs::read(&path).unwrap();
-    assert!(String::from_utf8_lossy(&first).starts_with("{\n  \"schemaVersion\": 1,"));
+    assert!(String::from_utf8_lossy(&first).starts_with("{\n  \"schemaVersion\": 3,"));
     let (reopened, rev) = read(&path).unwrap();
     assert_eq!(reopened, *edit.doc());
     assert_eq!(revision, rev);
@@ -55,7 +55,7 @@ fn protect_external_edits_and_bad_inputs() {
         "conflict"
     );
     assert_eq!(fs::read(&path).unwrap(), bytes);
-    future["schemaVersion"] = 1.into();
+    future["schemaVersion"] = SCHEMA_VERSION.into();
     future["sheets"][0]["unknownField"] = true.into();
     assert!(decode(&serde_json::to_vec(&future).unwrap()).is_err());
     assert!(decode(b"{").is_err());
@@ -238,4 +238,52 @@ fn hard_link_alias_cannot_acquire_a_writer_or_split_an_existing_document() {
     assert!(lease.save(&Document::default(), Some(&old)).is_err());
     assert_eq!(revision(&path).unwrap(), Some(old.clone()));
     assert_eq!(revision(&alias).unwrap(), Some(old));
+}
+
+#[test]
+fn drawing_and_library_use_only_the_current_schema_without_object_locks() {
+    let mut e = Editor::new();
+    e.apply(&[
+        AddShape {
+            shape: Shape::new(Kind::Device, "SW", rect(1, 1, 10, 4)),
+        },
+        AddLink {
+            link: Link::new(Endpoint::free(1, 9), Endpoint::free(10, 9)),
+        },
+        AddBreakout {
+            cable: Breakout::new(pt(17, 9), Side::Right, 2, "100G", "50G").unwrap(),
+        },
+    ])
+    .unwrap();
+    let doc = serde_json::to_value(e.doc()).unwrap();
+    assert!(!doc.to_string().contains("\"locked\""));
+    assert_eq!(doc["schemaVersion"], 3);
+    for key in ["shapes", "links", "breakouts"] {
+        let mut invalid = doc.clone();
+        invalid["sheets"][0][key][0]["locked"] = true.into();
+        assert!(decode(&serde_json::to_vec(&invalid).unwrap()).is_err());
+    }
+    let cmd = serde_json::json!({"op":"set_locked", "ids":[e.sheet().links[0].id], "value":true});
+    assert!(serde_json::from_value::<Command>(cmd).is_err());
+    assert_eq!(parts::Library::default().version, 2);
+    assert!(parts::Library::decode(br#"{"version":1,"parts":[]}"#).is_err());
+}
+
+#[test]
+fn an_old_drawing_is_rejected_even_when_the_saved_revision_matches() {
+    let mut old = serde_json::to_value(Document::default()).unwrap();
+    old["schemaVersion"] = 2.into();
+    let bytes = serde_json::to_vec(&old).unwrap();
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("old.ncad");
+    fs::write(&path, &bytes).unwrap();
+    let mut lease = Lease::acquire(&path).unwrap();
+    assert_eq!(
+        lease
+            .save(&Document::default(), Some(&hash(&bytes)))
+            .unwrap_err()
+            .code,
+        "unsupported_version"
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }

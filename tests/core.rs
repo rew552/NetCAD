@@ -70,34 +70,14 @@ fn transaction_rolls_back_duplicate_ids_bad_geometry_and_missing_targets() {
 }
 
 #[test]
-fn duplicate_and_move_sheet_and_lock() {
+fn duplicate_and_move_sheet() {
     let mut e = Editor::new();
     let shape = Shape::new(Kind::Ellipse, "A", rect(1, 1, 3, 4));
     let original = e.sheet().id;
-    e.apply(&[
-        AddShape {
-            shape: shape.clone(),
-        },
-        SetLocked {
-            ids: vec![shape.id],
-            value: true,
-        },
-    ])
+    e.apply(&[AddShape {
+        shape: shape.clone(),
+    }])
     .unwrap();
-    assert!(
-        e.apply(&[Move {
-            ids: vec![shape.id],
-            delta: pt(2, 3)
-        }])
-        .is_err()
-    );
-    assert!(
-        e.apply(&[Delete {
-            ids: vec![shape.id],
-            confirm: true
-        }])
-        .is_err()
-    );
     e.apply(&[DuplicateSheet { id: original }]).unwrap();
     let second = e.sheet().id;
     assert_ne!(second, original);

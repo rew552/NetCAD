@@ -1,0 +1,284 @@
+{
+  "version": 2,
+  "parts": [
+    {
+      "category": "Hyper-V", "aliases": ["hv_ext","Hyper-V","HyperV","vSwitch","External","SET","管理OS","仮想スイッチ","物理NIC","構成","テンプレート","external","外部スイッチ構成","pNIC","Management"],
+      "uses": ["logical"], "template": true,
+      "additions": ["ceaa7b7b-c0fa-567e-a9ef-f90000fced53","47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
+      "drawing": {
+        "id": "32f6452d-2d49-5174-a3a1-8107f9806b0e", "name": "外部（管理共有＋SET）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 30,"h": 23},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
+        {"id": "681ceadc-09a8-5e08-bd31-c88a400563f1","kind": "device","component": "vm","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 12,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
+        {"id": "610ed443-12e8-513b-b6d9-25f7833a3376","kind": "device","component": "interface","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 10,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "681ceadc-09a8-5e08-bd31-c88a400563f1","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
+        {"id": "c5ea2fb7-3c92-556d-b9b5-5ab80bfa8209","kind": "device","component": "interface","name": "管理 OS vNIC","bounds": {"x": 16,"y": 6,"w": 12,"h": 3},"style": {"stroke": "#157049","fill": "#F0FBF4"},"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "2766ba31-e258-594e-9c71-b40cb4f4fdd0"},
+        {"id": "b89b6682-738b-5e6c-8e10-bfd19fdd0621","kind": "device","component": "virtual","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 28,"h": 6},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "vswitch","container": true,"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
+        {"id": "9f2f3b75-644c-5d5c-b72a-20e9ea24ce0e","kind": "device","component": "virtual","name": "SET","bounds": {"x": 2,"y": 14,"w": 26,"h": 2},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"parent": "b89b6682-738b-5e6c-8e10-bfd19fdd0621","part": "08568ec8-2957-5d49-a911-9db27d27b83d"},
+        {"id": "f6dece0f-5b6a-5005-9074-8dc423e4342e","kind": "device","component": "hardware","name": "pNIC1","bounds": {"x": 2,"y": 19,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "1268f763-b8c9-5d62-80d0-cebe35900480"},
+        {"id": "657fedf9-293b-5ab7-99cb-b26d9adcda76","kind": "device","component": "hardware","name": "pNIC2","bounds": {"x": 17,"y": 19,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","part": "1268f763-b8c9-5d62-80d0-cebe35900480"}
+        ],
+        "links": [
+          {"id": "325cf39c-abf3-556a-9e0a-0e501fc817da","name": "","relation": "network","start": {"kind": "anchor","shape": "610ed443-12e8-513b-b6d9-25f7833a3376","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "b89b6682-738b-5e6c-8e10-bfd19fdd0621","side": "top","offset": 6},"route": {"points": [{"x": 7,"y": 8},{"x": 7,"y": 11}]},"style": {"stroke": "#245D99","width": 2,"dashed": false},"attrs": {"role": "仮想マシンの接続"}},
+          {"id": "9faa200c-e643-5a5f-be15-96f99ff72498","name": "","relation": "network","start": {"kind": "anchor","shape": "c5ea2fb7-3c92-556d-b9b5-5ab80bfa8209","side": "bottom","offset": 6},"end": {"kind": "anchor","shape": "b89b6682-738b-5e6c-8e10-bfd19fdd0621","side": "top","offset": 21},"route": {"points": [{"x": 22,"y": 9},{"x": 22,"y": 11}]},"style": {"stroke": "#167251","width": 2,"dashed": true},"attrs": {"role": "管理 OS の接続"}},
+          {"id": "63c9e398-e7e1-58cd-b98f-b36652881bf9","name": "","relation": "network","start": {"kind": "anchor","shape": "f6dece0f-5b6a-5005-9074-8dc423e4342e","side": "top","offset": 5},"end": {"kind": "anchor","shape": "9f2f3b75-644c-5d5c-b72a-20e9ea24ce0e","side": "bottom","offset": 5},"route": {"points": [{"x": 7,"y": 19},{"x": 7,"y": 16}]},"style": {"stroke": "#3E5268","width": 3,"dashed": false},"attrs": {"role": "物理 NIC の割当"}},
+          {"id": "2846e400-537a-55a4-b650-efa068096206","name": "","relation": "network","start": {"kind": "anchor","shape": "657fedf9-293b-5ab7-99cb-b26d9adcda76","side": "top","offset": 5},"end": {"kind": "anchor","shape": "9f2f3b75-644c-5d5c-b72a-20e9ea24ce0e","side": "bottom","offset": 20},"route": {"points": [{"x": 22,"y": 19},{"x": 22,"y": 16}]},"style": {"stroke": "#3E5268","width": 3,"dashed": false},"attrs": {"role": "物理 NIC の割当"}}
+        ], "breakouts": [], "groups": [],
+        "order": ["2846e400-537a-55a4-b650-efa068096206","63c9e398-e7e1-58cd-b98f-b36652881bf9","9faa200c-e643-5a5f-be15-96f99ff72498","325cf39c-abf3-556a-9e0a-0e501fc817da","8b31f806-2059-5b2e-a4dd-b18bb3ae8fea","681ceadc-09a8-5e08-bd31-c88a400563f1","610ed443-12e8-513b-b6d9-25f7833a3376","c5ea2fb7-3c92-556d-b9b5-5ab80bfa8209","b89b6682-738b-5e6c-8e10-bfd19fdd0621","9f2f3b75-644c-5d5c-b72a-20e9ea24ce0e","f6dece0f-5b6a-5005-9074-8dc423e4342e","657fedf9-293b-5ab7-99cb-b26d9adcda76"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["hv_int","HyperV","Hyper-V","vSwitch","Internal","仮想スイッチ","管理OS","構成","テンプレート","internal","Management"],
+      "uses": ["logical"], "template": true,
+      "additions": ["ceaa7b7b-c0fa-567e-a9ef-f90000fced53","47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
+      "drawing": {
+        "id": "0092aa1c-69f9-5b2c-9564-039419c4938a", "name": "内部スイッチ構成",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "ec0a38f7-6732-5d49-8461-23357ea06c09","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 28,"h": 15},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
+        {"id": "145aa4e2-cdcf-5f97-aa27-44ea998f8169","kind": "device","component": "vm","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 12,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "ec0a38f7-6732-5d49-8461-23357ea06c09","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
+        {"id": "b1e11878-7664-5510-852d-e7f45a2735d8","kind": "device","component": "interface","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 10,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "145aa4e2-cdcf-5f97-aa27-44ea998f8169","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
+        {"id": "530c6990-bd92-5d3c-8aa4-d9fcdf83e7b3","kind": "device","component": "interface","name": "管理 OS vNIC","bounds": {"x": 14,"y": 6,"w": 12,"h": 3},"style": {"stroke": "#157049","fill": "#F0FBF4"},"parent": "ec0a38f7-6732-5d49-8461-23357ea06c09","part": "2766ba31-e258-594e-9c71-b40cb4f4fdd0"},
+        {"id": "60bfb3c4-fbc1-5414-b2d5-a03c93c50644","kind": "device","component": "virtual","name": "vSwitch 内部","bounds": {"x": 1,"y": 11,"w": 26,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "vswitch","parent": "ec0a38f7-6732-5d49-8461-23357ea06c09","part": "bafdb675-f523-5051-8515-3718381464a3"}
+        ],
+        "links": [
+          {"id": "93ac5447-896c-5914-bdff-ffd8b6699369","name": "","relation": "network","start": {"kind": "anchor","shape": "b1e11878-7664-5510-852d-e7f45a2735d8","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "60bfb3c4-fbc1-5414-b2d5-a03c93c50644","side": "top","offset": 6},"route": {"points": [{"x": 7,"y": 8},{"x": 7,"y": 11}]},"style": {"stroke": "#245D99","width": 2,"dashed": false},"attrs": {"role": "仮想マシンの接続"}},
+          {"id": "1856ebd3-b1ab-58fa-b05a-e1fa4632b013","name": "","relation": "network","start": {"kind": "anchor","shape": "530c6990-bd92-5d3c-8aa4-d9fcdf83e7b3","side": "bottom","offset": 6},"end": {"kind": "anchor","shape": "60bfb3c4-fbc1-5414-b2d5-a03c93c50644","side": "top","offset": 19},"route": {"points": [{"x": 20,"y": 9},{"x": 20,"y": 11}]},"style": {"stroke": "#167251","width": 2,"dashed": true},"attrs": {"role": "管理 OS の接続"}}
+        ], "breakouts": [], "groups": [],
+        "order": ["1856ebd3-b1ab-58fa-b05a-e1fa4632b013","93ac5447-896c-5914-bdff-ffd8b6699369","ec0a38f7-6732-5d49-8461-23357ea06c09","145aa4e2-cdcf-5f97-aa27-44ea998f8169","b1e11878-7664-5510-852d-e7f45a2735d8","530c6990-bd92-5d3c-8aa4-d9fcdf83e7b3","60bfb3c4-fbc1-5414-b2d5-a03c93c50644"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["hv_priv","HyperV","Hyper-V","vSwitch","Private","仮想スイッチ","構成","テンプレート","private"],
+      "uses": ["logical"], "template": true,
+      "additions": ["ceaa7b7b-c0fa-567e-a9ef-f90000fced53","47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
+      "drawing": {
+        "id": "5a760ba4-c728-5e76-a617-5c63903910bd", "name": "プライベート構成",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 28,"h": 15},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
+        {"id": "2c2c9780-a947-5c24-95ca-472c91075c04","kind": "device","component": "vm","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 12,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
+        {"id": "2e7603c7-cdac-5833-80fa-31ed5c195a9f","kind": "device","component": "interface","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 10,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "2c2c9780-a947-5c24-95ca-472c91075c04","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
+        {"id": "895e8f56-e3a6-5817-b070-0acca11ec83c","kind": "device","component": "vm","name": "VM-02","bounds": {"x": 14,"y": 3,"w": 12,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
+        {"id": "4181c4c8-2545-509b-8eee-f3cc8c3673ca","kind": "device","component": "interface","name": "vNIC0","bounds": {"x": 15,"y": 6,"w": 10,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "895e8f56-e3a6-5817-b070-0acca11ec83c","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
+        {"id": "15f6bafa-1142-5f93-81f2-055e82aa4842","kind": "device","component": "virtual","name": "vSwitch Private","bounds": {"x": 1,"y": 11,"w": 26,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "vswitch","parent": "f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","part": "706d241d-6b3a-5da0-9a7c-92c6788772ff"}
+        ],
+        "links": [
+          {"id": "4418ccdf-5bd5-535a-b356-08dd50b9c332","name": "","relation": "network","start": {"kind": "anchor","shape": "2e7603c7-cdac-5833-80fa-31ed5c195a9f","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "15f6bafa-1142-5f93-81f2-055e82aa4842","side": "top","offset": 6},"route": {"points": [{"x": 7,"y": 8},{"x": 7,"y": 11}]},"style": {"stroke": "#245D99","width": 2,"dashed": false},"attrs": {"role": "仮想マシンの接続"}},
+          {"id": "11be0628-dca5-56ac-9151-d87e3f7e9298","name": "","relation": "network","start": {"kind": "anchor","shape": "4181c4c8-2545-509b-8eee-f3cc8c3673ca","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "15f6bafa-1142-5f93-81f2-055e82aa4842","side": "top","offset": 19},"route": {"points": [{"x": 20,"y": 8},{"x": 20,"y": 11}]},"style": {"stroke": "#245D99","width": 2,"dashed": false},"attrs": {"role": "仮想マシンの接続"}}
+        ], "breakouts": [], "groups": [],
+        "order": ["11be0628-dca5-56ac-9151-d87e3f7e9298","4418ccdf-5bd5-535a-b356-08dd50b9c332","f51363c9-8ecb-5574-ba1d-44a99f3fb0b7","2c2c9780-a947-5c24-95ca-472c91075c04","2e7603c7-cdac-5833-80fa-31ed5c195a9f","895e8f56-e3a6-5817-b070-0acca11ec83c","4181c4c8-2545-509b-8eee-f3cc8c3673ca","15f6bafa-1142-5f93-81f2-055e82aa4842"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["hv_ext_shared","Hyper-V","HyperV","vSwitch","external","構成","仮想スイッチ","テンプレート","外部スイッチ構成","pNIC","管理OS","Management"],
+      "uses": ["logical"], "template": true,
+      "additions": ["ceaa7b7b-c0fa-567e-a9ef-f90000fced53","47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
+      "drawing": {
+        "id": "15bf287f-4573-5edd-8e2c-36c9c0a474b0", "name": "外部（管理共有）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "805b72b4-316d-5482-a468-28b278259fa5","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 28,"h": 20},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
+        {"id": "89fb72fb-a890-5d9f-b180-fd3d8102f3dd","kind": "device","component": "vm","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 12,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "805b72b4-316d-5482-a468-28b278259fa5","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
+        {"id": "952688de-4f95-5ac2-a852-c5acb978e6a3","kind": "device","component": "interface","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 10,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "89fb72fb-a890-5d9f-b180-fd3d8102f3dd","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
+        {"id": "4c4b1b1a-7da2-5bac-92e0-13d9ccecd0ca","kind": "device","component": "interface","name": "管理 OS vNIC","bounds": {"x": 14,"y": 6,"w": 12,"h": 3},"style": {"stroke": "#157049","fill": "#F0FBF4"},"parent": "805b72b4-316d-5482-a468-28b278259fa5","part": "2766ba31-e258-594e-9c71-b40cb4f4fdd0"},
+        {"id": "8eda33d2-7f40-58d3-883b-613a7546dd1e","kind": "device","component": "virtual","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 26,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "vswitch","parent": "805b72b4-316d-5482-a468-28b278259fa5","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
+        {"id": "29ff0174-ae09-50fd-a58b-b1551f1f8c61","kind": "device","component": "hardware","name": "pNIC1","bounds": {"x": 8,"y": 16,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "805b72b4-316d-5482-a468-28b278259fa5","part": "1268f763-b8c9-5d62-80d0-cebe35900480"}
+        ],
+        "links": [
+          {"id": "4da34553-c350-5aeb-9749-e3cf0dab79c3","name": "","relation": "network","start": {"kind": "anchor","shape": "952688de-4f95-5ac2-a852-c5acb978e6a3","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "8eda33d2-7f40-58d3-883b-613a7546dd1e","side": "top","offset": 6},"route": {"points": [{"x": 7,"y": 8},{"x": 7,"y": 11}]},"style": {"stroke": "#245D99","width": 2,"dashed": false},"attrs": {"role": "仮想マシンの接続"}},
+          {"id": "7c65754e-f4cb-56df-adc2-81cc60e8355b","name": "","relation": "network","start": {"kind": "anchor","shape": "4c4b1b1a-7da2-5bac-92e0-13d9ccecd0ca","side": "bottom","offset": 6},"end": {"kind": "anchor","shape": "8eda33d2-7f40-58d3-883b-613a7546dd1e","side": "top","offset": 19},"route": {"points": [{"x": 20,"y": 9},{"x": 20,"y": 11}]},"style": {"stroke": "#167251","width": 2,"dashed": true},"attrs": {"role": "管理 OS の接続"}},
+          {"id": "93fe5231-2aa2-5e0a-a8ab-875bff7b2309","name": "","relation": "network","start": {"kind": "anchor","shape": "29ff0174-ae09-50fd-a58b-b1551f1f8c61","side": "top","offset": 5},"end": {"kind": "anchor","shape": "8eda33d2-7f40-58d3-883b-613a7546dd1e","side": "bottom","offset": 12},"route": {"points": [{"x": 13,"y": 16},{"x": 13,"y": 14}]},"style": {"stroke": "#3E5268","width": 3,"dashed": false},"attrs": {"role": "物理 NIC の割当"}}
+        ], "breakouts": [], "groups": [],
+        "order": ["93fe5231-2aa2-5e0a-a8ab-875bff7b2309","7c65754e-f4cb-56df-adc2-81cc60e8355b","4da34553-c350-5aeb-9749-e3cf0dab79c3","805b72b4-316d-5482-a468-28b278259fa5","89fb72fb-a890-5d9f-b180-fd3d8102f3dd","952688de-4f95-5ac2-a852-c5acb978e6a3","4c4b1b1a-7da2-5bac-92e0-13d9ccecd0ca","8eda33d2-7f40-58d3-883b-613a7546dd1e","29ff0174-ae09-50fd-a58b-b1551f1f8c61"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["hv_ext_vm","Hyper-V","HyperV","vSwitch","external","構成","仮想スイッチ","テンプレート","外部スイッチ構成","pNIC"],
+      "uses": ["logical"], "template": true,
+      "additions": ["ceaa7b7b-c0fa-567e-a9ef-f90000fced53","47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
+      "drawing": {
+        "id": "c80a82cb-480f-57b6-8320-849c50c50554", "name": "外部（VM 専用）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 28,"h": 20},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
+        {"id": "19fd7966-39b5-5d3d-ab2d-574c04f009ca","kind": "device","component": "vm","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 12,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
+        {"id": "c69dc0e2-a3e6-5167-98d4-7cd25a3a5379","kind": "device","component": "interface","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 10,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "19fd7966-39b5-5d3d-ab2d-574c04f009ca","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
+        {"id": "2a854ee6-f57e-5d95-a3e0-7afaf388c9a3","kind": "device","component": "virtual","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 26,"h": 3},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"icon": "vswitch","parent": "c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
+        {"id": "d242bb27-117a-520b-88eb-6dd71355040b","kind": "device","component": "hardware","name": "pNIC1","bounds": {"x": 8,"y": 16,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","part": "1268f763-b8c9-5d62-80d0-cebe35900480"}
+        ],
+        "links": [
+          {"id": "cb0d4104-f310-5fc5-9b6c-d44493d341b0","name": "","relation": "network","start": {"kind": "anchor","shape": "c69dc0e2-a3e6-5167-98d4-7cd25a3a5379","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "2a854ee6-f57e-5d95-a3e0-7afaf388c9a3","side": "top","offset": 6},"route": {"points": [{"x": 7,"y": 8},{"x": 7,"y": 11}]},"style": {"stroke": "#245D99","width": 2,"dashed": false},"attrs": {"role": "仮想マシンの接続"}},
+          {"id": "91f9d083-0bfc-50c5-af95-c2161fd31886","name": "","relation": "network","start": {"kind": "anchor","shape": "d242bb27-117a-520b-88eb-6dd71355040b","side": "top","offset": 5},"end": {"kind": "anchor","shape": "2a854ee6-f57e-5d95-a3e0-7afaf388c9a3","side": "bottom","offset": 12},"route": {"points": [{"x": 13,"y": 16},{"x": 13,"y": 14}]},"style": {"stroke": "#3E5268","width": 3,"dashed": false},"attrs": {"role": "物理 NIC の割当"}}
+        ], "breakouts": [], "groups": [],
+        "order": ["91f9d083-0bfc-50c5-af95-c2161fd31886","cb0d4104-f310-5fc5-9b6c-d44493d341b0","c993b60f-b7d2-59a4-8f6f-b2ba8e3520fb","19fd7966-39b5-5d3d-ab2d-574c04f009ca","c69dc0e2-a3e6-5167-98d4-7cd25a3a5379","2a854ee6-f57e-5d95-a3e0-7afaf388c9a3","d242bb27-117a-520b-88eb-6dd71355040b"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["hv_ext_vm_set","Hyper-V","HyperV","vSwitch","external","構成","仮想スイッチ","テンプレート","外部スイッチ構成","pNIC","SET"],
+      "uses": ["logical"], "template": true,
+      "additions": ["ceaa7b7b-c0fa-567e-a9ef-f90000fced53","47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
+      "drawing": {
+        "id": "250736b3-7f7c-5d37-9e6a-28b55c27b4f8", "name": "外部（VM 専用＋SET）",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "15cb915e-ce6a-5561-b84c-b632bbd3b454","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 30,"h": 23},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "hypervisor","container": true},
+        {"id": "16ff1447-e172-5e48-aa0d-6e22040041cd","kind": "device","component": "vm","name": "VM-01","bounds": {"x": 1,"y": 3,"w": 12,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true,"parent": "15cb915e-ce6a-5561-b84c-b632bbd3b454","part": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53"},
+        {"id": "1f508cb0-fe7e-5f32-b16a-ef5f99a4cccd","kind": "device","component": "interface","name": "vNIC0","bounds": {"x": 2,"y": 6,"w": 10,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "16ff1447-e172-5e48-aa0d-6e22040041cd","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"},
+        {"id": "23ba294c-61ca-5294-9f98-04c901d8cad0","kind": "device","component": "virtual","name": "vSwitch 外部","bounds": {"x": 1,"y": 11,"w": 28,"h": 6},"style": {"stroke": "#1B6772","fill": "#EDF8F7","align": "left"},"icon": "vswitch","container": true,"parent": "15cb915e-ce6a-5561-b84c-b632bbd3b454","part": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7"},
+        {"id": "61f3bb06-1113-5c65-8c8e-ac4846ad326d","kind": "device","component": "virtual","name": "SET","bounds": {"x": 2,"y": 14,"w": 26,"h": 2},"style": {"stroke": "#1B6772","fill": "#EDF8F7"},"parent": "23ba294c-61ca-5294-9f98-04c901d8cad0","part": "08568ec8-2957-5d49-a911-9db27d27b83d"},
+        {"id": "95aa7078-970f-558b-8c3b-12c892ce0dbd","kind": "device","component": "hardware","name": "pNIC1","bounds": {"x": 2,"y": 19,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "15cb915e-ce6a-5561-b84c-b632bbd3b454","part": "1268f763-b8c9-5d62-80d0-cebe35900480"},
+        {"id": "88945589-7652-5c5b-9928-f295bc5ef674","kind": "device","component": "hardware","name": "pNIC2","bounds": {"x": 17,"y": 19,"w": 10,"h": 3},"style": {"stroke": "#345A78","fill": "#F6FAFD"},"parent": "15cb915e-ce6a-5561-b84c-b632bbd3b454","part": "1268f763-b8c9-5d62-80d0-cebe35900480"}
+        ],
+        "links": [
+          {"id": "3cb40186-1b19-58d6-8302-80b2f14e4c7a","name": "","relation": "network","start": {"kind": "anchor","shape": "1f508cb0-fe7e-5f32-b16a-ef5f99a4cccd","side": "bottom","offset": 5},"end": {"kind": "anchor","shape": "23ba294c-61ca-5294-9f98-04c901d8cad0","side": "top","offset": 6},"route": {"points": [{"x": 7,"y": 8},{"x": 7,"y": 11}]},"style": {"stroke": "#245D99","width": 2,"dashed": false},"attrs": {"role": "仮想マシンの接続"}},
+          {"id": "3673960d-e269-5b02-ae81-2823ca8dcfa9","name": "","relation": "network","start": {"kind": "anchor","shape": "95aa7078-970f-558b-8c3b-12c892ce0dbd","side": "top","offset": 5},"end": {"kind": "anchor","shape": "61f3bb06-1113-5c65-8c8e-ac4846ad326d","side": "bottom","offset": 5},"route": {"points": [{"x": 7,"y": 19},{"x": 7,"y": 16}]},"style": {"stroke": "#3E5268","width": 3,"dashed": false},"attrs": {"role": "物理 NIC の割当"}},
+          {"id": "79c41fa4-f092-5591-b9b4-7218a1eb8545","name": "","relation": "network","start": {"kind": "anchor","shape": "88945589-7652-5c5b-9928-f295bc5ef674","side": "top","offset": 5},"end": {"kind": "anchor","shape": "61f3bb06-1113-5c65-8c8e-ac4846ad326d","side": "bottom","offset": 20},"route": {"points": [{"x": 22,"y": 19},{"x": 22,"y": 16}]},"style": {"stroke": "#3E5268","width": 3,"dashed": false},"attrs": {"role": "物理 NIC の割当"}}
+        ], "breakouts": [], "groups": [],
+        "order": ["79c41fa4-f092-5591-b9b4-7218a1eb8545","3673960d-e269-5b02-ae81-2823ca8dcfa9","3cb40186-1b19-58d6-8302-80b2f14e4c7a","15cb915e-ce6a-5561-b84c-b632bbd3b454","16ff1447-e172-5e48-aa0d-6e22040041cd","1f508cb0-fe7e-5f32-b16a-ef5f99a4cccd","23ba294c-61ca-5294-9f98-04c901d8cad0","61f3bb06-1113-5c65-8c8e-ac4846ad326d","95aa7078-970f-558b-8c3b-12c892ce0dbd","88945589-7652-5c5b-9928-f295bc5ef674"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["hyperv","HyperV","Microsoft","Windows","Server","仮想化"],
+      "uses": ["physical","logical"],
+      "additions": ["ceaa7b7b-c0fa-567e-a9ef-f90000fced53","47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff","1268f763-b8c9-5d62-80d0-cebe35900480","2766ba31-e258-594e-9c71-b40cb4f4fdd0","6ffcaff6-50bd-526a-a604-275b9ef8cd86"],
+      "drawing": {
+        "id": "c56220c5-bddc-5046-bbfd-6f33521ef315", "name": "Hyper-V ホスト",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "4f4c6eb0-4a79-53e2-9488-53772d3dc2c0","kind": "device","name": "HV-01","bounds": {"x": 0,"y": 0,"w": 18,"h": 5},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "hypervisor","container": true}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["4f4c6eb0-4a79-53e2-9488-53772d3dc2c0"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["external","外部","vSwitch","Hyper-V","HyperV"],
+      "uses": ["logical"],
+      "additions": ["08568ec8-2957-5d49-a911-9db27d27b83d"],
+      "drawing": {
+        "id": "47a1bb22-d9ff-571c-b725-61ebec4f6ef7", "name": "外部仮想スイッチ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "24c374bc-5ebf-5fc5-ba51-3cf42ce64f99","kind": "device","component": "virtual","name": "vSwitch 外部","bounds": {"x": 0,"y": 0,"w": 16,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "vswitch"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["24c374bc-5ebf-5fc5-ba51-3cf42ce64f99"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["internal","内部","vSwitch","Hyper-V","HyperV"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "bafdb675-f523-5051-8515-3718381464a3", "name": "内部仮想スイッチ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "9ce576ee-7a95-58e8-b425-4760b713d5d1","kind": "device","component": "virtual","name": "vSwitch 内部","bounds": {"x": 0,"y": 0,"w": 16,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "vswitch"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["9ce576ee-7a95-58e8-b425-4760b713d5d1"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["private","プライベート","vSwitch","Hyper-V","HyperV"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "706d241d-6b3a-5da0-9a7c-92c6788772ff", "name": "プライベートスイッチ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "86f810c6-f30c-5d00-843f-189b46cbcaa2","kind": "device","component": "virtual","name": "vSwitch Private","bounds": {"x": 0,"y": 0,"w": 16,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"icon": "vswitch"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["86f810c6-f30c-5d00-843f-189b46cbcaa2"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["pnic","物理NIC","Hyper-V","アップリンク"],
+      "uses": ["physical","logical"],
+      "additions": [],
+      "drawing": {
+        "id": "1268f763-b8c9-5d62-80d0-cebe35900480", "name": "物理 NIC",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "fcd96e68-03fc-5eee-9ca7-9dcc1d753a18","kind": "device","component": "hardware","name": "pNIC1","bounds": {"x": 0,"y": 0,"w": 4,"h": 5},"style": {"stroke": "#2A609B","fill": "#ECF5FF"},"depths": [0,3,0,0],"ports": [{"id": "056a5c9e-d973-5c8e-9759-9709c139242c","name": "p1","side": "bottom","row": 2}]}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["fcd96e68-03fc-5eee-9ca7-9dcc1d753a18"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["set","チーミング","Hyper-V","Switch","Embedded","Teaming","Switch Embedded Teaming","埋め込み"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "08568ec8-2957-5d49-a911-9db27d27b83d", "name": "SET チーム",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "b781fdf7-d67a-5a90-ac68-8e97c7d05a62","kind": "device","component": "virtual","name": "SET-01","bounds": {"x": 0,"y": 0,"w": 12,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["b781fdf7-d67a-5a90-ac68-8e97c7d05a62"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["mgmt","管理OS","vNIC","仮想NIC","Hyper-V"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "2766ba31-e258-594e-9c71-b40cb4f4fdd0", "name": "管理 OS 仮想 NIC",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "b822a883-83e8-5f7a-b8d2-a7154c38fe7e","kind": "device","component": "interface","name": "vEthernet (Mgmt)","bounds": {"x": 0,"y": 0,"w": 14,"h": 2},"style": {"stroke": "#2A609B","fill": "#ECF5FF"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["b822a883-83e8-5f7a-b8d2-a7154c38fe7e"]
+      }
+    },
+    {
+      "category": "仮想化", "aliases": ["guest","ゲスト","VM","Windows","Linux"],
+      "uses": ["logical"],
+      "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0"],
+      "drawing": {
+        "id": "6ffcaff6-50bd-526a-a604-275b9ef8cd86", "name": "仮想マシン",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "556adf99-53e5-5a94-a93a-0f548fda2975","kind": "device","component": "vm","name": "VM-01","bounds": {"x": 0,"y": 0,"w": 12,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"},"icon": "vm"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["556adf99-53e5-5a94-a93a-0f548fda2975"]
+      }
+    },
+    {
+      "category": "仮想化", "aliases": ["vnic","仮想NIC","仮想アダプタ"],
+      "uses": ["logical"],
+      "additions": [],
+      "drawing": {
+        "id": "32286d0e-d861-58f5-a617-f6e9aaf331d0", "name": "仮想 NIC",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "6197315d-4638-5374-952b-59527af93052","kind": "device","component": "interface","name": "vNIC0","bounds": {"x": 0,"y": 0,"w": 10,"h": 2},"style": {"stroke": "#126A7B","fill": "#EAF8F7"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["6197315d-4638-5374-952b-59527af93052"]
+      }
+    },
+    {
+      "category": "Hyper-V", "aliases": ["hv_guest","Hyper-V","HyperV","Microsoft","VM","vNIC"],
+      "uses": ["logical"],
+      "additions": ["32286d0e-d861-58f5-a617-f6e9aaf331d0"],
+      "connection": {"action": "VM を追加","source": "d981b175-f033-5998-95df-18170e8dfeeb","targets": ["47a1bb22-d9ff-571c-b725-61ebec4f6ef7","bafdb675-f523-5051-8515-3718381464a3","706d241d-6b3a-5da0-9a7c-92c6788772ff"],"relation": "network","style": {"stroke": "#245D99","width": 2,"dashed": false},"role": "仮想マシンの接続"},
+      "drawing": {
+        "id": "ceaa7b7b-c0fa-567e-a9ef-f90000fced53", "name": "VM と Hyper-V 仮想 NIC",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "9a1a7800-41d1-5ea7-aa62-05e3936e53f0","kind": "device","component": "vm","name": "VM-01","bounds": {"x": 0,"y": 0,"w": 12,"h": 6},"style": {"stroke": "#56498C","fill": "#F6F4FF","align": "left"},"icon": "vm","container": true},
+        {"id": "d981b175-f033-5998-95df-18170e8dfeeb","kind": "device","component": "interface","name": "vNIC0","bounds": {"x": 1,"y": 3,"w": 10,"h": 2},"style": {"stroke": "#56498C","fill": "#F6F4FF"},"parent": "9a1a7800-41d1-5ea7-aa62-05e3936e53f0","part": "32286d0e-d861-58f5-a617-f6e9aaf331d0"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["9a1a7800-41d1-5ea7-aa62-05e3936e53f0","d981b175-f033-5998-95df-18170e8dfeeb"]
+      }
+    }
+  ]
+}

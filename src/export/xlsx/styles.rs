@@ -38,6 +38,7 @@ impl Table {
             for (tag, yes) in [
                 ("b", style.bold),
                 ("i", style.italic),
+                ("strike", style.strike),
                 ("u", style.underline),
             ] {
                 if yes == Some(true) {
@@ -77,7 +78,7 @@ impl Table {
                 } else {
                     "thin"
                 };
-                let color = rgb(style.stroke.as_deref().unwrap_or("#93A5B7"));
+                let color = rgb(style.stroke.as_deref().unwrap_or(render::BORDER));
                 let mut b = String::from("<border>");
                 for (side, bit) in [("left", 8), ("right", 2), ("top", 1), ("bottom", 4)] {
                     if mask & bit != 0 {

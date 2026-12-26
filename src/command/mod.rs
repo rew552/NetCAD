@@ -6,13 +6,14 @@ mod network;
 mod space;
 pub use copy::increment;
 mod objects;
+mod structure;
 use crate::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     AddPreset {
@@ -39,6 +40,22 @@ pub enum Command {
         confirm: bool,
     },
 
+    PlacePart {
+        part: Box<parts::Part>,
+        /// If omitted, append below the previous child.
+        at: Option<Point>,
+        parent: Option<Id>,
+    },
+    PlacePartConnected {
+        part: Box<parts::Part>,
+        parent: Id,
+        source: Id,
+        target: Id,
+    },
+    SetParent {
+        id: Id,
+        parent: Option<Id>,
+    },
     AddPorts {
         shape: Id,
         side: Side,
@@ -69,6 +86,19 @@ pub enum Command {
         via: Vec<Point>,
     },
 
+    Fill {
+        range: Rect,
+        axis: Axis,
+    },
+    SetRangeText {
+        range: Rect,
+        text: String,
+    },
+    PasteFormats {
+        from: Rect,
+        cells: Vec<Cell>,
+        to: Point,
+    },
     FormatCells {
         range: Rect,
         style: Style,
@@ -181,10 +211,6 @@ pub enum Command {
         ids: Vec<Id>,
         delta: Point,
     },
-    SetLocked {
-        ids: Vec<Id>,
-        value: bool,
-    },
     Delete {
         ids: Vec<Id>,
         #[serde(default)]
@@ -220,6 +246,9 @@ impl State {
             c,
             AddShape { .. }
                 | UpdateShape { .. }
+                | SetParent { .. }
+                | PlacePart { .. }
+                | PlacePartConnected { .. }
                 | Delete { .. }
                 | Move { .. }
                 | Resize { .. }
@@ -235,21 +264,9 @@ impl State {
                 | ApplyPreset { .. }
                 | FormatObjects { .. }
         );
-        let previous = layout.then(|| {
-            routing::Before::new(
-                &doc.sheets[i],
-                matches!(
-                    c,
-                    Move { .. }
-                        | Arrange { .. }
-                        | Space { .. }
-                        | Paste { .. }
-                        | Copy { .. }
-                        | Cut { .. }
-                        | Repeat { .. }
-                ),
-            )
-        });
+        let rewire = matches!(c, SetPath { .. } | UpdateLink { .. }) && doc.sheets[i].has_taps();
+        let previous = (layout || rewire).then(|| routing::Before::new(&doc.sheets[i]));
+        let mut auto_link = None;
         match c {
             AddPreset { preset } => {
                 let mut p = preset.clone();
@@ -259,11 +276,18 @@ impl State {
                 doc.presets.push(p);
             }
             UpdatePreset { preset, confirm } => {
+                let previous = doc.preset(preset.id)?;
+                let mut preset = preset.clone();
+                preset.sync_vlan_title(previous);
+                if *previous == preset {
+                    return Ok(());
+                }
                 let refs = doc.references(preset.id);
                 if !confirm && !refs.is_empty() {
                     return Err(Error::confirm(format!(
-                        "定義の変更は {} シートに反映されます（{}）",
-                        refs.len(),
+                        "「{}」を更新します。\n変更後　{}\n参照シート　{}\nこの定義を使う要素と凡例に反映します。個別に設定した値は維持します。",
+                        doc.preset_title(previous),
+                        preset.summary(),
                         refs.join("、")
                     )));
                 }
@@ -272,10 +296,10 @@ impl State {
                     .iter_mut()
                     .find(|p| p.id == preset.id)
                     .ok_or_else(|| Error::invalid("定義が見つかりません"))?;
-                *old = preset.clone();
+                *old = preset;
                 for k in 0..doc.sheets.len() {
-                    let previous = routing::Before::new(&doc.sheets[k], false);
-                    doc.fit_sheet(k, &previous)?;
+                    let previous = routing::Before::new(&doc.sheets[k]);
+                    doc.fit_sheet(k, &previous, None)?;
                 }
             }
             DeletePreset { id } => {
@@ -299,41 +323,38 @@ impl State {
                 start,
                 count,
             } => doc.sheets[i].add_ports(*shape, *side, prefix, start, *count)?,
+            PlacePart { part, at, parent } => {
+                doc.insert_part(i, part, *at, *parent, None)?;
+            }
+            PlacePartConnected {
+                part,
+                parent,
+                source,
+                target,
+            } => {
+                auto_link =
+                    doc.insert_part(i, part, None, Some(*parent), Some((*source, *target)))?;
+            }
+            SetParent { id, parent } => doc.sheets[i].set_parent(*id, *parent)?,
             SetPorts {
                 shape,
                 ports,
                 confirm,
             } => doc.sheets[i].set_ports(*shape, ports.clone(), *confirm)?,
             Resize { id, bounds } => {
-                doc.sheets[i].require_ids(&[*id], true)?;
                 ensure!(bounds.valid(), "大きさまたは位置が不正です");
-                let s = doc.sheets[i]
-                    .shapes
-                    .iter_mut()
-                    .find(|s| s.id == *id)
-                    .ok_or_else(|| Error::invalid("図形を選択してください"))?;
-                s.resize(
+                let mut shape = doc.sheets[i].shape(*id)?.clone();
+                shape.resize(
                     *bounds,
-                    s.preset
+                    shape
+                        .preset
                         .and_then(|id| doc.presets.iter().find(|p| p.id == id)),
                 );
+                doc.sheets[i].replace_shape(shape)?;
             }
             AddLink { link } => {
                 let mut link = link.clone();
-                if link.preset.is_none() && link.style == Style::default() {
-                    let networks: std::collections::HashSet<_> = [&link.start, &link.end]
-                        .iter()
-                        .filter_map(|e| e.owner())
-                        .filter_map(|id| doc.sheets[i].shape(id).ok()?.preset)
-                        .filter(|id| {
-                            doc.preset(*id)
-                                .is_ok_and(|p| p.category == Category::Network)
-                        })
-                        .collect();
-                    if networks.len() == 1 {
-                        link.preset = networks.into_iter().next();
-                    }
-                }
+                doc.inherit_network(&doc.sheets[i], &mut link);
                 doc.sheets[i].upsert_link(link, true)?;
             }
             UpdateLink { link } => doc.sheets[i].upsert_link(link.clone(), false)?,
@@ -359,6 +380,9 @@ impl State {
                     .clear();
             }
 
+            Fill { range, axis } => doc.sheets[i].fill(*range, *axis)?,
+            SetRangeText { range, text } => doc.sheets[i].set_range_text(*range, text)?,
+            PasteFormats { from, cells, to } => doc.sheets[i].paste_formats(*from, cells, *to)?,
             FormatCells { range, style } => {
                 style.validate()?;
                 doc.sheets[i].edit_cells(*range, |c| c.style.patch(style))?;
@@ -408,7 +432,7 @@ impl State {
             Arrange { ids, action } => doc.sheets[i].arrange(ids, *action)?,
             FormatObjects { ids, style } => {
                 let s = &mut doc.sheets[i];
-                s.require_ids(ids, true)?;
+                s.require_ids(ids)?;
                 style.validate()?;
                 for shape in s.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
                     shape.style.patch(style);
@@ -494,39 +518,23 @@ impl State {
                 let s = &mut doc.sheets[i];
                 let prev = s.shape(shape.id)?;
                 ensure!(
-                    !prev.locked && prev.kind == shape.kind && !shape.locked,
-                    "図形がロック中か種類が一致しません"
+                    prev.kind == shape.kind && prev.parent == shape.parent,
+                    "図形の種類や所属先は、この操作では変更できません"
                 );
                 ensure!(
                     prev.ports == shape.ports && prev.depths == shape.depths,
                     "ポートの編集操作を使用してください"
                 );
-                *s.shapes.iter_mut().find(|x| x.id == shape.id).unwrap() = shape.clone();
+                ensure!(shape.bounds.valid(), "大きさまたは位置が不正です");
+                s.replace_shape(shape.clone())?;
             }
             Move { ids, delta } => doc.sheets[i].translate(ids, *delta)?,
-            SetLocked { ids, value } => {
-                let s = &mut doc.sheets[i];
-                s.require_ids(ids, false)?;
-                for x in &mut s.shapes {
-                    if ids.contains(&x.id) {
-                        x.locked = *value
-                    }
-                }
-                for x in &mut s.links {
-                    if ids.contains(&x.id) {
-                        x.locked = *value
-                    }
-                }
-                for x in &mut s.breakouts {
-                    if ids.contains(&x.id) {
-                        x.locked = *value
-                    }
-                }
-            }
-            Delete { ids, confirm } => doc.sheets[i].delete_objects(ids, *confirm)?,
+            Delete { ids, confirm } => doc.sheets[i].delete_objects(ids, *confirm, 0)?,
         }
-        if let Some(previous) = previous {
-            doc.fit_sheet(i, &previous)?;
+        if let Some(previous) = &previous
+            && layout
+        {
+            doc.fit_sheet(i, previous, auto_link)?;
         } else if matches!(
             c,
             AddLink { .. }
@@ -535,17 +543,24 @@ impl State {
                 | AddBreakout { .. }
                 | UpdateBreakout { .. }
         ) {
-            doc.sheets[i].refresh(None)?;
+            doc.sheets[i].refresh(previous.as_ref(), &doc.presets, None)?;
         }
         Ok(())
     }
 }
 
 impl Document {
-    fn fit_sheet(&mut self, i: usize, previous: &routing::Before) -> Result<()> {
+    fn fit_sheet(
+        &mut self,
+        i: usize,
+        previous: &routing::Before,
+        auto_link: Option<Id>,
+    ) -> Result<()> {
         self.fit_legends(i);
         let sheet = &mut self.sheets[i];
+        let mut expanded = Vec::new();
         for s in &mut sheet.shapes {
+            let old = s.bounds;
             ensure!(
                 s.bounds.valid()
                     && s.depths.iter().all(|n| (0..=COLS).contains(n))
@@ -557,9 +572,29 @@ impl Document {
                     .and_then(|id| self.presets.iter().find(|p| p.id == id)),
             );
             ensure!(s.bounds.valid(), "図形がシートの範囲を超えます");
+            if let Some(owner) = s.parent
+                && s.logical_role.is_some()
+                && old != s.bounds
+            {
+                expanded.push((s.id, owner, old));
+            }
         }
+        for (id, owner, old) in expanded {
+            let new = sheet.shape(id)?.bounds;
+            sheet.shift_neighbours(
+                owner,
+                Rect {
+                    w: old.w,
+                    h: old.h,
+                    ..new
+                },
+                new,
+            )?;
+            sheet.make_room(owner)?;
+        }
+        sheet.fit_containers(previous)?;
         sheet.clamp_anchors();
-        sheet.refresh(Some(previous))?;
+        sheet.refresh(Some(previous), &self.presets, auto_link)?;
         Ok(())
     }
     pub fn available_name(&self, stem: &str) -> String {
@@ -598,6 +633,8 @@ pub struct Editor {
     redo: Vec<State>,
     saved: Arc<Document>,
     serial: u64,
+    // Only the current gesture. Never part of the document, history or a save.
+    wire: Option<Box<(Command, State)>>,
 }
 
 impl Default for Editor {
@@ -624,6 +661,7 @@ impl Editor {
             redo: vec![],
             saved,
             serial: 0,
+            wire: None,
         })
     }
     pub fn doc(&self) -> &Document {
@@ -650,11 +688,51 @@ impl Editor {
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
+    /// Simulate the very same edit that will run on release, including
+    /// port normals, manual bends, shared paths and dependent branches.
+    pub fn preview_wire(&mut self, command: Option<Command>) -> Result<()> {
+        let Some(op) = command else {
+            self.wire = None;
+            return Ok(());
+        };
+        if self.wire.as_ref().is_some_and(|w| w.0 == op) {
+            return Ok(());
+        }
+        self.wire = None;
+        let slide = matches!(&op, Command::Move { ids, .. } if ids.len() == 1 && self.sheet().link(ids[0]).is_ok());
+        ensure!(
+            slide
+                || matches!(
+                    op,
+                    Command::AddLink { .. }
+                        | Command::UpdateLink { .. }
+                        | Command::SetPath { .. }
+                        | Command::UpdateBreakout { .. }
+                ),
+            "配線の操作を指定してください"
+        );
+        let mut next = self.state.clone();
+        next.run(&op)?;
+        self.wire = Some(Box::new((op, next)));
+        Ok(())
+    }
+
+    pub fn wire_preview(&self) -> Option<(&Command, &Document)> {
+        self.wire.as_ref().map(|w| (&w.0, w.1.doc.as_ref()))
+    }
+
     pub fn apply(&mut self, commands: &[Command]) -> Result<()> {
         ensure!(commands.len() <= 4096, "一括操作の上限を超えています");
-        let mut next = self.state.clone();
+        let prepared = self
+            .wire
+            .take()
+            .filter(|w| matches!(commands, [c] if c == &w.0));
+        let reuse = prepared.is_some();
+        let mut next = prepared.map_or_else(|| self.state.clone(), |w| w.1);
         for c in commands {
-            next.run(c)?;
+            if !reuse {
+                next.run(c)?;
+            }
             // Reject bad intermediate states before an ensuing command can use them.
             if !matches!(c, Command::SelectSheet { .. }) {
                 next.doc.validate()?;
@@ -689,6 +767,7 @@ impl Editor {
         Ok(())
     }
     pub fn undo(&mut self) -> bool {
+        self.wire = None;
         if let Some(prev) = self.undo.pop_back() {
             self.redo.push(std::mem::replace(&mut self.state, prev));
             self.serial = self.serial.wrapping_add(1);
@@ -698,6 +777,7 @@ impl Editor {
         }
     }
     pub fn redo(&mut self) -> bool {
+        self.wire = None;
         if let Some(next) = self.redo.pop() {
             self.undo
                 .push_back(std::mem::replace(&mut self.state, next));

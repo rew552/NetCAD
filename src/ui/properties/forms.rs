@@ -7,12 +7,253 @@ struct Draft {
     composing: bool,
 }
 
-// Hand off the file operation only after the field's normal property command
-// has run. The form owns the draft until that command succeeds.
+// A click can blur a field and trigger another action in the same frame.
+// Commit to the original target before navigating or applying a command.
+#[derive(Clone)]
+pub(in crate::ui) enum AfterEdit {
+    Save(bool),
+    Open,
+    Recovery,
+    Request(Next),
+    Export(&'static str),
+    Apply(Box<Command>),
+    Inspect {
+        id: Id,
+        port: Option<Id>,
+        reveal: bool,
+    },
+    RenameSheet(Id, String),
+    SearchResult {
+        id: Option<Id>,
+        port: Option<Id>,
+        at: Point,
+    },
+    AddSheet,
+    ToggleInspector,
+    Relation(Id, Relation),
+    Preset(Id),
+    ToggleDrawings,
+    Mode(Mode),
+    History(bool),
+    Copy(bool),
+    Paste,
+    AddPorts(Id),
+    Legend,
+}
+
+impl AfterEdit {
+    pub(in crate::ui) fn apply(ui: &Ui, command: Command) {
+        Self::Apply(Box::new(command)).queue(ui);
+    }
+
+    pub(super) fn inspect(ui: &Ui, id: Id, port: Option<Id>, reveal: bool) {
+        Self::Inspect { id, port, reveal }.queue(ui);
+    }
+
+    pub(in crate::ui) fn queue(self, ui: &Ui) {
+        ui.data_mut(|d| d.get_temp_mut_or_default::<Finish>(finish_id()).action = Some(self));
+    }
+}
+
 #[derive(Clone, Default)]
 struct Finish {
-    save: Option<bool>,
+    action: Option<AfterEdit>,
     draft: Option<(eg::Id, Draft)>,
+}
+
+pub(in crate::ui) fn composing(ctx: &Context) -> bool {
+    ctx.memory(|m| m.focused())
+        .and_then(|id| ctx.data(|d| d.get_temp::<Draft>(id)))
+        .is_some_and(|d| d.composing)
+}
+
+/// The key that accepts an IME candidate can precede its Commit by
+/// several frames. Do not move focus, insert a newline or edit the sheet.
+pub(in crate::ui) fn ime_input(ctx: &Context, id: eg::Id, composing: &mut bool) -> bool {
+    let mut guard = *composing;
+    ctx.input_mut(|i| {
+        for event in &i.events {
+            match event {
+                eg::Event::Ime(eg::ImeEvent::Preedit(text)) => {
+                    guard = true;
+                    *composing = !text.is_empty();
+                }
+                eg::Event::Ime(eg::ImeEvent::Commit(_) | eg::ImeEvent::Disabled) => {
+                    guard = true;
+                    *composing = false;
+                }
+                _ => {}
+            }
+        }
+        if guard {
+            i.events.retain(|ev| {
+                !matches!(
+                    ev,
+                    eg::Event::Key {
+                        key: Key::Escape
+                            | Key::Enter
+                            | Key::Tab
+                            | Key::ArrowLeft
+                            | Key::ArrowRight
+                            | Key::ArrowUp
+                            | Key::ArrowDown
+                            | Key::Backspace
+                            | Key::Delete,
+                        ..
+                    }
+                )
+            });
+        }
+    });
+    if guard {
+        ctx.memory_mut(|m| {
+            m.move_focus(eg::FocusDirection::None);
+            if m.had_focus_last_frame(id) && m.focused().is_none() {
+                m.request_focus(id);
+            }
+        });
+    }
+    guard
+}
+
+/// egui routes Escape and Tab before TextEdit sees the current frame.
+/// Let the IME use them until a Commit or an empty Preedit arrives.
+pub(in crate::ui) fn hold_ime_focus(
+    response: &eg::Response,
+    before: Option<eg::text_edit::TextEditState>,
+) {
+    // On a click outside, egui collapses the preedit selection before the
+    // widget can regain focus. Commit must still replace that exact range.
+    if response.lost_focus()
+        && let Some(state) = before
+    {
+        state.store(&response.ctx, response.id);
+        response.request_focus();
+    }
+    response.ctx.memory_mut(|m| {
+        m.set_focus_lock_filter(
+            response.id,
+            eg::EventFilter {
+                escape: true,
+                tab: true,
+                horizontal_arrows: true,
+                vertical_arrows: true,
+            },
+        )
+    });
+}
+
+pub(in crate::ui) fn hold_editor(ctx: &Context) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(eg::Id::new("hold-editor")))
+        .unwrap_or(false)
+}
+
+/// egui blurs an editor on click before processing its text. If the OS
+/// delivers both in a single frame, only the old editor should see input
+/// preceding that click, regardless of the order in which fields are drawn.
+pub(in crate::ui) fn text_input(
+    ui: &mut Ui,
+    id: eg::Id,
+    add: impl FnOnce(&mut Ui) -> eg::Response,
+) -> eg::Response {
+    let split = ui.input(|i| {
+        if !i.pointer.any_click() {
+            return None;
+        }
+        let at = i
+            .events
+            .iter()
+            .position(|e| matches!(e, eg::Event::PointerButton { .. }))?;
+        i.events[..at]
+            .iter()
+            .any(|e| {
+                matches!(
+                    e,
+                    eg::Event::Text(_)
+                        | eg::Event::Paste(_)
+                        | eg::Event::Ime(_)
+                        | eg::Event::Cut
+                        | eg::Event::Key { pressed: true, .. }
+                )
+            })
+            .then_some(at)
+    });
+    let Some(at) = split else { return add(ui) };
+    let (original, focus) = ui.memory(|m| (m.had_focus_last_frame(id), m.focused()));
+    if original && ui.ctx().interaction_snapshot(|s| s.clicked == Some(id)) {
+        return add(ui);
+    }
+    let mut other = ui.input_mut(|i| {
+        let mut tail = i.events.split_off(at);
+        if !original {
+            std::mem::swap(&mut i.events, &mut tail);
+        }
+        tail
+    });
+    let previous = original.then(|| {
+        ui.memory_mut(|m| {
+            m.request_focus(id);
+            std::mem::replace(
+                &mut m.options.input_options.surrender_focus_on,
+                eg::SurrenderFocusOn::Never,
+            )
+        })
+    });
+    let response = add(ui);
+    ui.input_mut(|i| {
+        if !original {
+            std::mem::swap(&mut i.events, &mut other);
+        }
+        i.events.append(&mut other);
+    });
+    if let Some(previous) = previous {
+        ui.memory_mut(|m| {
+            m.options.input_options.surrender_focus_on = previous;
+            if let Some(next) = focus.filter(|next| *next != id) {
+                m.request_focus(next);
+            } else if !response.hovered() {
+                m.surrender_focus(id);
+            }
+        });
+    }
+    response
+}
+
+/// Apply palette input immediately, except for unconfirmed IME text.
+/// A click on the drawing must not turn a phonetic reading into a label.
+pub(in crate::ui) fn live_input(ui: &mut Ui, id: eg::Id, base: &str, width: f32) -> Option<String> {
+    let focused = ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id));
+    let mut draft = ui
+        .data_mut(|data| data.remove_temp::<Draft>(id))
+        .filter(|_| focused)
+        .unwrap_or_else(|| Draft {
+            value: base.into(),
+            composing: false,
+        });
+    if focused {
+        ime_input(ui.ctx(), id, &mut draft.composing);
+    }
+    let preedit = if draft.composing {
+        eg::text_edit::TextEditState::load(ui.ctx(), id)
+    } else {
+        None
+    };
+    let response = text_input(ui, id, |ui| {
+        ui.add_sized(
+            [width, 26.],
+            eg::TextEdit::singleline(&mut draft.value)
+                .id(id)
+                .margin(eg::Margin::symmetric(5, 5))
+                .hint_text("任意"),
+        )
+    });
+    if draft.composing {
+        hold_ime_focus(&response, preedit);
+        ui.data_mut(|data| data.insert_temp(id, draft));
+        None
+    } else {
+        (draft.value != base).then_some(draft.value)
+    }
 }
 
 fn finish_id() -> eg::Id {
@@ -20,9 +261,15 @@ fn finish_id() -> eg::Id {
 }
 
 impl App {
-    pub(in crate::ui) fn finish_properties(&mut self, ctx: &Context, before: u64) -> bool {
+    pub(in crate::ui) fn finish_properties(
+        &mut self,
+        ctx: &Context,
+        before: u64,
+    ) -> std::result::Result<Option<AfterEdit>, ()> {
         let finish = ctx.data_mut(|d| d.remove_temp::<Finish>(finish_id()));
-        let Some(finish) = finish else { return true };
+        let Some(finish) = finish else {
+            return Ok(None);
+        };
         if let Some((id, draft)) = finish.draft
             && (draft.composing || self.edit().serial() == before)
         {
@@ -31,19 +278,105 @@ impl App {
             }
             ctx.data_mut(|d| d.insert_temp(id, draft));
             ctx.memory_mut(|m| m.request_focus(id));
-            return false;
+            return Err(());
         }
-        if let Some(as_new) = finish.save {
-            self.save(as_new);
-        }
-        true
+        Ok(finish.action)
     }
+
+    pub(in crate::ui) fn after_edit(&mut self, ctx: &Context, action: AfterEdit) {
+        match action {
+            AfterEdit::Save(as_new) => {
+                self.save(as_new);
+            }
+            AfterEdit::Open => self.open_dialog(),
+            AfterEdit::Recovery => {
+                if self.commit_text() {
+                    self.modal(Dialog::Recovery);
+                }
+            }
+            AfterEdit::Request(next) => self.request(next),
+            AfterEdit::Export(ext) => self.export(ctx, ext),
+            AfterEdit::Apply(command) => {
+                self.exec(*command);
+            }
+            AfterEdit::Inspect { id, port, reveal } => {
+                self.objects(vec![id], port);
+                if reveal {
+                    self.focus_selection();
+                }
+            }
+            AfterEdit::RenameSheet(id, name) => self.modal(Dialog::Rename(id, name)),
+            AfterEdit::SearchResult { id, port, at } => {
+                self.use_tool(Tool::Select);
+                if self.view.inline.is_none() {
+                    if let Some(id) = id {
+                        self.objects(vec![id], port);
+                    } else {
+                        self.cell(at, false);
+                    }
+                    self.focus_selection();
+                }
+            }
+            AfterEdit::Preset(id) => self.repeat(Repeatable::Preset(id)),
+            AfterEdit::Relation(id, relation) => {
+                if let Ok(mut link) = self.sheet().link(id).cloned() {
+                    link.relation = relation;
+                    self.exec(Command::UpdateLink { link });
+                }
+            }
+            AfterEdit::ToggleDrawings => self.toggle_drawings(),
+            AfterEdit::AddSheet => self.add_sheet(),
+            AfterEdit::ToggleInspector => self.toggle_inspector(),
+            AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
+            AfterEdit::History(redo) => self.history(redo),
+            AfterEdit::Copy(cut) => {
+                if self.commit_text() {
+                    self.copy(ctx, cut);
+                }
+            }
+            AfterEdit::Paste => {
+                if self.commit_text() {
+                    self.request_clipboard(ctx, false);
+                }
+            }
+            AfterEdit::AddPorts(id) => {
+                if self.commit_text() {
+                    self.modal(Dialog::Ports(id, vec![PortRow::default()]));
+                }
+            }
+            AfterEdit::Legend => self.legend_dialog(None, false),
+        }
+        ctx.request_repaint();
+    }
+}
+
+// The first available field depends on the active wire layer. Use the
+// actual widget ID, including all enclosing scopes of its drop-down.
+pub(super) fn focus_wire_field(ui: &Ui) {
+    ui.data_mut(|d| d.insert_temp(eg::Id::new("wire-field-focus"), true));
 }
 
 /// Keep incomplete input (including IME pre-edit) outside the document. Commit one
 /// edit after blur. Typing a label must not create one undo step per character.
 pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) -> Option<String> {
+    choice_field(ui, label, base, multi, &[], "")
+}
+fn choice_field(
+    ui: &mut Ui,
+    label: &str,
+    base: &str,
+    multi: bool,
+    choices: &[&str],
+    hint: &str,
+) -> Option<String> {
     let id = ui.make_persistent_id(("draft", label));
+    if ui
+        .data_mut(|d| d.remove_temp::<bool>(eg::Id::new("wire-field-focus")))
+        .unwrap_or(false)
+    {
+        ui.memory_mut(|m| m.request_focus(id));
+        ui.scroll_to_cursor(Some(eg::Align::Center));
+    }
     let Draft {
         mut value,
         mut composing,
@@ -53,28 +386,52 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
             value: base.into(),
             composing: false,
         });
-    let focused = ui.memory(|m| m.has_focus(id));
+    let paused = id.with("resume-after-preview");
+    let suspended = ui.data(|d| d.get_temp::<bool>(paused) == Some(true));
+    let leaving = ui.input(|i| close_requested(i) || !i.raw.dropped_files.is_empty())
+        || (suspended || ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id)))
+            && ui.data(|d| d.get_temp::<Finish>(finish_id()).is_some());
+    let hold = hold_editor(ui.ctx()) && !leaving;
+    let resume =
+        suspended && !hold && (leaving || ui.memory(|m| m.allows_interaction(ui.layer_id())));
+    if resume {
+        ui.data_mut(|d| d.remove::<bool>(paused));
+        ui.memory_mut(|m| m.request_focus(id));
+    }
+    let focused = ui.memory(|m| m.has_focus(id) || composing && m.had_focus_last_frame(id));
+    if focused {
+        ime_input(ui.ctx(), id, &mut composing);
+    }
     let mut save = None;
-    let leaving = ui.input(|i| {
+    ui.input(|i| {
         if focused {
             for event in &i.events {
                 match event {
-                    eg::Event::Ime(eg::ImeEvent::Preedit(text)) => composing = !text.is_empty(),
-                    eg::Event::Ime(eg::ImeEvent::Commit(_) | eg::ImeEvent::Disabled) => {
-                        composing = false
-                    }
                     eg::Event::Key {
                         key: Key::S,
                         pressed: true,
                         modifiers,
                         ..
-                    } if modifiers.ctrl || modifiers.command => save = Some(modifiers.shift),
+                    } if !modifiers.alt && (modifiers.command || modifiers.ctrl) => {
+                        save = Some(modifiers.shift)
+                    }
+                    eg::Event::Key {
+                        key: Key::F12,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.is_none() => save = Some(true),
                     _ => {}
                 }
             }
         }
-        close_requested(i) || !i.raw.dropped_files.is_empty()
     });
+    let preedit = if composing {
+        eg::text_edit::TextEditState::load(ui.ctx(), id)
+    } else {
+        None
+    };
+    let mut chosen = None;
     let response = ui
         .horizontal(|ui| {
             if !label.is_empty() {
@@ -88,15 +445,56 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
             } else {
                 eg::TextEdit::singleline(&mut value)
             };
-            ui.add(
-                widget
-                    .id(id)
-                    .desired_width(ui.available_width())
-                    .margin(eg::Margin::symmetric(6, 5)),
-            )
+            let room = if choices.is_empty() {
+                0.
+            } else {
+                12. + 30. + ui.spacing().item_spacing.x
+            };
+            let response = text_input(ui, id, |ui| {
+                ui.add(
+                    widget
+                        .id(id)
+                        .hint_text(hint)
+                        .desired_width((ui.available_width() - room).max(36.))
+                        .margin(eg::Margin::symmetric(6, 5)),
+                )
+            });
+            if !choices.is_empty() {
+                let r = button(ui, Mark::Down, "", &format!("{label}の候補"), false);
+                eg::Popup::menu(&r).show(|ui| {
+                    for val in choices {
+                        if ui.selectable_label(base == *val, *val).clicked() {
+                            chosen = Some((*val).to_owned());
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            response
         })
         .inner;
-    let finish = (focused || response.lost_focus()) && (save.is_some() || leaving);
+    if let Some(val) = chosen
+        && !composing
+    {
+        return (val != base).then_some(val);
+    }
+    if composing {
+        hold_ime_focus(&response, preedit);
+    }
+    if hold && save.is_none() {
+        if response.lost_focus() || response.has_focus() {
+            ui.data_mut(|data| {
+                data.insert_temp(id, Draft { value, composing });
+                data.insert_temp(paused, true);
+            });
+        }
+        return None;
+    }
+    let escape = !composing && ui.input(|i| i.key_pressed(Key::Escape));
+    let finish = (focused || response.lost_focus() || suspended) && (save.is_some() || leaving)
+        // Opening File can dismiss Options and move focus away in the
+        // same frame. Treat a failed resume like a normal click outside.
+        || (response.lost_focus() || resume && !response.has_focus()) && !escape;
     if finish {
         let draft = (composing || value != base).then(|| {
             (
@@ -107,12 +505,17 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
                 },
             )
         });
-        ui.data_mut(|d| d.insert_temp(finish_id(), Finish { save, draft }));
+        ui.data_mut(|d| {
+            let pending = d.get_temp_mut_or_default::<Finish>(finish_id());
+            if let Some(as_new) = save {
+                pending.action = Some(AfterEdit::Save(as_new));
+            }
+            pending.draft = draft;
+        });
     }
     if composing && (response.lost_focus() || finish) {
         response.request_focus();
     }
-    let escape = !composing && ui.input(|i| i.key_pressed(Key::Escape));
     if !composing && (finish || response.lost_focus() || (response.has_focus() && escape)) {
         ui.data_mut(|data| data.remove::<Draft>(id));
         response.surrender_focus();
@@ -126,6 +529,111 @@ pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) ->
     }
     None
 }
+/// The drawing tool has live input. An inspector field commits a single
+/// object edit on blur. Both use the same label and drop-down affordance.
+pub(in crate::ui) fn picker(
+    ui: &mut Ui,
+    label: &str,
+    base: &str,
+    live: Option<eg::Id>,
+    hint: &str,
+    menu: impl FnOnce(&mut Ui),
+) -> Option<String> {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.;
+        ui.add_sized(
+            [if live.is_some() { 53. } else { 59. }, 26.],
+            eg::Label::new(subtle(label)).halign(eg::Align::Min),
+        );
+        let width = (ui.available_width() - 28.).max(40.);
+        let edit = if let Some(id) = live {
+            live_input(ui, id, base, width)
+        } else {
+            ui.allocate_ui_with_layout(
+                vec2(width, 27.),
+                eg::Layout::top_down(eg::Align::Min),
+                |ui| {
+                    ui.set_width(width);
+                    field(ui, "", base, false)
+                },
+            )
+            .inner
+        };
+        let (r, res) = ui.allocate_exact_size(vec2(25., 26.), eg::Sense::click());
+        if let Some(bg) = control_fill(&res, false) {
+            ui.painter().rect_filled(r, 4., bg);
+        }
+        glyph(ui.painter(), Mark::Down, r.center(), 15., INK);
+        focus_ring(ui.painter(), &res);
+        res.widget_info(|| eg::WidgetInfo::labeled(eg::WidgetType::Button, ui.is_enabled(), hint));
+        eg::Popup::menu(&res).show(menu);
+        res.on_hover_cursor(eg::CursorIcon::PointingHand)
+            .on_hover_text(hint);
+        edit
+    })
+    .inner
+}
+
+/// The same swatch, title and optional subnet in the speed and network menus.
+pub(in crate::ui) fn wire_choice(
+    ui: &mut Ui,
+    label: &str,
+    detail: &str,
+    style: &Style,
+    selected: bool,
+) -> eg::Response {
+    let height = if detail.is_empty() { 27. } else { 43. };
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width() - 5., height), eg::Sense::click());
+    response.widget_info(|| {
+        eg::WidgetInfo::selected(
+            eg::WidgetType::SelectableLabel,
+            ui.is_enabled(),
+            selected,
+            label,
+        )
+    });
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter_at(rect);
+        if let Some(fill) = control_fill(&response, selected) {
+            p.rect_filled(rect, 4., fill);
+        }
+        let at = rect.left_top() + vec2(8., 13.5);
+        line(
+            &p,
+            at,
+            at + vec2(23., 0.),
+            eg::Stroke::new(
+                style.width.unwrap_or(2).min(5) as f32,
+                rgb(style.stroke.as_deref().unwrap_or(render::EDGE)),
+            ),
+            style.dashed.unwrap_or(false),
+        );
+        let text = |value: &str, pos: Pos2, size, color| {
+            let mut job = eg::text::LayoutJob::simple_singleline(
+                value.into(),
+                eg::FontId::proportional(size),
+                color,
+            );
+            job.wrap.max_width = (rect.right() - pos.x - 5.).max(20.);
+            job.wrap.max_rows = 1;
+            let title = p.layout_job(job);
+            p.galley(pos - vec2(0., title.size().y * 0.5), title, color);
+        };
+        text(
+            label,
+            at + vec2(32., 0.),
+            13.,
+            if selected { ACCENT } else { INK },
+        );
+        if !detail.is_empty() {
+            text(detail, at + vec2(32., 17.), 11.5, MUTED);
+        }
+        focus_ring(&p, &response);
+    }
+    response.on_hover_cursor(eg::CursorIcon::PointingHand)
+}
+
 pub(in crate::ui) fn attributes(
     ui: &mut Ui,
     attrs: &mut Attributes,
@@ -134,9 +642,27 @@ pub(in crate::ui) fn attributes(
 ) -> bool {
     let mut changed = false;
     for &(key, title) in keys {
-        let hint = preset.and_then(|p| p.attrs.get(key));
-        let value = attrs.get(key).or(hint).map_or("", String::as_str);
-        if let Some(text) = field(ui, title, value, key == "notes") {
+        let hint = preset.and_then(|p| p.attribute(key));
+        let value = attrs.get(key).map(String::as_str).or(hint).unwrap_or("");
+        let choices: &[&str] = match key {
+            "speed" => &[
+                "1GbE", "10GbE", "25GbE", "40GbE", "100GbE", "200GbE", "400GbE", "800GbE",
+            ],
+            "medium" => &["銅線", "DAC", "AOC", "MMF", "SMF", "SAS"],
+            _ => &[],
+        };
+        let example = match key {
+            "start_interface" | "end_interface" => "例　Vlan100",
+            "ip" if title == "管理 IP" => "例　192.0.2.10",
+            "start_ip" | "end_ip" | "ip" => "例　.254",
+            "lun" => "例　0",
+            "model" => "製品名・型番",
+            "role" => "図での役割",
+            "vlan" => "例　100",
+            "subnet" => "例　192.0.2.0/24",
+            _ => "",
+        };
+        if let Some(text) = choice_field(ui, title, value, key == "notes", choices, example) {
             if text.is_empty() && hint.is_none() || hint == Some(&text) {
                 attrs.remove(key);
             } else {
@@ -165,43 +691,51 @@ pub(in crate::ui) fn color_field(
     base: &str,
     transparent: bool,
 ) -> Option<String> {
-    let mut change = None;
     ui.horizontal(|ui| {
         ui.add_sized(
             [56., 24.],
             eg::Label::new(subtle(name)).halign(eg::Align::Min),
         );
-        let text = if base == "none" { "なし" } else { base };
-        let (r, response) = ui.allocate_exact_size(
-            vec2(ui.available_width().min(154.), 27.),
-            eg::Sense::click(),
-        );
-        let border = if response.hovered() { ACCENT } else { LINE };
-        let p = ui.painter();
-        p.rect_stroke(r, 5., (1., border), eg::StrokeKind::Inside);
-        let swatch = eg::Rect::from_center_size(r.left_center() + vec2(16., 0.), Vec2::splat(15.));
-        p.rect(swatch, 3., rgb(base), (1., LINE), eg::StrokeKind::Middle);
-        if base == "none" {
-            p.line_segment([swatch.left_bottom(), swatch.right_top()], (1., DANGER));
+        color_button(ui, base, transparent)
+    })
+    .inner
+}
+pub(in crate::ui) fn color_button(ui: &mut Ui, base: &str, transparent: bool) -> Option<String> {
+    let mut change = None;
+    let text = if base == "none" { "なし" } else { base };
+    let (r, response) = ui.allocate_exact_size(
+        vec2(ui.available_width().min(154.), 27.),
+        eg::Sense::click(),
+    );
+    let border = if response.hovered() { ACCENT } else { LINE };
+    let p = ui.painter();
+    p.rect_stroke(r, 5., (1., border), eg::StrokeKind::Inside);
+    let swatch = eg::Rect::from_center_size(r.left_center() + vec2(16., 0.), Vec2::splat(15.));
+    p.rect(swatch, 3., rgb(base), (1., LINE), eg::StrokeKind::Middle);
+    if base == "none" {
+        p.line_segment([swatch.left_bottom(), swatch.right_top()], (1., DANGER));
+    }
+    p.text(
+        r.left_center() + vec2(31., 0.),
+        eg::Align2::LEFT_CENTER,
+        text,
+        eg::FontId::proportional(12.),
+        INK,
+    );
+    glyph(p, Mark::Down, r.right_center() - vec2(13., 0.), 12., MUTED);
+    eg::Popup::menu(&response).show(|ui| {
+        change = menus::colors(ui, base, transparent);
+        if change.is_some() {
+            ui.close();
         }
-        p.text(
-            r.left_center() + vec2(31., 0.),
-            eg::Align2::LEFT_CENTER,
-            text,
-            eg::FontId::proportional(12.),
-            INK,
-        );
-        glyph(p, Mark::Down, r.right_center() - vec2(13., 0.), 12., MUTED);
-        eg::Popup::menu(&response).show(|ui| {
-            change = menus::colors(ui, base, transparent);
-            if change.is_some() {
-                ui.close();
-            }
-        });
     });
+
     change
 }
 pub(in crate::ui) fn line_fields(ui: &mut Ui, current: &Style, fill: bool) -> Style {
+    line_options(ui, current, fill, false)
+}
+pub(super) fn line_options(ui: &mut Ui, current: &Style, fill: bool, trunk: bool) -> Style {
     let mut patch = Style::default();
     if fill {
         patch.fill = color_field(ui, "塗り", current.fill.as_deref().unwrap_or("none"), true);
@@ -219,33 +753,133 @@ pub(in crate::ui) fn line_fields(ui: &mut Ui, current: &Style, fill: bool) -> St
         );
         let mut w = current.width.unwrap_or(1);
         if ui
-            .add(eg::DragValue::new(&mut w).range(1..=16).suffix(" px"))
+            .add(
+                eg::DragValue::new(&mut w)
+                    .range((if trunk { 4 } else { 1 })..=16)
+                    .suffix(" px"),
+            )
             .changed()
         {
             patch.width = Some(w);
         }
         let mut dashed = current.dashed.unwrap_or(false);
-        if ui.checkbox(&mut dashed, "破線").changed() {
+        if trunk {
+            ui.label(subtle("実線"));
+        } else if ui.checkbox(&mut dashed, "破線").changed() {
             patch.dashed = Some(dashed);
         }
     });
     patch
 }
+/// Use stable, directional samples so switching a tip never moves the
+/// controls. The size menu applies to this end only.
+pub(super) fn marker_fields(
+    ui: &mut Ui,
+    label: &str,
+    mut end: LineMarker,
+    start: bool,
+) -> Option<LineMarker> {
+    let original = end;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.;
+        ui.add_sized(
+            [34., 26.],
+            eg::Label::new(subtle(label)).halign(eg::Align::Min),
+        );
+        for (kind, name) in [
+            (MarkerKind::None, "なし"),
+            (MarkerKind::Arrow, "矢印"),
+            (MarkerKind::Circle, "丸"),
+        ] {
+            let (r, res) = ui.allocate_exact_size(vec2(30., 26.), eg::Sense::click());
+            let active = end.kind == kind;
+            let ink = if active { ACCENT } else { INK };
+            let p = ui.painter();
+            p.rect(
+                r,
+                4.,
+                control_fill(&res, active).unwrap_or(Color::WHITE),
+                (1., if active { ACCENT } else { LINE }),
+                eg::StrokeKind::Inside,
+            );
+            let delta = vec2(if start { -8. } else { 8. }, 0.);
+            let tip = r.center() + delta;
+            let from = r.center() - delta;
+            p.line_segment([from, tip], (1.5, ink));
+            canvas::paint::marker_at(
+                p,
+                tip,
+                from,
+                kind,
+                if kind == MarkerKind::Circle { 7. } else { 10. },
+                ink,
+            );
+            focus_ring(p, &res);
+            let hint = format!("{label}　{name}");
+            res.widget_info(|| {
+                eg::WidgetInfo::selected(
+                    eg::WidgetType::SelectableLabel,
+                    ui.is_enabled(),
+                    active,
+                    &hint,
+                )
+            });
+            if res
+                .on_hover_text(hint)
+                .on_hover_cursor(eg::CursorIcon::PointingHand)
+                .clicked()
+            {
+                end.kind = kind;
+            }
+        }
+        ui.add_enabled_ui(end.kind != MarkerKind::None, |ui| {
+            let sizes = [
+                (MarkerSize::Small, "小"),
+                (MarkerSize::Medium, "中"),
+                (MarkerSize::Large, "大"),
+            ];
+            let name = sizes.iter().find(|(size, _)| *size == end.size).unwrap().1;
+            eg::ComboBox::from_id_salt(("marker-size", start))
+                .width((ui.available_width() - 3.).clamp(42., 62.))
+                .selected_text(name)
+                .show_ui(ui, |ui| {
+                    for (size, name) in sizes {
+                        ui.selectable_value(&mut end.size, size, name);
+                    }
+                })
+                .response
+                .on_hover_text(format!("{label}の大きさ"));
+        });
+    });
+    (original != end).then_some(end)
+}
+
+pub(in crate::ui) fn font_family(ui: &mut Ui, current: &Style, width: f32) -> Option<String> {
+    let font = current.font.as_deref().unwrap_or(render::FONT);
+    let mut next = None;
+    eg::ComboBox::from_id_salt("font-family")
+        .width(width)
+        .height(260.)
+        .truncate()
+        .selected_text(font)
+        .show_ui(ui, |ui| {
+            for family in FONTS {
+                if ui.selectable_label(family == font, family).clicked() {
+                    next = Some(family.to_owned());
+                }
+            }
+        })
+        .response
+        .on_hover_text("フォント")
+        .on_disabled_hover_text("文字のある図形またはセルを選択してください");
+    next
+}
+
 pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> Style {
     let mut patch = Style::default();
     ui.horizontal(|ui| {
-        let font = current.font.as_deref().unwrap_or(render::FONT);
-        let w = ui.available_width();
-        eg::ComboBox::from_id_salt("font")
-            .width((w - 67.).max(90.))
-            .selected_text(font)
-            .show_ui(ui, |ui| {
-                for family in FONTS {
-                    if ui.selectable_label(family == font, family).clicked() {
-                        patch.font = Some(family.to_string());
-                    }
-                }
-            });
+        let w = (ui.available_width() - 67.).max(90.);
+        patch.font = font_family(ui, current, w);
         let mut size = current.size.unwrap_or(14);
         if ui
             .add_sized(
@@ -257,27 +891,36 @@ pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> St
             patch.size = Some(size);
         }
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.;
         for (name, attr) in [
             ("B", current.bold),
             ("I", current.italic),
             ("U", current.underline),
+            ("S", current.strike),
         ] {
             let text = match name {
                 "B" => eg::RichText::new(name).strong(),
                 "I" => eg::RichText::new(name).italics(),
-                _ => eg::RichText::new(name).underline(),
+                "U" => eg::RichText::new(name).underline(),
+                _ => eg::RichText::new(name).strikethrough(),
             };
             let on = attr.unwrap_or(false);
             if ui
-                .add_sized([31., 26.], eg::Button::new(text).selected(on))
+                .add_sized([28., 26.], eg::Button::new(text).selected(on))
+                .on_hover_text(match name {
+                    "B" => "太字  Ctrl+B / Ctrl+2",
+                    "I" => "斜体  Ctrl+I / Ctrl+3",
+                    "U" => "下線  Ctrl+U / Ctrl+4",
+                    _ => "取り消し線  Ctrl+5",
+                })
                 .clicked()
             {
                 match name {
                     "B" => patch.bold = Some(!on),
                     "I" => patch.italic = Some(!on),
-                    _ => patch.underline = Some(!on),
+                    "U" => patch.underline = Some(!on),
+                    _ => patch.strike = Some(!on),
                 }
             }
         }
@@ -295,31 +938,34 @@ pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> St
     let align = current
         .align
         .unwrap_or(if cell { Align::Left } else { Align::Center });
-    for vertical in [false, true] {
-        ui.horizontal(|ui| {
-            let w = (ui.available_width() - 12.) / 3.;
-            let values = if vertical {
-                ["上", "中央", "下"]
-            } else {
-                ["左", "中央", "右"]
-            };
-            for (i, label) in values.into_iter().enumerate() {
-                let a = [Align::Left, Align::Center, Align::Right][i];
-                let v = [Vertical::Top, Vertical::Middle, Vertical::Bottom][i];
-                let selected = if vertical {
-                    current.vertical.unwrap_or_default() == v
-                } else {
-                    align == a
-                };
-                if toggle(ui, label, selected, w) {
-                    if vertical {
-                        patch.vertical = Some(v)
-                    } else {
-                        patch.align = Some(a)
-                    }
-                }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.;
+        let w = (ui.available_width() - 18.) / 6.;
+        for (a, hint) in [
+            (Align::Left, "左揃え"),
+            (Align::Center, "中央揃え"),
+            (Align::Right, "右揃え"),
+        ] {
+            if icon_toggle(ui, Mark::Align(a), hint, align == a, w) {
+                patch.align = Some(a);
             }
-        });
-    }
+        }
+        ui.separator();
+        for (v, hint) in [
+            (Vertical::Top, "上揃え"),
+            (Vertical::Middle, "上下中央揃え"),
+            (Vertical::Bottom, "下揃え"),
+        ] {
+            if icon_toggle(
+                ui,
+                Mark::Vertical(v),
+                hint,
+                current.vertical.unwrap_or_default() == v,
+                w,
+            ) {
+                patch.vertical = Some(v);
+            }
+        }
+    });
     patch
 }

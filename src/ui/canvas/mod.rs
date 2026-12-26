@@ -5,6 +5,25 @@ use netcad::{
     geometry::PITCH as U,
     render::{Frame, Geometry, Scene},
 };
+
+/// Both the drag preview and the command pin the opposite end of the LAN.
+fn lan_bounds(shape: &Shape, start: bool, to: Point) -> Rect {
+    let mut r = shape.bounds;
+    let (origin, length, at) = if shape.vertical {
+        (&mut r.y, &mut r.h, to.y)
+    } else {
+        (&mut r.x, &mut r.w, to.x)
+    };
+    if start {
+        let end = *origin + *length;
+        *origin = at.min(end - 1);
+        *length = end - *origin;
+    } else {
+        *length = (at - *origin).max(1);
+    }
+    r
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Hit {
     Cell,
@@ -67,20 +86,23 @@ impl Map {
     pub fn zoom_offset(self, pointer: Pos2, next: f32) -> Vec2 {
         self.offset + (pointer - self.zone.min) * (self.zoom.recip() - next.recip())
     }
-    fn grid_position(self, pos: Pos2, corner: bool) -> Point {
+    fn grid_coordinates(self, pos: Pos2) -> (f64, f64) {
         let local = pos - self.zone.min;
-        let grid = |v: f32, offset: f32, limit: i32| {
-            let value = (f64::from(offset) + f64::from(v) / f64::from(self.zoom)) / f64::from(U);
+        let axis = |v: f32, offset: f32| {
+            (f64::from(offset) + f64::from(v) / f64::from(self.zoom)) / f64::from(U)
+        };
+        (axis(local.x, self.offset.x), axis(local.y, self.offset.y))
+    }
+    fn grid_position(self, pos: Pos2, corner: bool) -> Point {
+        let (x, y) = self.grid_coordinates(pos);
+        let grid = |value: f64, limit: i32| {
             if corner {
                 (value.round() as i32).clamp(0, limit)
             } else {
                 ((value + 1e-5).floor() as i32).clamp(0, limit - 1)
             }
         };
-        pt(
-            grid(local.x, self.offset.x, COLS),
-            grid(local.y, self.offset.y, ROWS),
-        )
+        pt(grid(x, COLS), grid(y, ROWS))
     }
     pub fn cell(self, pos: Pos2) -> Point {
         self.grid_position(pos, false)
@@ -104,31 +126,117 @@ impl Map {
             .map(|p| p.id)
     }
     pub fn target(self, sheet: &Sheet, scene: &Scene, pos: Pos2) -> Endpoint {
+        self.target_excluding(sheet, scene, pos, None)
+    }
+    fn target_excluding(
+        self,
+        sheet: &Sheet,
+        scene: &Scene,
+        pos: Pos2,
+        exclude: Option<Id>,
+    ) -> Endpoint {
         let at = self.snap(pos);
+        let intersection = self.point(at);
         for item in scene.items.iter().rev() {
-            if !self.rect(item.bounds).expand(6.).contains(pos) {
+            // Hit-test the same grid intersection as the guide. A fixed
+            // pixel halo leaves unattached ends right on top of a device.
+            if !self.rect(item.bounds).expand(0.01).contains(intersection) {
                 continue;
             }
             let Ok(s) = sheet.shape(item.id) else {
                 continue;
             };
-            if !s.kind.connectable() {
+            if !s.kind.connectable() || !s.bounds.covers(at) {
                 continue;
             }
             if let Some(port) = self.port(s, pos) {
                 return Endpoint::Port { shape: s.id, port };
             }
+            if let Some(edge) = s.edge_target(at) {
+                return edge;
+            }
+            if s.kind == Kind::Segment && s.thin {
+                continue;
+            }
+            if s.container && self.rect(s.content_area().into()).shrink(5.).contains(pos) {
+                continue;
+            }
             return s.anchor_at(at);
         }
-        Endpoint::Free { at }
-    }
-    fn handle(self, sheet: &Sheet, id: Id, pos: Pos2) -> Option<Hit> {
-        if sheet.locked(id) {
-            return None;
+        // A stroke (not its bounding rectangle or caption) accepts a tap.
+        // Prefer real ports to an incoming line at the exact same position.
+        let mut closest = 5.1;
+        let mut target = Endpoint::Free { at };
+        for item in scene.items.iter().rev() {
+            if Some(item.id) == exclude || !self.rect(item.bounds).expand(6.).contains(pos) {
+                continue;
+            }
+            let Ok(link) = sheet.link(item.id) else {
+                continue;
+            };
+            let d = link
+                .route
+                .points
+                .windows(2)
+                .map(|w| distance(pos, self.point(w[0]), self.point(w[1])))
+                .fold(f32::INFINITY, f32::min);
+            if d < closest {
+                let (x, y) = self.grid_coordinates(pos);
+                if let Some(tap) = link.tap_near(x, y) {
+                    closest = d;
+                    target = tap;
+                }
+            }
         }
+        target
+    }
+
+    fn endpoint(self, sheet: &Sheet, e: &Endpoint) -> Option<Pos2> {
+        if let Endpoint::Tap { link, position } = e {
+            let (x, y) = sheet.link(*link).ok()?.tap_xy(*position).ok()?;
+            return Some(self.xy(x as f32 * U, y as f32 * U));
+        }
+        if let Endpoint::Anchor {
+            shape,
+            side,
+            offset,
+        } = e
+        {
+            let (x, y) = render::anchor_xy(sheet.shape(*shape).ok()?, *side, *offset).ok()?;
+            return Some(self.xy(x, y));
+        }
+        Some(self.point(sheet.resolve(e).ok()?.0))
+    }
+    fn wire_handle(
+        self,
+        sheet: &Sheet,
+        scene: &Scene,
+        pos: Pos2,
+        selected: Option<Id>,
+    ) -> Option<Hit> {
+        // Drag a visible handle to reconnect. Click still addresses the underlying port.
+        if let Some(id) = selected
+            && (sheet.link(id).is_ok() || sheet.cable(id).is_ok())
+            && let Some(hit) = self.handle(sheet, scene, id, pos)
+        {
+            return Some(hit);
+        }
+        let id = self.target(sheet, scene, pos).tap_link()?;
+        self.handle(sheet, scene, id, pos)
+            .or(Some(Hit::Segment(id, 0)))
+    }
+    fn circle_handle(self, item: &render::Item, start: bool) -> Option<(Pos2, f32)> {
+        item.parts.iter().find_map(|part| {
+            let (x, y) = part.circle_center(start)?;
+            let marker = part.style.markers(false)[usize::from(!start)];
+            let radius = marker.extent(part.style.width.unwrap_or(1)) * self.zoom * 0.5;
+            Some((self.xy(x, y), radius))
+        })
+    }
+    fn handle(self, sheet: &Sheet, scene: &Scene, id: Id, pos: Pos2) -> Option<Hit> {
         let near = |p| self.point(p).distance(pos) < 7.;
         if let Ok(s) = sheet.shape(id) {
-            if matches!(s.kind, Kind::Line | Kind::Arrow) {
+            if matches!(s.kind, Kind::Line | Kind::Arrow) || s.is_lan_line() {
                 let (a, b) = s.line_points();
                 if near(a) || near(b) {
                     return Some(Hit::End(
@@ -136,17 +244,38 @@ impl Map {
                         self.point(a).distance(pos) <= self.point(b).distance(pos),
                     ));
                 }
-            } else if near(s.bounds.end()) {
+            } else if near(s.resize_handle()) {
                 return Some(Hit::Resize(id));
             }
         }
         if let Ok(l) = sheet.link(id) {
             let points = &l.route.points;
-            if near(points[0]) {
+            let end_near = |e: &Endpoint| {
+                matches!(e, Endpoint::Tap { .. } | Endpoint::Anchor { .. })
+                    && self
+                        .endpoint(sheet, e)
+                        .is_some_and(|p| p.distance(pos) < 7.)
+            };
+            if near(points[0]) || end_near(&l.start) {
                 return Some(Hit::End(id, true));
             }
-            if near(*points.last()?) {
+            if near(*points.last()?) || end_near(&l.end) {
                 return Some(Hit::End(id, false));
+            }
+            if l.style
+                .markers(false)
+                .iter()
+                .any(|m| m.kind == MarkerKind::Circle)
+                && let Some(item) = scene.items.iter().find(|i| i.id == id)
+            {
+                for start in [true, false] {
+                    if self
+                        .circle_handle(item, start)
+                        .is_some_and(|(center, r)| center.distance(pos) <= (r + 2.).max(7.))
+                    {
+                        return Some(Hit::End(id, start));
+                    }
+                }
             }
             for (i, &p) in points
                 .iter()
@@ -171,17 +300,39 @@ impl Map {
                 return Some(Hit::Junction(id));
             }
             for leg in b.ends() {
-                if near(sheet.resolve(&leg.end).ok()?.0) {
+                if self.endpoint(sheet, &leg.end)?.distance(pos) < 7. {
                     return Some(Hit::Branch(id, leg.id));
                 }
             }
         }
         None
     }
+    // Dashed frames are thin. Keep both sides of the stroke draggable, without
+    // reaching across the next grid line at small zoom levels.
+    fn bundle_frame_at(self, item: &render::Item, pos: Pos2) -> Option<Frame> {
+        let margin = 4_f32.min(self.step() * 0.25);
+        item.bundle_frames()
+            .find(|f| self.rect(*f).expand(margin).contains(pos))
+    }
     pub fn hit(self, sheet: &Sheet, scene: &Scene, ids: &[Id], pos: Pos2) -> Hit {
         if let [id] = ids
-            && let Some(hit) = self.handle(sheet, *id, pos)
+            && let Some(hit) = self.handle(sheet, scene, *id, pos)
         {
+            // A visible group label sits above the underlying segment. Keep
+            // bends, endpoints and the transparent part of a loop editable.
+            if matches!(hit, Hit::Segment(..))
+                && let Some(group) = scene.items.iter().rev().find(|item| {
+                    self.rect(item.bounds).contains(pos)
+                        && sheet
+                            .shape(item.id)
+                            .is_ok_and(|s| matches!(s.kind, Kind::Lag | Kind::Team))
+                        && item.parts.iter().any(|p| {
+                            matches!(p.geom, Geometry::Box) && self.rect(p.frame).contains(pos)
+                        })
+                })
+            {
+                return Hit::Object(group.id);
+            }
             return hit;
         }
         // A port connection point stays accessible even under an incoming line.
@@ -201,8 +352,32 @@ impl Map {
                 continue;
             }
             if let Ok(s) = sheet.shape(item.id) {
+                if s.container && self.rect(s.content_area().into()).shrink(4.).contains(pos) {
+                    continue;
+                }
                 match s.kind {
-                    Kind::Region | Kind::Lag | Kind::Team => {
+                    Kind::Trunk => {
+                        // Only the outline and caption belong to the annotation.
+                        // Empty space and wires inside it stay selectable.
+                        let edge = self.rect(s.bounds.into());
+                        let d = 4_f32.min(self.step() * 0.25);
+                        if edge.expand(d).contains(pos) && !edge.shrink(d).contains(pos)
+                            || item
+                                .parts
+                                .iter()
+                                .any(|p| p.name == "トランク名" && self.rect(p.frame).contains(pos))
+                        {
+                            return Hit::Object(s.id);
+                        }
+                        continue;
+                    }
+                    Kind::Lag | Kind::Team => {
+                        if self.bundle_frame_at(item, pos).is_some() {
+                            return Hit::Object(s.id);
+                        }
+                        continue;
+                    }
+                    Kind::Region => {
                         if r.shrink(4.).contains(pos) && pos.y > r.top() + self.step() {
                             continue;
                         }
@@ -211,7 +386,7 @@ impl Map {
                     Kind::Segment if s.thin => {}
                     _ => return Hit::Object(s.id),
                 }
-                if s.kind == Kind::Region || s.kind.is_bundle() {
+                if s.kind == Kind::Region {
                     return Hit::Object(s.id);
                 }
             }
@@ -266,6 +441,8 @@ const LEFT: f32 = 43.;
 const TOP: f32 = 24.;
 impl App {
     pub fn set_zoom(&mut self, z: f32, anchor: Option<Pos2>) {
+        self.view.fitted = None;
+        self.view.fit = false;
         let next = z.clamp(0.25, 3.);
         if let Some(map) = self.view.map {
             let target = anchor.unwrap_or_else(|| map.zone.center());
@@ -273,7 +450,7 @@ impl App {
         }
         self.prefs.zoom = next;
     }
-    pub fn focus_selection(&mut self) {
+    fn selected_bounds(&self) -> Option<Rect> {
         let slot = self.single().zip(self.port).and_then(|(id, port)| {
             self.sheet()
                 .shape(id)
@@ -282,12 +459,28 @@ impl App {
                 .into_iter()
                 .find(|slot| slot.id == port)
         });
-        self.view.jump = slot
-            .map(|slot| slot.bounds)
-            .or_else(|| self.sheet().selection_rect(&self.selection).ok());
+        slot.map(|slot| slot.bounds)
+            .or_else(|| self.sheet().selection_rect(&self.selection).ok())
+    }
+    pub fn focus_selection(&mut self) {
+        self.view.jump = self.selected_bounds();
     }
     fn viewport(&mut self, zone: eg::Rect, scene: &Scene) -> Map {
-        if self.view.fit {
+        // Cocoa can clamp the requested size after the first frame. Continue
+        // fitting only until the user pans, changes zoom, navigates or edits.
+        if let Some(fitted) = self.view.fitted {
+            if fitted != (self.edit().serial(), self.view.offset, self.prefs.zoom)
+                || self.view.jump.is_some()
+            {
+                self.view.fitted = None;
+            } else if self.view.map.is_some_and(|map| map.zone != zone) {
+                self.view.fit = true;
+            }
+        }
+        // An oversized first template opens its inspector on the next frame.
+        // Fit once, against the final width.
+        let fit = self.view.fit && self.needs_inspector() == self.view.inspector_open;
+        if fit {
             self.view.fit = false;
             if !self.sheet().empty() {
                 let frame = scene.bounds.grow(24.);
@@ -295,6 +488,7 @@ impl App {
                     .min(zone.height() / frame.h.max(1.))
                     .clamp(0.25, 1.25);
                 self.view.offset = vec2(frame.x, frame.y).max(Vec2::ZERO);
+                self.view.fitted = Some((self.edit().serial(), self.view.offset, self.prefs.zoom));
             } else {
                 self.view.offset = Vec2::ZERO;
                 self.prefs.zoom = 1.;
@@ -303,10 +497,33 @@ impl App {
         let size = zone.size() / self.prefs.zoom;
         if let Some(r) = self.view.jump.take() {
             let rect = Map::new(zone, self.view.offset, self.prefs.zoom).rect(r.into());
-            if !zone.contains_rect(rect) {
+            // When an insertion extends a visible device, reveal just the
+            // clipped edge. Preserve context instead of centering the part.
+            let inner = zone.shrink(10.);
+            if !zone.contains_rect(rect)
+                && zone.intersects(rect)
+                && inner.size().x >= rect.width()
+                && inner.size().y >= rect.height()
+            {
+                let shift =
+                    (rect.max - inner.max).max(Vec2::ZERO) + (rect.min - inner.min).min(Vec2::ZERO);
+                self.view.offset += shift / self.prefs.zoom;
+            } else if !zone.contains_rect(rect) {
                 let center = Frame::from(r).mid();
                 self.view.offset = (vec2(center.0, center.1) - size * 0.5).max(Vec2::ZERO);
             }
+        } else if !fit
+            && self.view.inspector_open
+            && self.view.map.is_some_and(|m| m.zone.right() > zone.right())
+            && let Some(target) = self.selected_bounds()
+        {
+            // Reveal only the part covered by the inspector. Don't recenter
+            // the diagram or change its scale just because of a selection.
+            let bounds = Map::new(zone, self.view.offset, self.prefs.zoom).rect(target.into());
+            let margin = 10.;
+            let shift =
+                (bounds.right() + margin - zone.right()).min(bounds.left() - zone.left() - margin);
+            self.view.offset.x += shift.max(0.) / self.prefs.zoom;
         }
         self.view.offset = self.view.offset.clamp(
             Vec2::ZERO,
@@ -316,7 +533,7 @@ impl App {
         self.view.map = Some(map);
         map
     }
-    pub fn canvas(&mut self, ui: &mut Ui) {
+    pub fn canvas(&mut self, ui: &mut Ui, accept_input: bool) {
         let (whole, response) =
             ui.allocate_exact_size(ui.available_size(), eg::Sense::click_and_drag());
         let zone = eg::Rect::from_min_max(whole.min + vec2(LEFT, TOP), whole.max);
@@ -330,6 +547,7 @@ impl App {
             .filter(|p| zone.contains(*p) && response.hovered())
             .map(|p| map.cell(p));
         if let Some(pos) = pointer
+            && accept_input
             && self.dialog.is_none()
         {
             if response.hovered() && self.view.inline.is_none() {
@@ -340,10 +558,15 @@ impl App {
                     self.view.offset -= scroll / map.zoom;
                 }
             }
-            if self.view.inline.is_none() {
+            // A click dismissing the examples menu must not change the
+            // selection while the inspector is holding its original draft.
+            if self.view.inline.is_none()
+                && self.view.drop.is_none()
+                && !properties::forms::hold_editor(ui.ctx())
+            {
                 self.pointer(ui, &response, map, &scene, pos);
             }
-            if ui.input(|i| i.pointer.any_released())
+            if let Some(pos) = self.view.primary.end
                 && let Some(tool) = self.view.drop.take()
                 && zone.contains(pos)
             {
@@ -353,8 +576,24 @@ impl App {
         if self.view.drag.is_some() && ui.input(|i| !i.pointer.any_down()) {
             self.view.drag = None;
         }
-        if self.dialog.is_none() {
+        if accept_input && self.dialog.is_none() {
             response.context_menu(|ui| self.context_menu(ui));
+            let id = ui.id().with("keyboard-context");
+            if std::mem::take(&mut self.keyboard_menu) {
+                eg::Popup::open_id(ui.ctx(), id);
+            }
+            if eg::Popup::is_id_open(ui.ctx(), id) {
+                let r = self
+                    .sheet()
+                    .selection_rect(&self.selection)
+                    .unwrap_or_default();
+                let at = map.point(r.origin()).clamp(zone.min, zone.max);
+                eg::Popup::new(id, ui.ctx().clone(), at, ui.layer_id())
+                    .kind(eg::PopupKind::Menu)
+                    .open_memory(None)
+                    .layout(eg::Layout::top_down_justified(eg::Align::Min))
+                    .show(|ui| self.context_menu(ui));
+            }
         }
         let scene = self.scene();
         let map = self.viewport(zone, &scene);
@@ -368,7 +607,27 @@ impl App {
             let r = self.highlight(map, range);
             p.rect_filled(r, 0., Color::from_rgba_unmultiplied(4, 142, 143, 19));
         }
-        let pos = pointer.filter(|p| zone.contains(*p) || self.view.drag.is_some());
+        let pos = pointer.filter(|p| {
+            zone.contains(*p) && (response.hovered() || self.view.drop.is_some())
+                || self.view.drag.is_some()
+        });
+        let draft = pos.and_then(|p| self.guide_command(map, &scene, p, ui.input(|i| i.modifiers)));
+        let changed = self.edit().wire_preview().map(|(op, _)| op) != draft.as_ref();
+        let error = self.ws.editor.preview_wire(draft).err();
+        // Hit-test against the committed scene. Paint the simulated scene once
+        // per snap change, with its real label placement, bundles and branches.
+        if changed || self.view.wire_scene.is_none() && self.edit().wire_preview().is_some() {
+            self.view.wire_scene = self
+                .edit()
+                .wire_preview()
+                .map(|(_, d)| std::sync::Arc::new(render::render(&d.sheets[self.index()], d)));
+        } else if self.edit().wire_preview().is_none() {
+            self.view.wire_scene = None;
+        }
+        let adding = self.edit().wire_preview().and_then(|(op, _)| match op {
+            Command::AddLink { link } => Some(link.id),
+            _ => None,
+        });
         let sheet = &doc.sheets[self.index()];
         let hover = pos
             .filter(|_| self.view.inline.is_none())
@@ -380,13 +639,22 @@ impl App {
             .filter(|x| x.kind.is_bundle())
             .map(|x| x.members.as_slice())
             .unwrap_or_default();
+        let scene = self.view.wire_scene.clone().unwrap_or(scene);
         for item in &scene.items {
             if !p.clip_rect().intersects(map.rect(item.bounds).expand(10.)) {
                 continue;
             }
             // Highlight geometry below the wire itself and its label, preserving
             // the foreground order of text, VLAN tags and overlapping devices.
-            self.wire_highlight(&p, map, item, hover, members);
+            if let Some(text) = &item.description
+                && hover.id() == Some(item.id)
+                && self.view.drag.is_none()
+                && self.view.wire.is_none()
+                && self.view.drop.is_none()
+            {
+                response.clone().on_hover_text(text);
+            }
+            self.wire_highlight(&p, map, item, hover, members, adding);
             for part in &item.parts {
                 paint::primitive(&p, map, part, Some((&mut self.view.images, &doc)));
                 if item.unresolved
@@ -402,7 +670,15 @@ impl App {
                 }
             }
         }
+        if let Some(pos) = pos {
+            self.part_preview(&p, map, pos);
+        }
         self.overlay(&p, map, &scene, pos, hover);
+        if let Some(pos) = pos
+            && let Some(error) = error
+        {
+            overlay::wire_caption(&p, map, pos, None, error.message);
+        }
         self.inline(ui, map);
     }
 }

@@ -7,3 +7,4 @@
 **/bin/Release/
 **/obj/
 *.ncad.lock
+*.ncadlib.lock

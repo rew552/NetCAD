@@ -1,14 +1,16 @@
 //! Restrained UI colours and OS-provided typefaces. No bundled vendor fonts.
 use super::*;
-pub const INK: Color = Color::from_rgb(30, 50, 70);
-pub const MUTED: Color = Color::from_rgb(81, 103, 124);
-pub const LINE: Color = Color::from_rgb(213, 223, 231);
-pub const PAPER: Color = Color::from_rgb(248, 250, 252);
-pub const ACCENT: Color = Color::from_rgb(6, 114, 116);
-pub const ACTIVE: Color = Color::from_rgb(222, 242, 240);
-pub const BLUE: Color = Color::from_rgb(18, 103, 180);
-pub const AMBER: Color = Color::from_rgb(186, 85, 13);
-pub const DANGER: Color = Color::from_rgb(183, 48, 57);
+pub const INK: Color = Color::from_rgb(25, 47, 70);
+pub const MUTED: Color = Color::from_rgb(82, 104, 125);
+pub const LINE: Color = Color::from_rgb(213, 224, 233);
+pub const PAPER: Color = Color::from_rgb(246, 249, 252);
+pub const ACCENT: Color = Color::from_rgb(0, 111, 114);
+pub const PRESSED: Color = Color::from_rgb(203, 234, 231);
+pub const HOVER: Color = Color::from_rgb(232, 238, 243);
+pub const ACTIVE: Color = Color::from_rgb(224, 244, 241);
+pub const BLUE: Color = Color::from_rgb(9, 109, 204);
+pub const AMBER: Color = Color::from_rgb(158, 76, 8);
+pub const DANGER: Color = Color::from_rgb(168, 50, 33);
 pub fn rgb(s: &str) -> Color {
     if s == "none" {
         return Color::TRANSPARENT;
@@ -49,6 +51,31 @@ pub fn document_font(style: &Style, size: f32) -> eg::FontId {
         _ => return eg::FontId::proportional(size),
     };
     eg::FontId::new(size, face(name, strong))
+}
+// egui centres the line box, which can include a large line gap in CJK fonts.
+// Align the ink of each face (including fallbacks) once, before glyph caching.
+fn system_face(data: Vec<u8>) -> Option<eg::FontData> {
+    let face = ttf_parser::Face::parse(&data, 0).ok()?;
+    let em = f32::from(face.units_per_em());
+    let mut centres = "国業田日HX"
+        .chars()
+        .filter_map(|c| {
+            let box_ = face.glyph_bounding_box(face.glyph_index(c)?)?;
+            Some((f32::from(box_.y_max) + f32::from(box_.y_min)) * 0.5)
+        })
+        .collect::<Vec<_>>();
+    centres.sort_by(f32::total_cmp);
+    let shift = if let Some(centre) = centres.get(centres.len() / 2) {
+        let line_centre = (f32::from(face.ascender()) + f32::from(face.descender())
+            - f32::from(face.line_gap()))
+            * 0.5;
+        ((centre - line_centre) / em).clamp(-0.4, 0.4)
+    } else {
+        0.
+    };
+    let mut font = eg::FontData::from_owned(data);
+    font.tweak.y_offset_factor = shift;
+    Some(font)
 }
 fn fonts() -> eg::FontDefinitions {
     let mut defs = eg::FontDefinitions::default();
@@ -117,15 +144,18 @@ fn fonts() -> eg::FontDefinitions {
     ] {
         if let Some(data) = candidates
             .iter()
-            .find_map(|p| std::fs::read(windows.join(p)).ok())
+            .find_map(|p| std::fs::read(windows.join(p)).ok().and_then(system_face))
         {
-            defs.font_data
-                .insert(key.into(), eg::FontData::from_owned(data).into());
+            defs.font_data.insert(key.into(), data.into());
         }
     }
     if defs.font_data.contains_key("jp") {
-        for family in defs.families.values_mut() {
-            family.push("jp".into());
+        for (key, family) in &mut defs.families {
+            if key == &eg::FontFamily::Proportional {
+                family.insert(0, "jp".into());
+            } else {
+                family.push("jp".into());
+            }
         }
     }
     let mut bold = defs.families[&eg::FontFamily::Proportional].clone();
@@ -172,6 +202,11 @@ pub fn install(ctx: &Context) {
     style.visuals = eg::Visuals::light();
     let v = &mut style.visuals;
     v.window_fill = Color::WHITE;
+    v.window_corner_radius = eg::CornerRadius::same(9);
+    v.menu_corner_radius = eg::CornerRadius::same(7);
+    v.error_fg_color = DANGER;
+    v.warn_fg_color = AMBER;
+    v.interact_cursor = Some(eg::CursorIcon::PointingHand);
     v.panel_fill = Color::WHITE;
     v.faint_bg_color = PAPER;
     v.extreme_bg_color = Color::WHITE;
@@ -181,7 +216,7 @@ pub fn install(ctx: &Context) {
     v.hyperlink_color = ACCENT;
     v.widgets.noninteractive.fg_stroke = eg::Stroke::new(1.0_f32, INK);
     v.widgets.noninteractive.bg_stroke = eg::Stroke::new(1.0_f32, LINE);
-    v.widgets.inactive.weak_bg_fill = Color::from_rgb(240, 244, 248);
+    v.widgets.inactive.weak_bg_fill = PAPER;
     v.widgets.inactive.bg_fill = Color::from_rgb(222, 231, 237);
     v.widgets.inactive.bg_stroke = eg::Stroke::new(1.0_f32, LINE);
     v.widgets.inactive.fg_stroke = eg::Stroke::new(1.0_f32, INK);
@@ -189,7 +224,7 @@ pub fn install(ctx: &Context) {
     v.widgets.hovered.bg_fill = ACTIVE;
     v.widgets.hovered.bg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
     v.widgets.hovered.fg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
-    v.widgets.active.weak_bg_fill = Color::from_rgb(203, 234, 231);
+    v.widgets.active.weak_bg_fill = PRESSED;
     v.widgets.active.fg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
     v.widgets.active.bg_stroke = eg::Stroke::new(1.0_f32, ACCENT);
     for item in [
@@ -201,12 +236,21 @@ pub fn install(ctx: &Context) {
         item.corner_radius = eg::CornerRadius::same(5);
         item.expansion = 0.;
     }
-    style.spacing.button_padding = vec2(8., 5.);
+    style.spacing.menu_margin = eg::Margin::same(6);
+    style.spacing.button_padding = vec2(8., 4.);
     style.spacing.item_spacing = vec2(6., 6.);
     style.spacing.interact_size = vec2(32., 26.);
     style.spacing.combo_width = 105.;
     style.spacing.text_edit_width = 146.;
-    style.spacing.scroll = eg::style::ScrollStyle::thin();
+    style.spacing.scroll = eg::style::ScrollStyle {
+        floating_width: 4.,
+        handle_min_length: 20.,
+        foreground_color: true,
+        dormant_handle_opacity: 0.44,
+        active_handle_opacity: 0.62,
+        interact_handle_opacity: 0.85,
+        ..eg::style::ScrollStyle::thin()
+    };
     for (name, px) in [
         (eg::TextStyle::Heading, 16.),
         (eg::TextStyle::Body, 13.),

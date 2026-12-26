@@ -1,6 +1,15 @@
 use super::*;
+pub(super) fn default_link(mode: Mode, port_drag: bool) -> Option<Relation> {
+    match (mode, port_drag) {
+        (_, true) | (Mode::Physical, false) => Some(Relation::Physical),
+        (Mode::Logical | Mode::Rough, false) => Some(Relation::Network),
+        _ => None,
+    }
+}
+
 pub(super) fn kind_name(kind: Kind) -> &'static str {
     match kind {
+        Kind::AutoShape => "基本図形",
         Kind::Rectangle => "矩形",
         Kind::RoundRect => "角丸矩形",
         Kind::Ellipse => "楕円",
@@ -10,10 +19,20 @@ pub(super) fn kind_name(kind: Kind) -> &'static str {
         Kind::Region => "領域",
         Kind::Device => "機器",
         Kind::Icon => "アイコン",
-        Kind::Segment => "セグメント",
+        Kind::Segment => "LAN",
         Kind::Lag => "LAG",
+        Kind::Trunk => "トランク枠",
         Kind::Team => "チーミング",
         Kind::Legend => "凡例",
+    }
+}
+pub(super) fn shape_name(s: &Shape) -> &'static str {
+    match s.logical_role {
+        Some(LogicalRole::Interface) => "論理 IF",
+        Some(LogicalRole::Vrf) => "VRF",
+        None => s
+            .auto_shape
+            .map_or_else(|| kind_name(s.kind), AutoShape::name),
     }
 }
 pub(super) fn side_name(side: Side) -> &'static str {
@@ -24,26 +43,35 @@ pub(super) fn side_name(side: Side) -> &'static str {
         Side::Right => "右",
     }
 }
-pub(super) const ICONS: &[(&str, &str)] = &[
-    ("switch", "スイッチ"),
-    ("router", "ルーター"),
-    ("firewall", "FW"),
-    ("lb", "負荷分散"),
-    ("ap", "AP"),
-    ("server", "サーバー"),
-    ("vm", "仮想マシン"),
-    ("storage", "ストレージ"),
-    ("cloud", "クラウド"),
-    ("pc", "端末"),
-    ("rack", "ラック"),
-    ("ups", "UPS"),
-    ("pdu", "PDU"),
-    ("patch", "パッチ盤"),
-];
+
+/// Intersections are named after the cell whose top-left corner they mark.
+/// The outermost grid lines do not have another column or row beyond them.
+pub(super) fn grid_address(at: Point) -> String {
+    let suffix = match (at.x == COLS, at.y == ROWS) {
+        (false, false) => return cell_name(at),
+        (true, false) => " 右上",
+        (false, true) => " 左下",
+        (true, true) => " 右下",
+    };
+    cell_name(pt(at.x.min(COLS - 1), at.y.min(ROWS - 1))) + suffix
+}
+
+// One grid interval has a 1x1 selection box in either direction.
+pub(super) fn vertical_lan(at: Point, to: Option<Point>) -> bool {
+    to.is_some_and(|p| p.y.abs_diff(at.y) > p.x.abs_diff(at.x))
+}
+
 pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
     if let Some(end) = to
         && end != at
     {
+        if tool == Tool::Draw(Kind::Segment) {
+            return if vertical_lan(at, to) {
+                rect(at.x, at.y.min(end.y), 1, (end.y - at.y).abs())
+            } else {
+                rect(at.x.min(end.x), at.y, (end.x - at.x).abs(), 1)
+            };
+        }
         return rect(
             at.x.min(end.x),
             at.y.min(end.y),
@@ -51,23 +79,58 @@ pub(super) fn bounds(tool: Tool, at: Point, to: Option<Point>) -> Rect {
             (at.y - end.y).abs().max(1),
         );
     }
+    // A fixed-width drop should leave the centre of each long edge on the
+    // grid. The explicit drag above always wins, including odd widths.
     let (w, h) = match tool {
         Tool::Draw(Kind::Device) => (6, 2),
         Tool::Draw(Kind::Region) => (12, 8),
-        Tool::Draw(Kind::Segment) => (12, 1),
+        Tool::Draw(Kind::Trunk) => (6, 2),
+        Tool::Draw(Kind::Segment) => (18, 1),
         Tool::Draw(Kind::Legend) => (1, 1),
         Tool::Draw(Kind::Text) => (4, 1),
-        Tool::Icon(_) | Tool::Asset(_) => (3, 3),
-        _ => (5, 3),
+        Tool::Asset(_) => (4, 4),
+        Tool::AutoShape(shape) => match shape {
+            AutoShape::LeftBrace
+            | AutoShape::RightBrace
+            | AutoShape::LeftBracket
+            | AutoShape::RightBracket => (2, 5),
+            AutoShape::UpArrow | AutoShape::DownArrow | AutoShape::UpDownArrow => (4, 5),
+            _ if matches!(
+                shape.group(),
+                "数式記号" | "ボタンと目印" | "記号とイラスト"
+            ) =>
+            {
+                (4, 4)
+            }
+            _ if shape.group() == "吹き出し" => (8, 4),
+            _ if shape.office().starts_with("star") => (4, 4),
+            _ => (6, 3),
+        },
+        _ => (6, 3),
     };
     rect(at.x, at.y, w, h)
 }
 impl App {
+    pub fn planned_legend(&self, at: Point, to: Option<Point>) -> Shape {
+        let r = bounds(Tool::Draw(Kind::Legend), at, to);
+        let mut shape = Shape::new(Kind::Legend, "凡例", r);
+        shape.entries = self.lib.legend.clone();
+        shape.vertical = self.lib.horizontal;
+        let min = self.edit().doc().legend_size(&shape);
+        shape.bounds.w = shape.bounds.w.max(min.x);
+        shape.bounds.h = shape.bounds.h.max(min.y);
+        shape
+    }
     pub fn place(&mut self, tool: Tool, at: Point, to: Option<Point>) {
+        if let Tool::Part(id) = tool {
+            self.place_part(id, at, None);
+            return;
+        }
         let r = bounds(tool, at, to);
         let drawing = match tool {
             Tool::Draw(kind) => kind,
-            Tool::Icon(_) | Tool::Asset(_) => Kind::Icon,
+            Tool::AutoShape(_) => Kind::AutoShape,
+            Tool::Asset(_) => Kind::Icon,
             Tool::Cable => {
                 let config = &self.lib.cable;
                 match Breakout::new(at, config.side, config.count, &config.from, &config.to) {
@@ -76,7 +139,6 @@ impl App {
                         if !config.medium.is_empty() {
                             cable.attrs.insert("medium".into(), config.medium.clone());
                         }
-                        cable.preset = self.lib.style;
                         if self.exec(Command::AddBreakout { cable }) {
                             self.prefs.used(tool);
                             self.objects(vec![id], None);
@@ -90,14 +152,28 @@ impl App {
             _ => return,
         };
         let label = match drawing {
-            Kind::Device | Kind::Region | Kind::Legend | Kind::Segment => kind_name(drawing),
+            Kind::Device | Kind::Region | Kind::Legend => kind_name(drawing),
+            Kind::Trunk => "トランク",
             _ => "",
         };
         let mut shape = Shape::new(drawing, label, r);
         match tool {
-            Tool::Icon(key) => shape.icon = key.into(),
             Tool::Asset(id) => shape.asset = Some(id),
-            Tool::Draw(Kind::Segment) => shape.vertical = r.h > r.w,
+            Tool::AutoShape(preset) => shape.auto_shape = Some(preset),
+            Tool::Draw(Kind::Segment) => {
+                shape.thin = true;
+                shape.vertical = vertical_lan(at, to);
+                shape.show_details = true;
+                let preset = self
+                    .wire_definition()
+                    .filter(|p| p.category == Category::Network);
+                if preset.is_some() || self.manual_network() {
+                    shape.preset = preset.map(|p| p.id);
+                    shape.attrs.clone_from(&self.lib.wire.fields);
+                    shape.style.stroke.clone_from(&self.lib.wire.style.stroke);
+                    shape.style.dashed = self.lib.wire.style.dashed;
+                }
+            }
             Tool::Draw(Kind::Line | Kind::Arrow) => {
                 if let Some(b) = to.filter(|b| *b != at) {
                     shape.set_line(at, b);
@@ -106,12 +182,10 @@ impl App {
                 }
             }
             Tool::Draw(Kind::Legend) => {
-                shape.entries = self.lib.legend.clone();
-                shape.vertical = self.lib.horizontal;
+                shape = self.planned_legend(at, to);
             }
             _ => {}
         }
-        shape.preset = self.lib.style;
         let id = shape.id;
         if self.exec(Command::AddShape { shape }) {
             self.prefs.used(tool);
@@ -124,18 +198,13 @@ impl App {
     }
     pub fn begin_text(&mut self, start: Option<String>) {
         let Some(target) = self.target() else { return };
-        if self.single().is_some_and(|id| self.sheet().locked(id)) {
-            self.warn("ロックを解除してください");
-            return;
-        }
         let Some(label) = self.label(target) else {
             return;
         };
         self.view.inline = Some(Inline {
             target,
-            text: start.clone().unwrap_or(label),
+            text: start.unwrap_or(label),
             initial: true,
-            replace: start.is_none(),
             composing: false,
         });
     }
@@ -151,20 +220,157 @@ impl App {
             true
         } else {
             input.initial = true;
-            input.replace = false;
             self.view.inline = Some(input);
             false
         }
     }
+    // Search can start a wire of another type without changing the tab.
+    // Only the active tab's tools may edit the next wire's properties.
+    pub fn tab_wire_active(&self) -> bool {
+        matches!(self.tool, Tool::Link(_))
+            && match self.active_wiring().map(|p| p.category) {
+                Some(Category::Network) => self.prefs.mode == Mode::Logical,
+                Some(Category::Physical) => self.prefs.mode == Mode::Physical,
+                _ => !self.manual_network() || self.prefs.mode == Mode::Logical,
+            }
+    }
+    pub fn select_tab_tool(&mut self, tool: Tool) {
+        if self.prefs.mode == Mode::Logical
+            && (matches!(tool, Tool::Link(_)) && self.tab_wire_active()
+                || tool == Tool::Draw(Kind::Segment) && self.tool == tool)
+        {
+            self.use_tool(Tool::Select);
+            return;
+        }
+        if matches!((tool, self.tool), (Tool::Link(_), Tool::Link(_))) {
+            if !self.tab_wire_active() {
+                self.start_connection(None);
+            }
+        } else if !(tool == Tool::Draw(Kind::Segment) && self.tool == tool) {
+            self.select_drawing_tool(tool);
+        }
+    }
+
+    // The toolbar and palette change how a network is drawn, not its VLAN.
+    pub fn select_drawing_tool(&mut self, tool: Tool) {
+        if matches!((self.tool, tool), (Tool::Link(_), Tool::Link(_))) {
+            if self.commit_text() {
+                self.tool = tool;
+            }
+            return;
+        }
+        let logical = |t| matches!(t, Tool::Link(_) | Tool::Draw(Kind::Segment));
+        if self.prefs.mode == Mode::Logical
+            && logical(self.tool)
+            && logical(tool)
+            && self
+                .wire_definition()
+                .is_none_or(|p| p.category == Category::Network)
+        {
+            let id = self.lib.style;
+            let settings = self.lib.wire.clone();
+            self.use_tool(tool);
+            if self.tool == tool && self.view.inline.is_none() {
+                self.lib.style = id;
+                self.lib.wire = settings;
+            }
+        } else {
+            self.use_tool(tool);
+        }
+    }
+
+    pub fn start_connection(&mut self, id: impl Into<Option<Id>>) {
+        let mode = match self.tool {
+            Tool::Link(mode) => mode,
+            _ => PathMode::Orthogonal,
+        };
+        self.use_tool(Tool::Link(mode));
+        if self.view.inline.is_none() && matches!(self.tool, Tool::Link(_)) {
+            self.lib.style = id.into();
+        }
+    }
+    // Sheet-only combinations have no definition ID, even when a definition
+    // elsewhere happens to have the same name.
+    pub fn manual_network(&self) -> bool {
+        self.lib.style.is_none()
+            && (!self.lib.wire.fields.is_empty()
+                || self.lib.wire.style.stroke.is_some()
+                || self.lib.wire.style.dashed.is_some())
+    }
+    pub fn wire_definition(&self) -> Option<&Preset> {
+        self.lib
+            .style
+            .and_then(|id| self.edit().doc().preset(id).ok())
+            .filter(|p| !p.hidden && p.category != Category::Format)
+    }
+    pub fn active_wiring(&self) -> Option<&Preset> {
+        match self.tool {
+            Tool::Link(_) => self.wire_definition(),
+            _ => None,
+        }
+    }
     pub fn connect(&mut self, a: Endpoint, b: Endpoint, mode: PathMode) {
+        self.connect_gesture(a, b, mode, false);
+    }
+    pub fn connect_gesture(&mut self, a: Endpoint, b: Endpoint, mode: PathMode, port_drag: bool) {
+        let link = self.proposed_link(a, b, mode, port_drag);
+        self.add_connection(link);
+    }
+    pub fn proposed_link(&self, a: Endpoint, b: Endpoint, mode: PathMode, port_drag: bool) -> Link {
+        let preset = self.active_wiring();
+        let segment = [&a, &b].into_iter().any(|end| {
+            end.owner().is_some_and(|id| {
+                self.sheet()
+                    .shape(id)
+                    .is_ok_and(|s| s.kind == Kind::Segment)
+            })
+        });
+        let relation = match preset.map(|p| p.category) {
+            Some(Category::Network) => Relation::Network,
+            Some(Category::Physical) => Relation::Physical,
+            _ if segment || self.manual_network() => Relation::Network,
+            _ => default_link(self.prefs.mode, port_drag).unwrap_or(Relation::Physical),
+        };
+        self.make_link(a, b, mode, relation, preset.map(|p| p.id))
+    }
+    pub fn connect_as(&mut self, a: Endpoint, b: Endpoint, mode: PathMode, relation: Relation) {
+        self.add_connection(self.make_link(a, b, mode, relation, None));
+    }
+    fn make_link(
+        &self,
+        a: Endpoint,
+        b: Endpoint,
+        mode: PathMode,
+        relation: Relation,
+        preset: Option<Id>,
+    ) -> Link {
         let mut link = Link::new(a, b);
+        if let Some((Command::AddLink { link: next }, _)) = self.edit().wire_preview() {
+            link.id = next.id;
+        }
+        link.relation = relation;
         link.mode = mode;
-        link.preset = self.lib.style;
-        let id = link.id;
+        link.preset = preset;
+        if preset == self.lib.style && (preset.is_some() || relation == Relation::Network) {
+            link.attrs.clone_from(&self.lib.wire.fields);
+            if relation == Relation::Network {
+                link.style.clone_from(&self.lib.wire.style);
+            }
+        }
+        if self.prefs.mode == Mode::Rough && relation == Relation::Network && preset.is_none() {
+            link.arrow = true;
+            link.style.dashed = Some(false);
+        }
+        link
+    }
+    fn add_connection(&mut self, link: Link) {
+        let (id, mode, preset) = (link.id, link.mode, link.preset);
         if self.exec(Command::AddLink { link }) {
             self.prefs.used(Tool::Link(mode));
             self.objects(vec![id], None);
-            self.use_tool(Tool::Select);
+            if preset.is_none() && !self.manual_network() {
+                self.use_tool(Tool::Select);
+            }
             if self.sheet().link(id).is_ok_and(|l| l.route.unresolved) {
                 self.warn("回避できない区間があります。折れ点をドラッグして調整できます");
             }
@@ -175,8 +381,20 @@ impl App {
             return;
         }
         let ids = self.selection.ids().to_vec();
+        let serial = self.edit().serial();
         if self.exec(Command::Move { ids, delta }) {
-            self.last = Some(Repeatable::Move(delta));
+            if serial == self.edit().serial()
+                && let Some(id) = self.single()
+                && let Ok(link) = self.sheet().link(id)
+            {
+                self.notify(if link.mode == PathMode::Straight {
+                    "接続位置を保って移動できません。線の途中をドラッグすると曲げられます"
+                } else {
+                    "この方向には移動できません。端点をドラッグすると接続位置を変えられます"
+                });
+                return;
+            }
+            self.remember(Repeatable::Move(delta));
         }
     }
     pub fn remove(&mut self) {
@@ -215,24 +433,21 @@ impl App {
             }
         };
         if self.exec(op) {
-            self.last = Some(Repeatable::Format(style));
+            self.remember(Repeatable::Format(style));
         }
     }
     pub fn current_style(&self) -> Style {
         let s = self.sheet();
         let d = self.edit().doc();
-        if let Some(r) = self.selection.range() {
-            return s
-                .cell(r.origin())
-                .map(|c| c.style.clone())
-                .unwrap_or_default();
+        if let Some(Target::Cell(at)) = self.target() {
+            return s.cell(at).map(|c| c.style.clone()).unwrap_or_default();
         }
         if let Some(&id) = self.selection.ids().first() {
             if let Ok(x) = s.shape(id) {
-                return d.style(x.preset, &x.style);
+                return x.display_style(d);
             }
             if let Ok(x) = s.link(id) {
-                return d.style(x.preset, &x.style);
+                return x.display_style(d);
             }
             if let Ok(x) = s.cable(id) {
                 return d.style(x.preset, &x.style);
@@ -247,6 +462,12 @@ impl App {
             Repeatable::Move(d) => return self.move_selection(*d),
             Repeatable::Arrange(a) => Command::Arrange { ids, action: *a },
             Repeatable::Preset(id) => Command::ApplyPreset { ids, preset: *id },
+            Repeatable::Fill(axis) => {
+                let Some(range) = self.selection.range() else {
+                    return;
+                };
+                Command::Fill { range, axis: *axis }
+            }
             Repeatable::Border(mode) => {
                 let Some(range) = self.selection.range() else {
                     self.warn("セル範囲を選択してください");
@@ -263,7 +484,7 @@ impl App {
             },
         };
         if self.exec(op) {
-            self.last = Some(action);
+            self.remember(action);
         }
     }
     pub fn merge(&mut self) {
@@ -282,15 +503,7 @@ impl App {
     pub fn header(&mut self, axis: Axis, start: i32, end: i32) {
         let a = start.min(end);
         let n = start.abs_diff(end) as i32 + 1;
-        let used = self.sheet().used_cells().unwrap_or_default();
-        let diagrams = self
-            .sheet()
-            .shapes
-            .iter()
-            .map(|s| s.bounds)
-            .reduce(Rect::union)
-            .unwrap_or_default();
-        let last = used.union(diagrams).end();
+        let last = self.sheet().used_area().unwrap_or_default().end();
         let range = if axis == Axis::Row {
             rect(0, a, last.x.max(1), n)
         } else {
@@ -299,6 +512,7 @@ impl App {
         self.header = Some(axis);
         self.port = None;
         self.cursor = range.origin();
+        self.active = self.cursor;
         self.pivot = self.cursor;
         self.selection = Selection::cells(range);
     }

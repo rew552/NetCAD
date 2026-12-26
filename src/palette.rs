@@ -13,36 +13,24 @@ pub const BREAKOUT_PRESETS: [(&str, usize, &str); 7] = [
 
 pub fn defaults() -> Vec<Preset> {
     let mut out = vec![];
-    let mut push =
-        |category: Category, name: &str, stroke: &str, attrs: &[(&str, &str)], dashed: bool| {
-            out.push(Preset {
-                id: Id::new_v4(),
-                category,
-                name: name.to_string(),
-                attrs: attrs
-                    .iter()
-                    .map(|(k, v)| (k.to_string(), v.to_string()))
-                    .collect(),
-                style: Style {
-                    stroke: Some(stroke.into()),
-                    width: Some(2),
-                    dashed: Some(dashed),
-                    ..Default::default()
-                },
-                hidden: false,
-            });
-        };
-    for (name, color) in [
-        ("標準", "#64748B"),
-        ("業務系", "#2563EB"),
-        ("管理系", "#16803D"),
-        ("ストレージ系", "#9333EA"),
-        ("バックアップ系", "#D97706"),
-        ("マイグレーション系", "#0891B2"),
-        ("外部接続系", "#DC2626"),
-    ] {
-        push(Category::Network, name, color, &[], false);
-    }
+    let mut push = |name: &str, stroke: &str, attrs: &[(&str, &str)]| {
+        out.push(Preset {
+            id: Id::new_v4(),
+            category: Category::Physical,
+            name: name.to_string(),
+            attrs: attrs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            style: Style {
+                stroke: Some(stroke.into()),
+                width: Some(2),
+                dashed: Some(false),
+                ..Default::default()
+            },
+            hidden: false,
+        });
+    };
     for (name, color) in [
         ("1GbE", "#475569"),
         ("10GbE", "#1771AB"),
@@ -55,38 +43,320 @@ pub fn defaults() -> Vec<Preset> {
         ("FC", "#075985"),
         ("IB", "#6B7280"),
     ] {
-        push(Category::Physical, name, color, &[("speed", name)], false);
+        push(name, color, &[("speed", name)]);
     }
     for (name, speed, medium, standard, color) in [
+        ("SAS A", "12 Gbit/s", "SAS", "SAS-3", "#087985"),
+        ("SAS B", "12 Gbit/s", "SAS", "SAS-3", "#8153A5"),
         ("1G BASE-T", "1GbE", "銅線", "1000BASE-T", "#475569"),
         ("1G SX", "1GbE", "MMF", "1000BASE-SX", "#A94209"),
         ("1G LX", "1GbE", "SMF", "1000BASE-LX", "#A04879"),
+        ("10G DAC", "10GbE", "DAC", "", "#087479"),
         ("10G SR", "10GbE", "MMF", "10GBASE-SR", "#007875"),
         ("10G LR", "10GbE", "SMF", "10GBASE-LR", "#3367BF"),
         ("25G DAC", "25GbE", "DAC", "", "#7052A3"),
         ("100G AOC", "100GbE", "AOC", "", "#184F7B"),
     ] {
         push(
-            Category::Physical,
             name,
             color,
             &[("speed", speed), ("medium", medium), ("standard", standard)],
-            false,
         );
-    }
-    for (name, color, dashed) in [
-        ("システム境界", "#64748B", true),
-        ("新規構築範囲", "#087E68", true),
-        ("既存環境", "#6B7280", false),
-        ("強調", "#BE4625", false),
-        ("標準文字", "#273755", false),
-    ] {
-        push(Category::Format, name, color, &[], dashed);
     }
     out
 }
 
+/// An explicit empty value suppresses the definition's default.
+pub fn network_value<'a>(
+    preset: Option<&'a Preset>,
+    local: &'a Attributes,
+    key: &str,
+) -> Option<&'a str> {
+    local
+        .get(key)
+        .map(String::as_str)
+        .or_else(|| preset?.attribute(key))
+}
+
+impl Link {
+    /// Switching layers does not delete the previous values. Only the
+    /// active layer supplies defaults to a drawn line and its legend.
+    pub fn diagram_preset(&self, doc: &Document) -> Option<Id> {
+        let id = self.preset?;
+        match doc.preset(id).ok()?.category {
+            Category::Network if self.relation != Relation::Network || self.is_trunk() => None,
+            Category::Physical if self.relation != Relation::Physical => None,
+            _ => Some(id),
+        }
+    }
+
+    pub(crate) fn diagram_field(&self, key: &str) -> bool {
+        match key {
+            "network" | "vlan" | "subnet" => self.relation == Relation::Network && !self.is_trunk(),
+            "speed" | "medium" | "standard" | "output_speed" => self.relation == Relation::Physical,
+            "protocol" | "path" | "lun" => self.relation == Relation::Storage,
+            _ => true,
+        }
+    }
+}
+
+/// Hiding a label on the canvas doesn't remove its mapping from the legend.
+struct NetworkSource<'a> {
+    preset: Option<Id>,
+    attrs: &'a Attributes,
+    visible: bool,
+}
+
+pub struct NetworkLabels<'a>(HashMap<Id, NetworkSource<'a>>);
+impl<'a> NetworkLabels<'a> {
+    pub fn new(sheet: &'a Sheet) -> Self {
+        let lans = sheet
+            .shapes
+            .iter()
+            .filter(|s| s.kind == Kind::Segment)
+            .map(|s| {
+                (
+                    s.id,
+                    NetworkSource {
+                        preset: s.preset,
+                        attrs: &s.attrs,
+                        visible: s.show_details,
+                    },
+                )
+            });
+        let wires = sheet
+            .links
+            .iter()
+            .filter(|l| l.relation == Relation::Network && !l.is_trunk() && !l.hide_summary)
+            .map(|l| {
+                (
+                    l.id,
+                    NetworkSource {
+                        preset: l.preset,
+                        attrs: &l.attrs,
+                        visible: true,
+                    },
+                )
+            });
+        Self(lans.chain(wires).collect())
+    }
+    /// A LAN may gain its CIDR or purpose after the drops were drawn.
+    /// Use the more complete label for display only. Never reinterpret
+    /// explicitly cleared fields, distinct definitions or a LAN-to-LAN link.
+    pub fn branch_network<'b>(&'b self, doc: &Document, link: &'b Link) -> &'b Attributes {
+        let local = &link.attrs;
+        if link.relation != Relation::Network || link.is_trunk() {
+            return local;
+        }
+        let mut ends = [&link.start, &link.end]
+            .into_iter()
+            .filter_map(|e| self.0.get(&e.target_id()?));
+        let Some(lan) = ends.next() else {
+            return local;
+        };
+        if ends.next().is_some()
+            || lan.preset != link.preset
+            || link.start.tap_link().is_some()
+            || link.end.tap_link().is_some()
+        {
+            return local;
+        }
+        let p = lan.preset.and_then(|id| doc.preset(id).ok());
+        let mut matches_id = false;
+        for k in ["network", "vlan", "subnet"] {
+            if let Some(value) = network_value(p, local, k) {
+                if Some(value.trim()) != network_value(p, lan.attrs, k).map(str::trim) {
+                    return local;
+                }
+                matches_id |= k != "network" && !value.trim().is_empty();
+            }
+        }
+        if matches_id { lan.attrs } else { local }
+    }
+    pub fn shared(&self, doc: &Document, link: &Link) -> bool {
+        if link.relation != Relation::Network {
+            return false;
+        }
+        let preset = |id: Option<Id>| id.and_then(|id| doc.preset(id).ok());
+        let own = preset(link.preset);
+        let fields = self.branch_network(doc, link);
+        [&link.start, &link.end]
+            .into_iter()
+            .filter_map(|e| self.0.get(&e.target_id()?))
+            .filter(|source| source.visible)
+            .any(|source| {
+                let other = preset(source.preset);
+                ["network", "vlan", "subnet"].iter().all(|k| {
+                    network_value(own, fields, k).unwrap_or("").trim()
+                        == network_value(other, source.attrs, k).unwrap_or("").trim()
+                })
+            })
+    }
+}
+
+pub(crate) fn network_parts(p: Option<&Preset>, attrs: &Attributes) -> Vec<String> {
+    let name = network_value(p, attrs, "network");
+    let mut out = vec![];
+    if let Some(name) = name.map(str::trim).filter(|v| !v.is_empty()) {
+        out.push(name.to_owned());
+    }
+    if let Some(vlan) = network_value(p, attrs, "vlan")
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        let tag = format!("VLAN {vlan}");
+        if !out.contains(&tag) {
+            out.push(tag);
+        }
+    }
+    out
+}
 impl Preset {
+    pub fn attribute(&self, key: &str) -> Option<&str> {
+        if key == "network" {
+            self.network_name()
+        } else {
+            self.attrs.get(key).map(String::as_str)
+        }
+    }
+
+    fn vlan(&self) -> &str {
+        self.attrs.get("vlan").map_or("", |v| v.trim())
+    }
+
+    // An ID-only definition needs a nonempty title even when its ID is cleared.
+    // Keep "管理系" (and other explicit names) independent of the number.
+    fn vlan_title(&self) -> Option<&str> {
+        let name = self.name.trim();
+        if self.category != Category::Network || !name.get(..4)?.eq_ignore_ascii_case("VLAN") {
+            return None;
+        }
+        let number = name[4..].trim();
+        match number {
+            "未指定" => Some(""),
+            "" => None,
+            n if n == self.vlan() || n.bytes().all(|c| c.is_ascii_digit()) => Some(n),
+            _ => None,
+        }
+    }
+
+    fn title_follows_vlan(&self) -> bool {
+        self.vlan_title() == Some(self.vlan())
+    }
+
+    /// An ID-only title is not a second name for a locally overridden LAN.
+    pub fn title_overridden(&self, local: &Attributes) -> bool {
+        self.title_follows_vlan()
+            && local
+                .get("vlan")
+                .is_some_and(|v| Some(v) != self.attrs.get("vlan"))
+    }
+
+    /// Use the same title for the edit preview, the confirmation and the saved preset.
+    pub fn sync_vlan_title(&mut self, previous: &Self) {
+        if self.vlan() != previous.vlan()
+            && previous.title_follows_vlan()
+            && (self.name == previous.name || self.vlan_title().is_some())
+            && self.category == Category::Network
+        {
+            self.name = if self.vlan().is_empty() {
+                "VLAN 未指定".into()
+            } else {
+                format!("VLAN {}", self.vlan())
+            };
+        }
+    }
+
+    /// A definition can already include its number, such as “VLAN100”.
+    pub fn vlan_detail(&self) -> String {
+        let number = self.vlan();
+        if number.is_empty()
+            || self
+                .name
+                .split_whitespace()
+                .collect::<String>()
+                .to_ascii_uppercase()
+                .ends_with(&format!("VLAN{number}"))
+        {
+            String::new()
+        } else {
+            format!("VLAN {number}")
+        }
+    }
+
+    pub fn network_preview(&self) -> String {
+        network_parts(Some(self), &self.attrs).join("  ")
+    }
+    /// For named networks the title is also the default system name. A
+    /// definition named for its VLAN alone must not leave a stale VLAN label
+    /// on a link when the number is overridden.
+    pub fn network_name(&self) -> Option<&str> {
+        if self.category != Category::Network {
+            return None;
+        }
+        if let Some(name) = self.attrs.get("network") {
+            return Some(name);
+        }
+        let name = self.name.trim();
+        if name == "標準" || self.title_follows_vlan() {
+            return None;
+        }
+        if let Some(vlan) = self.attrs.get("vlan").filter(|n| !n.is_empty()) {
+            for tag in [
+                format!("VLAN {}", vlan.trim()),
+                format!("VLAN{}", vlan.trim()),
+            ] {
+                if let Some(base) = name
+                    .strip_suffix(&tag)
+                    .filter(|n| n.ends_with(char::is_whitespace))
+                {
+                    return Some(base.trim_end());
+                }
+            }
+        }
+        Some(name)
+    }
+    /// Appearance of a new line drawn from this definition in the palette.
+    pub fn preview_style(&self) -> Style {
+        match self.category {
+            Category::Network => Relation::Network.line_style(self.style.clone()),
+            Category::Physical => Relation::Physical.line_style(self.style.clone()),
+            Category::Format => self.style.clone(),
+        }
+    }
+
+    pub fn summary(&self) -> String {
+        let style = self.preview_style();
+        let mut fields = vec![self.name.clone()];
+        for k in ["vlan", "network", "subnet", "speed", "medium", "standard"] {
+            if let Some(value) = self.attrs.get(k).filter(|v| !v.is_empty()) {
+                let label = if k == "vlan" {
+                    format!("VLAN {value}")
+                } else {
+                    value.clone()
+                };
+                if !fields.contains(&label) {
+                    fields.push(label);
+                }
+            }
+        }
+        fields.push(
+            if style.dashed == Some(true) {
+                "破線"
+            } else {
+                "実線"
+            }
+            .into(),
+        );
+        if let Some(width) = style.width {
+            fields.push(format!("{width} px"));
+        }
+        if let Some(color) = &style.stroke {
+            fields.push(color.clone());
+        }
+        fields.join("　")
+    }
+
     pub fn tag_color(&self) -> &str {
         self.style
             .stroke
@@ -103,67 +373,74 @@ impl Preset {
     }
 }
 
+/// A vertical list of networks can align its addresses without changing
+/// saved entries or making the user maintain a second table.
+pub(crate) struct NetworkTable {
+    pub rows: Vec<[String; 4]>,
+    pub widths: [i32; 4],
+    pub stride: f32,
+}
+impl NetworkTable {
+    pub fn size(&self) -> Point {
+        pt(
+            self.widths.iter().sum::<i32>() + 4, // line sample and margins
+            ((self.rows.len() as f32 * self.stride + 12.) / geometry::PITCH).ceil() as i32,
+        )
+    }
+}
+
 impl Document {
-    // The first short label stays put when adding a preset. A second definition
-    // with the same meaning on paper needs its own key, including in the legend.
-    fn tag_label(&self, preset: &Preset) -> String {
+    // The same key is printed on links, in the chooser and in the legend.
+    // Color is not an identifier, especially on a monochrome printout.
+    pub(crate) fn network_key(&self, preset: &Preset) -> Option<String> {
+        let index = self.presets.iter().position(|p| p.id == preset.id)?;
         let label = preset.short_tag();
-        let Some(index) = self.presets.iter().position(|p| p.id == preset.id) else {
-            return label;
-        };
         let numbered = label.trim_start().starts_with('#')
             || label.contains(['\n', '\r', '\t'])
             || label.chars().count() > 12
             || self.presets[..index].iter().any(|other| {
-                other.category == Category::Network
-                    && other.tag_color().eq_ignore_ascii_case(preset.tag_color())
-                    && other.short_tag().trim() == label.trim()
+                other.category == Category::Network && other.short_tag().trim() == label.trim()
             });
-        if numbered {
-            format!("#{}", index + 1)
-        } else {
-            label
+        numbered.then(|| format!("#{}", index + 1))
+    }
+    /// The palette draws the qualifier separately so that a long system name
+    /// cannot push the distinguishing VLAN out of view.
+    pub fn preset_title_parts(&self, preset: &Preset) -> (String, String) {
+        let mut name = preset.name.clone();
+        let mut detail = String::new();
+        if preset.category == Category::Network {
+            if self.presets.iter().any(|p| {
+                p.id != preset.id
+                    && p.category == Category::Network
+                    && p.name.trim() == preset.name.trim()
+                    && p.vlan() != preset.vlan()
+            }) {
+                detail = if preset.vlan().is_empty() {
+                    "VLAN 未指定".into()
+                } else {
+                    preset.vlan_detail()
+                };
+            }
+            if let Some(key) = self.network_key(preset) {
+                let target = if detail.is_empty() {
+                    &mut name
+                } else {
+                    &mut detail
+                };
+                target.push(' ');
+                target.push_str(&key);
+            }
         }
+        (name, detail)
     }
     pub fn preset_title(&self, preset: &Preset) -> String {
-        if preset.category == Category::Network {
-            let tag = self.tag_label(preset);
-            if tag.starts_with('#') {
-                return format!("{} {tag}", preset.name);
-            }
+        let (name, detail) = self.preset_title_parts(preset);
+        if detail.is_empty() {
+            name
+        } else {
+            format!("{name}  {detail}")
         }
-        preset.name.clone()
     }
-    pub(crate) fn trunk_labels(&self, sheet: &Sheet) -> HashMap<Id, String> {
-        if sheet.links.iter().all(|l| l.trunk.is_empty()) {
-            return HashMap::new();
-        }
-        let mut used = HashSet::new();
-        for l in &sheet.links {
-            used.extend(l.preset);
-            used.extend(l.trunk.iter().copied());
-        }
-        for shape in &sheet.shapes {
-            used.extend(shape.preset);
-            used.extend(shape.entries.iter().filter_map(|e| e.preset));
-        }
-        let mut colors: HashMap<_, Vec<_>> = HashMap::new();
-        for p in &self.presets {
-            if p.category == Category::Network && used.contains(&p.id) {
-                colors
-                    .entry(p.tag_color().to_ascii_uppercase())
-                    .or_default()
-                    .push(p);
-            }
-        }
-        colors
-            .into_values()
-            .filter(|group| group.len() > 1)
-            .flatten()
-            .map(|p| (p.id, self.tag_label(p)))
-            .collect()
-    }
-
     pub fn style(&self, preset: Option<Id>, overrides: &Style) -> Style {
         preset
             .and_then(|id| self.preset(id).ok())
@@ -179,6 +456,22 @@ impl Document {
         a.extend(local.clone());
         a
     }
+    /// Shared by the wire caption and the legend. A name and a VLAN can
+    /// both be present, and either can be overridden on just this wire.
+    pub fn network_labels(&self, preset: Option<Id>, attrs: &Attributes) -> Vec<String> {
+        let p = preset
+            .and_then(|id| self.preset(id).ok())
+            .filter(|p| p.category == Category::Network);
+        let mut out = network_parts(p, attrs);
+        if let Some(key) = p.and_then(|p| self.network_key(p))
+            && let Some(last) = out.last_mut()
+        {
+            last.push(' ');
+            last.push_str(&key);
+        }
+        out
+    }
+
     pub fn references(&self, id: Id) -> Vec<String> {
         self.sheets
             .iter()
@@ -194,36 +487,60 @@ impl Document {
             .map(|s| s.name.clone())
             .collect()
     }
+    pub(crate) fn entry_style(&self, e: &Entry) -> Style {
+        let base = self.style(e.preset, &e.style);
+        match e.sample {
+            Some(LegendSample::Link { relation, trunk }) => relation.wire_style(base, trunk),
+            _ => base,
+        }
+    }
+
     pub fn entry_info(&self, e: &Entry) -> (String, Style) {
         let preset = e.preset.and_then(|id| self.preset(id).ok());
         let attrs = self.attributes(e.preset, &e.attrs);
         let mut parts = vec![];
         if let Some(p) = preset {
-            parts.push(self.preset_title(p));
+            if p.category != Category::Network
+                || e.hide_details
+                    && !e.attrs.contains_key("network")
+                    && !e.attrs.contains_key("vlan")
+            {
+                parts.push(self.preset_title(p));
+            } else if e.hide_details {
+                parts.push(
+                    network_value(Some(p), &attrs, "network")
+                        .filter(|v| !v.trim().is_empty())
+                        .unwrap_or("用途なし")
+                        .to_owned(),
+                );
+            }
         }
         if !e.hide_details {
-            for k in [
-                "network",
-                "vlan",
-                "subnet",
-                "speed",
-                "output_speed",
-                "medium",
-                "standard",
-            ] {
+            parts.extend(self.network_labels(e.preset, &attrs));
+            if parts.is_empty()
+                && let Some(p) = preset
+            {
+                parts.push(
+                    if e.attrs.contains_key("vlan") || e.attrs.contains_key("network") {
+                        "VLAN 未指定".into()
+                    } else {
+                        self.preset_title(p)
+                    },
+                );
+            }
+            for k in ["subnet", "speed", "output_speed", "medium", "standard"] {
                 if let Some(v) = attrs.get(k).filter(|s| !s.is_empty() && !parts.contains(s)) {
                     parts.push(match k {
-                        "vlan" => format!("VLAN {v}"),
                         "output_speed" => format!("→ {v}"),
                         _ => v.clone(),
                     });
                 }
             }
         }
-        if !e.description.is_empty() {
+        if !e.description.is_empty() && !parts.contains(&e.description) {
             parts.push(e.description.clone());
         }
-        (parts.join("  "), self.style(e.preset, &e.style))
+        (parts.join("  "), self.entry_style(e))
     }
     pub fn legend_candidates(&self, sheet: &Sheet, selection: &[Id]) -> Vec<Entry> {
         let mut entries = vec![];
@@ -231,16 +548,57 @@ impl Document {
         entries
     }
     pub fn append_legend(&self, entries: &mut Vec<Entry>, sheet: &Sheet, selection: &[Id]) {
+        // A LAN or a trunk supplies a network swatch, not a new kind of
+        // wire. Prefer the logical sample if both kinds use this definition.
+        let logical: HashSet<_> = sheet
+            .links
+            .iter()
+            .filter(|l| l.relation == Relation::Network)
+            .filter_map(|l| l.diagram_preset(self))
+            .collect();
         let key = |e: &Entry| {
+            let style = self.style(e.preset, &e.style).without_markers();
+            let sample = e.sample.clone().or_else(|| {
+                let id = e.preset?;
+                style.fill.is_none().then_some(LegendSample::Link {
+                    trunk: false,
+                    relation: if logical.contains(&id) {
+                        Relation::Network
+                    } else {
+                        Relation::Physical
+                    },
+                })
+            });
+            // Compare the rendered style after resolving a LAN or trunk
+            // to the matching wire sample, including implicit defaults.
+            let style = match sample {
+                Some(LegendSample::Link { relation, trunk }) => relation.wire_style(style, trunk),
+                _ => style,
+            };
+            // Storage entries keep their role separately from the editable
+            // description, even when there is no active definition.
+            let by_description = e.preset.is_none()
+                && !matches!(
+                    sample,
+                    Some(LegendSample::Link {
+                        relation: Relation::Storage,
+                        ..
+                    })
+                );
             (
                 e.preset,
-                self.style(e.preset, &e.style),
+                style,
                 self.attributes(e.preset, &e.attrs),
-                e.sample.clone(),
-                e.preset.is_none().then(|| e.description.clone()),
+                sample,
+                by_description.then(|| e.description.clone()),
             )
         };
-        let mut keys: HashSet<_> = entries.iter().map(key).collect();
+        let existing = entries.len();
+        let mut rows: HashMap<_, _> = entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (key(e), i))
+            .collect();
         let include = |id: Id| selection.is_empty() || selection.contains(&id);
         let mut add = |id: Option<Id>,
                        local: Style,
@@ -255,8 +613,25 @@ impl Document {
                 description: label,
                 hide_details: false,
             };
-            if keys.insert(key(&entry)) {
+            let index = *rows.entry(key(&entry)).or_insert(entries.len());
+            if index == entries.len() {
                 entries.push(entry);
+            } else if matches!(entry.sample, Some(LegendSample::Link { .. })) {
+                // A LAN or trunk can appear first. Keep the wire's relation
+                // and defaults when the shared preset is restyled later.
+                let row = &mut entries[index];
+                if row.sample.is_none() {
+                    if index >= existing {
+                        *row = entry;
+                    } else {
+                        row.sample = entry.sample;
+                        if row.description.is_empty() {
+                            row.description = entry.description;
+                        }
+                    }
+                } else if index >= existing && row.description.is_empty() {
+                    row.description = entry.description;
+                }
             }
         };
         let attrs = |a: &Attributes| {
@@ -279,7 +654,7 @@ impl Document {
         for s in sheet
             .shapes
             .iter()
-            .filter(|s| include(s.id) && s.kind != Kind::Legend)
+            .filter(|s| include(s.id) && !matches!(s.kind, Kind::Legend | Kind::Trunk))
         {
             if s.preset.is_some() || matches!(s.kind, Kind::Region | Kind::Segment) {
                 add(
@@ -291,21 +666,61 @@ impl Document {
                     } else {
                         String::new()
                     },
-                    (s.kind == Kind::Region).then_some(LegendSample::Region {}),
+                    match s.kind {
+                        Kind::Region => Some(LegendSample::Region {}),
+                        Kind::Segment
+                            if s.preset.is_none()
+                                && ["network", "vlan", "subnet"]
+                                    .iter()
+                                    .any(|k| s.attrs.contains_key(*k)) =>
+                        {
+                            Some(LegendSample::Link {
+                                relation: Relation::Network,
+                                trunk: false,
+                            })
+                        }
+                        _ => None,
+                    },
                 );
             }
         }
+        let networks = NetworkLabels::new(sheet);
         for l in sheet.links.iter().filter(|l| include(l.id)) {
-            let a = attrs(&l.attrs);
-            if l.preset.is_some() || !a.is_empty() || l.trunk.is_empty() {
-                let label = if l.preset.is_none() && a.is_empty() {
+            let mut a = attrs(&l.attrs);
+            let network = networks.branch_network(self, l);
+            for key in ["network", "vlan", "subnet"] {
+                if !a.contains_key(key)
+                    && let Some(value) = network.get(key)
+                {
+                    a.insert(key.into(), value.clone());
+                }
+            }
+            a.retain(|k, _| l.diagram_field(k));
+            let preset = l.diagram_preset(self);
+            if preset.is_some() || !a.is_empty() || l.allowed_networks().is_empty() {
+                let label = if l.is_trunk() {
+                    "トランク".into()
+                } else if let Some(role) = l.attrs.get("role").filter(|v| !v.trim().is_empty()) {
+                    if l.relation == Relation::Storage {
+                        a.insert("role".into(), role.clone());
+                    }
+                    role.clone()
+                } else if l.relation == Relation::Storage
+                    || (l.relation == Relation::Network && preset.is_none() && a.is_empty())
+                {
+                    l.relation.title().to_string()
+                } else if preset.is_none() && a.is_empty() {
                     "接続".into()
                 } else {
                     String::new()
                 };
-                add(l.preset, l.style.clone(), a, label, None);
+                let sample = Some(LegendSample::Link {
+                    relation: l.relation,
+                    trunk: l.is_trunk(),
+                });
+                add(preset, l.style.clone(), a, label, sample);
             }
-            for id in &l.trunk {
+            for id in l.allowed_networks() {
                 add(
                     Some(*id),
                     Style::default(),
@@ -343,9 +758,116 @@ impl Document {
             stride.saturating_mul(desc.lines().count().max(1) as i32),
         )
     }
+    pub(crate) fn network_table(&self, legend: &Shape, size: u8) -> Option<NetworkTable> {
+        if legend.vertical || legend.entries.is_empty() {
+            return None;
+        }
+        let mut rows = vec![[
+            "用途".into(),
+            "VLAN ID".into(),
+            "IPセグメント".into(),
+            "説明".into(),
+        ]];
+        let mut has_subnet = false;
+        let mut has_notes = false;
+        for e in &legend.entries {
+            let p = e.preset.and_then(|id| self.preset(id).ok());
+            if e.hide_details
+                || p.is_some_and(|p| p.category != Category::Network)
+                || !matches!(
+                    e.sample,
+                    None | Some(LegendSample::Link {
+                        relation: Relation::Network,
+                        trunk: false
+                    })
+                )
+            {
+                return None;
+            }
+            let value = |k| network_value(p, &e.attrs, k).unwrap_or("").trim();
+            if ["speed", "medium", "output_speed", "standard"]
+                .iter()
+                .any(|k| !value(k).is_empty())
+            {
+                return None;
+            }
+            let mut row = [
+                value("network").to_owned(),
+                value("vlan").to_owned(),
+                value("subnet").to_owned(),
+                e.description.clone(),
+            ];
+            if row[..3].iter().all(String::is_empty) || row.iter().any(|s| s.contains(['\n', '\r']))
+            {
+                return None;
+            }
+            if let Some(key) = p.and_then(|p| self.network_key(p)) {
+                let col = usize::from(!row[1].is_empty());
+                row[col] = format!("{} {key}", row[col]);
+            }
+            has_subnet |= !row[2].is_empty();
+            has_notes |= !row[3].is_empty();
+            for field in &mut row[..3] {
+                if field.is_empty() {
+                    *field = "—".into();
+                }
+            }
+            rows.push(row);
+        }
+        if !has_subnet {
+            return None;
+        }
+        let widths = std::array::from_fn(|i| {
+            if i == 3 && !has_notes {
+                return 0;
+            }
+            rows.iter()
+                .map(|row| geometry::columns(&row[i], size))
+                .max()
+                .unwrap_or(0)
+        });
+        Some(NetworkTable {
+            rows,
+            widths,
+            stride: (f32::from(size) * 2.15).ceil(),
+        })
+    }
+    pub fn with_legend_items(
+        &self,
+        original: &Shape,
+        entries: Vec<Entry>,
+        horizontal: bool,
+    ) -> Shape {
+        let old = self.legend_size(original);
+        let mut legend = original.clone();
+        legend.entries = entries;
+        legend.vertical = horizontal;
+        let next = self.legend_size(&legend);
+        // Auto-fit each dimension, but preserve an intentionally larger frame.
+        let b = &mut legend.bounds;
+        b.w = if b.w <= old.x {
+            next.x
+        } else {
+            b.w.max(next.x)
+        };
+        b.h = if b.h <= old.y {
+            next.y
+        } else {
+            b.h.max(next.y)
+        };
+        legend
+    }
     pub fn legend_size(&self, legend: &Shape) -> Point {
         let preset = legend.preset.and_then(|id| self.preset(id).ok());
         let size = legend.font_size(preset, 13);
+        let title_width = geometry::columns(&legend.name, legend.font_size(preset, 14)) + 1;
+        if let Some(table) = self.network_table(legend, size) {
+            let dims = table.size();
+            return pt(
+                dims.x.max(title_width),
+                dims.y + self.legend_title_rows(legend),
+            );
+        }
         let mut w: i32 = 0;
         let mut h: i32 = 0;
         for e in &legend.entries {
@@ -358,7 +880,6 @@ impl Document {
                 h = h.saturating_add(dims.y);
             }
         }
-        let title_width = geometry::columns(&legend.name, legend.font_size(preset, 14)) + 1;
         pt(
             w.max(title_width).max(4),
             h.saturating_add(self.legend_title_rows(legend))
@@ -384,29 +905,20 @@ impl Document {
         ensure!(!p.hidden, "非表示の定義は再表示してから適用してください");
         let category = p.category;
         let sheet = &mut self.sheets[i];
-        sheet.require_ids(ids, true)?;
-        for s in &mut sheet.shapes {
-            if ids.contains(&s.id) {
-                s.preset = Some(preset);
-                s.style = Style::default();
-            }
-        }
-        for l in &mut sheet.links {
-            if !ids.contains(&l.id) {
-                continue;
-            }
-            if let Some(prev) = l
-                .preset
-                .and_then(|id| self.presets.iter().find(|p| p.id == id))
+        sheet.require_ids(ids)?;
+        // A new network replaces the local network values. A change of
+        // format alone keeps the effective values of the previous definition.
+        let replace = |old: Option<Id>, attrs: &mut Attributes| {
+            if let Some(prev) = old.and_then(|id| self.presets.iter().find(|p| p.id == id))
                 && prev.category != category
             {
                 for (k, v) in &prev.attrs {
-                    l.attrs.entry(k.clone()).or_insert_with(|| v.clone());
+                    attrs.entry(k.clone()).or_insert_with(|| v.clone());
                 }
-                if prev.category == Category::Network {
-                    l.attrs
+                if let Some(name) = prev.network_name() {
+                    attrs
                         .entry("network".into())
-                        .or_insert_with(|| prev.name.clone());
+                        .or_insert_with(|| name.to_owned());
                 }
             }
             let keys = match category {
@@ -414,9 +926,24 @@ impl Document {
                 Category::Physical => &["speed", "medium", "standard"][..],
                 Category::Format => &[],
             };
-            l.attrs.retain(|key, _| !keys.contains(&key.as_str()));
+            attrs.retain(|key, _| !keys.contains(&key.as_str()));
+        };
+        for s in &mut sheet.shapes {
+            if ids.contains(&s.id) {
+                if s.kind == Kind::Segment {
+                    replace(s.preset, &mut s.attrs);
+                }
+                s.preset = Some(preset);
+                s.style = s.style.markers_only();
+            }
+        }
+        for l in &mut sheet.links {
+            if !ids.contains(&l.id) {
+                continue;
+            }
+            replace(l.preset, &mut l.attrs);
             l.preset = Some(preset);
-            l.style = Style::default();
+            l.style = l.style.markers_only();
         }
         for b in &mut sheet.breakouts {
             if ids.contains(&b.id) {

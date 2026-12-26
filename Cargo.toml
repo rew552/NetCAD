@@ -1,6 +1,6 @@
 [package]
 name = "netcad"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 license = "Apache-2.0"
@@ -11,11 +11,13 @@ default-run = "netcad"
 [features]
 default = ["desktop"]
 ui-test = ["desktop"]
-desktop = ["dep:eframe", "dep:rfd", "dep:objc2", "dep:objc2-app-kit"]
+desktop = ["dep:ttf-parser", "dep:chrono", "dep:eframe", "dep:rfd", "dep:objc2", "dep:objc2-app-kit"]
 
 [dependencies]
 base64 = "0.22.1"
+chrono = { version = "=0.4.46", default-features = false, features = ["clock"], optional = true }
 eframe = { version = "=0.33.3", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"], optional = true }
+kurbo = "=0.11.3"
 resvg = { version = "=0.45.1", default-features = false, features = ["text", "system-fonts"] }
 rfd = { version = "=0.15.4", optional = true }
 roxmltree = "0.20"
@@ -24,6 +26,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 tempfile = "3"
+ttf-parser = { version = "=0.25.1", optional = true }
 unicode-width = "0.2"
 uuid = { version = "1", features = ["v4", "serde"] }
 zip = { version = "=4.6.1", default-features = false }

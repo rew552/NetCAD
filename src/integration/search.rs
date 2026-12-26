@@ -20,14 +20,15 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
     let uses = |id: Option<Id>, local: &Attributes| {
         attrs(local)
             || id.and_then(|id| doc.preset(id).ok()).is_some_and(|p| {
-                matches(&p.name, p.id)
+                by_id == Some(p.id)
+                    || !p.title_overridden(local) && found(&p.name)
                     || p.attrs
                         .iter()
                         .any(|(k, v)| !local.contains_key(k) && (found(k) || found(v)))
             })
     };
     let endpoint =
-        |e: &Endpoint| by_id.is_some_and(|id| e.owner() == Some(id) || e.port_id() == Some(id));
+        |e: &Endpoint| by_id.is_some_and(|id| e.target_id() == Some(id) || e.port_id() == Some(id));
     for s in &doc.sheets {
         let sheet = Some(s.id);
         if matches(&s.name, s.id) {
@@ -61,13 +62,21 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
             }
             let object = Some(shape.id);
             let at = Some(shape.bounds.origin());
+            let lan = (shape.kind == Kind::Segment)
+                .then(|| shape.segment_label(shape.preset.and_then(|id| doc.preset(id).ok())));
             if matches(&shape.name, shape.id)
+                || lan.as_deref().is_some_and(found)
                 || uses(shape.preset, &shape.attrs)
                 || shape
                     .entries
                     .iter()
                     .any(|e| found(&e.description) || uses(e.preset, &e.attrs))
-                || by_id.is_some_and(|id| shape.members.contains(&id) || shape.asset == Some(id))
+                || by_id.is_some_and(|id| {
+                    shape.members.contains(&id)
+                        || shape.asset == Some(id)
+                        || shape.parent == Some(id)
+                        || shape.part == Some(id)
+                })
                 || found(&shape.icon)
                 || found(&format!("{:?}", shape.kind))
             {
@@ -77,7 +86,9 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                     object,
                     at,
                     kind: "shape",
-                    name: shape.name.clone(),
+                    name: lan
+                        .filter(|_| shape.name.is_empty())
+                        .unwrap_or_else(|| shape.name.clone()),
                 });
             }
             for (p, placement) in shape.ports.iter().zip(shape.port_layout()) {
@@ -101,9 +112,18 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                 break;
             }
             if matches(&link.name, link.id)
-                || uses(link.preset, &link.attrs)
+                || found(&render::link_description(doc, link))
+                || found(link.relation.title())
+                || found(&format!("{:?}", link.relation))
+                || if link.is_trunk() {
+                    let mut active = link.attrs.clone();
+                    active.retain(|key, _| !matches!(key.as_str(), "network" | "vlan" | "subnet"));
+                    uses(link.diagram_preset(doc), &active)
+                } else {
+                    uses(link.preset, &link.attrs)
+                }
                 || link
-                    .trunk
+                    .allowed_networks()
                     .iter()
                     .any(|id| uses(Some(*id), &Attributes::new()))
                 || endpoint(&link.start)

@@ -16,6 +16,221 @@ fn count(doc: &roxmltree::Document, tag: &str) -> usize {
 }
 
 #[test]
+fn excel_connectors_use_only_real_sites_of_the_target_geometry() {
+    let mut e = Editor::new();
+    for (index, auto) in [
+        Some(AutoShape::Heart),
+        Some(AutoShape::Triangle),
+        Some(AutoShape::Diamond),
+        Some(AutoShape::Snip1Rect),
+        Some(AutoShape::Can),
+        None,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let y = 1 + index as i32 * 14;
+        let kind = if auto.is_some() {
+            Kind::AutoShape
+        } else {
+            Kind::Ellipse
+        };
+        let mut s = Shape::new(kind, "", rect(3, y, 8, 8));
+        s.auto_shape = auto;
+        let anchor = |side| Endpoint::Anchor {
+            shape: s.id,
+            side,
+            offset: 4,
+        };
+        let right = Link::new(anchor(Side::Right), Endpoint::free(17, y + 4));
+        let bottom = Link::new(Endpoint::free(7, y + 12), anchor(Side::Bottom));
+        e.apply(&[
+            AddShape { shape: s },
+            AddLink { link: right },
+            AddLink { link: bottom },
+        ])
+        .unwrap();
+    }
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut zip, "xl/drawings/drawing1.xml");
+    let d = roxmltree::Document::parse(&xml).unwrap();
+    let sites = |tag: &str| {
+        d.descendants()
+            .filter(|e| e.has_tag_name(tag))
+            .map(|c| {
+                let owner = d
+                    .descendants()
+                    .find(|n| n.has_tag_name("cNvPr") && n.attribute("id") == c.attribute("id"))
+                    .unwrap();
+                let body = owner.parent().unwrap().parent().unwrap();
+                let kind = body
+                    .descendants()
+                    .find(|n| n.has_tag_name("prstGeom"))
+                    .unwrap()
+                    .attribute("prst")
+                    .unwrap();
+                (kind, c.attribute("idx").unwrap())
+            })
+            .collect::<Vec<_>>()
+    };
+    // Heart has no site on the right. Its connector still has coordinates.
+    assert_eq!(count(&d, "cxnSp"), 12);
+    assert_eq!(
+        sites("stCxn"),
+        [
+            ("triangle", "5"),
+            ("diamond", "3"),
+            ("snip1Rect", "0"),
+            ("can", "4"),
+            ("ellipse", "6"),
+        ]
+    );
+    assert_eq!(
+        sites("endCxn"),
+        [
+            ("heart", "1"),
+            ("triangle", "3"),
+            ("diamond", "2"),
+            ("snip1Rect", "1"),
+            ("can", "3"),
+            ("ellipse", "4")
+        ]
+    );
+}
+
+#[test]
+fn excel_attaches_diagonal_wires_at_the_outline_in_both_directions() {
+    let mut e = Editor::new();
+    let triangle = |x, y| {
+        let mut shape = Shape::new(Kind::AutoShape, "", rect(x, y, 10, 10));
+        shape.auto_shape = Some(AutoShape::Triangle);
+        shape
+    };
+    let a = triangle(4, 4);
+    let b = triangle(24, 14);
+    let start = a.anchor_at(pt(14, 9));
+    let end = b.anchor_at(pt(24, 19));
+    e.apply(&[AddShape { shape: a }, AddShape { shape: b }])
+        .unwrap();
+    for (from, to) in [(start.clone(), end.clone()), (end, start)] {
+        let mut link = Link::new(from, to);
+        link.mode = PathMode::Straight;
+        e.apply(&[AddLink { link }]).unwrap();
+    }
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut zip, "xl/drawings/drawing1.xml");
+    let doc = roxmltree::Document::parse(&xml).unwrap();
+    let mut sites = Vec::new();
+    for connector in doc.descendants().filter(|n| n.has_tag_name("cxnSp")) {
+        let find = |tag: &str| connector.descendants().find(|n| n.has_tag_name(tag));
+        for tag in ["stCxn", "endCxn"] {
+            let Some(site) = find(tag) else { continue };
+            let x = find("off")
+                .unwrap()
+                .attribute("x")
+                .unwrap()
+                .parse::<i64>()
+                .unwrap();
+            let width = find("ext")
+                .unwrap()
+                .attribute("cx")
+                .unwrap()
+                .parse::<i64>()
+                .unwrap();
+            let reversed = find("xfrm").unwrap().attribute("flipH") == Some("1");
+            let at_right = (tag == "endCxn") != reversed;
+            let tip = if at_right { x + width } else { x };
+            // Triangle sides meet the wire at x=11.5 and x=26.5 cells.
+            let index = site.attribute("idx").unwrap();
+            let expected = match index {
+                "5" => 23,
+                "1" => 53,
+                _ => panic!("unexpected triangle site {index}"),
+            };
+            assert_eq!(tip * 2, expected * 228_600);
+            sites.push((tag, index));
+        }
+    }
+    sites.sort();
+    assert_eq!(
+        sites,
+        [
+            ("endCxn", "1"),
+            ("endCxn", "5"),
+            ("stCxn", "1"),
+            ("stCxn", "5")
+        ]
+    );
+}
+
+#[test]
+fn unrelated_shapes_can_go_behind_and_in_front_of_an_assembly() {
+    let mut e = Editor::new();
+    let mut host = Shape::new(Kind::Device, "ESXi-01", rect(2, 2, 20, 20));
+    host.container = true;
+    let mut child = Shape::new(Kind::Device, "vmnic0", rect(3, 8, 8, 2));
+    child.parent = Some(host.id);
+    let mut cover = Shape::new(Kind::Rectangle, "", rect(2, 2, 20, 2));
+    cover.style.fill = Some("#FFFFFF".into());
+    let (owner, nic, tag) = (host.id, child.id, cover.id);
+    e.apply(&[
+        AddShape { shape: host },
+        AddShape { shape: child },
+        AddShape { shape: cover },
+    ])
+    .unwrap();
+    let check = |e: &Editor, order: [Id; 3]| {
+        let scene = render(e.sheet(), e.doc());
+        assert_eq!(
+            scene.items.iter().map(|item| item.id).collect::<Vec<_>>(),
+            order
+        );
+        let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+        let xml = part(&mut zip, "xl/drawings/drawing1.xml");
+        let drawing = roxmltree::Document::parse(&xml).unwrap();
+        let roots: Vec<_> = drawing
+            .descendants()
+            .filter(|n| n.has_tag_name("twoCellAnchor"))
+            .map(|n| {
+                n.descendants()
+                    .find(|p| p.has_tag_name("cNvPr"))
+                    .unwrap()
+                    .attribute("name")
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(roots.len(), 2);
+        assert_eq!(roots[0].starts_with("ESXi-01 "), order[0] == owner);
+    };
+    check(&e, [owner, nic, tag]);
+    for (action, order) in [
+        (Layout::Backward, [tag, owner, nic]),
+        (Layout::Forward, [owner, nic, tag]),
+    ] {
+        e.apply(&[Arrange {
+            ids: vec![tag],
+            action,
+        }])
+        .unwrap();
+        check(&e, order);
+    }
+    e.apply(&[Arrange {
+        ids: vec![tag],
+        action: Layout::Back,
+    }])
+    .unwrap();
+    check(&e, [tag, owner, nic]);
+    e.apply(&[Arrange {
+        ids: vec![tag],
+        action: Layout::Front,
+    }])
+    .unwrap();
+    check(&e, [owner, nic, tag]);
+    assert!(e.undo());
+    check(&e, [tag, owner, nic]);
+}
+
+#[test]
 fn native_groups_port_rotation_connections_and_spreadsheet_cells() {
     let d = sample::example().unwrap();
     let out = xlsx(&d).unwrap();
@@ -609,4 +824,955 @@ fn sparse_worksheets_set_a_fixed_pitch_for_empty_rows_and_columns() {
         let pixels = ((256. * width + (128_f32 / 7.).trunc()) * 7. / 256.).trunc();
         assert_eq!(pixels, geometry::PITCH);
     }
+}
+
+#[test]
+fn strikeout_survives_native_cell_and_shape_text_in_excel_and_svg() {
+    let mut e = Editor::new();
+    let style = Style {
+        strike: Some(true),
+        underline: Some(true),
+        ..Default::default()
+    };
+    let mut shape = Shape::new(Kind::Device, "撤去予定", rect(2, 3, 14, 4));
+    shape.style = style.clone();
+    e.apply(&[
+        SetCell {
+            at: pt(2, 2),
+            text: "旧機器".into(),
+        },
+        FormatCells {
+            range: rect(2, 2, 1, 1),
+            style,
+        },
+        AddShape { shape },
+    ])
+    .unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let body = part(&mut zip, "xl/drawings/drawing1.xml");
+    let styles = part(&mut zip, "xl/styles.xml");
+    assert!(body.contains("strike=\"sngStrike\"") && body.contains("撤去予定"));
+    assert!(styles.contains("<strike/>") && styles.contains("<u/>"));
+    let svg = String::from_utf8(generate(e.doc(), 0, "svg").unwrap().bytes).unwrap();
+    assert_eq!(svg.matches("underline line-through").count(), 2);
+    assert!(generate(e.doc(), 0, "png").unwrap().bytes.len() > 100);
+}
+
+#[test]
+fn mixed_script_labels_fit_normal_bold_and_rotated_text_frames() {
+    let mut e = Editor::new();
+    let mut ops = Vec::new();
+    for (i, label) in [
+        "ポート 12",
+        "VLAN 100 業務",
+        "10 GbE",
+        "vmnic0",
+        "IOM B",
+        "漢字Ａ1",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut d = Shape::new(Kind::Device, label, rect(1, 1 + 14 * i as i32, 14, 7));
+        d.style.bold = Some(i % 2 == 0);
+        d.ports.push(Port {
+            id: Id::new_v4(),
+            name: label.into(),
+            side: Side::Top,
+            row: 1,
+            ..Default::default()
+        });
+        ops.push(AddShape { shape: d });
+    }
+    e.apply(&ops).unwrap();
+    let scene = render(e.sheet(), e.doc());
+    let mut rotated = 0;
+    for item in &scene.items {
+        for p in &item.parts {
+            let Geometry::Text { text, angle } = &p.geom else {
+                continue;
+            };
+            let area = p.frame.text_area(*angle);
+            if *angle != 0 {
+                rotated += 1;
+            }
+            let lines = text_lines(text, &p.style, area);
+            assert_eq!(lines.len(), 1);
+            assert_eq!(lines[0].1, area.mid().1);
+            assert!(geometry::text_width(text, p.style.size.unwrap_or(14)) <= area.w);
+        }
+    }
+    assert_eq!(rotated, 6);
+    let s = svg(&scene, e.doc()).unwrap();
+    let mut open = s.clone();
+    for clip in roxmltree::Document::parse(&s)
+        .unwrap()
+        .descendants()
+        .filter(|n| n.has_tag_name("clipPath"))
+        .rev()
+    {
+        open.replace_range(
+            clip.first_element_child().unwrap().range(),
+            r#"<rect x="0" y="0" width="4096" height="4096"/>"#,
+        );
+    }
+    assert!(
+        raster(&s, None).unwrap().pixels() == raster(&open, None).unwrap().pixels(),
+        "clipped glyphs"
+    );
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let drawing = part(&mut z, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&drawing).unwrap();
+    for style in xml.descendants().filter(|n| n.tag_name().name() == "rPr") {
+        let fonts: Vec<_> = style
+            .children()
+            .filter_map(|n| n.attribute("typeface"))
+            .collect();
+        assert_eq!(fonts, vec![FONT, FONT]);
+    }
+    // On a single row, keep the full line box when there is only room for a partial margin.
+    let row = Frame::from(rect(1, 1, 12, 1));
+    for vertical in [Vertical::Top, Vertical::Bottom] {
+        let st = Style {
+            vertical: Some(vertical),
+            size: Some(19),
+            ..Default::default()
+        };
+        let (_, centre, _) = text_lines("漢字Ａ1", &st, row).pop().unwrap();
+        let half = 19. * 1.22 / 2.;
+        assert!(
+            centre - half >= row.y - 0.001 && centre + half <= row.bottom() + 0.001,
+            "{vertical:?} {centre}"
+        );
+    }
+}
+
+#[test]
+fn black_and_white_links_keep_their_meaning_as_editable_text() {
+    let mut e = Editor::new();
+    let mut wire = Link::new(Endpoint::free(2, 4), Endpoint::free(36, 4));
+    wire.attrs = [
+        ("medium".into(), "DAC".into()),
+        ("speed".into(), "10GbE".into()),
+    ]
+    .into();
+    wire.style.stroke = Some("#000000".into());
+    wire.style.color = Some("#000000".into());
+    for v in ["10", "20"] {
+        let p = Preset {
+            id: Id::new_v4(),
+            category: Category::Network,
+            name: format!("net-{v}"),
+            attrs: [("vlan".into(), v.to_owned())].into(),
+            style: wire.style.clone(),
+            ..Default::default()
+        };
+        wire.trunk.push(p.id);
+        e.apply(&[AddPreset { preset: p }]).unwrap();
+    }
+    e.apply(&[AddLink { link: wire }]).unwrap();
+    let scene = render(e.sheet(), e.doc());
+    let svg = svg(&scene, e.doc()).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let drawing = part(&mut zip, "xl/drawings/drawing1.xml");
+    let image = resvg::tiny_skia::Pixmap::decode_png(&png(&scene, e.doc()).unwrap()).unwrap();
+    assert!(
+        image
+            .pixels()
+            .iter()
+            .all(|p| p.red() == p.green() && p.green() == p.blue())
+    );
+    // Black text extends well off the single horizontal cable.
+    assert!(
+        image
+            .pixels()
+            .chunks(image.width() as usize)
+            .filter(|row| row.iter().any(|p| p.red() < 80))
+            .count()
+            > 7
+    );
+    for content in [svg.as_str(), &drawing] {
+        for label in ["10 GbE", "DAC", "トランク", "VLAN 10, 20"] {
+            assert!(content.contains(label), "{label}");
+        }
+    }
+    assert_eq!(
+        count(&roxmltree::Document::parse(&drawing).unwrap(), "pic"),
+        0
+    );
+}
+
+#[test]
+fn distant_bundle_exports_as_one_editable_group_with_two_marks() {
+    let mut e = Editor::new();
+    let mut members = vec![];
+    for x in [5, 36] {
+        let link = Link::new(Endpoint::free(x, 3), Endpoint::free(x, 18));
+        members.push(link.id);
+        e.apply(&[AddLink { link }]).unwrap();
+    }
+    let name = "LAG-23";
+    let shape = Shape::automatic_bundle(Kind::Lag, name, members);
+    e.apply(&[AddShape { shape }]).unwrap();
+    let scene = render(e.sheet(), e.doc());
+    let raw = svg(&scene, e.doc()).unwrap();
+    let xml = roxmltree::Document::parse(&raw).unwrap();
+    assert_eq!(
+        xml.descendants()
+            .filter(|n| n.has_tag_name("text") && n.text() == Some(name))
+            .count(),
+        2
+    );
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let raw = part(&mut z, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&raw).unwrap();
+    let labels: Vec<_> = xml
+        .descendants()
+        .filter(|n| n.has_tag_name("t") && n.text() == Some(name))
+        .collect();
+    assert_eq!(labels.len(), 2);
+    let groups: HashSet<_> = labels
+        .iter()
+        .map(|n| {
+            n.ancestors()
+                .find(|a| a.has_tag_name("grpSp"))
+                .unwrap()
+                .id()
+        })
+        .collect();
+    assert_eq!(groups.len(), 1);
+}
+
+#[test]
+fn rough_icon_artwork_does_not_create_spurious_cables_in_excel() {
+    let lib = parts::Library::standard().unwrap();
+    let mut edit = Editor::new();
+    for (i, part) in lib
+        .parts
+        .iter()
+        .filter(|p| !p.is_template() && p.drawing.shapes[0].kind == Kind::Icon)
+        .enumerate()
+    {
+        edit.apply(&[PlacePart {
+            part: Box::new(part.clone()),
+            at: Some(pt(1 + (i % 5) as i32 * 8, 1 + (i / 5) as i32 * 6)),
+            parent: None,
+        }])
+        .unwrap();
+    }
+    let sheet = edit.sheet();
+    assert_eq!(sheet.shapes.len(), 25);
+    assert!(sheet.links.is_empty());
+    let data = xlsx(edit.doc()).unwrap();
+    assert!(data.warnings.is_empty());
+    let mut z = ZipArchive::new(Cursor::new(data.bytes)).unwrap();
+    let raw = part(&mut z, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&raw).unwrap();
+    assert_eq!(count(&xml, "cxnSp"), 0, "the sheet contains no cables");
+    assert_eq!(count(&xml, "pic"), 0, "keep the symbols editable");
+    assert_eq!(count(&xml, "grpSp"), sheet.shapes.len());
+    for (shape, group) in sheet
+        .shapes
+        .iter()
+        .zip(xml.descendants().filter(|n| n.tag_name().name() == "grpSp"))
+    {
+        assert!(
+            group
+                .descendants()
+                .any(|n| n.tag_name().name() == "t" && n.text() == Some(&shape.name))
+        );
+        assert!(
+            group
+                .descendants()
+                .any(|n| n.tag_name().name() == "custGeom"),
+            "{}",
+            shape.name
+        );
+    }
+}
+
+#[test]
+fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
+    let lib = parts::Library::standard().unwrap();
+    let mut symbols = vec![];
+    for part in lib
+        .parts
+        .iter()
+        .filter(|p| !p.is_template() && p.uses.contains(&parts::DiagramUse::Rough))
+    {
+        let icon = &part.drawing.shapes[0];
+        assert_eq!(icon.kind, Kind::Icon);
+        assert_eq!((icon.bounds.w, icon.bounds.h), (6, 5), "{}", part.name());
+        assert_eq!(icon.name, part.name());
+        symbols.push(icon.icon.as_str());
+    }
+    for key in [
+        "router",
+        "firewall",
+        "rack",
+        "patch",
+        "ups",
+        "pdu",
+        "cloud",
+        "switch",
+        "vswitch",
+        "lb",
+        "server",
+        "hypervisor",
+        "pc",
+        "vm",
+        "storage",
+        "shelf",
+        "database",
+        "volume",
+        "lun",
+        "datastore",
+        "share",
+        "users",
+        "onu",
+        "phone",
+        "ap",
+    ] {
+        assert!(symbols.contains(&key), "missing {key}");
+    }
+    let doc = Document::default();
+    for size in [16., 24., 32., 94.] {
+        if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
+            let dir = std::path::Path::new(&dir);
+            std::fs::create_dir_all(dir).unwrap();
+            let step = size + 12.;
+            let mut sheet = Scene {
+                cells: Vec::new(),
+                items: Vec::new(),
+                bounds: frame(
+                    0.,
+                    0.,
+                    step * 5. - 12.,
+                    step * symbols.len().div_ceil(5) as f32 - 12.,
+                ),
+            };
+            for (i, &key) in symbols.iter().enumerate() {
+                let r = frame((i % 5) as f32 * step, (i / 5) as f32 * step, size, size);
+                sheet.cells.extend(symbol(key, r, "#111111"));
+            }
+            std::fs::write(
+                dir.join(format!("symbols-{size}.png")),
+                png(&sheet, &doc).unwrap(),
+            )
+            .unwrap();
+        }
+        let mut seen: Vec<(&str, Vec<bool>)> = vec![];
+        for &key in &symbols {
+            let bounds = frame(0., 0., size, size);
+            let parts = symbol(key, bounds, "#111111");
+            assert!(!parts.is_empty());
+            for p in &parts {
+                assert!(
+                    p.frame.x >= 0.
+                        && p.frame.y >= 0.
+                        && p.frame.right() <= size
+                        && p.frame.bottom() <= size,
+                    "{key} {:?}",
+                    p.frame
+                );
+                assert!(matches!(p.geom, Geometry::Symbol(_)));
+            }
+            // Compare actual silhouettes, without names or colours. Different
+            // paths can otherwise produce identical icons at palette size.
+            let scene = Scene {
+                cells: parts,
+                items: vec![],
+                bounds,
+            };
+            let pixels = raster(&svg(&scene, &doc).unwrap(), None).unwrap();
+            let mask: Vec<_> = pixels.pixels().iter().map(|p| p.red() < 160).collect();
+            let ink = mask.iter().filter(|v| **v).count();
+            assert!(
+                ink as f32 > size * size * 0.12,
+                "illegible {key} at {size}px"
+            );
+            for (other, prior) in &seen {
+                let diff = mask.iter().zip(prior).filter(|(a, b)| a != b).count();
+                assert!(
+                    diff as f32 > size * size * 0.07,
+                    "{key} and {other} at {size}px differ by only {diff} pixels"
+                );
+            }
+            seen.push((key, mask));
+        }
+    }
+}
+
+#[test]
+fn palette_device_and_export_use_the_same_editable_symbols() {
+    let catalog = parts::Bundled::load().unwrap().all;
+    let mut e = Editor::new();
+    for (idx, (alias, icon)) in [
+        ("switch", "switch"),
+        ("bridge", "vswitch"),
+        ("server", "server"),
+        ("hypervisor", "hypervisor"),
+        ("storage", "storage"),
+        ("shelf", "shelf"),
+        ("db", "database"),
+        ("volume", "volume"),
+        ("lun", "lun"),
+        ("datastore", "datastore"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let item = catalog
+            .parts
+            .iter()
+            .find(|p| p.aliases[0] == alias)
+            .unwrap();
+        assert_eq!(item.drawing.shapes[0].icon, icon, "{alias}");
+        assert!(catalog.parts.iter().any(|p|p.drawing.shapes[0].kind==Kind::Icon && p.drawing.shapes[0].icon==icon));
+        e.apply(&[PlacePart {
+            part: Box::new(item.clone()),
+            at: Some(pt(2, 2 + idx as i32 * 16)),
+            parent: None,
+        }])
+        .unwrap();
+    }
+    for p in &catalog.parts {
+        for shape in &p.drawing.shapes {
+            if let Some(parent) = shape.part.and_then(|id| catalog.get(id)) {
+                match parent.aliases[0].as_str() {
+                    "vds" | "vswitch" | "bridge" | "proxy" | "private" | "internal"
+                    | "external" => {
+                        assert_eq!(shape.icon, "vswitch", "{}: {}", p.name(), shape.name)
+                    }
+                    "esxi" | "hyperv" | "hypervisor" => {
+                        assert_eq!(shape.icon, "hypervisor", "{}: {}", p.name(), shape.name)
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let scene = render(e.sheet(), e.doc());
+    for s in e.sheet().shapes.iter().filter(|s| s.parent.is_none()) {
+        let item = scene.items.iter().find(|i| i.id == s.id).unwrap();
+        assert_eq!(
+            item.parts.iter().filter(|v| v.name == s.icon).count(),
+            symbol(&s.icon, frame(0., 0., 32., 32.), "#000000").len()
+        );
+    }
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let raw = part(&mut z, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&raw).unwrap();
+    assert_eq!(count(&xml, "pic"), 0);
+    assert!(count(&xml, "sp") > 50);
+}
+
+#[test]
+fn export_preserves_visible_identifiers() {
+    // Equal line styles must still yield distinguishable, editable labels.
+    let mut editor = Editor::new();
+    for (y, relation, key, value) in [
+        (2, Relation::Physical, "speed", "10GbE"),
+        (5, Relation::Physical, "speed", "25GbE"),
+        (8, Relation::Network, "vlan", "20"),
+        (11, Relation::Network, "vlan", "10"),
+    ] {
+        let mut link = Link::new(Endpoint::free(2, y), Endpoint::free(32, y));
+        link.relation = relation;
+        link.style.stroke = Some("#000000".into());
+        link.style.dashed = Some(false);
+        link.attrs.insert(key.into(), value.into());
+        editor.apply(&[AddLink { link }]).unwrap();
+    }
+    let doc = editor.doc();
+    let scene = render(editor.sheet(), doc);
+    let frames: Vec<_> = scene
+        .items
+        .iter()
+        .flat_map(|i| &i.parts)
+        .filter_map(|p| match &p.geom {
+            Geometry::Text { text, .. } => Some((text.as_str(), p.frame)),
+            _ => None,
+        })
+        .collect();
+    let labels: HashSet<_> = frames.iter().map(|(t, _)| *t).collect();
+    assert_eq!(
+        labels,
+        HashSet::from(["10 GbE", "25 GbE", "VLAN 10", "VLAN 20"])
+    );
+    compare_drawing(
+        &scene,
+        doc,
+        &mut ZipArchive::new(Cursor::new(xlsx(doc).unwrap().bytes)).unwrap(),
+        1,
+    );
+    // Verify that each label actually contributes ink to its own PNG rectangle.
+    let decode = |s: &Scene| resvg::tiny_skia::Pixmap::decode_png(&png(s, doc).unwrap()).unwrap();
+    let image = decode(&scene);
+    let mut hidden = scene.clone();
+    for i in &mut hidden.items {
+        i.parts.retain(|p| !matches!(p.geom, Geometry::Text { .. }));
+    }
+    let background = decode(&hidden);
+    let origin = scene.bounds.grow(24.);
+    for (name, r) in frames {
+        let mut changed = 0;
+        for y in (r.y - origin.y) as u32..(r.bottom() - origin.y) as u32 {
+            for x in (r.x - origin.x) as u32..(r.right() - origin.x) as u32 {
+                changed += usize::from(image.pixel(x, y) != background.pixel(x, y));
+            }
+        }
+        assert!(changed >= 20, "invisible PNG label {name}");
+    }
+}
+
+fn compare_drawing(scene: &Scene, doc: &Document, zip: &mut ZipArchive<Cursor<Vec<u8>>>, n: usize) {
+    let vector = svg(scene, doc).unwrap();
+    let image = roxmltree::Document::parse(&vector).unwrap();
+    let drawing = part(zip, &format!("xl/drawings/drawing{n}.xml"));
+    let sheet = roxmltree::Document::parse(&drawing).unwrap();
+    let mut lines = 0;
+    let mut layers = 0;
+    let mut arrows = 0;
+    let mut labels = Vec::new();
+    for item in &scene.items {
+        let id = format!("obj-{}", item.id);
+        let group = image
+            .descendants()
+            .find(|node| node.attribute("id") == Some(&id))
+            .unwrap();
+        let mut texts = Vec::new();
+        let mut paths = 0;
+        for p in &item.parts {
+            match &p.geom {
+                Geometry::Symbol(_) => {
+                    layers += 1;
+                    paths += 1;
+                }
+                Geometry::Line { .. } => {
+                    let arrow = p.style.markers(false)[1].kind == MarkerKind::Arrow;
+                    lines += 1;
+                    arrows += usize::from(arrow);
+                    paths += 1 + usize::from(arrow);
+                }
+                Geometry::Text { text, angle } => {
+                    labels.extend(text.lines().filter(|v| !v.is_empty()));
+                    texts.extend(
+                        text_lines(text, &p.style, p.frame.text_area(*angle))
+                            .into_iter()
+                            .map(|(_, _, s)| s)
+                            .filter(|s| !s.is_empty()),
+                    );
+                }
+                _ => {}
+            }
+        }
+        let elements = group.descendants().filter(|q| q.is_element());
+        let shown: Vec<_> = elements
+            .clone()
+            .filter(|q| q.has_tag_name("text"))
+            .filter_map(|q| q.text())
+            .collect();
+        assert_eq!(shown, texts, "SVG sheet {n}, {}", item.name);
+        assert_eq!(
+            elements.filter(|q| q.has_tag_name("path")).count(),
+            paths,
+            "SVG sheet {n}, {}",
+            item.name
+        );
+    }
+    let mut printed: Vec<_> = sheet
+        .descendants()
+        .filter(|q| q.tag_name().name() == "t")
+        .filter_map(|q| q.text())
+        .collect();
+    printed.sort_unstable();
+    labels.sort_unstable();
+    assert_eq!(printed, labels, "XLSX sheet {n}");
+    assert_eq!(
+        count(&sheet, "grpSp"),
+        scene
+            .items
+            .iter()
+            .filter(|i| i.group && i.parts.len() > 1)
+            .count()
+    );
+    assert_eq!(count(&sheet, "cxnSp"), lines);
+    assert_eq!(count(&sheet, "custGeom"), layers);
+    assert_eq!(count(&sheet, "tailEnd"), arrows);
+    assert_eq!(count(&sheet, "pic"), 0);
+}
+
+#[test]
+fn logical_endpoints_and_the_legend_stay_editable_in_excel_and_match_the_svg() {
+    let mut e = Editor::new();
+    let a = Shape::new(Kind::Device, "L3 SW-01", rect(2, 2, 12, 4));
+    let b = Shape::new(Kind::Device, "SW-01", rect(2, 9, 12, 4));
+    let mut link = Link::new(a.anchor_at(pt(8, 6)), b.anchor_at(pt(8, 9)));
+    link.relation = Relation::Network;
+    link.attrs = [
+        ("network".into(), "業務系".into()),
+        ("vlan".into(), "100".into()),
+        ("subnet".into(), "198.51.100.0/24".into()),
+        ("start_interface".into(), "Vlan100".into()),
+        ("start_ip".into(), ".254".into()),
+        ("end_ip".into(), ".2".into()),
+    ]
+    .into();
+    e.apply(&[
+        AddShape { shape: a },
+        AddShape { shape: b },
+        AddLink { link },
+    ])
+    .unwrap();
+    let mut shape = Shape::new(Kind::Legend, "凡例", rect(17, 3, 1, 1));
+    shape.entries = e.doc().legend_candidates(e.sheet(), &[]);
+    e.apply(&[AddShape { shape }]).unwrap();
+    let doc = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    let scene = render(&doc.sheets[0], &doc);
+    compare_drawing(&scene, &doc, &mut zip, 1);
+    let drawing = part(&mut zip, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&drawing).unwrap();
+    let labels: Vec<_> = xml
+        .descendants()
+        .filter(|n| n.has_tag_name("t"))
+        .filter_map(|n| n.text())
+        .collect();
+    for text in [
+        "Vlan100  .254",
+        ".2",
+        "業務系",
+        "100",
+        "198.51.100.0/24",
+        "IPセグメント",
+    ] {
+        assert_eq!(
+            labels.iter().filter(|&&v| v == text).count(),
+            1,
+            "{labels:?}"
+        );
+    }
+    assert_eq!(labels.iter().filter(|v| v.contains("業務系")).count(), 1);
+}
+
+#[test]
+fn all_infrastructure_sheets_export_editable_objects_and_labels() {
+    let doc = sample::infrastructure().unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    for (i, s) in doc.sheets.iter().enumerate() {
+        compare_drawing(&render(s, &doc), &doc, &mut zip, i + 1);
+    }
+}
+
+#[test]
+fn every_gallery_shape_has_distinct_editable_excel_geometry_and_vector_output() {
+    let mut e = Editor::new();
+    let mut ids = HashSet::new();
+    assert!(AutoShape::ALL.len() >= 160);
+    let mut commands = vec![];
+    for (i, &auto) in AutoShape::ALL.iter().enumerate() {
+        assert!(ids.insert(auto.office()));
+        assert!(!auto.name().is_empty());
+        let mut s = Shape::new(
+            Kind::AutoShape,
+            "",
+            rect((i % 14) as i32 * 7 + 1, (i / 14) as i32 * 5 + 1, 5, 3),
+        );
+        s.auto_shape = Some(auto);
+        s.style.fill = Some("#E2F4FB".into());
+        commands.push(AddShape { shape: s });
+    }
+    e.apply(&commands).unwrap();
+    let d = e.doc();
+    assert_eq!(storage::decode(&storage::encode(d).unwrap()).unwrap(), *d);
+    let scene = render(e.sheet(), d);
+    let image = svg(&scene, d).unwrap();
+    assert!(!image.contains("NaN") && image.matches("<path").count() >= ids.len());
+    let pixmap = raster(&image, None).unwrap();
+    assert!(pixmap.width() > 1000);
+    let workbook = xlsx(d).unwrap().bytes;
+    if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
+        let path = std::path::Path::new(&dir);
+        std::fs::create_dir_all(path).unwrap();
+        std::fs::write(path.join("gallery.ncad"), storage::encode(d).unwrap()).unwrap();
+        std::fs::write(path.join("gallery.xlsx"), &workbook).unwrap();
+        pixmap.save_png(path.join("gallery.png")).unwrap();
+    }
+    let mut zip = ZipArchive::new(Cursor::new(workbook)).unwrap();
+    let raw = part(&mut zip, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&raw).unwrap();
+    assert_eq!(count(&xml, "pic"), 0);
+    let actual: HashSet<_> = xml
+        .descendants()
+        .filter(|n| n.tag_name().name() == "prstGeom")
+        .filter_map(|n| n.attribute("prst"))
+        .collect();
+    assert_eq!(actual, ids);
+    let mut bad = e.sheet().shapes[0].clone();
+    bad.auto_shape = None;
+    assert!(e.apply(&[UpdateShape { shape: bad }]).is_err());
+}
+
+#[test]
+fn independent_line_ends_follow_the_first_and_last_segment_through_save_undo_and_export() {
+    let mut e = Editor::new();
+    let mut link = Link::new(Endpoint::free(18, 13), Endpoint::free(3, 4));
+    let id = link.id;
+    link.arrow = true;
+    e.apply(&[AddLink { link }]).unwrap();
+    let patch: Style = serde_json::from_value(serde_json::json!({
+        "start_marker": {"kind":"circle", "size":"small"},
+        "end_marker": {"kind":"arrow", "size":"large"}
+    }))
+    .unwrap();
+    e.apply(&[FormatObjects {
+        ids: vec![id],
+        style: patch,
+    }])
+    .unwrap();
+    let doc = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    assert_eq!(&doc, e.doc());
+    let mut z = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    let xml = part(&mut z, "xl/drawings/drawing1.xml");
+    let d = roxmltree::Document::parse(&xml).unwrap();
+    let lines: Vec<_> = d
+        .descendants()
+        .filter(|n| n.has_tag_name("cxnSp"))
+        .collect();
+    assert!(lines.len() >= 2);
+    for (tag, kind, size, wire) in [
+        ("headEnd", "oval", "sm", lines[0]),
+        ("tailEnd", "triangle", "lg", *lines.last().unwrap()),
+    ] {
+        assert_eq!(count(&d, tag), 1, "{xml}");
+        let end = wire.descendants().find(|n| n.has_tag_name(tag)).unwrap();
+        assert_eq!(end.attribute("type"), Some(kind));
+        for dim in ["w", "len"] {
+            assert_eq!(end.attribute(dim), Some(size));
+        }
+    }
+    let drawing = svg(&render(&doc.sheets[0], &doc), &doc).unwrap();
+    let vector = roxmltree::Document::parse(&drawing).unwrap();
+    assert_eq!(count(&vector, "circle"), 1);
+    assert_eq!(count(&vector, "path"), lines.len() + 1);
+    let circle = vector
+        .descendants()
+        .find(|n| n.has_tag_name("circle"))
+        .unwrap();
+    assert_eq!(circle.attribute("cx"), Some("432"));
+    assert_eq!(circle.attribute("cy"), Some("312"));
+    assert!(e.undo());
+    assert!(e.sheet().link(id).unwrap().style == Style::default());
+    assert!(e.redo());
+    assert_eq!(&doc, e.doc());
+}
+
+#[test]
+fn plain_shapes_and_arrow_shapes_can_override_either_end_independently() {
+    let mut e = Editor::new();
+    for (kind, y) in [(Kind::Line, 3), (Kind::Arrow, 6)] {
+        let mut shape = Shape::new(kind, "", rect(0, 0, 1, 1));
+        shape.set_line(pt(8, y), pt(2, y));
+        shape.style = serde_json::from_value(serde_json::json!({
+            "start_marker":{"kind":"arrow"},
+            "end_marker":{"kind":"none"}
+        }))
+        .unwrap();
+        e.apply(&[AddShape { shape }]).unwrap();
+    }
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut z, "xl/drawings/drawing1.xml");
+    let d = roxmltree::Document::parse(&xml).unwrap();
+    assert_eq!(count(&d, "headEnd"), 2);
+    assert_eq!(count(&d, "tailEnd"), 0);
+}
+
+#[test]
+fn circles_touch_device_outlines_without_disappearing_behind_the_device() {
+    let mut edit = Editor::new();
+    let left = Shape::new(Kind::Device, "L", rect(2, 2, 8, 4));
+    let right = Shape::new(Kind::Device, "R", rect(20, 2, 8, 4));
+    let mut wire = Link::new(
+        Endpoint::Anchor {
+            shape: left.id,
+            side: Side::Right,
+            offset: 2,
+        },
+        Endpoint::Anchor {
+            shape: right.id,
+            side: Side::Left,
+            offset: 2,
+        },
+    );
+    let marker = LineMarker {
+        kind: MarkerKind::Circle,
+        size: MarkerSize::Large,
+    };
+    wire.style.start_marker = Some(marker);
+    wire.style.end_marker = Some(marker);
+    let wid = wire.id;
+    edit.apply(&[
+        AddShape { shape: left },
+        AddShape { shape: right },
+        AddLink { link: wire },
+    ])
+    .unwrap();
+    let scene = render(edit.sheet(), edit.doc());
+    let vector = svg(&scene, edit.doc()).unwrap();
+    let d = roxmltree::Document::parse(&vector).unwrap();
+    let circles: Vec<_> = d
+        .descendants()
+        .filter(|n| n.has_tag_name("circle"))
+        .collect();
+    assert_eq!(circles.len(), 2);
+    for (circle, x, side) in [(circles[0], 240., -1.), (circles[1], 480., 1.)] {
+        let attr = |name: &str| circle.attribute(name).unwrap().parse::<f32>().unwrap();
+        assert!((attr("cx") + side * attr("r") - x).abs() < 0.01, "{vector}");
+        assert_eq!(attr("cy"), 96.);
+    }
+    assert_eq!(
+        edit.sheet().link(wid).unwrap().route.points,
+        [pt(10, 4), pt(20, 4)]
+    );
+    let mut z = ZipArchive::new(Cursor::new(xlsx(edit.doc()).unwrap().bytes)).unwrap();
+    let xml = part(&mut z, "xl/drawings/drawing1.xml");
+    let d = roxmltree::Document::parse(&xml).unwrap();
+    assert_eq!(count(&d, "headEnd"), 1);
+    assert_eq!(count(&d, "tailEnd"), 1);
+}
+
+#[test]
+fn ten_allowed_vlans_stay_off_the_overview_and_travel_with_the_excel_wire() {
+    let mut e = Editor::new();
+    let mut l = Link::new(Endpoint::free(6, 3), Endpoint::free(6, 18));
+    l.relation = Relation::Network;
+    l.attrs.insert("vlan".into(), "99".into());
+    let mut ops = vec![];
+    for vlan in [300, 200, 10, 30, 80, 12, 11, 4094, 100, 402] {
+        let p = Preset {
+            id: Id::new_v4(),
+            category: Category::Network,
+            name: format!("VLAN {vlan}"),
+            attrs: [("vlan".into(), vlan.to_string())].into(),
+            ..Default::default()
+        };
+        l.trunk.push(p.id);
+        ops.push(AddPreset { preset: p });
+    }
+    ops.push(AddLink { link: l.clone() });
+    e.apply(&ops).unwrap();
+    let doc = e.doc();
+    let scene = render(e.sheet(), doc);
+    let values = "VLAN 10–12, 30, 80, 100, 200, 300, 402, 4094";
+    let visible = scene.items[0]
+        .parts
+        .iter()
+        .filter_map(|p| match &p.geom {
+            Geometry::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(visible, ["トランク"]);
+    assert_eq!(doc.legend_candidates(e.sheet(), &[]).len(), 10);
+    assert!(link_description(doc, &l).contains(values));
+    let source = svg(&scene, doc).unwrap();
+    let xml = roxmltree::Document::parse(&source).unwrap();
+    assert!(
+        xml.descendants()
+            .any(|n| n.has_tag_name("title") && n.text().unwrap_or("").contains(values))
+    );
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(doc).unwrap().bytes)).unwrap();
+    let drawing = part(&mut zip, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&drawing).unwrap();
+    assert!(xml.descendants().any(|n| n.has_tag_name("cNvPr")
+        && n.attribute("descr").unwrap_or("").contains(values)
+        && n.ancestors().any(|a| a.has_tag_name("cxnSp"))));
+    assert_eq!(
+        xml.descendants()
+            .filter(|n| n.has_tag_name("t"))
+            .filter_map(|n| n.text())
+            .collect::<Vec<_>>(),
+        ["トランク"]
+    );
+}
+
+#[test]
+fn a_trunk_frame_leaves_two_editable_excel_wires_and_their_actual_ports_independent() {
+    let mut e = Editor::new();
+    let mut ends = Vec::new();
+    for (name, y, side) in [("SW-A", 2, Side::Bottom), ("SW-B", 17, Side::Top)] {
+        let shape = Shape::new(Kind::Device, name, rect(3, y, 4, 2));
+        let id = shape.id;
+        e.apply(&[
+            AddShape { shape },
+            AddPorts {
+                shape: id,
+                side,
+                prefix: "p".into(),
+                start: "1".into(),
+                count: 2,
+            },
+        ])
+        .unwrap();
+        let shape = e.sheet().shape(id).unwrap();
+        ends.push(
+            shape
+                .ports
+                .iter()
+                .map(|p| Endpoint::Port {
+                    shape: id,
+                    port: p.id,
+                })
+                .collect::<Vec<_>>(),
+        );
+    }
+    for (i, vlan) in ["100", "200"].into_iter().enumerate() {
+        let mut link = Link::new(ends[0][i].clone(), ends[1][i].clone());
+        link.relation = Relation::Network;
+        link.attrs.insert("vlan".into(), vlan.into());
+        e.apply(&[AddLink { link }]).unwrap();
+    }
+    let original = e.sheet().links.clone();
+    let mut before = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let first = part(&mut before, "xl/drawings/drawing1.xml");
+    let shape = Shape::new(Kind::Trunk, "トランク 1", rect(3, 10, 4, 2));
+    e.apply(&[AddShape { shape }]).unwrap();
+    let source = svg(&render(e.sheet(), e.doc()), e.doc()).unwrap();
+    let xml = roxmltree::Document::parse(&source).unwrap();
+    for name in ["トランク 1", "VLAN 100", "VLAN 200"] {
+        assert!(
+            xml.descendants()
+                .any(|n| n.is_text() && n.text().is_some_and(|t| t.contains(name))),
+            "{name}"
+        );
+    }
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let drawing = part(&mut z, "xl/drawings/drawing1.xml");
+    let x = roxmltree::Document::parse(&drawing).unwrap();
+    assert_eq!(e.sheet().links, original);
+    assert_eq!(
+        count(&x, "cxnSp"),
+        count(&roxmltree::Document::parse(&first).unwrap(), "cxnSp")
+    );
+    assert_eq!(count(&x, "stCxn"), 2);
+    assert_eq!(count(&x, "endCxn"), 2);
+    for label in ["トランク 1", "VLAN 100", "VLAN 200"] {
+        assert_eq!(
+            x.descendants()
+                .filter(|n| n.has_tag_name("t") && n.text() == Some(label))
+                .count(),
+            1,
+            "{label}"
+        );
+    }
+    for tag in ["stCxn", "endCxn"] {
+        let sites = x
+            .descendants()
+            .filter(|n| n.has_tag_name(tag))
+            .map(|n| n.attribute("id").unwrap())
+            .collect::<HashSet<_>>();
+        assert_eq!(sites.len(), 2);
+    }
+    assert!(!drawing.contains("VLAN 100, 200"));
 }

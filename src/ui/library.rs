@@ -1,15 +1,21 @@
+mod gallery;
+pub(super) mod networks;
+mod objects;
+mod wiring;
 use super::*;
-use actions::{ICONS, kind_name};
-use canvas::{Map, paint};
+use actions::kind_name;
+use canvas::paint;
 use eg::{Align2, FontId, Stroke, StrokeKind};
+use properties::forms::text_input;
 use widgets::*;
 
 impl Tool {
-    /// Only stock tools have stable, application-wide keys.
+    /// Keep only the tool type and the stable component UUID in view settings.
     fn library_key(self) -> Option<String> {
         Some(match self {
             Tool::Draw(k) => format!("shape/{k:?}"),
-            Tool::Icon(k) => format!("icon/{k}"),
+            Tool::AutoShape(auto) => format!("preset/{}", auto.office()),
+            Tool::Part(id) => format!("part/{id}"),
             Tool::Link(mode) => format!("link/{mode:?}"),
             Tool::Cable => "breakout".into(),
             _ => return None,
@@ -29,22 +35,14 @@ impl Settings {
 
 fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
     let c = r.center();
-    let edge = Stroke::new(1.35_f32, color);
+    let edge = Stroke::new(1.4_f32, color);
+    let scale = (r.width() / 26.).clamp(0.5, 1.);
     let fill = Color::from_rgb(230, 242, 246);
     match tool {
-        Tool::Icon(key) => {
-            let map = Map::new(r, Vec2::ZERO, 1.);
-            for part in render::symbol(
-                key,
-                render::frame(0., 0., r.width(), r.height()),
-                &hex(color),
-            ) {
-                paint::primitive(p, map, &part, None);
-            }
-        }
+        Tool::AutoShape(auto) => paint::preset(p, r.shrink(0.6), auto, fill, edge, false),
         Tool::Draw(Kind::Device) => glyph(p, Mark::Device, c, 28., color),
         Tool::Draw(Kind::Legend) => glyph(p, Mark::Legend, c, 24., color),
-        Tool::Draw(Kind::Text) => glyph(p, Mark::Text, c, 23., color),
+        Tool::Draw(Kind::Text) => glyph(p, Mark::Text, c, 23. * scale, color),
         Tool::Draw(Kind::Line) => {
             p.line_segment(
                 [
@@ -54,33 +52,36 @@ fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
                 edge,
             );
         }
-        Tool::Draw(Kind::Arrow) => p.arrow(c - vec2(11., -8.), vec2(22., -16.), edge),
-        Tool::Draw(Kind::Region) => {
-            dashed_box(p, eg::Rect::from_center_size(c, vec2(26., 19.)), edge)
+        Tool::Draw(Kind::Arrow) => {
+            p.arrow(c - vec2(11., -8.) * scale, vec2(22., -16.) * scale, edge)
         }
+        Tool::Draw(Kind::Trunk) => {
+            for x in [-5., 5.] {
+                p.line_segment([c + vec2(x, -11.) * scale, c + vec2(x, 11.) * scale], edge);
+            }
+            dashed_box(
+                p,
+                eg::Rect::from_center_size(c, vec2(24., 12.) * scale),
+                edge,
+            );
+        }
+        Tool::Draw(Kind::Region) => dashed_box(
+            p,
+            eg::Rect::from_center_size(c, vec2(26., 19.) * scale),
+            edge,
+        ),
         Tool::Draw(Kind::Ellipse) => {
             p.add(eg::epaint::EllipseShape {
                 center: c,
-                radius: vec2(13., 9.),
+                radius: vec2(13., 9.) * scale,
                 fill,
                 stroke: edge,
             });
         }
-        Tool::Draw(Kind::Segment) => {
-            p.rect(
-                eg::Rect::from_center_size(c, vec2(29., 8.)),
-                1.,
-                ACTIVE,
-                (1.3, ACCENT),
-                StrokeKind::Middle,
-            );
-            for x in [-8., 0., 8.] {
-                p.line_segment([c + vec2(x, 4.), c + vec2(x, 10.)], edge);
-            }
-        }
+        Tool::Draw(Kind::Segment) => glyph(p, Mark::Segment, c, 24., color),
         Tool::Draw(k) => {
             p.rect(
-                eg::Rect::from_center_size(c, vec2(26., 18.)),
+                eg::Rect::from_center_size(c, vec2(26., 18.) * scale),
                 if k == Kind::RoundRect { 5. } else { 0. },
                 fill,
                 edge,
@@ -109,15 +110,28 @@ fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
     }
 }
 fn section(ui: &mut Ui, label: &str, open: bool, content: impl FnOnce(&mut Ui)) {
-    eg::CollapsingHeader::new(emphasis(label))
+    let section = eg::CollapsingHeader::new(emphasis(label))
         .default_open(open)
         .id_salt(label)
         .show_unindented(ui, content);
+    // Reveal the newly opened choices below the fold. Stop following the
+    // header once expansion ends so a user can scroll long lists freely.
+    if !open
+        && (section.header_response.clicked() || !section.fully_open())
+        && let Some(body) = section.body_response
+        && eg::collapsing_header::CollapsingState::load(ui.ctx(), section.header_response.id)
+            .is_some_and(|s| s.is_open())
+    {
+        ui.scroll_to_rect(
+            section.header_response.rect.union(body.rect),
+            Some(eg::Align::TOP),
+        );
+    }
 }
-fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Response {
+pub(super) fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Response {
     let w = ui.available_width();
-    eg::Frame::new()
-        .fill(PAPER)
+    let frame = eg::Frame::new()
+        .fill(Color::WHITE)
         .stroke((1., LINE))
         .corner_radius(6.)
         .inner_margin(eg::Margin::symmetric(7, 4))
@@ -126,347 +140,1028 @@ fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Respons
                 ui.set_width(w - 16.);
                 let (area, _) = ui.allocate_exact_size(Vec2::splat(16.), eg::Sense::hover());
                 glyph(ui.painter(), Mark::Search, area.center(), 15., MUTED);
-                let text = ui.add(
-                    eg::TextEdit::singleline(query)
-                        .desired_width((w - 63.).max(50.))
-                        .frame(false)
-                        .hint_text(placeholder),
-                );
-                if !query.is_empty() && ui.add(eg::Button::new("×").frame(false).small()).clicked()
+                // TextEdit changes the query mid-frame. Use the same layout on both
+                // sides of the edit so the first keystroke cannot widen the panel.
+                let show_clear = !query.is_empty();
+                let available = ui.available_width()
+                    - if show_clear {
+                        20. + ui.spacing().item_spacing.x
+                    } else {
+                        0.
+                    };
+                let hint = match placeholder {
+                    "図形・機器・配線を検索" if available < 108. => "検索",
+                    "図形・機器・配線を検索" if available < 134. => "図形・機器・配線",
+                    "定義名・値で検索" if available < 110. => "定義を検索",
+                    _ => placeholder,
+                };
+                let id = ui.make_persistent_id(("search", placeholder));
+                let margin = eg::Margin::symmetric(1, 2);
+                let mut text = text_input(ui, id, |ui| {
+                    ui.add(
+                        eg::TextEdit::singleline(query)
+                            .id(id)
+                            .desired_width((available - margin.sum().x).floor().max(50.))
+                            .margin(margin)
+                            .frame(false)
+                            .hint_text(hint),
+                    )
+                })
+                .on_hover_text(placeholder);
+                if show_clear
+                    && ui
+                        .add_sized([20., 20.], eg::Button::new("×").frame(false).small())
+                        .on_hover_text("検索をクリア")
+                        .clicked()
                 {
                     query.clear();
+                    text.mark_changed();
+                    text.request_focus();
                 }
                 text
             })
             .inner
-        })
-        .inner
-}
-impl App {
-    pub fn library(&mut self, ui: &mut Ui) {
-        ui.set_min_width(ui.available_width());
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.;
-            let w = (ui.available_width() - 5.) / 3.;
-            for (tab, label) in [
-                (Panel::Parts, "部品"),
-                (Panel::Styles, "書式"),
-                (Panel::Objects, "一覧"),
-            ] {
-                if toggle(ui, label, tab == self.lib.panel, w) {
-                    self.lib.panel = tab;
-                }
-            }
         });
-        if self.lib.panel == Panel::Objects {
-            self.object_list(ui);
-            return;
-        }
-        let is_style = self.lib.panel == Panel::Styles;
-        let search = search_box(
-            ui,
-            &mut self.lib.query,
-            if is_style {
-                "定義を検索"
+    if frame.inner.has_focus() {
+        ui.painter()
+            .rect_stroke(frame.response.rect, 6., (1.5, ACCENT), StrokeKind::Inside);
+    }
+    frame.inner
+}
+fn is_standard_name(name: &str) -> bool {
+    static NAMES: std::sync::LazyLock<std::collections::HashSet<String>> =
+        std::sync::LazyLock::new(|| {
+            netcad::palette::defaults()
+                .into_iter()
+                .map(|p| p.name)
+                .collect()
+        });
+    NAMES.contains(name)
+}
+
+fn preset_match(doc: &Document, p: &Preset, q: &str) -> bool {
+    if q.is_empty() {
+        return true;
+    }
+    let attrs = p.attrs.values().cloned().collect::<Vec<_>>().join(" ");
+    let text = format!(
+        "{} {} {attrs} {}",
+        doc.preset_title(p),
+        category_name(p.category),
+        preset_detail(p).replace(' ', "")
+    )
+    .to_lowercase();
+    q.to_lowercase()
+        .split_whitespace()
+        .all(|term| text.contains(term))
+}
+pub(super) fn category_name(cat: Category) -> &'static str {
+    match cat {
+        Category::Physical => "リンク速度・媒体",
+        Category::Network => "VLAN・セグメント",
+        Category::Format => "共通書式",
+    }
+}
+
+pub(super) fn preset_detail(preset: &Preset) -> String {
+    let attr = |key| preset.attrs.get(key).map_or("", String::as_str);
+    match preset.category {
+        Category::Network => preset.vlan_detail(),
+        Category::Physical => {
+            let speed = attr("speed");
+            let medium = attr("medium");
+            // "10G DAC" already names both values. "Storage DAC" still needs its speed.
+            let named_speed = preset
+                .name
+                .split_whitespace()
+                .any(|word| word == speed || Some(word) == speed.strip_suffix("bE"));
+            let speed = if named_speed { "" } else { speed };
+            let medium = if preset.name.contains(medium) {
+                ""
             } else {
-                "部品を検索"
-            },
-        );
-        if !is_style {
-            if search.changed() {
-                self.lib.parts = Parts::All;
-            }
+                medium
+            };
+            format!("{speed} {medium}").trim().to_owned()
+        }
+        _ => String::new(),
+    }
+}
+
+fn network_preset_name(preset: Option<&Preset>, attrs: &mut Attributes) -> String {
+    // An individual wire name is not the reusable system name.
+    attrs
+        .remove("network")
+        .or_else(|| preset?.network_name().map(str::to_owned))
+        .filter(|name| !name.trim().is_empty())
+        .or_else(|| {
+            attrs
+                .get("vlan")
+                .filter(|v| !v.trim().is_empty())
+                .map(|v| format!("VLAN {v}"))
+        })
+        .unwrap_or_default()
+}
+
+fn preset_labels(doc: &Document, p: &Preset) -> (String, String) {
+    let (name, detail) = doc.preset_title_parts(p);
+    if detail.is_empty() {
+        (name, preset_detail(p))
+    } else {
+        (name, detail)
+    }
+}
+
+pub(super) fn preset_caption(doc: &Document, p: &Preset) -> String {
+    let (name, detail) = preset_labels(doc, p);
+    if detail.is_empty() {
+        name
+    } else {
+        format!("{name}  {detail}")
+    }
+}
+
+fn palette_open(ui: &Ui, id: eg::Id) -> bool {
+    ui.data(|d| d.get_temp::<bool>(id).unwrap_or(true))
+}
+
+fn palette_header(ui: &mut Ui, label: &str) -> bool {
+    palette_toggle(ui, label, ui.id().with(("expanded", label)))
+}
+fn palette_toggle(ui: &mut Ui, label: &str, id: eg::Id) -> bool {
+    let mut open = palette_open(ui, id);
+    let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 29.), eg::Sense::click());
+    if res.clicked() {
+        open ^= true;
+        ui.data_mut(|d| d.insert_temp(id, open));
+    }
+    let p = ui.painter();
+    if res.hovered() {
+        p.rect_filled(r, 4., HOVER);
+    }
+    focus_ring(p, &res);
+    let c = r.left_center() + vec2(9., 0.);
+    let v = if open { vec2(4., 0.) } else { vec2(0., -4.) };
+    p.add(eg::Shape::line(
+        vec![
+            c - v - v.rot90() * 0.5,
+            c + v.rot90() * 0.5,
+            c + v - v.rot90() * 0.5,
+        ],
+        Stroke::new(1.6_f32, MUTED),
+    ));
+    p.text(
+        r.left_center() + vec2(21., 0.),
+        Align2::LEFT_CENTER,
+        label,
+        bold(13.),
+        INK,
+    );
+    res.on_hover_cursor(eg::CursorIcon::PointingHand);
+    open
+}
+
+const COMMON: [Kind; 7] = [
+    Kind::Rectangle,
+    Kind::RoundRect,
+    Kind::Ellipse,
+    Kind::Line,
+    Kind::Arrow,
+    Kind::Text,
+    Kind::Region,
+];
+const SPECIAL: [(Tool, &str); 7] = [
+    (Tool::Draw(Kind::Trunk), "トランク枠"),
+    (Tool::Draw(Kind::Device), "機器"),
+    (Tool::Draw(Kind::Segment), "LANを描く"),
+    (Tool::Link(PathMode::Orthogonal), "線を引く"),
+    (Tool::Link(PathMode::Straight), "直線接続"),
+    (Tool::Cable, "分岐"),
+    (Tool::Draw(Kind::Legend), "凡例"),
+];
+
+impl App {
+    pub(super) fn change_parts(&mut self, parts: Parts) {
+        self.lib.parts = parts;
+        self.lib.query.clear();
+        self.lib.panel = Panel::Parts;
+    }
+    fn selected_category(&self) -> Option<Category> {
+        let id = self.single()?;
+        let sheet = self.sheet();
+        if let Ok(l) = sheet.link(id) {
+            return match l.relation {
+                Relation::Physical => Some(Category::Physical),
+                Relation::Network if !l.is_trunk() => Some(Category::Network),
+                Relation::Network => None,
+                Relation::Storage => None,
+            };
+        }
+        sheet
+            .shape(id)
+            .is_ok_and(|s| s.kind == Kind::Segment)
+            .then_some(Category::Network)
+    }
+    pub(super) fn manage_presets(&mut self) {
+        self.use_tool(Tool::Select);
+        self.change_parts(Parts::All);
+        self.lib.category =
+            self.selected_category()
+                .unwrap_or(if self.prefs.mode == Mode::Physical {
+                    Category::Physical
+                } else {
+                    Category::Network
+                });
+        self.lib.panel = Panel::Definitions;
+        self.lib.definitions.clear();
+    }
+    pub fn library(&mut self, ui: &mut Ui) {
+        // Reserve a constant gutter: animated scroll bars must not move
+        // the sheet by a fraction of a pixel while editing a label.
+        ui.set_width(ui.available_width().floor() - 1.);
+        ui.spacing_mut().scroll.floating_allocated_width = 0.;
+        let panel = self.lib.panel;
+        if panel != Panel::Parts {
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 3.;
-                for (kind, name) in [
-                    (Parts::All, "すべて"),
-                    (Parts::Recent, "最近"),
-                    (Parts::Favorites, "お気に入り"),
-                ] {
-                    if ui
-                        .selectable_label(
-                            self.lib.parts == kind,
-                            eg::RichText::new(name).size(11.5),
-                        )
-                        .clicked()
-                    {
-                        self.lib.parts = kind;
-                        self.lib.query.clear();
+                ui.label(emphasis(if panel == Panel::Objects {
+                    "コンポーネント一覧"
+                } else {
+                    "定義の管理"
+                }));
+                ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+                    if ui.button("×").on_hover_text("作図に戻る  Esc").clicked() {
+                        self.close_left_view(ui.ctx());
                     }
+                });
+            });
+            if panel == Panel::Objects {
+                self.object_list(ui);
+                return;
+            }
+        }
+        let search = if panel == Panel::Definitions {
+            search_box(ui, &mut self.lib.definitions, "定義名・値で検索")
+        } else {
+            let w = ui.available_width();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
+                let response = ui
+                    .allocate_ui_with_layout(
+                        vec2(w - 34., 34.),
+                        eg::Layout::top_down(eg::Align::Min),
+                        |ui| search_box(ui, &mut self.lib.query, "図形・機器・配線を検索"),
+                    )
+                    .inner;
+                ui.menu_button(eg::RichText::new("★").color(ACCENT), |ui| {
+                    for (kind, label) in [(Parts::Favorites, "お気に入り"), (Parts::Recent, "最近")]
+                    {
+                        if menu(ui, label, "") {
+                            self.change_parts(kind);
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("お気に入り・最近使った部品");
+                response
+            })
+            .inner
+        };
+        if self.focus_next && self.focus == Focus::Left {
+            search.request_focus();
+            self.focus_next = false;
+        }
+        if search.has_focus() {
+            self.focus = Focus::Left;
+        }
+        if search.changed() && panel == Panel::Parts {
+            self.lib.parts = Parts::All;
+        }
+        let normal = panel == Panel::Parts && self.lib.query.trim().is_empty();
+        if normal && self.lib.parts != Parts::All {
+            let title = match self.lib.parts {
+                Parts::All | Parts::Templates | Parts::Product(_) => "",
+                Parts::Recent => "最近",
+                Parts::Favorites => "お気に入り",
+                Parts::Mine => "マイ部品",
+            };
+            ui.horizontal(|ui| {
+                if ui.link("戻る").on_hover_text("作図に戻る  Esc").clicked() {
+                    self.close_left_view(ui.ctx());
+                }
+                if !title.is_empty() {
+                    ui.label(emphasis(title));
+                } else {
+                    ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
+                        if ui
+                            .link("作例を見る")
+                            .on_hover_text("選んだ作例を別のウィンドウで開く")
+                            .clicked()
+                        {
+                            if properties::forms::composing(ui.ctx())
+                                || self.view.inline.as_ref().is_some_and(|e| e.composing)
+                            {
+                                self.warn("日本語の変換を確定または取り消してください");
+                            } else {
+                                self.show_examples();
+                            }
+                        }
+                    });
                 }
             });
+            if matches!(self.lib.parts, Parts::Templates | Parts::Product(_)) {
+                self.template_tabs(ui);
+            }
+        } else if normal {
+            ui.push_id(("parts", self.prefs.mode as u8), |ui| self.palettes(ui));
+            return;
         }
-        ui.add_space(2.);
+        if panel == Panel::Definitions {
+            self.definition_header(ui);
+        }
         eg::ScrollArea::vertical()
+            .scroll_source(eg::scroll_area::ScrollSource {
+                drag: false,
+                ..Default::default()
+            })
             .id_salt((
                 "library",
-                self.lib.panel as u8,
+                panel as u8,
                 self.prefs.mode as u8,
-                self.lib.parts as u8,
-                !self.lib.query.is_empty(),
+                self.lib.parts,
+                normal,
+                (panel == Panel::Definitions).then_some(self.lib.category),
             ))
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                if is_style {
-                    self.presets(ui)
+                ui.spacing_mut().item_spacing.y = 2.;
+                if panel == Panel::Definitions {
+                    self.presets(ui);
                 } else {
-                    self.parts(ui)
+                    // Collapsing headers are persisted independently of the scroll offset.
+                    // Returning to a view restores only that diagram's expanded sections.
+                    ui.push_id(("parts", self.prefs.mode as u8), |ui| self.parts(ui));
                 }
             });
     }
-    fn tiles(&mut self, ui: &mut Ui, label: &str, tools: &[(Tool, &str)]) {
-        let query = self.lib.query.to_lowercase();
-        let matches: Vec<_> = tools
-            .iter()
-            .copied()
-            .filter(|(tool, name)| {
-                name.to_lowercase().contains(&query)
-                    || label.to_lowercase().contains(&query)
-                    || matches!(tool,Tool::Icon(k) if k.contains(&query))
-            })
-            .collect();
-        if matches.is_empty() {
-            return;
+
+    fn template_tabs(&mut self, ui: &mut Ui) {
+        let mut tabs = vec![(Parts::Templates, "汎用", "汎用の構成テンプレート")];
+        for pack in &self.catalog.products {
+            let label = pack
+                .name
+                .split_once(' ')
+                .map_or(pack.name, |(_, label)| label);
+            tabs.push((Parts::Product(pack.name), label, pack.name));
         }
-        section(ui, label, true, |ui| {
-            let n = if ui.available_width() >= 252. { 4 } else { 3 };
-            let w = (ui.available_width() - 4. * (n - 1) as f32) / n as f32;
-            ui.spacing_mut().item_spacing = vec2(4., 4.);
-            for row in matches.chunks(n) {
-                ui.horizontal(|ui| {
-                    for &(tool, name) in row {
-                        let (area, response) =
-                            ui.allocate_exact_size(vec2(w, 58.), eg::Sense::click_and_drag());
-                        let active = self.tool == tool;
-                        let p = ui.painter();
-                        let bg = if active {
-                            ACTIVE
-                        } else if response.hovered() {
-                            Color::from_rgb(237, 244, 248)
-                        } else {
-                            Color::WHITE
-                        };
-                        p.rect(
-                            area,
-                            6.,
-                            bg,
-                            if active {
-                                Stroke::new(1.0_f32, ACCENT)
-                            } else {
-                                Stroke::NONE
-                            },
-                            StrokeKind::Inside,
-                        );
-                        swatch(
-                            p,
-                            tool,
-                            eg::Rect::from_center_size(
-                                area.center_top() + vec2(0., 19.),
-                                Vec2::splat(31.),
-                            ),
-                            if active {
-                                ACCENT
-                            } else {
-                                Color::from_rgb(45, 82, 110)
-                            },
-                        );
-                        let short = match name {
-                            "ストレージ" => "ストレージ",
-                            "チーミング" => "Team",
-                            "仮想マシン" => "仮想機器",
-                            _ => name,
-                        };
-                        let size = (w / (short.chars().count() as f32 + 0.25)).clamp(10., 11.7);
-                        p.text(
-                            area.center_bottom() - vec2(0., 13.),
-                            Align2::CENTER_CENTER,
-                            short,
-                            FontId::proportional(size),
-                            if active { ACCENT } else { INK },
-                        );
-                        if let Some(key) = tool.library_key() {
-                            let saved = self.prefs.favorites.contains(&key);
-                            if saved {
-                                p.circle_filled(area.right_top() + vec2(-7., 7.), 2.7, AMBER);
-                            }
-                            response.context_menu(|ui| {
-                                if menu(
-                                    ui,
-                                    if saved {
-                                        "お気に入りから外す"
-                                    } else {
-                                        "お気に入りに追加"
-                                    },
-                                    "",
-                                ) {
-                                    if saved {
-                                        self.prefs.favorites.retain(|k| *k != key);
-                                    } else {
-                                        self.prefs.favorites.push(key);
-                                    }
-                                }
-                            });
-                        }
-                        if response.clicked() {
-                            if tool == Tool::Draw(Kind::Legend) {
-                                self.legend_dialog(None, false);
-                            } else if tool == Tool::Cable {
-                                self.modal(Dialog::Cable(self.lib.cable.clone()));
-                            } else {
-                                self.use_tool(tool);
-                            }
-                        }
-                        if response.drag_started_by(eg::PointerButton::Primary)
-                            && !matches!(tool, Tool::Draw(Kind::Legend))
-                        {
-                            self.use_tool(tool);
-                            self.view.drop = Some(tool);
-                        }
-                        response.on_hover_text(format!(
-                            "{name}  クリックして配置\n右クリックでお気に入りを変更"
-                        ));
+        let w = (ui.available_width() - 4.) / 2.;
+        ui.spacing_mut().item_spacing.y = 4.;
+        for row in tabs.chunks(2) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
+                for &(part, label, hint) in row {
+                    let selected = self.lib.parts == part;
+                    let r = ui
+                        .add_sized(
+                            [w, 30.],
+                            eg::Button::new(
+                                eg::RichText::new(label).size(13.).color(if selected {
+                                    ACCENT
+                                } else {
+                                    INK
+                                }),
+                            )
+                            .selected(selected)
+                            .truncate(),
+                        )
+                        .on_hover_text(hint);
+                    if r.clicked() && !selected {
+                        self.change_parts(part);
                     }
-                });
-            }
-        });
-    }
-    fn parts(&mut self, ui: &mut Ui) {
-        if self.prefs.mode == Mode::Table
-            && self.lib.query.is_empty()
-            && self.lib.parts == Parts::All
-        {
-            section(ui, "表の編集", true, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("結合 / 解除").clicked() {
-                        self.merge();
-                    }
-                    ui.menu_button("罫線", |ui| self.border_menu(ui));
-                    if ui.button("下へ展開").clicked() {
-                        self.repeat(Repeatable::Repeat(Axis::Row, 1, 0, false));
-                    }
-                    if ui.button("右へ展開").clicked() {
-                        self.repeat(Repeatable::Repeat(Axis::Column, 1, 0, false));
-                    }
-                    if ui.button("行を挿入").clicked() {
-                        self.space(Axis::Row, 1);
-                    }
-                    if ui.button("列を挿入").clicked() {
-                        self.space(Axis::Column, 1);
-                    }
-                });
+                }
             });
         }
-        let network = matches!(self.prefs.mode, Mode::Logical | Mode::Physical);
-        let special = [
-            (Tool::Draw(Kind::Device), "機器"),
-            (Tool::Draw(Kind::Segment), "セグメント"),
-            (Tool::Link(PathMode::Orthogonal), "接続"),
-            (Tool::Link(PathMode::Straight), "直線接続"),
-            (Tool::Cable, "分岐"),
-            (Tool::Draw(Kind::Legend), "凡例"),
-        ];
-        let common = [
-            Kind::Rectangle,
-            Kind::RoundRect,
-            Kind::Ellipse,
-            Kind::Line,
-            Kind::Arrow,
-            Kind::Text,
-            Kind::Region,
-        ]
-        .map(|k| (Tool::Draw(k), kind_name(k)));
-        let icons: Vec<_> = ICONS.iter().map(|&(k, n)| (Tool::Icon(k), n)).collect();
-        if self.lib.parts != Parts::All {
-            let (keys, title, empty) = if self.lib.parts == Parts::Favorites {
-                (
-                    &self.prefs.favorites,
-                    "お気に入り",
-                    "部品を右クリックしてお気に入りに追加できます。",
-                )
-            } else {
-                (
-                    &self.prefs.recent,
-                    "最近使った部品",
-                    "配置した部品がここに表示されます。",
-                )
-            };
-            let catalog = special.iter().chain(&common).chain(&icons);
-            let items: Vec<_> = keys
-                .iter()
-                .filter_map(|key| {
-                    catalog
-                        .clone()
-                        .find(|(tool, _)| tool.library_key().as_ref() == Some(key))
-                        .copied()
+    }
+
+    fn palettes(&mut self, ui: &mut Ui) {
+        let mode = self.prefs.mode;
+        ui.spacing_mut().item_spacing.y = 2.;
+        let equipment = match mode {
+            Mode::Rough => "アイコンを置く",
+            _ => "機器を置く",
+        };
+        let wiring = if mode == Mode::Logical {
+            "論理配線"
+        } else {
+            "配線を引く"
+        };
+        let is_wired = matches!(mode, Mode::Physical | Mode::Logical);
+        ui.add_space(3.);
+        self.basic_shapes(ui);
+        if mode == Mode::Table {
+            eg::ScrollArea::vertical()
+                .id_salt("home-tools")
+                .scroll_source(eg::scroll_area::ScrollSource {
+                    drag: false,
+                    ..Default::default()
                 })
-                .collect();
-            if items.is_empty() {
-                ui.label(subtle(empty));
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    for (label, favorites) in [("お気に入り", true), ("最近使ったもの", false)]
+                    {
+                        ui.separator();
+                        if palette_header(ui, label) {
+                            ui.push_id(label, |ui| self.saved_tools(ui, favorites));
+                        }
+                    }
+                });
+            return;
+        }
+        if is_wired {
+            ui.separator();
+            let key = if mode == Mode::Logical {
+                eg::Id::new("logical-palette-open")
             } else {
-                self.tiles(ui, title, &items);
+                ui.id().with(("expanded", wiring))
+            };
+            let open = if mode == Mode::Logical {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 3.;
+                    let width = ui.available_width() - 77.;
+                    let open = ui
+                        .allocate_ui_with_layout(
+                            vec2(width, 29.),
+                            eg::Layout::top_down(eg::Align::Min),
+                            |ui| palette_toggle(ui, wiring, key),
+                        )
+                        .inner;
+                    if ui
+                        .add_sized(
+                            [74., 29.],
+                            eg::Link::new(eg::RichText::new("NWを定義").size(12.5)),
+                        )
+                        .on_hover_text("この文書で使うネットワークを登録")
+                        .clicked()
+                        && !properties::forms::composing(ui.ctx())
+                    {
+                        self.new_preset(false);
+                    }
+                    open
+                })
+                .inner
+            } else {
+                palette_toggle(ui, wiring, key)
+            };
+            if open {
+                if mode == Mode::Physical
+                    && ui
+                        .link("ブレークアウト配線…")
+                        .on_hover_text("1 本の高速回線を複数の端点へ分岐")
+                        .clicked()
+                {
+                    self.modal(Dialog::Cable(self.lib.cable.clone()));
+                }
+                let cat = if mode == Mode::Logical {
+                    Category::Network
+                } else {
+                    Category::Physical
+                };
+                if cat == Category::Network {
+                    self.network_tools(ui);
+                }
+                // Keep the quick choices under the pointer when a tool starts.
+                self.wiring_choices(ui, cat, equipment, wiring);
+                if cat == Category::Network
+                    && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment))
+                {
+                    self.network_controls(ui);
+                }
+            }
+        }
+        ui.separator();
+        self.equipment(ui, equipment);
+    }
+
+    fn wiring_choices(&mut self, ui: &mut Ui, cat: Category, equipment: &str, wiring: &str) {
+        let reserve = if cat == Category::Network {
+            if ui.ctx().content_rect().height() < 690. {
+                93.
+            } else {
+                122.
+            }
+        } else {
+            0.
+        };
+        let room = ui.available_height() - 43. - reserve;
+        let height = if palette_open(ui, ui.id().with(("expanded", equipment))) {
+            (room * 0.34).min(if cat == Category::Physical {
+                150.
+            } else {
+                180.
+            })
+        } else {
+            room
+        };
+        // Keep two complete rows visible, including the subnet under
+        // each VLAN. Do not inherit a partial scroll from another sheet.
+        let min_rows = if cat == Category::Network { 3. } else { 2. };
+        eg::ScrollArea::vertical()
+            .scroll_source(eg::scroll_area::ScrollSource {
+                drag: false,
+                ..Default::default()
+            })
+            .id_salt(("wiring", wiring, self.sheet().id))
+            .auto_shrink([false, true])
+            .max_height(((height + 2.) / 30.).round().max(min_rows) * 30. - 2.)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - 6.);
+                self.preset_choices(ui, cat, "", false);
+            });
+    }
+
+    fn tiles(&mut self, ui: &mut Ui, label: &str, tools: &[(Tool, &str)]) {
+        if tools.is_empty() {
+            return;
+        }
+        section(ui, label, true, |ui| self.tool_grid(ui, tools));
+    }
+    fn tool_grid(&mut self, ui: &mut Ui, tools: &[(Tool, &str)]) {
+        let n = if ui.available_width() >= 252. { 4 } else { 3 };
+        let w = (ui.available_width() - 4. * (n - 1) as f32) / n as f32;
+        ui.spacing_mut().item_spacing = vec2(4., 4.);
+        for row in tools.chunks(n) {
+            ui.horizontal(|ui| {
+                for &(tool, name) in row {
+                    let (area, response) =
+                        ui.allocate_exact_size(vec2(w, 58.), eg::Sense::click_and_drag());
+                    let active = self.tool == tool;
+                    let p = ui.painter();
+                    let bg = if active {
+                        ACTIVE
+                    } else if response.hovered() {
+                        Color::from_rgb(237, 244, 248)
+                    } else {
+                        Color::WHITE
+                    };
+                    p.rect(
+                        area,
+                        6.,
+                        bg,
+                        if active {
+                            Stroke::new(1.0_f32, ACCENT)
+                        } else {
+                            Stroke::NONE
+                        },
+                        StrokeKind::Inside,
+                    );
+                    swatch(
+                        p,
+                        tool,
+                        eg::Rect::from_center_size(
+                            area.center_top() + vec2(0., 19.),
+                            Vec2::splat(31.),
+                        ),
+                        if active {
+                            ACCENT
+                        } else {
+                            Color::from_rgb(45, 82, 110)
+                        },
+                    );
+                    let short = match name {
+                        "ストレージ" => "ストレージ",
+                        "チーミング" => "Team",
+                        "仮想マシン" => "仮想機器",
+                        _ => name,
+                    };
+                    let size = (w / (short.chars().count() as f32 + 0.25)).clamp(10., 11.7);
+                    let color = if active { ACCENT } else { INK };
+                    let mut job = eg::text::LayoutJob::simple_singleline(
+                        short.into(),
+                        FontId::proportional(size),
+                        color,
+                    );
+                    job.wrap.max_width = (w - 4.).max(1.);
+                    job.wrap.max_rows = 1;
+                    let text = p.layout_job(job);
+                    p.galley(
+                        area.center_bottom() - vec2(0., 13.) - text.size() * 0.5,
+                        text,
+                        color,
+                    );
+                    self.favorite_tool(p, &response, area, tool);
+                    if response.clicked() {
+                        if tool == Tool::Draw(Kind::Legend) {
+                            self.legend_dialog(None, false);
+                        } else if tool == Tool::Cable {
+                            self.modal(Dialog::Cable(self.lib.cable.clone()));
+                        } else {
+                            self.select_drawing_tool(tool);
+                        }
+                    }
+                    if self.view.primary.drag_started(&response)
+                        && !matches!(tool, Tool::Draw(Kind::Legend))
+                    {
+                        self.select_drawing_tool(tool);
+                        self.view.drop = Some(tool);
+                    }
+                    response.on_hover_text(format!(
+                        "{name}  クリックして配置\n右クリックでお気に入りを変更"
+                    ));
+                }
+            });
+        }
+    }
+    fn saved_tools(&mut self, ui: &mut Ui, favorites: bool) {
+        let common = COMMON.map(|k| (Tool::Draw(k), kind_name(k)));
+        let special = SPECIAL;
+        let all = self.catalog.all.clone();
+        let keys = if favorites {
+            &self.prefs.favorites
+        } else {
+            &self.prefs.recent
+        };
+        let items: Vec<_> = keys
+            .iter()
+            .filter_map(|key| {
+                if let Some(id) = key.strip_prefix("preset/") {
+                    return AutoShape::ALL
+                        .iter()
+                        .copied()
+                        .find(|auto| auto.office() == id)
+                        .map(|auto| (Tool::AutoShape(auto), auto.name()));
+                }
+                special
+                    .iter()
+                    .chain(&common)
+                    .find(|(t, _)| t.library_key().as_ref() == Some(key))
+                    .copied()
+            })
+            .collect();
+        let parts: Vec<_> = keys
+            .iter()
+            .filter_map(|key| {
+                key.strip_prefix("part/")
+                    .and_then(|s| Id::parse_str(s).ok())
+            })
+            .filter_map(|id| all.get(id))
+            .collect();
+        if items.is_empty() && parts.is_empty() {
+            ui.label(subtle(if favorites {
+                "部品は★、図形は右クリックで登録"
+            } else {
+                "配置した図形と機器を表示"
+            }));
+        }
+        for p in parts {
+            self.part_row(ui, p);
+        }
+        self.tool_grid(ui, &items);
+    }
+
+    fn parts(&mut self, ui: &mut Ui) {
+        let mode = self.prefs.mode;
+        let common = COMMON.map(|k| (Tool::Draw(k), kind_name(k)));
+        let special = SPECIAL;
+        let all = self.catalog.all.clone();
+        let query = self.lib.query.trim().to_owned();
+        if !query.is_empty() {
+            let mut hits = self.catalog.search(&all, &query);
+            let mut count = 0;
+            for cat in [Category::Network, Category::Physical] {
+                count += self.preset_choices(ui, cat, &query, true);
+            }
+            let needle = query.to_lowercase();
+            hits.sort_by_key(|(p, _)| {
+                let name = p.name().to_lowercase();
+                // “ToR” in a template title should outrank “storage” in a tag.
+                let tier = if name.starts_with(&needle) {
+                    0
+                } else if name.contains(&needle)
+                    || p.aliases.iter().any(|a| a.eq_ignore_ascii_case(&needle))
+                {
+                    1
+                } else {
+                    2
+                };
+                (
+                    tier,
+                    tier != 0 && !p.uses.iter().any(|&u| Mode::from(u) == mode),
+                )
+            });
+            let mut last = None;
+            for (part, pack) in hits {
+                let category = pack.unwrap_or(&part.category);
+                if last != Some(category) {
+                    last = Some(category);
+                    ui.add_space(4.);
+                    ui.label(emphasis(category));
+                }
+                self.part_row(ui, part);
+                count += 1;
+            }
+            let tools: Vec<_> = special
+                .iter()
+                .chain(&common)
+                .filter(|(t, n)| {
+                    n.to_lowercase().contains(&needle)
+                        || *t == Tool::Draw(Kind::Segment) && "セグメント".contains(&needle)
+                        || *t == Tool::Draw(Kind::Trunk) && "trunk".contains(&needle)
+                })
+                .copied()
+                .chain(
+                    AutoShape::ALL
+                        .iter()
+                        .copied()
+                        .filter(|auto| {
+                            auto.name().to_lowercase().contains(&needle)
+                                || auto.group().contains(&needle)
+                                || auto.office().to_ascii_lowercase().contains(&needle)
+                        })
+                        .map(|auto| (Tool::AutoShape(auto), auto.name())),
+                )
+                .collect();
+            self.tiles(ui, "作図ツール", &tools);
+            self.assets(ui, &query);
+            if count == 0
+                && tools.is_empty()
+                && !self
+                    .edit()
+                    .doc()
+                    .assets
+                    .iter()
+                    .any(|a| a.name.to_lowercase().contains(&query.to_lowercase()))
+            {
+                ui.label(subtle("一致する候補がありません"));
             }
             return;
         }
-        if network {
-            self.tiles(ui, "機器と配線", &special);
-            if self.lib.query.is_empty() {
-                self.preset_section(
-                    ui,
-                    if self.prefs.mode == Mode::Logical {
-                        Category::Network
-                    } else {
-                        Category::Physical
-                    },
-                    true,
-                );
+        if matches!(self.lib.parts, Parts::Favorites | Parts::Recent) {
+            let favorites = self.lib.parts == Parts::Favorites;
+            self.saved_tools(ui, favorites);
+            return;
+        }
+        if let Parts::Product(name) = self.lib.parts {
+            let Some(pack) = self.catalog.products.iter().find(|p| p.name == name) else {
+                return;
+            };
+            let members: Vec<_> = pack.members.iter().filter_map(|&id| all.get(id)).collect();
+            let mut views = [
+                (Mode::Logical, "論理構成図"),
+                (Mode::Physical, "物理構成図"),
+                (Mode::Rough, "汎用"),
+            ];
+            views.sort_by_key(|(usage, _)| *usage != mode);
+            for (usage, label) in views {
+                let mut examples = members
+                    .iter()
+                    .copied()
+                    .filter(|p| p.is_template() && p.uses.iter().any(|&u| Mode::from(u) == usage))
+                    .peekable();
+                if examples.peek().is_some() {
+                    ui.label(emphasis(label));
+                    for p in examples {
+                        self.part_row(ui, p);
+                    }
+                }
+            }
+            let mut parts: Vec<_> = members.into_iter().filter(|p| !p.is_template()).collect();
+            parts.sort_by_key(|p| !p.uses.iter().any(|&u| Mode::from(u) == mode));
+            if !parts.is_empty() {
+                ui.separator();
+                ui.label(emphasis("単体部品"));
+                for p in parts {
+                    self.part_row(ui, p);
+                }
+            }
+            return;
+        }
+        if self.lib.parts == Parts::Mine {
+            if ui.button("部品を取り込む…").clicked() {
+                self.import_parts();
+            }
+            if ui
+                .button("SVG アイコンを追加…")
+                .on_hover_text("この文書だけで使う画像を追加します")
+                .clicked()
+            {
+                self.import_asset();
+            }
+            ui.separator();
+            if all.parts.len() == self.catalog.standard {
+                ui.label(subtle("機器を右クリックして「マイ部品に保存」を選べます。"));
+            } else {
+                if ui.link("マイ部品を管理…").clicked() {
+                    self.manage_parts();
+                }
+                for p in &all.parts[self.catalog.standard..] {
+                    self.part_row(ui, p);
+                }
+            }
+            if !self.edit().doc().assets.is_empty() {
+                ui.label(emphasis("この文書のアイコン"));
+                self.assets(ui, "");
+            }
+            return;
+        }
+        let generic = &all.parts[..self.catalog.generic_count];
+        if self.lib.parts == Parts::Templates {
+            let mut views = [
+                (Mode::Rough, "汎用"),
+                (Mode::Physical, "物理構成図"),
+                (Mode::Logical, "論理構成図"),
+            ];
+            views.sort_by_key(|(usage, _)| *usage != mode);
+            for (usage, title) in views {
+                section(ui, title, usage == mode || mode == Mode::Table, |ui| {
+                    for p in generic.iter().filter(|p| {
+                        p.is_template() && p.uses.iter().any(|&u| Mode::from(u) == usage)
+                    }) {
+                        self.part_row(ui, p);
+                    }
+                });
             }
         }
-        self.tiles(ui, "基本図形", &common);
-        self.tiles(ui, "ネットワーク", &icons[..5]);
-        if !network {
-            self.tiles(ui, "機器と配線", &special);
+    }
+
+    fn equipment(&mut self, ui: &mut Ui, label: &str) {
+        let all = self.catalog.all.clone();
+        let mode = self.prefs.mode;
+        // Source order within a category is the library's display order.
+        // A part appears once, and only for the diagram it was authored for.
+        let mut groups: Vec<(&str, Vec<&parts::Part>)> = vec![];
+        for part in all.parts[..self.catalog.generic_count]
+            .iter()
+            .filter(|p| !p.is_template() && p.uses.iter().any(|&u| Mode::from(u) == mode))
+        {
+            if let Some(group) = groups.iter_mut().find(|(name, _)| *name == part.category) {
+                group.1.push(part);
+            } else {
+                groups.push((&part.category, vec![part]));
+            }
         }
-        self.tiles(ui, "サーバーと端末", &icons[5..10]);
-        self.tiles(ui, "設備", &icons[10..]);
-        ui.separator();
+        let id = ui.id().with(("expanded", label));
+        let mut jump = None;
+        let open = ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.;
+                let compact = ui.available_width() < 194. && mode == Mode::Logical;
+                let w = if compact { 44. } else { 68. };
+                let open = ui
+                    .allocate_ui_with_layout(
+                        vec2(ui.available_width() - w - 2., 29.),
+                        eg::Layout::top_down(eg::Align::Min),
+                        |ui| palette_toggle(ui, label, id),
+                    )
+                    .inner;
+                if open {
+                    let response = ui.add_sized(
+                        [w, 29.],
+                        eg::Link::new(
+                            eg::RichText::new(if compact { "種類" } else { "種類で探す" })
+                                .size(12.5),
+                        ),
+                    );
+                    eg::Popup::menu(&response).show(|ui| {
+                        for (name, _) in &groups {
+                            if menu(ui, name, "") {
+                                jump = Some(*name);
+                            }
+                        }
+                    });
+                }
+                open
+            })
+            .inner;
+        if !open {
+            return;
+        }
+        eg::ScrollArea::vertical()
+            .scroll_source(eg::scroll_area::ScrollSource {
+                drag: false,
+                ..Default::default()
+            })
+            .id_salt("equipment")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - 6.);
+                for (i, (name, items)) in groups.into_iter().enumerate() {
+                    if i > 0 {
+                        ui.add_space(5.);
+                    }
+                    if jump == Some(name) {
+                        ui.scroll_to_cursor_animation(
+                            Some(eg::Align::Min),
+                            eg::style::ScrollAnimation::none(),
+                        );
+                    }
+                    let header = ui.label(subtle(name));
+                    ui.painter().hline(
+                        header.rect.right() + 7. ..=ui.max_rect().right() - 3.,
+                        header.rect.center().y,
+                        (1., LINE),
+                    );
+                    for p in items {
+                        self.part_row(ui, p);
+                    }
+                }
+                self.assets(ui, "");
+            });
+    }
+
+    fn assets(&mut self, ui: &mut Ui, query: &str) {
         let doc = self.edit().snapshot();
-        for asset in &doc.assets {
-            if asset
-                .name
-                .to_lowercase()
-                .contains(&self.lib.query.to_lowercase())
-                && ui
-                    .selectable_label(self.tool == Tool::Asset(asset.id), &asset.name)
-                    .clicked()
+        for asset in doc
+            .assets
+            .iter()
+            .filter(|a| a.name.to_lowercase().contains(&query.to_lowercase()))
+        {
+            if ui
+                .selectable_label(self.tool == Tool::Asset(asset.id), &asset.name)
+                .clicked()
             {
                 self.use_tool(Tool::Asset(asset.id));
             }
         }
-        if ui.button("＋  SVG を追加").clicked() {
-            self.import_asset();
-        }
+    }
+
+    fn definition_header(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.;
+            let w = (ui.available_width() - 2.) / 2.;
+            for (cat, label) in [(Category::Network, "論理"), (Category::Physical, "物理")] {
+                if toggle(ui, label, self.lib.category == cat, w) {
+                    self.lib.category = cat;
+                    self.lib.definitions.clear();
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().button_padding.x = 5.;
+            if ui.button("＋ 新規登録").clicked() {
+                self.new_preset(false);
+            }
+            if self.selected_category() == Some(self.lib.category)
+                && ui
+                    .link("選択から登録")
+                    .on_hover_text("選択した配線や LAN の設定で登録します")
+                    .clicked()
+            {
+                self.new_preset(true);
+            }
+        });
+        ui.separator();
     }
     fn presets(&mut self, ui: &mut Ui) {
-        if ui.button("＋  定義を作成").clicked() {
-            self.new_preset(false);
-        }
-        if self.lib.style.is_some() && ui.button("描画用の定義を解除").clicked() {
-            self.lib.style = None;
-        }
-        let cats = if self.prefs.mode == Mode::Physical {
-            [Category::Physical, Category::Network, Category::Format]
-        } else {
-            [Category::Network, Category::Physical, Category::Format]
-        };
-        for category in cats {
-            self.preset_section(ui, category, false);
-        }
         let doc = self.edit().snapshot();
-        if doc.presets.iter().any(|p| p.hidden) {
+        let cat = self.lib.category;
+        let query = self.lib.definitions.trim().to_lowercase();
+        let mut any = false;
+        if cat == Category::Network {
+            for n in networks::choices(&doc, self.sheet())
+                .into_iter()
+                .filter(|n| !n.saved() && n.matches(&doc, &query))
+            {
+                if !any {
+                    ui.label(subtle("このシートで使用中")).on_hover_text(
+                        "使っている間だけ表示します。クリックでまとめて変更、または登録できます。",
+                    );
+                    any = true;
+                }
+                if self.preset_row(ui, n.preset, Some(&n.values)) {
+                    self.modal(Dialog::SheetNetwork(Box::new(n.usage())));
+                }
+            }
+        }
+        let mut registered = false;
+        for p in doc
+            .presets
+            .iter()
+            .filter(|p| p.category == cat && !p.hidden && preset_match(&doc, p, &query))
+        {
+            if !registered {
+                if any {
+                    ui.separator();
+                }
+                ui.label(subtle("登録済み"))
+                    .on_hover_text("この文書の全シートで使えます");
+                registered = true;
+            }
+            if self.preset_row(ui, Some(p), None) {
+                self.modal(Dialog::Preset(Box::new(p.clone()), false));
+            }
+        }
+        if !any && !registered {
+            ui.label(subtle(if !query.is_empty() {
+                "一致する定義がありません"
+            } else if cat == Category::Network {
+                "作図したネットワークを表示"
+            } else {
+                "登録された定義はありません。"
+            }));
+        }
+        let hidden = |p: &&Preset| p.category == cat && p.hidden && preset_match(&doc, p, &query);
+        if doc.presets.iter().any(|p| hidden(&p)) {
             section(ui, "非表示", false, |ui| {
-                for p in doc.presets.iter().filter(|p| p.hidden) {
+                for p in doc.presets.iter().filter(hidden) {
                     ui.horizontal(|ui| {
-                        ui.label(&p.name);
                         if ui.small_button("再表示").clicked() {
                             let mut preset = p.clone();
                             preset.hidden = false;
@@ -475,109 +1170,386 @@ impl App {
                                 confirm: false,
                             });
                         }
+                        ui.add(eg::Label::new(doc.preset_title(p)).truncate());
                     });
                 }
             });
         }
     }
-    fn preset_section(&mut self, ui: &mut Ui, cat: Category, short: bool) {
+
+    fn applicable(&self, cat: Category) -> bool {
+        let ids = self.selection.ids();
+        let sheet = self.sheet();
+        !ids.is_empty()
+            && ids.iter().all(|&id| match cat {
+                Category::Format => false,
+                Category::Physical => {
+                    sheet
+                        .link(id)
+                        .is_ok_and(|l| l.relation == Relation::Physical)
+                        || sheet.cable(id).is_ok()
+                }
+                Category::Network => {
+                    sheet
+                        .link(id)
+                        .is_ok_and(|l| l.relation == Relation::Network && !l.is_trunk())
+                        || sheet.shape(id).is_ok_and(|s| s.kind == Kind::Segment)
+                }
+            })
+    }
+
+    fn preset_choices(&mut self, ui: &mut Ui, cat: Category, query: &str, all: bool) -> usize {
         let doc = self.edit().snapshot();
-        let label = match cat {
-            Category::Network => "ネットワーク定義",
-            Category::Physical => "物理リンク",
-            Category::Format => "共通書式",
+        let mut items: Vec<_> = if cat == Category::Network {
+            networks::palette(&doc, self.sheet(), query)
+                .into_iter()
+                .map(|n| (n.preset, n.values))
+                .collect()
+        } else {
+            doc.presets
+                .iter()
+                .filter(|p| p.category == cat && !p.hidden && preset_match(&doc, p, query))
+                .map(|p| (Some(p), WireSettings::default()))
+                .collect()
         };
-        let query = self.lib.query.to_lowercase();
-        let choices = doc.presets.iter().filter(|p| {
-            p.category == cat
-                && !p.hidden
-                && (p.name.to_lowercase().contains(&query)
-                    || p.attrs.values().any(|v| v.to_lowercase().contains(&query)))
+        if items.is_empty() {
+            return 0;
+        }
+        items.sort_by_key(|(p, _)| {
+            if p.is_some_and(|p| Some(p.id) == self.lib.registered) {
+                0
+            } else if cat == Category::Physical && p.is_some_and(|p| is_standard_name(&p.name)) {
+                2
+            } else {
+                1
+            }
         });
-        section(ui, label, true, |ui| {
-            ui.spacing_mut().item_spacing.y = 3.;
-            for preset in choices.take(if short { 7 } else { usize::MAX }) {
-                let active = self.lib.style == Some(preset.id);
-                ui.push_id(preset.id, |ui| {
-                    ui.horizontal(|ui| {
-                        let w = ui.available_width() - 37.;
-                        let (r, response) =
-                            ui.allocate_exact_size(vec2(w, 27.), eg::Sense::click());
-                        if active || response.hovered() {
-                            ui.painter()
-                                .rect_filled(r, 5., if active { ACTIVE } else { PAPER });
-                        }
-                        let c = rgb(preset.style.stroke.as_deref().unwrap_or(render::EDGE));
-                        let a = r.left_center() + vec2(7., 0.);
-                        line(
-                            ui.painter(),
-                            a,
-                            a + vec2(30., 0.),
-                            Stroke::new(preset.style.width.unwrap_or(2) as f32, c),
-                            preset.style.dashed.unwrap_or(false),
+        if all {
+            ui.add_space(4.);
+            ui.label(emphasis(if cat == Category::Physical {
+                "配線を引く"
+            } else {
+                "論理配線"
+            }));
+            if cat == Category::Network
+                && (self.tool == Tool::Draw(Kind::Segment)
+                    || matches!(self.tool, Tool::Link(_))
+                        && (self.manual_network()
+                            || self
+                                .active_wiring()
+                                .is_some_and(|p| p.category == Category::Network)
+                            || self.prefs.mode == Mode::Logical && self.lib.style.is_none()))
+            {
+                self.network_controls(ui);
+            }
+        }
+        // Bare speeds fit side by side. A medium, custom label, or VLAN
+        // always gets the full width, so its meaning is not truncated.
+        let tile = |p: Option<&Preset>| {
+            !all && cat == Category::Physical
+                && p.is_some_and(|p| {
+                    is_standard_name(&p.name)
+                        && p.attrs.get("speed") == Some(&p.name)
+                        && preset_labels(&doc, p).1.is_empty()
+                })
+        };
+        let mut choices = items.iter().peekable();
+        while let Some((p, fields)) = choices.next() {
+            if tile(*p)
+                && let Some((q, other)) = choices.next_if(|(q, _)| tile(*q))
+            {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.;
+                    let width = (ui.available_width() - 4.) / 2.;
+                    for (item, attrs) in [(*p, fields), (*q, other)] {
+                        ui.allocate_ui_with_layout(
+                            vec2(width, 28.),
+                            eg::Layout::top_down(eg::Align::Min),
+                            |ui| {
+                                self.preset_row(ui, item, Some(attrs));
+                            },
                         );
-                        ui.painter_at(r).text(
-                            a + vec2(39., 0.),
-                            Align2::LEFT_CENTER,
-                            &preset.name,
-                            FontId::proportional(12.5),
-                            INK,
-                        );
-                        if response
-                            .on_hover_text(if self.selection.ids().is_empty() {
-                                "次に作成する図形・配線へ適用"
-                            } else {
-                                "選択中の図形・配線へ適用"
-                            })
-                            .clicked()
-                        {
-                            if self.selection.ids().is_empty() {
-                                self.lib.style = if active { None } else { Some(preset.id) };
-                            } else {
-                                self.repeat(Repeatable::Preset(preset.id));
-                            }
-                        }
-                        let r = button(ui, Mark::Edit, "", "定義を編集", false);
-                        if r.clicked() {
-                            self.modal(Dialog::Preset(Box::new(preset.clone()), false));
-                        }
-                    })
+                    }
                 });
+            } else {
+                self.preset_row(ui, *p, Some(fields));
             }
-            if short && ui.link("すべての定義を表示").clicked() {
-                self.lib.panel = Panel::Styles;
+        }
+        items.len()
+    }
+    pub fn wiring_title(&self) -> Option<String> {
+        if !matches!(self.tool, Tool::Link(_)) {
+            return None;
+        }
+        let doc = self.edit().doc();
+        if !self.lib.wire.fields.is_empty() {
+            let attrs = doc.attributes(self.lib.style, &self.lib.wire.fields);
+            let label = doc.network_labels(self.lib.style, &attrs).join("  ");
+            return Some(format!(
+                "論理線  {}",
+                if label.is_empty() {
+                    attrs
+                        .get("subnet")
+                        .map(String::as_str)
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or("VLAN 未指定")
+                } else {
+                    &label
+                }
+            ));
+        }
+        if self.manual_network() {
+            return Some("論理配線".into());
+        }
+        let preset = self.active_wiring()?;
+        let kind = if preset.category == Category::Physical {
+            "物理配線"
+        } else {
+            "論理線"
+        };
+        Some(format!("{kind}  {}", preset_caption(doc, preset)))
+    }
+    fn preset_row(
+        &mut self,
+        ui: &mut Ui,
+        preset: Option<&Preset>,
+        values: Option<&WireSettings>,
+    ) -> bool {
+        let id = preset.map(|p| p.id);
+        let manage = self.lib.panel == Panel::Definitions;
+        let empty = WireSettings::default();
+        let settings = values.unwrap_or(&empty);
+        let fields = &settings.fields;
+        let active = !manage && self.lib.style == id && self.lib.wire == *settings;
+        let mut subnet = palette::network_value(preset, fields, "subnet")
+            .unwrap_or("")
+            .trim();
+        let doc = self.edit().doc();
+        let (name, detail) = if let Some(preset) = preset
+            && fields.is_empty()
+        {
+            preset_labels(doc, preset)
+        } else {
+            let attrs = doc.attributes(id, fields);
+            let mut parts = doc.network_labels(id, &attrs);
+            // An IP-only LAN already has a useful name. Keep it on one
+            // row and don't invent an unset purpose or VLAN.
+            if parts.is_empty() {
+                (std::mem::take(&mut subnet).to_owned(), String::new())
+            } else if parts.len() == 1 {
+                (parts.remove(0), String::new())
+            } else {
+                let detail = parts.pop().unwrap();
+                (parts.join("  "), detail)
             }
-        });
+        };
+        let height = if subnet.is_empty() { 28. } else { 42. };
+        let (r, res) =
+            ui.allocate_exact_size(vec2(ui.available_width(), height), eg::Sense::click());
+        // Reveal a newly drawn combination once, without fighting scrolling.
+        if active && self.lib.query.is_empty() {
+            let key = ui.id().with("active-wire");
+            let current = eg::Id::new((id, settings, ui.clip_rect().height().round() as i32));
+            let changed = ui.data_mut(|d| {
+                let previous = d.get_temp::<eg::Id>(key);
+                d.insert_temp(key, current);
+                previous != Some(current)
+            });
+            if changed && !ui.clip_rect().contains_rect(r) {
+                res.scroll_to_me_animation(None, eg::style::ScrollAnimation::none());
+            }
+        }
+        let p = ui.painter_at(r);
+        if let Some(fill) = control_fill(&res, active) {
+            p.rect_filled(r, 4., fill);
+        }
+        focus_ring(&p, &res);
+        let compact = r.width() < 135.;
+        let sample = if compact {
+            if r.width() < 90. { 14. } else { 20. }
+        } else {
+            26.
+        };
+        let gap = if compact { 6. } else { 10. };
+        let a = r.left_top() + vec2(6., 14.);
+        let lan = !manage
+            && self.tool == Tool::Draw(Kind::Segment)
+            && preset.is_none_or(|p| p.category == Category::Network);
+        let style = settings.preview(preset, lan);
+        let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
+        line(
+            &p,
+            a,
+            a + vec2(sample, 0.),
+            Stroke::new(style.width.unwrap_or(2) as f32, color),
+            style.dashed.unwrap_or(false),
+        );
+        let mut job = eg::text::LayoutJob::simple_singleline(
+            name.clone(),
+            FontId::proportional(13.),
+            if active { ACCENT } else { INK },
+        );
+        let right = r.right() - 6.;
+        let info = p.layout_no_wrap(detail.clone(), FontId::proportional(11.), MUTED);
+        let tag = if detail.is_empty() {
+            0.
+        } else {
+            info.size().x + 5.
+        };
+        let offset = sample + gap;
+        job.wrap.max_width = (right - a.x - offset - tag).max(16.);
+        job.wrap.max_rows = 1;
+        let title = p.layout_job(job);
+        let end = a.x + offset + title.size().x;
+        p.galley(a + vec2(offset, -title.size().y * 0.5), title, INK);
+        if !subnet.is_empty() {
+            let mut job = eg::text::LayoutJob::simple_singleline(
+                subnet.to_owned(),
+                FontId::proportional(11.),
+                MUTED,
+            );
+            job.wrap.max_width = (right - a.x - offset).max(16.);
+            job.wrap.max_rows = 1;
+            p.galley(a + vec2(offset, 10.), p.layout_job(job), MUTED);
+        }
+        if active {
+            p.rect_stroke(r.shrink(0.5), 4., (1., ACCENT), StrokeKind::Inside);
+        }
+        if !detail.is_empty() {
+            let x = right - info.size().x;
+            if x >= end + 3. {
+                p.galley(pos2(x, a.y - info.size().y * 0.5), info, MUTED);
+            }
+        }
+        if manage
+            && values.is_none()
+            && let Some(p) = preset
+            && self.applicable(p.category)
+        {
+            res.context_menu(|ui| {
+                if menu(ui, "選択に適用", "F4 で繰り返し") {
+                    properties::forms::AfterEdit::Preset(p.id).queue(ui);
+                }
+                if menu(ui, "定義を編集…", "") {
+                    self.modal(Dialog::Preset(Box::new(p.clone()), false));
+                }
+            });
+        }
+        if !manage && preset.is_none_or(|p| p.category == Category::Network) {
+            res.context_menu(|ui| {
+                if menu(
+                    ui,
+                    if preset.is_some() {
+                        "この定義でLANを横線で描く"
+                    } else {
+                        "この設定でLANを横線で描く"
+                    },
+                    "",
+                ) {
+                    self.use_tool(Tool::Draw(Kind::Segment));
+                    if self.tool == Tool::Draw(Kind::Segment) && self.view.inline.is_none() {
+                        self.lib.style = id;
+                        self.lib.wire.clone_from(settings);
+                    }
+                }
+            });
+        }
+        let segment = self.tool == Tool::Draw(Kind::Segment)
+            && preset.is_none_or(|p| p.category == Category::Network);
+        let help = if manage {
+            "定義を編集"
+        } else if segment {
+            "このネットワークの LAN を横線で描きます"
+        } else {
+            "始点と終点を順に選んで連続配線。Esc で終了"
+        };
+        if res
+            .on_hover_text(format!("{}　{} {}\n{help}", name, detail, subnet))
+            .clicked()
+        {
+            if manage {
+                return true;
+            }
+            if segment
+                || (self.prefs.mode == Mode::Logical
+                    && self.tab_wire_active()
+                    && preset.is_none_or(|p| p.category == Category::Network))
+            {
+                self.lib.style = id;
+            } else {
+                self.start_connection(id);
+            }
+            if self.view.inline.is_none() && self.lib.style == id {
+                self.lib.wire.clone_from(settings);
+            }
+        }
+        false
     }
     pub fn new_preset(&mut self, selection: bool) {
         let mut p = Preset {
             id: Id::new_v4(),
-            category: if self.prefs.mode == Mode::Physical {
+            category: if self.lib.panel == Panel::Definitions {
+                self.lib.category
+            } else if self.prefs.mode == Mode::Physical {
                 Category::Physical
             } else {
                 Category::Network
             },
             name: String::new(),
-            style: render::stroke("#1771AB", 2),
+            style: Style {
+                dashed: Some(false),
+                ..render::stroke("#1771AB", 2)
+            },
             ..Default::default()
         };
         if selection {
-            p.style = self.current_style();
+            let Some(category) = self.selected_category() else {
+                return;
+            };
+            p.category = category;
+            p.style = self.current_style().without_markers();
             if let Some(id) = self.single() {
-                let s = self.sheet();
-                if let Ok(x) = s.shape(id) {
-                    p.attrs = self.edit().doc().attributes(x.preset, &x.attrs);
+                let sheet = self.sheet();
+                let doc = self.edit().doc();
+                if let Ok(x) = sheet.shape(id) {
+                    p.attrs = doc.attributes(x.preset, &x.attrs);
                     p.name = x.name.clone();
-                    if x.kind != Kind::Segment {
-                        p.category = Category::Format;
+                    if p.name.is_empty() {
+                        let definition = x.preset.and_then(|id| doc.preset(id).ok());
+                        p.name = network_preset_name(definition, &mut p.attrs);
                     }
-                } else if let Ok(x) = s.link(id) {
-                    p.attrs = self.edit().doc().attributes(x.preset, &x.attrs);
-                    p.name = x.name.clone();
-                    if p.attrs.contains_key("speed") {
-                        p.category = Category::Physical;
-                    }
+                } else if let Ok(x) = sheet.link(id) {
+                    p.attrs = doc.attributes(x.preset, &x.attrs);
+                    p.name = if p.category == Category::Network {
+                        let definition = x.preset.and_then(|id| doc.preset(id).ok());
+                        network_preset_name(definition, &mut p.attrs)
+                    } else {
+                        x.name.clone()
+                    };
                 }
+            }
+            let keys = properties::definition_keys(p.category);
+            p.attrs.retain(|k, _| keys.iter().any(|(key, _)| key == k));
+        } else if self.lib.panel == Panel::Parts
+            && self.prefs.mode == Mode::Logical
+            && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment))
+        {
+            let base = self.wire_definition();
+            let style = self.lib.wire.preview(base, false);
+            p.style = Style {
+                stroke: style.stroke,
+                width: style.width,
+                dashed: style.dashed,
+                ..Default::default()
+            };
+            if !self.lib.wire.fields.is_empty() {
+                p.attrs = self
+                    .edit()
+                    .doc()
+                    .attributes(self.lib.style, &self.lib.wire.fields);
+                p.name = network_preset_name(base, &mut p.attrs);
+                p.attrs
+                    .retain(|k, v| matches!(k.as_str(), "vlan" | "subnet") && !v.trim().is_empty());
             }
         }
         self.modal(Dialog::Preset(Box::new(p), true));
@@ -585,156 +1557,199 @@ impl App {
 }
 
 impl App {
-    fn object_list(&mut self, ui: &mut Ui) {
-        let response = search_box(ui, &mut self.lib.find, "シート内を検索");
-        if self.lib.focus_search {
-            response.request_focus();
-            self.lib.focus_search = false;
-        }
-        ui.checkbox(&mut self.lib.replacing, "選択範囲を置換");
-        if self.lib.replacing {
-            ui.add(
-                eg::TextEdit::singleline(&mut self.lib.replace)
-                    .desired_width(f32::INFINITY)
-                    .hint_text("置換後の文字列"),
-            );
-            if ui
-                .add_enabled(!self.lib.find.is_empty(), eg::Button::new("選択範囲で置換"))
-                .clicked()
-            {
-                self.exec(Command::Replace {
-                    selection: self.selection.clone(),
-                    from: self.lib.find.clone(),
-                    to: self.lib.replace.clone(),
-                });
+    fn part_row(&mut self, ui: &mut Ui, part: &parts::Part) {
+        let id = part.id();
+        let tool = Tool::Part(id);
+        let key = tool.library_key().unwrap();
+        let active = self.tool == tool;
+        let saved = self.prefs.favorites.contains(&key);
+        let custom = self.catalog.custom(id);
+        // The current palette already identifies its diagram. Keep the
+        // qualifier in cross-diagram search results and mixed collections.
+        let mut name = part.name();
+        if self.lib.parts == Parts::All && self.lib.query.trim().is_empty() && !custom {
+            name = match self.prefs.mode {
+                Mode::Physical => name.strip_suffix("（物理）"),
+                Mode::Logical => name.strip_suffix("（論理）"),
+                _ => None,
             }
+            .unwrap_or(name);
         }
-        let doc = self.edit().snapshot();
-        let sheet = &doc.sheets[self.index()];
-        let query = self.lib.find.to_lowercase();
-        let mut rows = vec![];
-        let mut add = |kind: &str,
-                       id: Option<Id>,
-                       port: Option<Id>,
-                       at: Point,
-                       name: &str,
-                       detail: String| {
-            if query.is_empty()
-                || [kind, name, &detail]
-                    .iter()
-                    .any(|s| s.to_lowercase().contains(&query))
-            {
-                rows.push((kind.to_owned(), id, port, at, name.to_owned(), detail));
-            }
+        let mut job = eg::text::LayoutJob::simple_singleline(
+            name.into(),
+            FontId::proportional(13.),
+            if active { ACCENT } else { INK },
+        );
+        job.wrap.max_width = (ui.available_width() - 59.).max(24.);
+        job.wrap.max_rows = 2;
+        job.wrap.break_anywhere = false;
+        let text = ui.painter().layout_job(job);
+        let title_height = (text.size().y + 8.).max(32.);
+        let show_source = custom;
+        let source_height = if show_source { 16. } else { 0. };
+
+        let (rect, _) = ui.allocate_exact_size(
+            vec2(ui.available_width(), title_height + source_height),
+            eg::Sense::hover(),
+        );
+        let (main, star) = rect.split_left_right_at_x(rect.right() - 24.);
+        let response = ui.interact(
+            main,
+            ui.id().with(("place", id)),
+            eg::Sense::click_and_drag(),
+        );
+        let mark = ui.interact(star, ui.id().with(("star", id)), eg::Sense::click());
+        let p = ui.painter();
+        let hover = response.hovered() || mark.hovered();
+        if let Some(fill) = control_fill(&response, active).or_else(|| control_fill(&mark, false)) {
+            p.rect_filled(rect, 5., fill);
+        }
+        focus_ring(p, &response);
+        let shape = &part.drawing.shapes[0];
+        let color = if active {
+            ACCENT
+        } else {
+            shape
+                .style
+                .stroke
+                .as_deref()
+                .filter(|s| *s != "none")
+                .map(rgb)
+                .unwrap_or(MUTED)
         };
-        let detail = |preset: Option<Id>, attrs: &Attributes| {
-            let mut values = doc
-                .attributes(preset, attrs)
-                .into_values()
-                .collect::<Vec<_>>();
-            if let Some(id) = preset
-                && let Ok(p) = doc.preset(id)
-            {
-                values.insert(0, p.name.clone());
-            }
-            values.join("  ")
-        };
-        for s in &sheet.shapes {
-            let mut info = detail(s.preset, &s.attrs);
-            for entry in &s.entries {
-                info.push_str("  ");
-                info.push_str(&doc.entry_info(entry).0);
-            }
-            add(
-                kind_name(s.kind),
-                Some(s.id),
-                None,
-                s.bounds.origin(),
-                &s.name,
-                info,
-            );
-            for (p, slot) in s.ports.iter().zip(s.port_layout()) {
-                add(
-                    "ポート",
-                    Some(s.id),
-                    Some(p.id),
-                    slot.bounds.origin(),
-                    &p.name,
-                    format!(
-                        "{}  {}  {}",
-                        s.name,
-                        actions::side_name(p.side),
-                        p.transceiver
-                    ),
-                );
-            }
-        }
-        for l in &sheet.links {
-            let mut info = detail(l.preset, &l.attrs);
-            for id in &l.trunk {
-                info.push_str("  ");
-                info.push_str(&detail(Some(*id), &Attributes::new()));
-            }
-            add("リンク", Some(l.id), None, l.route.points[0], &l.name, info);
-        }
-        for b in &sheet.breakouts {
-            add(
-                "分岐",
-                Some(b.id),
-                None,
-                b.junction,
-                &b.name,
-                detail(b.preset, &b.attrs),
-            );
-        }
-        if !query.is_empty() {
-            for c in &sheet.cells {
-                if !c.text.is_empty() {
-                    add("セル", None, None, c.at, &c.text, cell_name(c.at));
-                }
-            }
-        }
-        ui.label(subtle(&format!("{} 件", rows.len())));
-        eg::ScrollArea::vertical()
-            .id_salt("objects")
-            .auto_shrink([false, false])
-            .show_rows(ui, 43., rows.len(), |ui, range| {
-                for i in range {
-                    let (kind, id, port, at, name, info) = &rows[i];
-                    let active = id.is_some() && self.single() == *id && self.port == *port;
-                    let (r, response) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 43.), eg::Sense::click());
-                    let p = ui.painter_at(r);
-                    if active || response.hovered() {
-                        p.rect_filled(r, 4., if active { ACTIVE } else { PAPER });
-                    }
-                    p.text(
-                        r.left_top() + vec2(5., 11.),
-                        Align2::LEFT_CENTER,
-                        if name.is_empty() { kind } else { name },
-                        FontId::proportional(13.),
-                        INK,
-                    );
-                    p.text(
-                        r.left_top() + vec2(5., 31.),
-                        Align2::LEFT_CENTER,
-                        format!("{kind}  {info}"),
-                        FontId::proportional(11.5),
-                        MUTED,
-                    );
-                    if response
-                        .on_hover_text(format!("{kind}  {name}\n{info}\n{}", cell_name(*at)))
-                        .clicked()
-                    {
-                        self.use_tool(Tool::Select);
-                        if let Some(id) = id {
-                            self.objects(vec![*id], *port);
-                        } else {
-                            self.cell(*at, false);
-                        }
-                        self.focus_selection();
+        let icon = eg::Rect::from_center_size(main.left_center() + vec2(16., 0.), Vec2::splat(24.));
+        if !shape.icon.is_empty() {
+            part_symbol(p, &shape.icon, icon, color);
+        } else if let Some(role) = shape.logical_role {
+            let stroke = Stroke::new(1.25_f32, color);
+            let cell = icon.shrink2(vec2(0.5, 3.));
+            match role {
+                LogicalRole::Vrf => {
+                    dashed_box(p, cell, stroke);
+                    for dx in [-5., 5.] {
+                        let slot =
+                            eg::Rect::from_center_size(cell.center() + vec2(dx, 1.), vec2(7., 6.));
+                        p.rect_stroke(slot, 1., stroke, StrokeKind::Inside);
                     }
                 }
-            });
+                LogicalRole::Interface => {
+                    p.rect_stroke(cell, 2., stroke, StrokeKind::Inside);
+                    p.text(cell.center(), Align2::CENTER_CENTER, "IF", bold(11.), color);
+                }
+            }
+        } else {
+            swatch(
+                p,
+                shape
+                    .auto_shape
+                    .map(Tool::AutoShape)
+                    .unwrap_or(Tool::Draw(shape.kind)),
+                icon,
+                color,
+            );
+        }
+        let x = main.left() + 35.;
+        p.galley(
+            pos2(x, main.top() + (title_height - text.size().y) / 2.),
+            text,
+            INK,
+        );
+        if show_source {
+            p.text(
+                pos2(x, main.bottom() - 10.),
+                Align2::LEFT_CENTER,
+                self.catalog.source(part),
+                FontId::proportional(10.5),
+                ACCENT,
+            );
+        }
+        if !hover && !saved && (part.is_template() || !shape.ports.is_empty()) {
+            p.text(
+                star.center(),
+                Align2::CENTER_CENTER,
+                if part.is_template() {
+                    format!("{}点", part.drawing.shapes.len())
+                } else {
+                    format!("{}P", shape.ports.len())
+                },
+                FontId::proportional(10.5),
+                MUTED,
+            );
+        }
+        if hover || saved {
+            p.text(
+                star.center(),
+                Align2::CENTER_CENTER,
+                if saved { "★" } else { "☆" },
+                FontId::proportional(15.),
+                if saved { AMBER } else { MUTED },
+            );
+        }
+        let favorite = if saved {
+            "お気に入りから外す"
+        } else {
+            "お気に入りに追加"
+        };
+        let mut toggle = mark.on_hover_text(favorite).clicked();
+        response.context_menu(|ui| {
+            toggle |= menu(ui, favorite, "");
+            ui.separator();
+            if menu(
+                ui,
+                if custom {
+                    "部品を編集…"
+                } else {
+                    "マイ部品として保存…"
+                },
+                "",
+            ) {
+                self.edit_part(part.clone(), custom);
+            }
+            if custom && menu(ui, "マイ部品から削除…", "") {
+                self.modal(Dialog::Library(LibraryAction::Remove(id)));
+            }
+        });
+        if toggle {
+            if saved {
+                self.prefs.favorites.retain(|k| *k != key);
+            } else {
+                self.prefs.favorites.push(key);
+            }
+        }
+        if response.clicked() {
+            self.use_tool(tool);
+        }
+        if self.view.primary.drag_started(&response) {
+            self.use_tool(tool);
+            self.view.drop = Some(tool);
+        }
+        response.on_hover_ui(|ui| {
+            ui.set_width(268.);
+            ui.label(emphasis(name));
+            ui.label(subtle(&format!(
+                "{}    ·    {}",
+                part.category,
+                self.catalog.source(part)
+            )));
+            catalog::preview(ui, part, 154.);
+            let d = &part.drawing;
+            let ports: usize = d.shapes.iter().map(|s| s.ports.len()).sum();
+            let r = part.bounds();
+            ui.label(subtle(&format!(
+                "{} × {} セル    {} ポート    追加候補 {}",
+                r.w,
+                r.h,
+                ports,
+                part.additions.len()
+            )));
+            if part.is_template() {
+                ui.label(subtle(&format!(
+                    "部品 {} 点    接続 {} 本    一括配置後に個別編集",
+                    d.shapes.len(),
+                    d.links.len()
+                )));
+            }
+            ui.label(subtle("クリックまたはドラッグで配置"));
+        });
     }
 }

@@ -1,13 +1,119 @@
 use crate::*;
 use std::collections::HashSet;
+impl Document {
+    /// A wire has at most two sources of defaults. Compare their local
+    /// network values as well as the definition ID before inheriting them.
+    pub(super) fn inherit_network(&self, sheet: &Sheet, link: &mut Link) {
+        let keys = ["network", "vlan", "subnet"];
+        // Choosing a wire color or pattern does not specify a logical network.
+        let mut allowed = Style::default();
+        if link.relation == Relation::Network {
+            allowed.stroke.clone_from(&link.style.stroke);
+            allowed.dashed = link.style.dashed;
+        }
+        if link.is_trunk()
+            || link.preset.is_some()
+            || link.style != allowed
+            || keys.iter().any(|key| link.attrs.contains_key(*key))
+        {
+            return;
+        }
+        let source = |end: &Endpoint| {
+            let (id, attrs, shared, style) = if let Some(id) = end.tap_link() {
+                let other = sheet.link(id).ok()?;
+                if other.relation != Relation::Network
+                    || link.relation != Relation::Network
+                    || other.is_trunk()
+                {
+                    return None;
+                }
+                (other.preset, &other.attrs, true, &other.style)
+            } else {
+                let shape = sheet.shape(end.owner()?).ok()?;
+                (
+                    shape.preset,
+                    &shape.attrs,
+                    shape.kind == Kind::Segment,
+                    &shape.style,
+                )
+            };
+            let preset = id
+                .and_then(|id| self.preset(id).ok())
+                .filter(|p| p.category == Category::Network);
+            let stroke = style
+                .stroke
+                .as_deref()
+                .filter(|s| shared && link.relation == Relation::Network && *s != "none");
+            // An unstyled end may still contradict the other end.
+            (preset.is_some()
+                || keys.iter().any(|key| attrs.contains_key(*key))
+                || stroke.is_some())
+            .then_some((preset, attrs, shared, stroke))
+        };
+        let ends = [&link.start, &link.end].map(source);
+        // An ad-hoc LAN can supply VLAN/subnet values without first being
+        // registered as a preset. An ordinary device is not such a source.
+        let Some(&(preset, attrs, _, _)) = ends
+            .iter()
+            .flatten()
+            .filter(|(p, _, shared, _)| {
+                p.is_some() || *shared && link.relation == Relation::Network
+            })
+            .max_by_key(|(p, _, _, _)| p.is_some())
+        else {
+            return;
+        };
+        let value = |p, a, key| palette::network_value(p, a, key).unwrap_or("").trim();
+        for (other, local, _, _) in ends.into_iter().flatten() {
+            if other.is_some_and(|p| Some(p.id) != preset.map(|p| p.id))
+                || keys
+                    .iter()
+                    .any(|key| value(other, local, key) != value(preset, attrs, key))
+            {
+                return;
+            }
+        }
+        // Inherit only an unambiguous local stroke. LAN thickness and
+        // endpoint-specific formatting do not belong to the branch.
+        let mut colors = ends
+            .into_iter()
+            .flatten()
+            .filter_map(|(_, _, _, color)| color);
+        if link.style.stroke.is_none()
+            && let Some(color) = colors.next()
+            && colors.all(|c| c == color)
+        {
+            link.style.stroke = Some(color.into());
+        }
+        link.preset = preset.map(|p| p.id);
+        for key in keys {
+            if let Some(v) = attrs.get(key)
+                && preset.map_or(!v.trim().is_empty(), |p| {
+                    p.attribute(key) != Some(v.as_str())
+                })
+            {
+                link.attrs.insert(key.into(), v.clone());
+            }
+        }
+    }
+}
+
 impl Sheet {
     pub(super) fn set_ports(&mut self, id: Id, mut ports: Vec<Port>, confirm: bool) -> Result<()> {
         let device = self.shape(id)?;
         ensure!(
-            device.kind == Kind::Device && !device.locked && ports.len() <= MAX_PORTS,
-            "機器のロックまたはポート数を確認してください"
+            device.kind == Kind::Device && ports.len() <= MAX_PORTS,
+            "機器の種類とポート数を確認してください"
         );
         for p in &mut ports {
+            if let std::borrow::Cow::Owned(name) = geometry::halfwidth_digits(&p.name)
+                && !device
+                    .ports
+                    .iter()
+                    .any(|old| old.id == p.id && old.name == p.name)
+            {
+                p.name = name;
+            }
             if p.id.is_nil() {
                 p.id = Id::new_v4();
             }
@@ -104,8 +210,40 @@ impl Sheet {
                 .iter_mut()
                 .find(|l| l.id == link.id)
                 .ok_or_else(|| Error::invalid("リンクが見つかりません"))?;
-            ensure!(!old.locked && !link.locked, "リンクがロックされています");
-            if old.mode != link.mode
+            let reverse_via = old.route.via.iter().rev().eq(&link.route.via);
+            // A closed wire can have identical ends and just one waypoint.
+            // Accept an exact reversal as a signal, never as a new route.
+            let reversed_loop = reverse_via
+                && (old.route.via != link.route.via
+                    || old.route.points != link.route.points
+                        && old.route.points.iter().rev().eq(&link.route.points));
+            let reversed = old.start == link.end
+                && old.end == link.start
+                && (old.start != old.end || reversed_loop);
+            if reversed {
+                // Labels describe the connected interfaces. Respect explicit
+                // replacements supplied in the same UpdateLink operation.
+                for (a, b) in Link::START_FIELDS.into_iter().zip(Link::END_FIELDS) {
+                    if link.attrs.get(a) == old.attrs.get(a)
+                        && link.attrs.get(b) == old.attrs.get(b)
+                    {
+                        let first = link.attrs.remove(a);
+                        if let Some(value) = link.attrs.remove(b) {
+                            link.attrs.insert(a.into(), value);
+                        }
+                        if let Some(value) = first {
+                            link.attrs.insert(b.into(), value);
+                        }
+                    }
+                }
+            }
+            if reversed && old.mode == link.mode && reverse_via {
+                // Swapping the ends is not a request for a different elbow.
+                // Only the editor's previously resolved route is trusted.
+                link.route.clone_from(&old.route);
+                link.route.via.reverse();
+                link.route.points.reverse();
+            } else if old.mode != link.mode
                 || old.route.via != link.route.via
                 || old.start != link.start
                 || old.end != link.end
@@ -114,7 +252,11 @@ impl Sheet {
             } else {
                 link.route.clone_from(&old.route);
             }
+            let id = link.id;
             *old = link;
+            if reversed {
+                self.reverse_taps(id);
+            }
         }
         Ok(())
     }
@@ -122,7 +264,14 @@ impl Sheet {
 
 impl Shape {
     pub fn bundle(kind: Kind, name: impl Into<String>, members: Vec<Id>, at: Point) -> Self {
-        let mut s = Shape::new(kind, name, rect(at.x, at.y, 5, 2));
+        let mut s = Shape::automatic_bundle(kind, name, members);
+        s.manual_bundle = true;
+        s.bounds = rect(at.x, at.y, 5, 2);
+        s
+    }
+
+    pub fn automatic_bundle(kind: Kind, name: impl Into<String>, members: Vec<Id>) -> Self {
+        let mut s = Shape::new(kind, name, rect(0, 0, 1, 1));
         s.members = members;
         s
     }
@@ -227,15 +376,11 @@ impl Sheet {
                 .iter_mut()
                 .find(|c| c.id == b.id)
                 .ok_or_else(|| Error::invalid("対象ケーブルが見つかりません"))?;
-            ensure!(
-                !old.locked && !b.locked,
-                "ケーブルのロックを解除してください"
-            );
             let lost = old
                 .outputs
                 .iter()
                 .skip(b.outputs.len())
-                .filter(|l| l.end.owner().is_some())
+                .filter(|l| l.end.target_id().is_some())
                 .count();
             if lost > 0 && !confirm {
                 return Err(Error::confirm(format!(
