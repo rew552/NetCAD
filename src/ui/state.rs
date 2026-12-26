@@ -59,7 +59,7 @@ impl Default for CableConfig {
         }
     }
 }
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub(super) struct PortRow {
     pub side: Side,
     pub prefix: String,

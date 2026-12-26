@@ -471,9 +471,10 @@ impl App {
                         "複数の機器で共有する LAN を横線で描く。縦にもドラッグできます",
                     );
                 } else if let Some(id) = self.single()
-                    && self.sheet().shape(id).is_ok_and(|s| {
-                        s.kind == Kind::Device && s.logical_role.is_none() && !s.locked
-                    })
+                    && self
+                        .sheet()
+                        .shape(id)
+                        .is_ok_and(|s| !s.locked && self.catalog.offers_ports(s))
                     && self.port.is_none()
                     && self.tool == Tool::Select
                     && button(

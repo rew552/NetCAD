@@ -277,20 +277,12 @@ impl App {
             Dialog::Recovery | Dialog::Help => return,
             Dialog::Rename(id, name) => Command::RenameSheet { id, name },
             Dialog::Ports(id, rows) => {
-                let mut commands = Vec::with_capacity(rows.len());
-                for r in rows {
-                    let Ok(count) = r.quantity(false) else {
-                        return;
-                    };
-                    commands.push(Command::AddPorts {
-                        shape: id,
-                        side: r.side,
-                        prefix: r.prefix,
-                        start: r.start,
-                        count,
-                    });
+                match PortRow::add_commands(id, &rows) {
+                    Ok(commands) => {
+                        self.batch(commands);
+                    }
+                    Err(err) => self.warn(err),
                 }
-                self.batch(commands);
                 return;
             }
             Dialog::EditRow(id, row, spec, renumber) => {

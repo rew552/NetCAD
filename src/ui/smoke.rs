@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 134;
+const CAMPUS: usize = 136;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -260,6 +260,7 @@ impl Capture {
                 let start = s.anchor_at(pt(x, s.bounds.bottom()));
                 s.id = Id::new_v4();
                 s.parent = None;
+                s.attrs.insert("ip".into(), ".253".into());
                 s.bounds.y = y;
                 let mut lane = Link::new(start, s.anchor_at(pt(x, y)));
                 lane.relation = Relation::Network;
@@ -296,6 +297,21 @@ impl Capture {
                     app.move_selection(pt(0, 2));
                 } else if self.step == 126 {
                     app.cell(pt(1, 1), false);
+                } else if matches!(self.step, 134 | 135) {
+                    app.objects(vec![lower], None);
+                    app.modal(Dialog::Ports(
+                        lower,
+                        vec![PortRow {
+                            side: if self.step == 134 {
+                                Side::Bottom
+                            } else {
+                                Side::Right
+                            },
+                            prefix: "25GE".into(),
+                            start: "1/0/08".into(),
+                            ..Default::default()
+                        }],
+                    ));
                 }
             }
         }
@@ -1449,7 +1465,7 @@ impl eframe::App for Capture {
                         self.app.open_inspector();
                     }
                 }
-                114..=127 => {
+                114..=127 | 134 | 135 => {
                     self.pointer = None;
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 118 {
                         vec2(900., 600.)

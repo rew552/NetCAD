@@ -46,7 +46,104 @@ fn show_port_names(ui: &mut Ui, names: &[String]) {
     };
     ui.label(eg::RichText::new(sample).color(ACCENT));
 }
+impl PortRow {
+    pub(super) fn add_commands(id: Id, rows: &[Self]) -> Result<Vec<Command>> {
+        rows.iter()
+            .map(|r| {
+                Ok(Command::AddPorts {
+                    shape: id,
+                    side: r.side,
+                    prefix: r.prefix.clone(),
+                    start: r.start.clone(),
+                    count: r.quantity(false)?,
+                })
+            })
+            .collect()
+    }
+}
+
+#[derive(Clone)]
+struct PortPreview {
+    count: usize,
+    bounds: Rect,
+    blocked: usize,
+}
 impl App {
+    // A detached Shape::fit cannot see the space taken by installed cards or
+    // whether a port row will close the last lane for an existing connection.
+    fn port_impact(&self, id: Id, mut operations: Vec<Command>) -> Result<PortPreview> {
+        let before = self.sheet();
+        let mut edit = Editor::from_document(self.edit().doc().clone())?;
+        operations.insert(0, Command::SelectSheet { id: before.id });
+        edit.apply(&operations)?;
+        let after = edit.sheet();
+        let device = after.shape(id)?;
+        // Port edits keep all link and cable IDs and their order.
+        let blocked = before
+            .links
+            .iter()
+            .zip(&after.links)
+            .filter(|(a, b)| !a.route.unresolved && b.route.unresolved)
+            .count()
+            + before
+                .breakouts
+                .iter()
+                .zip(&after.breakouts)
+                .filter(|(a, b)| {
+                    a.ends()
+                        .zip(b.ends())
+                        .any(|(x, y)| !x.route.unresolved && y.route.unresolved)
+                })
+                .count();
+        Ok(PortPreview {
+            count: device.ports.len(),
+            bounds: device.bounds,
+            blocked,
+        })
+    }
+    fn port_preview(
+        &self,
+        ui: &mut Ui,
+        id: Id,
+        input: impl std::hash::Hash,
+        commands: impl FnOnce() -> Result<Vec<Command>>,
+    ) -> bool {
+        let before = self.sheet();
+        let slot = ui.make_persistent_id("port-preview");
+        let key = slot.with((before.id, self.edit().serial(), id, input));
+        let cached = ui
+            .data(|d| d.get_temp::<(eg::Id, Result<PortPreview>)>(slot))
+            .filter(|(k, _)| *k == key);
+        let preview = if let Some((_, result)) = cached {
+            result
+        } else {
+            let result = commands().and_then(|ops| self.port_impact(id, ops));
+            ui.data_mut(|d| d.insert_temp(slot, (key, result.clone())));
+            result
+        };
+        match preview {
+            Ok(p) => {
+                ui.label(format!(
+                    "合計 {} ポート　外形 {} × {} セル",
+                    p.count, p.bounds.w, p.bounds.h
+                ));
+                if p.blocked > 0 {
+                    ui.colored_label(
+                        AMBER,
+                        format!(
+                            "配線 {} 本の通り道が塞がります。配置面を変えるか、機器の間を広げてください。",
+                            p.blocked
+                        ),
+                    );
+                }
+                true
+            }
+            Err(e) => {
+                ui.colored_label(DANGER, e.message);
+                false
+            }
+        }
+    }
     pub(super) fn ports_dialog(&self, ui: &mut Ui, id: Id, rows: &mut Vec<PortRow>) -> bool {
         let Ok(s) = self.sheet().shape(id) else {
             return false;
@@ -56,7 +153,8 @@ impl App {
             "番号だけにする場合は「ポート名の先頭」を空欄にします。",
         ));
         let mut remove = None;
-        let mut samples = vec![];
+        let mut total = s.ports.len();
+        let mut valid = true;
         let many = rows.len() > 1;
         for (i, row) in rows.iter_mut().enumerate() {
             ui.push_id(i, |ui| {
@@ -65,7 +163,9 @@ impl App {
                         ui.set_width(462.);
                         if let Some(names) = port_row(ui, row, false) {
                             show_port_names(ui, &names);
-                            samples.push((row.side, names));
+                            total += names.len();
+                        } else {
+                            valid = false;
                         }
                     });
                     if many {
@@ -93,32 +193,16 @@ impl App {
                 prefix: "TE".into(),
                 ..Default::default()
             });
-        }
-        if rows.len() != samples.len() || remove.is_some() {
             return false;
         }
-        let mut demo = s.clone();
-        let last_row = s.ports.iter().map(|p| p.row).max().unwrap_or(0);
-        for (i, (side, names)) in samples.into_iter().enumerate() {
-            if demo.ports.len() + names.len() > MAX_PORTS {
-                ui.colored_label(DANGER, format!("1台あたりの上限は {MAX_PORTS} 個です"));
-                return false;
-            }
-            demo.ports.extend(names.into_iter().map(|name| Port {
-                name,
-                row: last_row.saturating_add(i as u32 + 1),
-                side,
-                ..Default::default()
-            }));
+        if !valid || remove.is_some() {
+            return false;
         }
-        demo.fit(demo.preset.and_then(|id| self.edit().doc().preset(id).ok()));
-        ui.label(format!(
-            "追加後　合計 {} ポート　外形 {} × {} セル",
-            demo.ports.len(),
-            demo.bounds.w,
-            demo.bounds.h
-        ));
-        true
+        if total > MAX_PORTS {
+            ui.colored_label(DANGER, format!("1台あたりの上限は {MAX_PORTS} 個です"));
+            return false;
+        }
+        self.port_preview(ui, id, rows.as_slice(), || PortRow::add_commands(id, rows))
     }
     pub(super) fn row_dialog(
         &self,
@@ -159,7 +243,15 @@ impl App {
         if !removed.is_empty() {
             ui.colored_label(AMBER, format!("削除するポート　{}", removed.join("、")));
         }
-        true
+        self.port_preview(ui, id, (row, &*spec, *renumber), || {
+            Ok(vec![Command::SetPorts {
+                shape: id,
+                ports: spec.update(s, row, *renumber)?,
+                // Simulate the confirmed outcome. The real command still requires
+                // the normal confirmation before it can detach an endpoint.
+                confirm: true,
+            }])
+        })
     }
     pub(super) fn cable_dialog(&self, ui: &mut Ui, c: &mut CableConfig) {
         ui.label(emphasis("プリセット"));

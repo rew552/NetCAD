@@ -453,11 +453,7 @@ impl App {
         match s.kind {
             Kind::Device if s.logical_role.is_none() => {
                 let preset = s.preset.and_then(|id| doc.preset(id).ok());
-                let component = s.component.or_else(|| {
-                    let part = self.catalog.all.get(s.part?)?;
-                    part.attachment_root()?.component
-                });
-                device_info(ui, &mut edit, preset, component);
+                device_info(ui, &mut edit, preset, self.catalog.component(s));
                 group(ui, "アイコン", false, |ui| {
                     self.icon_fields(ui, s, &mut edit, doc)
                 });

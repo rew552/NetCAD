@@ -5808,3 +5808,101 @@ fn inspector_cleanup_port_fields_have_labels_and_converted_names() {
         |_| true,
     );
 }
+
+#[test]
+fn port_preview_matches_the_real_enclosure_and_warns_about_a_blocked_svi() {
+    let tmp = tempdir().unwrap();
+    let (mut app, ctx) = isolated(tmp.path());
+    let mut host = Shape::new(Kind::Device, "L3 SW-01", rect(6, 2, 14, 9));
+    host.container = true;
+    let mut vrf = Shape::new(Kind::Device, "VRF", rect(7, 5, 12, 5));
+    vrf.container = true;
+    vrf.parent = Some(host.id);
+    let mut svi = Shape::new(Kind::Device, "SVI", rect(8, 7, 4, 2));
+    svi.parent = Some(vrf.id);
+    let mut link = Link::new(svi.anchor_at(pt(10, 9)), Endpoint::free(10, 17));
+    link.relation = Relation::Network;
+    let id = host.id;
+    assert!(app.batch(vec![
+        Command::AddShape { shape: host },
+        Command::AddShape { shape: vrf },
+        Command::AddShape { shape: svi },
+        Command::AddLink { link }
+    ]));
+    let original = app.edit().snapshot();
+    assert!(!app.sheet().links[0].route.unresolved);
+    let spec = PortRow {
+        prefix: "25GE".into(),
+        start: "1/0/08".into(),
+        count: "4".into(),
+        side: Side::Bottom,
+    };
+    app.modal(Dialog::Ports(id, vec![spec.clone()]));
+    let warn = |text: &String| text.contains("配線 1 本の通り道");
+    let labels = labels_in(&mut app, &ctx, |_| true);
+    assert!(
+        labels.iter().any(|s| s.contains("外形 14 × 13 セル")),
+        "{labels:?}"
+    );
+    assert!(labels.iter().any(warn));
+    assert_eq!(original, app.edit().snapshot());
+    if let Some(Dialog::Ports(_, rows)) = &mut app.dialog {
+        rows[0].side = Side::Right;
+    }
+    let labels = labels_in(&mut app, &ctx, |_| true);
+    assert!(!labels.iter().any(warn));
+    assert_eq!(original, app.edit().snapshot());
+    click_label(&mut app, &ctx, "追加", |_| true);
+    assert!(!app.sheet().links[0].route.unresolved);
+    let host = app.sheet().shape(id).unwrap();
+    let size = format!("外形 {} × {} セル", host.bounds.w, host.bounds.h);
+    assert!(
+        labels.iter().any(|s| s.contains(&size)),
+        "{labels:?} {size}"
+    );
+    let row = host.ports[0].row;
+    app.modal(Dialog::EditRow(id, row, spec, false));
+    assert!(labels_in(&mut app, &ctx, |_| true).iter().any(warn));
+    assert!(!app.sheet().links[0].route.unresolved);
+}
+
+#[test]
+fn terminal_parts_have_consistent_actions_on_the_ribbon_in_the_inspector_and_on_right_click() {
+    for name in ["switch", "lun", "nfs", "logical_nic"] {
+        let tmp = tempdir().unwrap();
+        let (mut app, ctx) = isolated(tmp.path());
+        app.switch_mode(&ctx, Mode::Physical);
+        let key = app
+            .catalog
+            .generic()
+            .iter()
+            .find(|p| p.aliases[0] == name)
+            .unwrap()
+            .id();
+        app.place_part(key, pt(4, 4), None);
+        let id = app.single().unwrap();
+        if name == "lun" {
+            let mut old = app.sheet().shape(id).unwrap().clone();
+            old.component = None;
+            assert!(app.exec(Command::UpdateShape { shape: old }));
+        }
+        let expected = name == "switch";
+        let labels = labels_in(&mut app, &ctx, |p| p.y < 95. || p.x > 1100.);
+        assert_eq!(
+            labels.iter().filter(|s| *s == "ポートを追加").count(),
+            if expected { 2 } else { 0 },
+            "{name} {labels:?}"
+        );
+        assert_eq!(labels.iter().any(|s| s == "部品を追加"), expected);
+        let output = ctx.run(Default::default(), |ctx| {
+            eg::CentralPanel::default().show(ctx, |ui| app.context_menu(ui));
+        });
+        assert_eq!(
+            output
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape,eg::Shape::Text(t) if t.galley.text()=="ポートを追加…")),
+            expected
+        );
+    }
+}

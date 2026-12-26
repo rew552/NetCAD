@@ -419,7 +419,7 @@ impl App {
                 if self
                     .sheet()
                     .shape(id)
-                    .is_ok_and(|s| s.kind == Kind::Device && s.logical_role.is_none())
+                    .is_ok_and(|s| !s.locked && self.catalog.offers_ports(s))
                     && menu(ui, "ポートを追加…", "")
                 {
                     self.modal(Dialog::Ports(id, vec![PortRow::default()]));

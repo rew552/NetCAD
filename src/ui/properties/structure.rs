@@ -455,11 +455,10 @@ impl App {
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().button_padding.x = 6.;
-            let resource = matches!(
-                s.component,
-                Some(ComponentKind::Share | ComponentKind::Lun | ComponentKind::Mount)
-            );
-            if !resource || s.container || definition.is_some_and(|p| !p.additions.is_empty()) {
+            if !self.catalog.terminal_component(s)
+                || s.container
+                || definition.is_some_and(|p| !p.additions.is_empty())
+            {
                 let add = eg::RichText::new("部品を追加").color(ACCENT).strong();
                 choice_menu(ui, add, |ui| {
                     if let Some(id) =
@@ -472,7 +471,7 @@ impl App {
                 })
                 .on_hover_text(format!("「{}」に部品を追加", s.name));
             }
-            if (!resource || !s.ports.is_empty()) && ui.button("ポートを追加").clicked() {
+            if self.catalog.offers_ports(s) && ui.button("ポートを追加").clicked() {
                 self.modal(Dialog::Ports(s.id, vec![PortRow::default()]));
             }
             if !sheet

@@ -28,6 +28,25 @@ impl Default for Catalog {
     }
 }
 impl Catalog {
+    // The stored kind wins over the library. Earlier schema-2 drawings may
+    // have only the original part ID; a display name or icon is not a type.
+    pub fn component(&self, s: &Shape) -> Option<ComponentKind> {
+        s.component
+            .or_else(|| self.all.get(s.part?)?.attachment_root()?.component)
+    }
+    pub fn terminal_component(&self, s: &Shape) -> bool {
+        use ComponentKind::*;
+        matches!(
+            self.component(s),
+            Some(Share | Lun | Mount | PortGroup | Interface | StorageInterface)
+        )
+    }
+    pub fn offers_ports(&self, s: &Shape) -> bool {
+        s.kind == Kind::Device
+            && s.logical_role.is_none()
+            && (!s.ports.is_empty() || !self.terminal_component(s))
+    }
+
     pub fn icons(&self) -> impl Iterator<Item = (&str, &str)> {
         self.all.parts[..self.standard].iter().filter_map(|part| {
             let s = part.drawing.shapes.first()?;
