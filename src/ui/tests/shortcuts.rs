@@ -269,6 +269,86 @@ fn f2_appends_direct_text_replaces_and_control_enter_commits_one_operation() {
 }
 
 #[test]
+fn whole_sheet_copy_and_cut_use_the_same_extent_for_cells_merges_and_wiring() {
+    for cut in [false, true] {
+        let (mut app, ctx) = blank();
+        app.prefs.mode = Mode::Table;
+        app.cell(pt(0, 0), false);
+        app.paste("Host\tAddress\r\nSW-A\t192.0.2.1".into(), false);
+        app.cell(pt(2, 3), false);
+        app.set_text("SW-C".into());
+        let sw = Shape::new(Kind::Device, "SW-A", rect(7, 6, 6, 3));
+        let wire = Link::new(Endpoint::free(2, 12), Endpoint::free(15, 12));
+        assert!(app.batch(vec![
+            Command::Merge {
+                range: rect(1, 13, 2, 2),
+                confirm: false
+            },
+            Command::AddShape { shape: sw },
+            Command::AddLink { link: wire },
+        ]));
+        if cut {
+            app.cell(pt(0, 0), false);
+            press(&mut app, &ctx, A, M::CTRL);
+            assert_eq!(app.selection.range(), Some(rect(0, 0, 2, 2)));
+        } else {
+            app.cell(pt(5, 7), false);
+        }
+        press(&mut app, &ctx, A, M::COMMAND);
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![if cut { Event::Cut } else { Event::Copy }],
+        );
+        assert_eq!(app.selection.range(), Some(rect(0, 0, COLS, ROWS)));
+        let clip = app.clip.as_ref().unwrap();
+        assert_eq!(clip.data.area, rect(0, 0, 15, 15));
+        let text = clip.text.clone();
+        assert!(text.contains("SW-A\t192.0.2.1"));
+        app.add_sheet();
+        app.cell(pt(2, 1), false);
+        let before = app.edit().snapshot();
+        draw_ui(&mut app, &ctx, vec![Event::Paste(text)]);
+        let sheet = app.sheet();
+        assert_eq!(sheet.cells.len(), 5);
+        assert_eq!(sheet.cell(pt(4, 4)).unwrap().text, "SW-C");
+        assert_eq!(sheet.merges, [rect(3, 14, 2, 2)]);
+        assert_eq!(sheet.shapes[0].bounds, rect(9, 7, 6, 3));
+        assert_eq!(sheet.links[0].end, Endpoint::free(17, 13));
+        assert_eq!(app.edit().doc().sheets[0].empty(), cut);
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn whole_sheet_copy_guards_empty_and_oversize_content_but_keeps_a_far_corner_cell() {
+    let (mut app, ctx) = blank();
+    let whole = rect(0, 0, COLS, ROWS);
+    app.select_range(whole);
+    app.copy(&ctx, false);
+    assert!(app.clip.is_none());
+    assert!(app.notice.as_ref().unwrap().message.contains("空"));
+    let last = whole.last();
+    assert!(app.exec(Command::SetCell {
+        at: last,
+        text: "end".into()
+    }));
+    app.select_range(whole);
+    app.copy(&ctx, false);
+    assert_eq!(app.clip.as_ref().unwrap().text, "end");
+    app.clip = None;
+    assert!(app.exec(Command::SetCell {
+        at: pt(0, 0),
+        text: "start".into()
+    }));
+    app.select_range(whole);
+    app.copy(&ctx, true);
+    assert!(app.clip.is_none());
+    assert!(app.notice.as_ref().unwrap().message.contains("250000"));
+}
+
+#[test]
 fn goto_region_limits_and_paging_do_not_write_cells() {
     for (addr, r) in [
         ("A1", rect(0, 0, 1, 1)),

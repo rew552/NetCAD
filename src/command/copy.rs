@@ -191,8 +191,18 @@ impl Sheet {
     }
 
     pub fn copy(&self, selection: &Selection) -> Result<Fragment> {
-        let (area, mut ids) = self.selection_contents(selection)?;
+        let (mut area, mut ids) = self.selection_contents(selection)?;
         let with_cells = selection.range().is_some();
+        // Select All stays highlighted across the sheet. Both the clipboard
+        // and Cut use the same occupied rectangle, including free cable ends.
+        if with_cells && area == rect(0, 0, COLS, ROWS) {
+            area = self
+                .used_cells()
+                .into_iter()
+                .chain(self.drawing_bounds(|_| true))
+                .reduce(Rect::union)
+                .ok_or_else(|| Error::invalid("空のシートです。コピーする内容がありません"))?;
+        }
         // A bundle frame can be selected independently for focus and
         // editing, but only travels with its full set of cables.
         for s in self.shapes.iter().filter(|s| s.kind.is_bundle()) {

@@ -214,6 +214,64 @@ fn widening_both_chassis_keeps_the_wire_at_the_stationary_ports() {
 }
 
 #[test]
+fn an_attached_branch_does_not_bend_a_straight_run_between_stationary_ports() {
+    for axis in [Axis::Column, Axis::Row] {
+        let mut e = Editor::new();
+        let (a, b, start, end, tap, free) = if axis == Axis::Column {
+            (
+                rect(4, 2, 16, 5),
+                rect(4, 22, 16, 5),
+                Side::Bottom,
+                Side::Top,
+                pt(9, 13),
+                Endpoint::free(2, 13),
+            )
+        } else {
+            (
+                rect(2, 4, 5, 16),
+                rect(22, 4, 5, 16),
+                Side::Right,
+                Side::Left,
+                pt(13, 9),
+                Endpoint::free(13, 2),
+            )
+        };
+        let a = Shape::new(Kind::Device, "SW-A", a);
+        let b = Shape::new(Kind::Device, "SW-B", b);
+        e.apply(&[add(&a), add(&b), row(a.id, start, 8), row(b.id, end, 8)])
+            .unwrap();
+        let [start, end] = [a.id, b.id].map(|id| port(e.sheet().shape(id).unwrap(), 2));
+        let trunk = Link::new(start, end);
+        e.apply(&[link(&trunk)]).unwrap();
+        let join = e.sheet().link(trunk.id).unwrap().tap_at(tap).unwrap();
+        let branch = Link::new(join, free);
+        e.apply(&[
+            link(&branch),
+            SetCell {
+                at: pt(33, 33),
+                text: "欄外".into(),
+            },
+        ])
+        .unwrap();
+        let before = e.snapshot();
+        assert_eq!(e.sheet().links[0].route.points.len(), 2);
+        assert_eq!(e.sheet().links[1].route.points[0], tap);
+        for count in [1, -1] {
+            e.apply(&[Space {
+                axis,
+                at: if axis == Axis::Column { tap.x } else { tap.y },
+                count,
+                confirm: false,
+            }])
+            .unwrap();
+            assert_eq!(e.sheet().links, before.sheets[0].links);
+        }
+        assert!(e.undo() && e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
 fn adding_chassis_ports_reroutes_crossing_wires_but_keeps_open_lanes() {
     let mut e = Editor::new();
     let mut sw = Shape::new(Kind::Device, "SW", rect(5, 2, 18, 13));
@@ -2217,6 +2275,79 @@ fn changing_a_vlan_definition_keeps_generated_titles_and_labels_in_sync() {
 }
 
 #[test]
+fn physical_trunk_legend_tracks_the_definition_and_keeps_local_overrides() {
+    let mut e = Editor::new();
+    let mut speed = e
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "10GbE")
+        .unwrap()
+        .clone();
+    for (y, trunk, custom) in [(2, false, false), (6, true, false), (10, true, true)] {
+        let mut l = Link::new(Endpoint::free(1, y), Endpoint::free(12, y));
+        l.preset = Some(speed.id);
+        l.set_trunk(trunk);
+        if custom {
+            l.style.stroke = Some("#777777".into());
+            l.style.width = Some(2);
+        }
+        e.apply(&[link(&l)]).unwrap();
+    }
+    let mut legend = Shape::new(Kind::Legend, "凡例", rect(1, 15, 24, 10));
+    legend.entries = e.doc().legend_candidates(e.sheet(), &[]);
+    assert_eq!(legend.entries.len(), 3);
+    e.apply(&[add(&legend)]).unwrap();
+    let saved = e.snapshot();
+    speed.style.stroke = Some("#EE0000".into());
+    speed.style.width = Some(8);
+    speed.style.dashed = Some(true);
+    e.apply(&[UpdatePreset {
+        preset: speed,
+        confirm: true,
+    }])
+    .unwrap();
+    let reloaded = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    let sheet = &reloaded.sheets[0];
+    let mut entries = sheet.shape(legend.id).unwrap().entries.clone();
+    for (i, (color, width, dashed)) in [
+        ("#EE0000", 8, true),
+        ("#EE0000", 8, false),
+        ("#777777", 4, false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let style = reloaded.entry_info(&entries[i]).1;
+        assert_eq!(style.stroke.as_deref(), Some(color));
+        assert_eq!((style.width, style.dashed), (Some(width), Some(dashed)));
+        assert_eq!(style, sheet.links[i].display_style(&reloaded));
+    }
+    reloaded.append_legend(&mut entries, sheet, &[]);
+    assert_eq!(entries.len(), 3);
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), saved);
+    let mut same = e
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "10GbE")
+        .unwrap()
+        .clone();
+    same.style.width = Some(4);
+    e.apply(&[UpdatePreset {
+        preset: same,
+        confirm: true,
+    }])
+    .unwrap();
+    assert_eq!(
+        e.doc().legend_candidates(e.sheet(), &[]).len(),
+        3,
+        "a trunk and a plain line with the same width are distinct"
+    );
+}
+
+#[test]
 fn one_network_used_by_a_lan_trunk_and_logical_wire_has_one_legend_row() {
     let mut e = Editor::new();
     let registered = fixture::register(&mut e, "管理系");
@@ -2237,7 +2368,8 @@ fn one_network_used_by_a_lan_trunk_and_logical_wire_has_one_legend_row() {
         assert_eq!(
             rows[0].sample,
             Some(LegendSample::Link {
-                relation: Relation::Network
+                relation: Relation::Network,
+                trunk: false
             })
         );
     }
@@ -2251,7 +2383,8 @@ fn one_network_used_by_a_lan_trunk_and_logical_wire_has_one_legend_row() {
     assert_eq!(
         existing[0].sample,
         Some(LegendSample::Link {
-            relation: Relation::Network
+            relation: Relation::Network,
+            trunk: false
         })
     );
 }

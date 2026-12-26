@@ -5164,6 +5164,106 @@ fn changing_an_in_use_network_is_sheet_scoped_and_keeps_notes_and_custom_ends() 
 }
 
 #[test]
+fn registering_a_used_vlan_ignores_the_inactive_physical_line_style() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    let p = app
+        .edit()
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "10G SR")
+        .unwrap()
+        .id;
+    app.start_connection(p);
+    app.connect(a, b, PathMode::Orthogonal);
+    app.use_tool(Tool::Select);
+    app.objects(vec![app.sheet().links[0].id], None);
+    let right = |p: Pos2| p.x > 1120.;
+    click_label(&mut app, &ctx, "論理配線", right);
+    let value = label_position(&mut app, &ctx, "VLAN ID", right);
+    click(&mut app, &ctx, value + vec2(78., 0.));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            pressed(eg::Key::A, eg::Modifiers::COMMAND),
+            eg::Event::Text("123".into()),
+            pressed(eg::Key::Enter, Default::default()),
+        ],
+    );
+    let link = &app.sheet().links[0];
+    assert_eq!(link.preset, Some(p));
+    assert_eq!(link.relation, Relation::Network);
+    let before = app.edit().snapshot();
+    let style = link.display_style(&before);
+    option_action(&mut app, &ctx, "定義の管理");
+    click_label(&mut app, &ctx, "VLAN 123", left_diagram);
+    let modal = |p: Pos2| p.x > 375. && p.x < 995.;
+    click_label(
+        &mut app,
+        &ctx,
+        "この文書に登録して、他のシートでも使う",
+        modal,
+    );
+    click_label(&mut app, &ctx, "変更", modal);
+    let doc = app.edit().doc();
+    let link = &app.sheet().links[0];
+    assert_ne!(link.preset, Some(p));
+    assert_eq!(link.attrs["speed"], "10GbE");
+    assert_eq!(link.attrs["medium"], "MMF");
+    assert_eq!(
+        doc.preset(link.preset.unwrap()).unwrap().preview_style(),
+        style
+    );
+    assert_eq!(link.display_style(doc), style);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn registering_a_used_vlan_keeps_inherited_width_live_and_manual_width_local() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut p = net_fixture::network("保守");
+    p.attrs.insert("vlan".into(), "100".into());
+    p.style.width = Some(7);
+    assert!(app.exec(Command::AddPreset { preset: p.clone() }));
+    for (y, width) in [(22, None), (24, Some(5))] {
+        let mut link = Link::new(Endpoint::free(2, y), Endpoint::free(12, y));
+        link.relation = Relation::Network;
+        link.preset = Some(p.id);
+        link.attrs.insert("vlan".into(), "123".into());
+        link.style.width = width;
+        assert!(app.exec(Command::AddLink { link }));
+    }
+    let doc = app.edit().doc();
+    let mut usage = library::networks::choices(doc, app.sheet())
+        .into_iter()
+        .find(|n| !n.saved())
+        .unwrap()
+        .usage();
+    usage.register = true;
+    let mut preset = usage.draft.clone();
+    assert_eq!(preset.style.width, Some(7));
+    assert!(app.batch(usage.commands(doc, app.sheet())));
+    preset.style.width = Some(10);
+    assert!(app.exec(Command::UpdatePreset {
+        preset: preset.clone(),
+        confirm: true
+    }));
+    app.start_connection(preset.id);
+    app.connect(a, b, PathMode::Orthogonal);
+    let wires = &app.sheet().links;
+    assert_eq!(wires[0].style.width, None);
+    assert_eq!(wires[1].style.width, Some(5));
+    assert_eq!(
+        wires[0].display_style(app.edit().doc()),
+        wires[2].display_style(app.edit().doc())
+    );
+    assert_eq!(wires[0].display_style(app.edit().doc()).width, Some(10));
+}
+
+#[test]
 fn registration_from_usage_is_explicit_atomic_and_preserves_anonymous_lan_ends() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);

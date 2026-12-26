@@ -90,6 +90,21 @@ impl Link {
         }
     }
 
+    // A logical trunk keeps the original color without exposing the
+    // single VLAN as an allowed network or as a legend reference.
+    pub(crate) fn diagram_overrides(&self, doc: &Document) -> Style {
+        let mut style = self.style.clone();
+        if self.is_trunk()
+            && self.relation == Relation::Network
+            && style.stroke.is_none()
+            && let Some(p) = self.preset.and_then(|id| doc.preset(id).ok())
+            && p.category == Category::Network
+        {
+            style.stroke.clone_from(&p.style.stroke);
+        }
+        style
+    }
+
     pub(crate) fn diagram_field(&self, key: &str) -> bool {
         match key {
             "network" | "vlan" | "subnet" => self.relation == Relation::Network && !self.is_trunk(),
@@ -490,7 +505,7 @@ impl Document {
     pub(crate) fn entry_style(&self, e: &Entry) -> Style {
         let base = self.style(e.preset, &e.style);
         match e.sample {
-            Some(LegendSample::Link { relation }) => relation.line_style(base),
+            Some(LegendSample::Link { relation, trunk }) => relation.wire_style(base, trunk),
             _ => base,
         }
     }
@@ -561,6 +576,7 @@ impl Document {
             let sample = e.sample.clone().or_else(|| {
                 let id = e.preset?;
                 style.fill.is_none().then_some(LegendSample::Link {
+                    trunk: false,
                     relation: if logical.contains(&id) {
                         Relation::Network
                     } else {
@@ -571,7 +587,7 @@ impl Document {
             // Compare the rendered style after resolving a LAN or trunk
             // to the matching wire sample, including implicit defaults.
             let style = match sample {
-                Some(LegendSample::Link { relation }) => relation.line_style(style),
+                Some(LegendSample::Link { relation, trunk }) => relation.wire_style(style, trunk),
                 _ => style,
             };
             // Storage entries keep their role separately from the editable
@@ -580,7 +596,8 @@ impl Document {
                 && !matches!(
                     sample,
                     Some(LegendSample::Link {
-                        relation: Relation::Storage
+                        relation: Relation::Storage,
+                        ..
                     })
                 );
             (
@@ -674,6 +691,7 @@ impl Document {
                         {
                             Some(LegendSample::Link {
                                 relation: Relation::Network,
+                                trunk: false,
                             })
                         }
                         _ => None,
@@ -713,18 +731,9 @@ impl Document {
                 };
                 let sample = Some(LegendSample::Link {
                     relation: l.relation,
+                    trunk: l.is_trunk(),
                 });
-                add(
-                    preset,
-                    if l.is_trunk() {
-                        l.display_style(self)
-                    } else {
-                        l.style.clone()
-                    },
-                    a,
-                    label,
-                    sample,
-                );
+                add(preset, l.diagram_overrides(self), a, label, sample);
             }
             for id in l.allowed_networks() {
                 add(
@@ -783,7 +792,8 @@ impl Document {
                 || !matches!(
                     e.sample,
                     None | Some(LegendSample::Link {
-                        relation: Relation::Network
+                        relation: Relation::Network,
+                        trunk: false
                     })
                 )
             {

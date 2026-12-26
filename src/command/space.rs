@@ -86,7 +86,7 @@ impl Transform {
     }
     // Keep the straight run at a stationary endpoint on its original
     // grid line. Only the bends beyond it move with the inserted cells.
-    fn automatic_path(&self, points: &mut Vec<Point>, start_fixed: bool, end_fixed: bool) {
+    fn automatic_path(&self, points: &mut [Point], start_fixed: bool, end_fixed: bool) {
         let mut lo = 0;
         let mut hi = points.len();
         if start_fixed {
@@ -102,11 +102,6 @@ impl Transform {
         }
         for p in &mut points[lo..hi] {
             *p = self.point(*p);
-        }
-        if self.count < 0 && points.windows(2).any(|w| w[0] == w[1]) {
-            // Removing the entire gap between two bends can leave a
-            // redundant point or a fold that doubles back on itself.
-            *points = routing::simplify(points.iter().copied(), true);
         }
     }
     fn tap(&self, (mut x, mut y): (f64, f64)) -> (f64, f64) {
@@ -324,7 +319,7 @@ impl Sheet {
             // The grid may shift under two stationary ports. Moving the
             // cached path alone would displace it into a neighbouring lane.
             // Refresh still checks for newly moved obstacles.
-            let automatic = l.route.via.is_empty() && !taps.contains_key(&l.id);
+            let automatic = l.route.via.is_empty();
             let (start_fixed, end_fixed) = (fixed(&l.start), fixed(&l.end));
             if automatic && start_fixed && end_fixed {
                 continue;
@@ -340,16 +335,26 @@ impl Sheet {
             );
             shift.endpoint(&mut l.start, &segments);
             shift.endpoint(&mut l.end, &segments);
-            if automatic && !l.locked && l.route.points.len() > 2 {
-                shift.automatic_path(&mut l.route.points, start_fixed, end_fixed);
-                continue;
-            }
+            let transform = |route: &mut Route| {
+                if automatic && route.points.len() > 2 {
+                    shift.automatic_path(&mut route.points, start_fixed, end_fixed);
+                } else {
+                    shift.route(route);
+                }
+            };
+            // Fractions on a rigid translation are already exact. When a
+            // fixed endpoint holds one run in place its displacement is zero.
+            let changes_length = |points: &[Point]| {
+                let delta = |p| shift.point(p).delta(p);
+                let base = if automatic && (start_fixed || end_fixed) {
+                    Point::default()
+                } else {
+                    points.first().copied().map(delta).unwrap_or_default()
+                };
+                points.iter().any(|&p| delta(p) != base)
+            };
             if let Some(positions) = taps.get_mut(&l.id)
-                && let Some(&first) = l.route.points.first()
-                && l.route
-                    .points
-                    .iter()
-                    .any(|&p| shift.point(p).delta(p) != shift.point(first).delta(first))
+                && changes_length(&l.route.points)
             {
                 let old = positions
                     .keys()
@@ -358,17 +363,24 @@ impl Sheet {
                         Ok((pos, run, shift.tap(xy)))
                     })
                     .collect::<Result<Vec<_>>>()?;
-                shift.route(&mut l.route);
+                transform(&mut l.route);
                 for (pos, run, (x, y)) in old {
                     if let Some(Endpoint::Tap { position, .. }) = l.project_tap(x, y, Some(run)) {
                         positions.insert(pos, position);
                     }
                 }
             } else {
-                shift.route(&mut l.route);
+                transform(&mut l.route);
             }
             // Keep the original segment indices until all taps are mapped.
-            l.route.points.dedup();
+            // Removing a gap can leave several points on one straight run.
+            // Preserve folds (their length matters for taps) and user vias.
+            if automatic && count < 0 && l.route.points.windows(2).any(|w| w[0] == w[1]) {
+                l.route.points =
+                    routing::simplify(l.route.points.iter().copied(), !taps.contains_key(&l.id));
+            } else {
+                l.route.points.dedup();
+            }
         }
         for (id, position) in self.taps_mut() {
             *position = taps[&id][position];

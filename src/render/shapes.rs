@@ -20,7 +20,8 @@ pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> 
         || matches!(
             entry.sample,
             Some(LegendSample::Link {
-                relation: Relation::Network
+                relation: Relation::Network,
+                ..
             })
         ) && ["network", "vlan", "subnet"].iter().any(|key| {
             entry
@@ -492,25 +493,23 @@ impl Relation {
         }
         style
     }
-}
-impl Link {
-    pub fn display_style(&self, doc: &Document) -> Style {
-        let mut style = self
-            .relation
-            .line_style(doc.style(self.diagram_preset(doc), &self.style));
-        if self.is_trunk() {
-            if self.relation == Relation::Network
-                && self.style.stroke.is_none()
-                && let Some(p) = self.preset.and_then(|id| doc.preset(id).ok())
-                && p.category == Category::Network
-                && p.style.stroke.is_some()
-            {
-                style.stroke.clone_from(&p.style.stroke);
-            }
+
+    pub(crate) fn wire_style(self, base: Style, trunk: bool) -> Style {
+        let mut style = self.line_style(base);
+        if trunk {
             style.width = Some(style.width.unwrap_or(2).max(4));
             style.dashed = Some(false);
         }
         style
+    }
+}
+impl Link {
+    pub fn display_style(&self, doc: &Document) -> Style {
+        let base = match self.diagram_preset(doc) {
+            Some(id) => doc.style(Some(id), &self.style),
+            None => self.diagram_overrides(doc),
+        };
+        self.relation.wire_style(base, self.is_trunk())
     }
 }
 pub fn link(doc: &Document, l: &Link) -> Item {

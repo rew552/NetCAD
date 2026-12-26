@@ -300,9 +300,18 @@ impl Usage {
         let edit = |id: &mut Option<Id>, attrs: &mut Attributes, style: &mut Style| {
             let old = id.and_then(|pid| doc.preset(pid).ok());
             if self.register {
-                // Keep local formatting, routing and non-network attributes.
+                // Keep the inactive physical attributes for a later switch
+                // back, but never apply that layer's style to a logical wire.
                 if let Some(p) = old {
-                    *style = p.style.clone().with(style);
+                    if p.category != Category::Physical {
+                        let mut inherited = p.style.clone();
+                        // A common width belongs to the new definition. Only
+                        // differing widths and explicit overrides stay local.
+                        if inherited.width == self.draft.style.width {
+                            inherited.width = None;
+                        }
+                        *style = inherited.with(style);
+                    }
                     for (k, v) in &p.attrs {
                         attrs.entry(k.clone()).or_insert_with(|| v.clone());
                     }

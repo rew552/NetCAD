@@ -455,6 +455,11 @@ fn inserting_rows_at_one_stack_port_keeps_the_two_return_paths_in_their_lanes() 
     let lib = Library::standard().unwrap();
     let mut e = Editor::new();
     place(&mut e, named(&lib, "スイッチスタック"), pt(5, 5), None);
+    let tap = e.sheet().links[0].tap_at(pt(9, 16)).unwrap();
+    e.apply(&[Command::AddLink {
+        link: Link::new(tap, Endpoint::free(2, 16)),
+    }])
+    .unwrap();
     let old = e.sheet().links.clone();
     let row = old[0].route.points[0].y;
     for count in [2, -2] {
@@ -465,6 +470,12 @@ fn inserting_rows_at_one_stack_port_keeps_the_two_return_paths_in_their_lanes() 
             confirm: false,
         }])
         .unwrap();
+        // The branch follows the original bend, even as its position as a
+        // fraction of the cable length changes.
+        assert_eq!(
+            e.sheet().links.last().unwrap().route.points[0],
+            pt(9, 16 + count.max(0))
+        );
         for l in &old {
             let mut expected = l.route.clone();
             if count > 0 {

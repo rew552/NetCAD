@@ -725,6 +725,45 @@ fn a_grid_edit_preserves_which_run_owns_a_tap_at_a_self_crossing() {
 }
 
 #[test]
+fn a_tapped_drop_returns_to_one_connector_after_a_lan_stretches_and_shrinks() {
+    let mut e = Editor::new();
+    let sw = Shape::new(Kind::Device, "SW", rect(5, 17, 12, 4));
+    let mut lan = Shape::new(Kind::Segment, "LAN", rect(5, 13, 38, 1));
+    lan.thin = true;
+    let at = |shape| Endpoint::Anchor {
+        shape,
+        side: Side::Top,
+        offset: 6,
+    };
+    let mut wire = Link::new(at(sw.id), at(lan.id));
+    wire.relation = Relation::Network;
+    e.apply(&[
+        AddShape { shape: sw },
+        AddShape { shape: lan },
+        AddLink { link: wire },
+    ])
+    .unwrap();
+    let tap = e.sheet().links[0].tap_at(pt(11, 15)).unwrap();
+    e.apply(&[AddLink {
+        link: Link::new(tap, Endpoint::free(1, 15)),
+    }])
+    .unwrap();
+    let before = e.snapshot();
+    for count in [1, -1] {
+        e.apply(&[Space {
+            axis: Axis::Column,
+            at: 11,
+            count,
+            confirm: false,
+        }])
+        .unwrap();
+    }
+    assert_eq!(e.sheet().links[0].route.points, [pt(11, 17), pt(11, 13)]);
+    assert_eq!(e.sheet().links[1].start, before.sheets[0].links[1].start);
+    assert_eq!(e.sheet().links[1].route.points[0], pt(11, 15));
+}
+
+#[test]
 fn grid_edits_shift_only_the_affected_anchors_along_a_shared_lan() {
     for vertical in [false, true] {
         let mut e = Editor::new();
