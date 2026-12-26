@@ -1368,6 +1368,56 @@ fn numbered_vlan(v: u16) -> Preset {
 }
 
 #[test]
+fn trunk_combines_the_wire_vlan_and_additional_networks_once_beside_a_vertical_span() {
+    let mut e = Editor::new();
+    let a = Shape::new(Kind::Device, "SW", rect(2, 2, 14, 4));
+    let b = Shape::new(Kind::Device, "L3", rect(2, 10, 16, 4));
+    let p = numbered_vlan(100);
+    let q = numbered_vlan(200);
+    let mut l = Link::new(a.anchor_at(pt(9, 6)), b.anchor_at(pt(9, 10)));
+    l.relation = Relation::Network;
+    l.preset = Some(p.id);
+    l.trunk = vec![q.id];
+    e.apply(&[
+        add(&a),
+        add(&b),
+        AddPreset { preset: p.clone() },
+        AddPreset { preset: q },
+        link(&l),
+    ])
+    .unwrap();
+    for include_base in [false, true] {
+        if include_base {
+            l.trunk.push(p.id);
+            e.apply(&[UpdateLink { link: l.clone() }]).unwrap();
+        }
+        let title = "トランク VLAN 100, 200";
+        assert_eq!(render::link_label(e.doc(), &l), title);
+        let scene = render::render(e.sheet(), e.doc());
+        assert_eq!(link_text(&scene, l.id).replace('\n', " "), title);
+        let item = scene.items.iter().find(|i| i.id == l.id).unwrap();
+        let label = item
+            .parts
+            .iter()
+            .find(|p| p.name == "配線ラベル")
+            .unwrap()
+            .frame;
+        let x = item.parts[0].frame.x;
+        assert!(label.x > x || label.x + label.w < x, "{label:?} at {x:?}");
+        assert_eq!(e.doc().legend_candidates(e.sheet(), &[l.id]).len(), 2);
+    }
+    l.attrs.insert("vlan".into(), "201".into());
+    l.name = "予備".into();
+    e.apply(&[UpdateLink { link: l.clone() }]).unwrap();
+    assert_eq!(
+        render::link_label(e.doc(), &l),
+        "予備  トランク VLAN 100, 200, 201"
+    );
+    l.trunk.clear();
+    assert_eq!(render::link_label(e.doc(), &l), "予備  VLAN 201");
+}
+
+#[test]
 fn link_label_includes_meaning() {
     let mut e = Editor::new();
     let mut l = Link::new(Endpoint::free(1, 5), Endpoint::free(32, 5));
@@ -2803,7 +2853,12 @@ fn a_trunk_is_visible_in_both_layers_without_revealing_inactive_fields() {
         e.apply(&[UpdateLink { link: wire.clone() }]).unwrap();
         let label = render::link_label(e.doc(), e.sheet().link(wire.id).unwrap());
         assert!(
-            label.contains("トランク VLAN 320") && label.contains(shown) && !label.contains(hidden),
+            label.contains(if kind == Relation::Physical {
+                "トランク VLAN 320"
+            } else {
+                "トランク VLAN 310, 320"
+            }) && label.contains(shown)
+                && !label.contains(hidden),
             "{label}"
         );
         let items = e.doc().legend_candidates(e.sheet(), &[wire.id]);

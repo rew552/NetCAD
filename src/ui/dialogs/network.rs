@@ -178,7 +178,18 @@ impl App {
             }
             return false;
         }
-        ui.label("この配線で通すネットワークを登録済みの一覧から選びます。");
+        if link.relation == Relation::Network
+            && let Some(vlan) = doc
+                .attributes(link.preset, &link.attrs)
+                .get("vlan")
+                .filter(|v| !v.trim().is_empty())
+        {
+            ui.label(format!(
+                "この線の VLAN {vlan} に加えて、通すネットワークを選びます。"
+            ));
+        } else {
+            ui.label("この配線で通すネットワークを選びます。");
+        }
         let mut next = link.clone();
         next.trunk = ids.clone();
         if link.hide_summary {
