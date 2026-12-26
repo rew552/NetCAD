@@ -118,6 +118,14 @@ impl Shape {
                     {
                         continue;
                     }
+                    if self.logical_role == Some(LogicalRole::Interface)
+                        && key == "vlan"
+                        && !label.is_empty()
+                    {
+                        label.push(' ');
+                        label.push_str(s);
+                        continue;
+                    }
                     if !label.is_empty() {
                         if self.kind == Kind::Segment {
                             label.push_str("  ");

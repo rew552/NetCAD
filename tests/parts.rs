@@ -1654,3 +1654,97 @@ fn part_capture_keeps_internal_connections_only_even_with_explicit_wires_and_bra
         link.attrs
     );
 }
+
+#[test]
+fn svi_and_vrf_are_compact_and_keep_their_addresses_and_wiring_when_regrouped() {
+    let lib = Library::standard().unwrap();
+    let mut e = Editor::new();
+    let host = place(&mut e, named(&lib, "L3 スイッチ"), pt(2, 2), None);
+    let vrf = place(&mut e, named(&lib, "VRF"), pt(0, 0), Some(host));
+    let group = e.sheet().shape(vrf).unwrap();
+    assert!(group.icon.is_empty());
+    assert_eq!(group.heading_rows(), 1);
+    assert_eq!(group.style.dashed, Some(true));
+    assert!(e.sheet().children(vrf).next().is_none());
+    let part = named(&lib, "VLAN インターフェース");
+    let first = place(&mut e, part, pt(0, 0), Some(vrf));
+    let second = place(&mut e, part, pt(0, 0), Some(host));
+    let mut a = e.sheet().shape(first).unwrap().clone();
+    assert!(a.attrs.is_empty());
+    a.attrs.insert("vlan".into(), "4094".into());
+    a.attrs.insert("ip".into(), ".254".into());
+    e.apply(&[Command::UpdateShape { shape: a }]).unwrap();
+    let a = e.sheet().shape(first).unwrap();
+    assert_eq!((a.bounds.w, a.bounds.h), (4, 2));
+    assert_eq!(a.central_label(None), "SVI 4094\n.254");
+    let b = e.sheet().shape(second).unwrap();
+    let mut l = Link::new(b.anchor_towards(pt(24, 10)), Endpoint::free(24, 10));
+    l.relation = Relation::Network;
+    e.apply(&[Command::AddLink { link: l.clone() }]).unwrap();
+    let before = e.snapshot();
+    e.apply(&[Command::SetParent {
+        id: second,
+        parent: Some(vrf),
+    }])
+    .unwrap();
+    let (a, b) = (
+        e.sheet().shape(first).unwrap(),
+        e.sheet().shape(second).unwrap(),
+    );
+    assert_eq!(a.bounds.y, b.bounds.y);
+    assert!(a.bounds.right() < b.bounds.x);
+    assert_eq!(e.sheet().link(l.id).unwrap().start.owner(), Some(second));
+    assert_eq!(
+        *e.doc(),
+        storage::decode(&storage::encode(e.doc()).unwrap()).unwrap()
+    );
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn a_long_svi_address_reserves_space_without_covering_its_neighbours() {
+    let lib = Library::standard().unwrap();
+    let mut e = Editor::new();
+    let host = place(&mut e, named(&lib, "L3 スイッチ"), pt(2, 2), None);
+    let vrf = place(&mut e, named(&lib, "VRF"), pt(0, 0), Some(host));
+    let part = named(&lib, "VLAN インターフェース");
+    let first = place(&mut e, part, pt(0, 0), Some(vrf));
+    let second = place(&mut e, part, pt(0, 0), Some(vrf));
+    let mut a = e.sheet().shape(first).unwrap().clone();
+    assert_eq!(a.bounds.y, e.sheet().shape(second).unwrap().bounds.y);
+    a.attrs.insert("ip".into(), "192.168.100.254/24".into());
+    let before = e.snapshot();
+    e.apply(&[Command::SetLocked {
+        ids: vec![second],
+        value: true,
+    }])
+    .unwrap();
+    let locked = e.snapshot();
+    let edit = Command::UpdateShape { shape: a };
+    assert!(e.apply(std::slice::from_ref(&edit)).is_err());
+    assert_eq!(e.snapshot(), locked);
+    assert!(e.undo());
+    e.apply(&[edit]).unwrap();
+    let (a, b) = (
+        e.sheet().shape(first).unwrap(),
+        e.sheet().shape(second).unwrap(),
+    );
+    assert!(a.bounds.right() < b.bounds.x);
+    assert!(
+        e.sheet()
+            .shape(vrf)
+            .unwrap()
+            .content_area()
+            .encloses(b.bounds)
+    );
+    assert!(
+        e.sheet()
+            .shape(host)
+            .unwrap()
+            .content_area()
+            .encloses(e.sheet().shape(vrf).unwrap().bounds)
+    );
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+}

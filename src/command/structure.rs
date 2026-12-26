@@ -16,9 +16,14 @@ impl Shape {
 
     fn label_rows(&self, preset: Option<&Preset>) -> i32 {
         let n = self.central_label(preset).lines().count().max(1) as f32;
-        ((n * self.font_size(preset, 14) as f32 * 1.4 + 10.) / geometry::PITCH)
+        let (padding, minimum) = if self.logical_role == Some(LogicalRole::Vrf) {
+            (4., 1.)
+        } else {
+            (10., 2.)
+        };
+        ((n * self.font_size(preset, 14) as f32 * 1.4 + padding) / geometry::PITCH)
             .ceil()
-            .max(2.) as i32
+            .max(minimum) as i32
     }
 
     pub(crate) fn preset_rows(&self, preset: Option<&Preset>) -> Option<i32> {
@@ -45,6 +50,10 @@ impl Shape {
             c.w,
             h,
         )
+    }
+
+    fn compact_slot(&self) -> bool {
+        self.logical_role.is_some() || !self.ports.is_empty() && !self.container
     }
 
     pub fn resize_handle(&self) -> Point {
@@ -288,7 +297,7 @@ impl Sheet {
             p.container = true;
             let child = self.shape(id)?;
             let mut pos = self.next_slot(owner)?;
-            if !child.ports.is_empty() && !child.container {
+            if child.compact_slot() {
                 pos = self.card_slot(owner, child.bounds, pos)?;
             }
             let delta = pos.delta(self.shape(id)?.bounds.origin());
@@ -419,41 +428,46 @@ impl Sheet {
             let Some(outer) = next else {
                 return Ok(());
             };
-            let right = self
-                .children(outer)
-                .filter(|s| {
-                    s.bounds.x >= old.right()
-                        && s.bounds.y < old.bottom()
-                        && expanded.intersects(s.bounds)
-                })
-                .map(|s| s.bounds.x)
-                .min();
-            if let Some(x) = right {
-                let ids = self
-                    .children(outer)
-                    .filter(|s| {
-                        s.bounds.x >= x && s.bounds.y < old.bottom() && s.bounds.bottom() > old.y
-                    })
-                    .map(|s| s.id)
-                    .collect::<Vec<_>>();
-                self.translate(&ids, pt(expanded.right() + 1 - x, 0))?;
-            }
-            let first = self
-                .children(outer)
-                .filter(|s| {
-                    s.id != owner && s.bounds.y >= old.bottom() && expanded.intersects(s.bounds)
-                })
-                .map(|s| s.bounds.y)
-                .min();
-            if let Some(first) = first {
-                let ids = self
-                    .children(outer)
-                    .filter(|s| s.bounds.y >= first)
-                    .map(|s| s.id)
-                    .collect::<Vec<_>>();
-                self.translate(&ids, pt(0, expanded.bottom() + 1 - first))?;
-            }
+            self.shift_neighbours(outer, old, expanded)?;
             owner = outer;
+        }
+        Ok(())
+    }
+
+    /// Growing an address label can require the same space as a newly
+    /// inserted part. Move only the siblings reached by its new bounds.
+    pub(super) fn shift_neighbours(&mut self, outer: Id, old: Rect, expanded: Rect) -> Result<()> {
+        let right = self
+            .children(outer)
+            .filter(|s| {
+                s.bounds.x >= old.right()
+                    && s.bounds.y < old.bottom()
+                    && expanded.intersects(s.bounds)
+            })
+            .map(|s| s.bounds.x)
+            .min();
+        if let Some(x) = right {
+            let ids = self
+                .children(outer)
+                .filter(|s| {
+                    s.bounds.x >= x && s.bounds.y < old.bottom() && s.bounds.bottom() > old.y
+                })
+                .map(|s| s.id)
+                .collect::<Vec<_>>();
+            self.translate(&ids, pt(expanded.right() + 1 - x, 0))?;
+        }
+        let first = self
+            .children(outer)
+            .filter(|s| s.bounds.y >= old.bottom() && expanded.intersects(s.bounds))
+            .map(|s| s.bounds.y)
+            .min();
+        if let Some(first) = first {
+            let ids = self
+                .children(outer)
+                .filter(|s| s.bounds.y >= first)
+                .map(|s| s.id)
+                .collect::<Vec<_>>();
+            self.translate(&ids, pt(0, expanded.bottom() + 1 - first))?;
         }
         Ok(())
     }
@@ -596,8 +610,7 @@ impl Sheet {
         let fallback = self.next_slot(owner)?;
         if part.connection.is_none() {
             if let [card] = part.drawing.shapes.as_slice()
-                && !card.container
-                && !card.ports.is_empty()
+                && card.compact_slot()
             {
                 return self.card_slot(owner, part.bounds(), fallback);
             }
@@ -682,7 +695,11 @@ impl Document {
                     }
                     s.depths.swap(Side::Top as usize, Side::Bottom as usize);
                 }
-                if (part.connection.is_some() || single_card) && names.contains(&s.name) {
+                if (part.connection.is_some()
+                    || single_card
+                    || s.logical_role == Some(LogicalRole::Vrf))
+                    && names.contains(&s.name)
+                {
                     let original = s.name.clone();
                     for step in 1..=names.len() as u32 {
                         let name = super::increment(&original, step);

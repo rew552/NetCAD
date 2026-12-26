@@ -150,6 +150,7 @@ values!(
     Kind, Rectangle, RoundRect, Ellipse, Arrow, Line, Text, Region, Device, Icon, Segment, Lag,
     Team, Legend, AutoShape
 );
+values!(LogicalRole, Interface, Vrf);
 values!(Category, Network, Physical, Format);
 values!(PathMode, Orthogonal, Straight);
 values!(NetworkLabel, Vlan, Subnet, Both);
@@ -357,6 +358,10 @@ pub struct Shape {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<Id>,
     pub kind: Kind,
+    /// Logical component behaviour travels with a drawing or custom library,
+    /// independent of the name, originating part ID and installed libraries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logical_role: Option<LogicalRole>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_shape: Option<crate::AutoShape>,
     pub name: String,

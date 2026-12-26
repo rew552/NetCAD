@@ -323,7 +323,7 @@ impl Example {
         self.rename(self.sheet().shapes[index].id, "DB-01")?;
         self.rename(self.named("VM-01")?, "Web-01")?;
         let l3 = self.put("logical_l3", 2, 36, "L3 境界")?;
-        self.size(l3, 64, 9)?;
+        self.size(l3, 64, 6)?;
         let mut shape = self.sheet().shape(l3)?.clone();
         shape.style.align = Some(Align::Left);
         self.e.apply(&[UpdateShape { shape }])?;
@@ -342,25 +342,21 @@ impl Example {
             segment.style.stroke = Some(ink.into());
             let id = segment.id;
             self.e.apply(&[AddShape { shape: segment }])?;
-            let svi = self.inside(
-                l3,
-                "svi",
-                if x == 2 { 4 } else { 51 },
-                39,
-                &format!("Vlan{vlan}"),
-            )?;
+            let offset = if x == 2 { 10 } else { 6 };
+            let svi = self.inside(l3, "svi", x + offset - 2, 39, "")?;
             let mut shape = self.sheet().shape(svi)?.clone();
+            shape.attrs.insert("vlan".into(), vlan.into());
             shape.attrs.insert("ip".into(), format!("10.{vlan}.0.1/24"));
+            shape.fit(None);
+            let center = shape.bounds.w / 2;
+            shape.bounds.x = x + offset - center;
             shape.style.stroke = Some(ink.into());
             shape.show_details = true;
             self.e.apply(&[UpdateShape { shape }])?;
             let pg = self.named(&format!("PG-{name}"))?;
             for (a, b) in [
                 (face(pg, side, 1), face(id, Top, 6)),
-                (
-                    face(id, Bottom, if x == 2 { 10 } else { 6 }),
-                    face(svi, Top, 8),
-                ),
+                (face(id, Bottom, offset), face(svi, Top, center)),
             ] {
                 let mut link = Link::new(a, b);
                 link.relation = Network;
@@ -369,7 +365,7 @@ impl Example {
                 self.e.apply(&[AddLink { link }])?;
             }
         }
-        self.legend(1, 47, 66)
+        self.legend(1, 44, 66)
     }
     fn cloud(&mut self) -> Result<()> {
         self.start(

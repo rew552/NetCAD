@@ -605,7 +605,9 @@ impl Document {
     ) -> Result<()> {
         self.fit_legends(i);
         let sheet = &mut self.sheets[i];
+        let mut expanded = Vec::new();
         for s in &mut sheet.shapes {
+            let old = s.bounds;
             ensure!(
                 s.bounds.valid()
                     && s.depths.iter().all(|n| (0..=COLS).contains(n))
@@ -617,6 +619,25 @@ impl Document {
                     .and_then(|id| self.presets.iter().find(|p| p.id == id)),
             );
             ensure!(s.bounds.valid(), "図形がシートの範囲を超えます");
+            if let Some(owner) = s.parent
+                && s.logical_role.is_some()
+                && old != s.bounds
+            {
+                expanded.push((s.id, owner, old));
+            }
+        }
+        for (id, owner, old) in expanded {
+            let new = sheet.shape(id)?.bounds;
+            sheet.shift_neighbours(
+                owner,
+                Rect {
+                    w: old.w,
+                    h: old.h,
+                    ..new
+                },
+                new,
+            )?;
+            sheet.make_room(owner)?;
         }
         sheet.fit_containers(previous)?;
         sheet.clamp_anchors();

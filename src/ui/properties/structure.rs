@@ -1,6 +1,12 @@
 use super::*;
 
 pub(in crate::ui) fn display_name(doc: &Document, s: &Shape) -> String {
+    if s.logical_role == Some(LogicalRole::Interface) && s.show_details {
+        let label = s.central_label(s.preset.and_then(|id| doc.preset(id).ok()));
+        if !label.is_empty() {
+            return label.replace('\n', "  ");
+        }
+    }
     if s.kind == Kind::Segment && (s.name.is_empty() || s.show_details) {
         let label = s.segment_label(s.preset.and_then(|id| doc.preset(id).ok()));
         if !label.is_empty() {
@@ -368,6 +374,79 @@ impl App {
         .on_hover_text("配置済みの機器を、この機器の中に移します");
     }
 
+    pub(super) fn vrf_actions(&mut self, ui: &mut Ui, s: &Shape) {
+        let catalog = self.catalog.all.clone();
+        let source = s.part.and_then(|id| catalog.get(id));
+        if let Some([id]) = source.map(|p| p.additions.as_slice())
+            && let Some(part) = catalog.get(*id)
+            && let [interface] = part.drawing.shapes.as_slice()
+            && interface.logical_role == Some(LogicalRole::Interface)
+        {
+            let label = format!("{} を追加", interface.name);
+            if ui
+                .button(eg::RichText::new(label).strong().color(ACCENT))
+                .clicked()
+            {
+                self.place_part(*id, Point::default(), Some(s.id));
+            }
+        } else if ui.button("部品を追加").clicked() {
+            self.find_part(s.id);
+        }
+    }
+
+    // An interface can move between VRFs on its own device without
+    // re-drawing either the component or the links that terminate on it.
+    pub(super) fn vrf_membership(&self, ui: &mut Ui, sheet: &Sheet, s: &Shape) {
+        let current = s
+            .parent
+            .and_then(|id| sheet.shape(id).ok())
+            .filter(|p| p.logical_role == Some(LogicalRole::Vrf));
+        let owner = match current {
+            Some(vrf) => vrf.parent,
+            None => s.parent,
+        };
+        let choices = sheet
+            .shapes
+            .iter()
+            .filter(|p| p.logical_role == Some(LogicalRole::Vrf) && p.parent == owner && !p.locked)
+            .collect::<Vec<_>>();
+        if choices.is_empty() && current.is_none() {
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                [56., 24.],
+                eg::Label::new(subtle("VRF")).halign(eg::Align::Min),
+            );
+            let none = if owner.is_some() {
+                "なし（機器直下）"
+            } else {
+                "なし"
+            };
+            let mut target = s.parent;
+            eg::ComboBox::from_id_salt("interface-vrf")
+                .selected_text(current.map_or(none, |p| &p.name))
+                .width(ui.available_width())
+                .truncate()
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut target, owner, none);
+                    for vrf in choices {
+                        ui.selectable_value(&mut target, Some(vrf.id), &vrf.name)
+                            .on_hover_text(cell_name(vrf.bounds.origin()));
+                    }
+                });
+            if target != s.parent {
+                AfterEdit::apply(
+                    ui,
+                    Command::SetParent {
+                        id: s.id,
+                        parent: target,
+                    },
+                );
+            }
+        });
+    }
+
     pub(super) fn device_actions(&mut self, ui: &mut Ui, s: &Shape, sheet: &Sheet) {
         let all = self.catalog.all.clone();
         let definition = s.part.and_then(|id| all.get(id));
@@ -459,11 +538,7 @@ impl App {
                 .show(ui, |ui| {
                     for child in children {
                         ui.horizontal(|ui| {
-                            let text = if child.name.is_empty() {
-                                shape_name(child)
-                            } else {
-                                &child.name
-                            };
+                            let text = display_name(self.edit().doc(), child);
                             let button = eg::Button::new(eg::RichText::new(text).color(ACCENT))
                                 .frame_when_inactive(false)
                                 .right_text(subtle(&cell_name(child.bounds.origin())))

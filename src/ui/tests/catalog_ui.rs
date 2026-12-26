@@ -5348,3 +5348,53 @@ fn a_trunk_shows_only_configured_networks_and_returns_to_single_vlan_when_cleare
         "VLAN 101"
     );
 }
+
+#[test]
+fn vrf_adds_an_svi_in_one_click_and_exposes_just_address_and_membership() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Logical);
+    let catalog = app.catalog.all.clone();
+    let part = |name| {
+        catalog
+            .parts
+            .iter()
+            .find(|p| p.name() == name)
+            .unwrap()
+            .id()
+    };
+    let right = |p: Pos2| p.x > 1080.;
+    app.place_part(part("L3 スイッチ"), pt(2, 2), None);
+    let host = app.single().unwrap();
+    app.place_part(part("VRF"), pt(0, 0), Some(host));
+    let vrf = app.single().unwrap();
+    click_label(&mut app, &ctx, "SVI を追加", right);
+    let svi = app.single().unwrap();
+    assert_eq!(app.sheet().shape(svi).unwrap().parent, Some(vrf));
+    let labels = labels_in(&mut app, &ctx, right);
+    for hidden in ["部品を追加", "ポートを追加", "機器の詳細", "LUN"] {
+        assert!(!labels.iter().any(|s| s == hidden));
+    }
+    for (key, value) in [("VLAN ID", "220"), ("IP", ".254")] {
+        let p = label_position(&mut app, &ctx, key, right);
+        click(&mut app, &ctx, p + vec2(82., 0.));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                eg::Event::Text(value.into()),
+                pressed(eg::Key::Enter, Default::default()),
+            ],
+        );
+    }
+    assert_eq!(
+        app.sheet().shape(svi).unwrap().central_label(None),
+        "SVI 220\n.254"
+    );
+    click_label(&mut app, &ctx, "VRF 1", right);
+    click_label(&mut app, &ctx, "なし（機器直下）", right);
+    assert_eq!(app.sheet().shape(svi).unwrap().parent, Some(host));
+    assert_eq!(app.sheet().shape(svi).unwrap().attrs["ip"], ".254");
+    app.history(false);
+    assert_eq!(app.sheet().shape(svi).unwrap().parent, Some(vrf));
+}

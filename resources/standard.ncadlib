@@ -193,7 +193,7 @@
         "id": "f42c3ec1-f684-50ec-9322-c9d083723981", "name": "VLAN インターフェース",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "f6bbd8df-ac28-5837-895f-5768030459c6","kind": "device","name": "SVI","show_details": true,"bounds": {"x": 0,"y": 0,"w": 14,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"}}
+        {"id": "f6bbd8df-ac28-5837-895f-5768030459c6","kind": "device","logical_role": "interface","name": "SVI","show_details": true,"bounds": {"x": 0,"y": 0,"w": 4,"h": 2},"style": {"size": 13,"stroke": "#295E89","fill": "#F0F7FC"}}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["f6bbd8df-ac28-5837-895f-5768030459c6"]
@@ -207,11 +207,10 @@
         "id": "e57b297d-9e81-5142-af84-9c6218625b06", "name": "VRF",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "b5a626a0-38b9-5620-958f-6061143dd530","kind": "device","name": "VRF 業務","bounds": {"x": 0,"y": 0,"w": 14,"h": 7},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"icon": "router","container": true},
-        {"id": "91209273-f504-516b-a0f5-b2c4ccb2aa1d","kind": "device","name": "SVI","bounds": {"x": 1,"y": 3,"w": 12,"h": 3},"style": {"stroke": "#265C9B","fill": "#EFF6FF"},"parent": "b5a626a0-38b9-5620-958f-6061143dd530","part": "f42c3ec1-f684-50ec-9322-c9d083723981","attrs": {"vlan": "20"},"show_details": true}
+        {"id": "b5a626a0-38b9-5620-958f-6061143dd530","kind": "device","logical_role": "vrf","name": "VRF 1","bounds": {"x": 0,"y": 0,"w": 12,"h": 5},"style": {"size": 13,"stroke": "#427D7A","fill": "#EAF6F4","dashed": true},"container": true}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["b5a626a0-38b9-5620-958f-6061143dd530","91209273-f504-516b-a0f5-b2c4ccb2aa1d"]
+        "order": ["b5a626a0-38b9-5620-958f-6061143dd530"]
       }
     },
     {

@@ -26,8 +26,13 @@ pub(super) fn kind_name(kind: Kind) -> &'static str {
     }
 }
 pub(super) fn shape_name(s: &Shape) -> &'static str {
-    s.auto_shape
-        .map_or_else(|| kind_name(s.kind), AutoShape::name)
+    match s.logical_role {
+        Some(LogicalRole::Interface) => "論理 IF",
+        Some(LogicalRole::Vrf) => "VRF",
+        None => s
+            .auto_shape
+            .map_or_else(|| kind_name(s.kind), AutoShape::name),
+    }
 }
 pub(super) fn side_name(side: Side) -> &'static str {
     match side {

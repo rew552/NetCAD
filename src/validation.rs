@@ -208,6 +208,14 @@ impl Document {
                     s.line_direction.is_none() || matches!(s.kind, Kind::Line | Kind::Arrow),
                     "線と矢印以外に線の向きは指定できません"
                 );
+                if let Some(role) = s.logical_role {
+                    ensure!(
+                        s.kind == Kind::Device
+                            && s.ports.is_empty()
+                            && s.container == (role == LogicalRole::Vrf),
+                        "論理インターフェースと VRF の構造を確認してください"
+                    );
+                }
                 ensure!(
                     !s.heading_bottom || s.container,
                     "下見出しは内部領域のある機器に指定してください"

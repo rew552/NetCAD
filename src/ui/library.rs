@@ -1610,6 +1610,23 @@ impl App {
         let icon = eg::Rect::from_center_size(main.left_center() + vec2(16., 0.), Vec2::splat(24.));
         if !shape.icon.is_empty() {
             part_symbol(p, &shape.icon, icon, color);
+        } else if let Some(role) = shape.logical_role {
+            let stroke = Stroke::new(1.25, color);
+            let cell = icon.shrink2(vec2(0.5, 3.));
+            match role {
+                LogicalRole::Vrf => {
+                    dashed_box(p, cell, stroke);
+                    for dx in [-5., 5.] {
+                        let slot =
+                            eg::Rect::from_center_size(cell.center() + vec2(dx, 1.), vec2(7., 6.));
+                        p.rect_stroke(slot, 1., stroke, StrokeKind::Inside);
+                    }
+                }
+                LogicalRole::Interface => {
+                    p.rect_stroke(cell, 2., stroke, StrokeKind::Inside);
+                    p.text(cell.center(), Align2::CENTER_CENTER, "IF", bold(11.), color);
+                }
+            }
         } else {
             swatch(
                 p,

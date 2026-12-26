@@ -182,7 +182,7 @@ fn main_obstacle(s: &Shape) -> Option<Block> {
         };
         rect(
             center.x,
-            center.y + i32::from(s.heading_bottom),
+            center.y + i32::from(s.heading_bottom && center.h > 1),
             width,
             (center.h - 1).max(1),
         )

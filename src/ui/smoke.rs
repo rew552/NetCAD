@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 114;
+const CAMPUS: usize = 122;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -151,6 +151,117 @@ impl Capture {
         app.view.fit = true;
     }
 
+    /// One vertical trunk with ten nonconsecutive VLAN IDs. Only two
+    /// networks have their gateway on the local L3 switch.
+    fn trunk_example(&mut self) {
+        let app = &mut self.app;
+        *app = App::default();
+        app.prefs.mode = Mode::Logical;
+        let all = app.catalog.all.clone();
+        let part = |name| all.parts.iter().find(|p| p.name() == name).unwrap().id();
+        let mut networks = vec![];
+        for (i, vlan) in [10, 20, 30, 50, 100, 120, 200, 300, 310, 910]
+            .into_iter()
+            .enumerate()
+        {
+            let id = Id::new_v4();
+            let mut attrs = Attributes::from([("vlan".into(), vlan.to_string())]);
+            let (name, ink) = match vlan {
+                100 => ("業務端末".into(), "#166DB9"),
+                120 => ("業務サーバー".into(), "#007968"),
+                _ => (format!("VLAN {vlan}"), "#486A89"),
+            };
+            if vlan == 100 || vlan == 120 {
+                attrs.insert("network".into(), name.clone());
+                attrs.insert("subnet".into(), format!("10.{vlan}.0.0/24"));
+            }
+            assert!(app.exec(Command::AddPreset {
+                preset: Preset {
+                    id,
+                    name,
+                    attrs,
+                    category: Category::Network,
+                    style: Style {
+                        dashed: Some(i == 5),
+                        ..render::stroke(ink, 2)
+                    },
+                    ..Default::default()
+                }
+            }));
+            networks.push(id);
+        }
+        app.place_part(part("L2 スイッチ"), pt(6, 2), None);
+        let upper = app.single().unwrap();
+        app.place_part(part("L3 スイッチ"), pt(6, 10), None);
+        let lower = app.single().unwrap();
+        app.place_part(part("VRF"), pt(0, 0), Some(lower));
+        let vrf = app.single().unwrap();
+        assert!(app.set_text("VRF 業務".into()));
+        for (i, vlan) in [(4, "100"), (5, "120")] {
+            app.place_part(part("VLAN インターフェース"), pt(0, 0), Some(vrf));
+            let mut shape = app.sheet().shape(app.single().unwrap()).unwrap().clone();
+            shape.attrs.insert("vlan".into(), vlan.into());
+            shape.attrs.insert("ip".into(), ".254".into());
+            shape
+                .style
+                .stroke
+                .clone_from(&app.edit().doc().preset(networks[i]).unwrap().style.stroke);
+            assert!(app.exec(Command::UpdateShape { shape }));
+        }
+        let svi = app.single().unwrap();
+        let mut link = Link::new(
+            Endpoint::Anchor {
+                shape: upper,
+                side: Side::Bottom,
+                offset: 7,
+            },
+            Endpoint::Anchor {
+                shape: lower,
+                side: Side::Top,
+                offset: 7,
+            },
+        );
+        link.relation = Relation::Network;
+        link.trunk.clone_from(&networks);
+        link.style = Style {
+            dashed: Some(false),
+            ..render::stroke("#196BAB", 2)
+        };
+        let id = link.id;
+        assert!(app.exec(Command::AddLink { link }));
+        assert!(!app.sheet().link(id).unwrap().route.unresolved);
+        app.prefs.zoom = 1.25;
+        app.view.jump = None;
+        app.objects(
+            vec![match self.step {
+                115 => vrf,
+                116 => svi,
+                _ => id,
+            }],
+            None,
+        );
+        app.open_inspector();
+        if self.step == 114 {
+            std::fs::write(
+                self.dir.join("trunk.ncad"),
+                storage::encode(app.edit().doc()).unwrap(),
+            )
+            .unwrap();
+        } else if self.step == 117 {
+            app.modal(Dialog::Trunk(id, networks));
+        } else if self.step == 118 {
+            app.view.fit = true;
+        } else if self.step == 119 {
+            app.cell(pt(1, 1), false);
+            app.start_connection(networks[5]);
+        } else if self.step == 120 {
+            app.cell(pt(1, 1), false);
+        } else if self.step == 121 {
+            app.cell(pt(1, 1), false);
+            app.start_connection(networks[5]);
+            app.new_preset(false);
+        }
+    }
     fn campus(&mut self, labeled: bool) {
         let mut app = App::default();
         let (commands, _) = if labeled {
@@ -1264,6 +1375,15 @@ impl eframe::App for Capture {
                         self.app.objects(vec![id], None);
                         self.app.open_inspector();
                     }
+                }
+                114..=121 => {
+                    self.pointer = None;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 118 {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    self.trunk_example();
                 }
                 COMPOSITE => {
                     self.app = App::default();

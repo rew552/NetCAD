@@ -282,7 +282,12 @@ impl App {
         } else {
             if let Some(id) = self.single() {
                 let kind = self.sheet().shape(id).ok().map(|s| s.kind);
-                if kind == Some(Kind::Device) && menu(ui, "ポートを追加…", "") {
+                if self
+                    .sheet()
+                    .shape(id)
+                    .is_ok_and(|s| s.kind == Kind::Device && s.logical_role.is_none())
+                    && menu(ui, "ポートを追加…", "")
+                {
                     self.modal(Dialog::Ports(id, vec![PortRow::default()]));
                 }
                 if kind == Some(Kind::Legend) && menu(ui, "凡例を編集…", "") {

@@ -653,7 +653,8 @@ pub(in crate::ui) fn attributes(
         };
         let example = match key {
             "start_interface" | "end_interface" => "例　Vlan100",
-            "start_ip" | "end_ip" => "例　.254",
+            "start_ip" | "end_ip" | "ip" => "例　.254",
+            "vlan" => "例　100",
             "subnet" => "例　192.0.2.0/24",
             _ => "",
         };

@@ -78,7 +78,7 @@ impl App {
             Some(Target::Object(id)) => sheet
                 .shape(id)
                 .map(|s| {
-                    if s.parent.is_some() {
+                    if s.parent.is_some() && s.logical_role.is_none() {
                         "内部部品を編集".into()
                     } else {
                         format!("{}を編集", shape_name(s))
@@ -322,11 +322,25 @@ impl App {
             let sheet = &doc.sheets[self.index()];
             // Keep the primary actions in the same place for a server,
             // a switch with many ports, and an empty chassis.
-            self.device_actions(ui, s, sheet);
+            match s.logical_role {
+                Some(LogicalRole::Interface) => {
+                    let preset = s.preset.and_then(|id| doc.preset(id).ok());
+                    forms::attributes(
+                        ui,
+                        &mut edit.attrs,
+                        preset,
+                        &[("vlan", "VLAN ID"), ("ip", "IP")],
+                    );
+                    self.vrf_membership(ui, sheet, s);
+                    ui.checkbox(&mut edit.show_details, "図に VLAN と IP を表示");
+                }
+                Some(LogicalRole::Vrf) => self.vrf_actions(ui, s),
+                None => self.device_actions(ui, s, sheet),
+            }
             if !s.ports.is_empty() {
                 self.ports(ui, s);
             }
-            if s.container {
+            if s.container && s.logical_role.is_none() {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.;
                     ui.spacing_mut().button_padding.x = 4.;
@@ -359,7 +373,7 @@ impl App {
             },
         );
         match s.kind {
-            Kind::Device => {
+            Kind::Device if s.logical_role.is_none() => {
                 group(ui, "機器の詳細", false, |ui| {
                     self.attach_from_sheet(ui, s, &doc.sheets[self.index()]);
                     ui.label(subtle("アイコン"));
