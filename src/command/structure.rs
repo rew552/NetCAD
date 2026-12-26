@@ -775,7 +775,32 @@ impl Document {
             sheet.unlocked_path(target)?;
             let a = sheet.shape(new)?;
             let b = sheet.shape(target)?;
-            let link = sheet.part_link(hint, a, b);
+            let link = if (b.bounds.x + 1..b.bounds.right()).contains(&a.bounds.center().x)
+                && (a.bounds.bottom() <= b.bounds.y || b.bounds.bottom() <= a.bounds.y)
+            {
+                let (from, to) = if a.bounds.y < b.bounds.y {
+                    (Side::Bottom, Side::Top)
+                } else {
+                    (Side::Top, Side::Bottom)
+                };
+                hint.link(
+                    Endpoint::Anchor {
+                        shape: new,
+                        side: from,
+                        offset: a.bounds.w / 2,
+                    },
+                    Endpoint::Anchor {
+                        shape: target,
+                        side: to,
+                        offset: a.bounds.center().x - b.bounds.x,
+                    },
+                )
+            } else {
+                hint.link(
+                    a.anchor_towards(b.bounds.center()),
+                    b.anchor_towards(a.bounds.center()),
+                )
+            };
             let id = link.id;
             sheet.upsert_link(link, true)?;
             return Ok(Some(id));

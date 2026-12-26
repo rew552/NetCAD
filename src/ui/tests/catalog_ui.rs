@@ -2150,10 +2150,22 @@ fn guest_adapters_can_be_identified_and_connected_individually() {
     // outline. Use it instead of hiding a bend on the frame.
     let new = after.links.last().unwrap();
     let lane = &new.route.points;
-    assert_eq!(lane.len(), 2, "{lane:?}");
-    assert_eq!(lane[0].x, lane[1].x);
-    assert!(lane[0].x > nics[2].bounds.right());
-    assert!(lane[0].x < after.shape(vm).unwrap().bounds.right());
+    // Excel can keep the connector attached to a side's midpoint.
+    let r = nics[1].bounds;
+    assert_eq!(lane[0], Side::Bottom.point(r, r.w / 2));
+    let edge = after.shape(vm).unwrap().bounds.right();
+    let columns: Vec<_> = lane
+        .windows(2)
+        .filter(|ab| ab[0].x == ab[1].x)
+        .map(|ab| ab[0].x)
+        .collect();
+    assert!(
+        columns
+            .iter()
+            .any(|&x| x > nics[2].bounds.right() && x < edge),
+        "{lane:?}"
+    );
+    assert!(!columns.contains(&edge), "{lane:?}");
     for wire in &after.links {
         assert!(!wire.route.unresolved, "{:?}", wire.route);
     }

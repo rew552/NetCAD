@@ -282,7 +282,10 @@ impl App {
                         self.exec(Command::UpdateLink { link });
                     } else {
                         self.exec(Command::AddLink {
-                            link: sheet.part_link(hint, nic, next),
+                            link: hint.link(
+                                nic.anchor_towards(next.bounds.center()),
+                                next.anchor_towards(nic.bounds.center()),
+                            ),
                         });
                     }
                 }

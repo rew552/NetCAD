@@ -210,6 +210,7 @@ fn main_obstacle(s: &Shape) -> Option<Block> {
 
 struct Map {
     blocks: Vec<Rect>,
+    frames: Vec<Line>,
     lines: Vec<(Id, Line)>,
 }
 impl Map {
@@ -228,6 +229,17 @@ impl Map {
     fn new(sheet: &Sheet, blocks: &[Block]) -> Self {
         let mut map = Self {
             blocks: blocks.iter().map(|s| s.bounds).collect(),
+            frames: sheet
+                .shapes
+                .iter()
+                .filter(|s| s.container)
+                .flat_map(|s| {
+                    let r = s.bounds;
+                    Side::ALL
+                        .iter()
+                        .map(move |side| (side.point(r, 0), side.point(r, side.length(r))))
+                })
+                .collect(),
             lines: vec![],
         };
         for l in &sheet.links {
@@ -494,7 +506,7 @@ impl Map {
             ys.extend([r.y - 1, r.bottom() + 1]);
         }
         let mut best = None;
-        let mut score = (i32::MAX, i32::MAX, usize::MAX, i32::MAX);
+        let mut score = (i32::MAX, i32::MAX, usize::MAX, i32::MAX, i32::MAX);
         let mut consider = |path: Vec<Point>| {
             // compact removes straight runs. A remaining collinear triple
             // doubles back and would count the same old segment as reused twice.
@@ -511,14 +523,23 @@ impl Map {
             let len: i32 = segments(&path).map(|(p, q)| dist(p, q)).sum();
             let mut shared = 0;
             let mut reused = 0;
+            let mut on_frame = 0;
             for seg in segments(&path) {
                 shared += self.shared_length(id, seg);
+                on_frame += self
+                    .frames
+                    .iter()
+                    .map(|&edge| overlap(seg, edge))
+                    .max()
+                    .unwrap_or(0);
                 reused += segments(&prior.points)
                     .map(|l| overlap(seg, l))
                     .max()
                     .unwrap_or(0);
             }
-            let cost = (-reused, shared, path.len(), len);
+            // Crossing a container is fine. Break ties by keeping a wire
+            // visible beside its outline without moving the connection sites.
+            let cost = (-reused, shared, path.len(), len, on_frame);
             if cost < score {
                 score = cost;
                 best = Some(path);
@@ -590,67 +611,6 @@ impl Map {
 }
 
 impl Sheet {
-    /// For a new wire between two chosen components, prefer a free column
-    /// between their facing edges. Existing wire anchors are handled separately.
-    pub fn part_link(&self, hint: &parts::Connection, from: &Shape, to: &Shape) -> Link {
-        let (a, b) = (from.bounds, to.bounds);
-        let left = a.x.max(b.x + 1);
-        let right = a.right().min(b.right() - 1);
-        if left <= right && (a.bottom() < b.y || b.bottom() < a.y) {
-            let (side, y1, y2) = if a.bottom() < b.y {
-                (Side::Bottom, a.bottom(), b.y)
-            } else {
-                (Side::Top, a.y, b.bottom())
-            };
-            let clear = |&x: &i32| {
-                let lane = (pt(x, y1), pt(x, y2));
-                let blocked = self
-                    .shapes
-                    .iter()
-                    .filter(|s| s.id != from.id && s.id != to.id)
-                    .flat_map(obstacles)
-                    .any(|s| intersects(lane, s.bounds));
-                let paths = self.links.iter().map(|l| &l.route).chain(
-                    self.breakouts
-                        .iter()
-                        .flat_map(Breakout::ends)
-                        .map(|l| &l.route),
-                );
-                !blocked
-                    && !paths
-                        .flat_map(|r| segments(&r.points))
-                        .any(|s| overlap(lane, s) > 0)
-            };
-            let center = a.center().x;
-            // Bound the search even for wide user-defined components.
-            let columns = [center.clamp(left, right), (left + right) / 2, left, right];
-            // With no free column, retain the centre projection so the
-            // router can turn around an intervening card on either side.
-            if let Some(x) = columns
-                .into_iter()
-                .find(clear)
-                .or_else(|| (left..=right).contains(&center).then_some(center))
-            {
-                return hint.link(
-                    Endpoint::Anchor {
-                        shape: from.id,
-                        side,
-                        offset: x - a.x,
-                    },
-                    Endpoint::Anchor {
-                        shape: to.id,
-                        side: side.opposite(),
-                        offset: x - b.x,
-                    },
-                );
-            }
-        }
-        hint.link(
-            from.anchor_towards(b.center()),
-            to.anchor_towards(a.center()),
-        )
-    }
-
     pub(crate) fn refresh(
         &mut self,
         before: Option<&Before>,
