@@ -161,7 +161,8 @@ impl App {
                     .filter(|p| p.category == Category::Network);
                 if preset.is_some() || self.manual_network() {
                     shape.preset = preset.map(|p| p.id);
-                    shape.attrs.clone_from(&self.lib.wire_fields);
+                    shape.attrs.clone_from(&self.lib.wire.fields);
+                    shape.style.stroke.clone_from(&self.lib.wire.color);
                 }
             }
             Tool::Draw(Kind::Line | Kind::Arrow) => {
@@ -218,6 +219,26 @@ impl App {
             false
         }
     }
+    // Search can start a wire of another type without changing the tab.
+    // Only the active tab's tools may edit the next wire's properties.
+    pub fn tab_wire_active(&self) -> bool {
+        matches!(self.tool, Tool::Link(_))
+            && match self.active_wiring().map(|p| p.category) {
+                Some(Category::Network) => self.prefs.mode == Mode::Logical,
+                Some(Category::Physical) => self.prefs.mode == Mode::Physical,
+                _ => !self.manual_network() || self.prefs.mode == Mode::Logical,
+            }
+    }
+    pub fn select_tab_tool(&mut self, tool: Tool) {
+        if matches!((tool, self.tool), (Tool::Link(_), Tool::Link(_))) {
+            if !self.tab_wire_active() {
+                self.start_connection(None);
+            }
+        } else if !(tool == Tool::Draw(Kind::Segment) && self.tool == tool) {
+            self.select_drawing_tool(tool);
+        }
+    }
+
     // The toolbar and palette change how a network is drawn, not its VLAN.
     pub fn select_drawing_tool(&mut self, tool: Tool) {
         if matches!((self.tool, tool), (Tool::Link(_), Tool::Link(_))) {
@@ -235,11 +256,11 @@ impl App {
                 .is_none_or(|p| p.category == Category::Network)
         {
             let id = self.lib.style;
-            let fields = self.lib.wire_fields.clone();
+            let settings = self.lib.wire.clone();
             self.use_tool(tool);
             if self.tool == tool && self.view.inline.is_none() {
                 self.lib.style = id;
-                self.lib.wire_fields = fields;
+                self.lib.wire = settings;
             }
         } else {
             self.use_tool(tool);
@@ -259,7 +280,8 @@ impl App {
     // Sheet-only combinations have no definition ID, even when a definition
     // elsewhere happens to have the same name.
     pub fn manual_network(&self) -> bool {
-        self.lib.style.is_none() && !self.lib.wire_fields.is_empty()
+        self.lib.style.is_none()
+            && (!self.lib.wire.fields.is_empty() || self.lib.wire.color.is_some())
     }
     pub fn wire_definition(&self) -> Option<&Preset> {
         self.lib
@@ -316,7 +338,10 @@ impl App {
         link.mode = mode;
         link.preset = preset;
         if preset == self.lib.style && (preset.is_some() || relation == Relation::Network) {
-            link.attrs.clone_from(&self.lib.wire_fields);
+            link.attrs.clone_from(&self.lib.wire.fields);
+            if relation == Relation::Network {
+                link.style.stroke.clone_from(&self.lib.wire.color);
+            }
         }
         if self.prefs.mode == Mode::Rough && relation == Relation::Network && preset.is_none() {
             link.arrow = true;

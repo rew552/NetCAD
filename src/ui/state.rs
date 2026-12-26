@@ -167,6 +167,14 @@ pub(super) enum ObjectFilter {
     Links,
 }
 
+/// Only the fields shared by consecutive wires. Endpoint IPs, ports and
+/// notes stay on individual objects, and color is never a network attribute.
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(super) struct WireSettings {
+    pub fields: Attributes,
+    pub color: Option<String>,
+}
+
 #[derive(Default)]
 pub(super) struct Library {
     pub filter: ObjectFilter,
@@ -182,7 +190,7 @@ pub(super) struct Library {
     pub registered: Option<Id>,
     pub definitions: String,
     pub style: Option<Id>,
-    pub wire_fields: Attributes,
+    pub wire: WireSettings,
     pub cable: CableConfig,
     pub legend: Vec<Entry>,
     pub horizontal: bool,
@@ -544,7 +552,7 @@ impl App {
         self.reset_pointer();
         self.view.inline = None;
         self.lib.style = None;
-        self.lib.wire_fields.clear();
+        self.lib.wire = WireSettings::default();
         self.extending = false;
         self.end_mode = false;
         self.view.drop = None;

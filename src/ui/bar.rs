@@ -34,7 +34,7 @@ impl App {
                 (
                     Mark::Save,
                     "名前を付けて保存…",
-                    "F12",
+                    if mac { "⇧⌘S" } else { "F12" },
                     AfterEdit::Save(true),
                 ),
             ] {
@@ -96,19 +96,18 @@ impl App {
                 self.modal(Dialog::Help);
             }
             ui.separator();
-            if ui
-                .add_enabled(
-                    !self.local.available.is_empty(),
-                    eg::Button::new("自動復旧データ…"),
-                )
-                .on_disabled_hover_text("復旧できる図面はありません")
-                .clicked()
-            {
-                ui.close();
+            let restore = ui.add_enabled_ui(!self.local.available.is_empty(), |ui| {
+                icon_menu(ui, Mark::Restore, "自動復旧データ…", "")
+            });
+            if restore.inner {
                 AfterEdit::Recovery.queue(ui);
             }
-            if menu(
+            restore
+                .response
+                .on_disabled_hover_text("復旧できる図面はありません");
+            if icon_menu(
                 ui,
+                Mark::Quit,
                 "終了",
                 if cfg!(target_os = "macos") {
                     "⌘Q"
@@ -276,14 +275,24 @@ impl App {
     }
 
     fn drawing_button(&mut self, ui: &mut Ui, tool: Tool, mark: Mark, name: &str, hint: &str) {
-        let active =
-            self.tool == tool || matches!((tool, self.tool), (Tool::Link(_), Tool::Link(_)));
-        if button(ui, mark, name, hint, active).clicked()
-            && !(active && matches!(tool, Tool::Link(_)))
+        let active = if matches!(tool, Tool::Link(_)) {
+            self.tab_wire_active()
+        } else {
+            self.tool == tool
+        };
+        if button(ui, mark, name, hint, active).clicked() && !properties::forms::composing(ui.ctx())
         {
-            self.select_drawing_tool(tool);
+            self.select_tab_tool(tool);
+            if self.prefs.mode == Mode::Logical
+                && matches!(tool, Tool::Link(_) | Tool::Draw(Kind::Segment))
+                && self.view.inline.is_none()
+                && (self.tool == tool || self.tab_wire_active())
+            {
+                self.reveal_network_controls(ui.ctx());
+            }
         }
     }
+
     pub fn tool_bar(&mut self, ui: &mut Ui) {
         let width = ui.available_width();
         ui.horizontal_centered(|ui| {
@@ -315,99 +324,17 @@ impl App {
             self.drawing_button(ui, Tool::Pan, Mark::Pan, "", "ドラッグで表示位置を移動");
             self.drawing_button(ui, Tool::Draw(Kind::Text), Mark::Text, "文字", "文字を配置");
             divider(ui);
-            match mode {
-                Mode::Table => {
-                    for (mark, label, hint, action) in [
-                        (
-                            Mark::Paste,
-                            "貼り付け",
-                            "貼り付け   ⌘V / Ctrl+V",
-                            AfterEdit::Paste,
-                        ),
-                        (
-                            Mark::Cut,
-                            "切り取り",
-                            "切り取り   ⌘X / Ctrl+X",
-                            AfterEdit::Copy(true),
-                        ),
-                        (
-                            Mark::Copy,
-                            "コピー",
-                            "コピー   ⌘C / Ctrl+C",
-                            AfterEdit::Copy(false),
-                        ),
-                    ] {
-                        if button(ui, mark, if wide { label } else { "" }, hint, false).clicked() {
-                            action.queue(ui);
-                        }
-                    }
-                }
-                Mode::Rough => {
-                    self.drawing_button(
-                        ui,
-                        Tool::Link(PathMode::Orthogonal),
-                        Mark::Arrow,
-                        "矢印",
-                        "図形を矢印でつなぐ",
-                    );
-                    self.drawing_button(
-                        ui,
-                        Tool::Draw(Kind::Region),
-                        Mark::Region,
-                        "領域",
-                        "構成のまとまりを囲む",
-                    );
-                    self.drawing_button(
-                        ui,
-                        Tool::Draw(Kind::Rectangle),
-                        Mark::Rectangle,
-                        "四角形",
-                        "四角形を描く",
-                    );
-                }
-                Mode::Physical | Mode::Logical => {
-                    self.drawing_button(
-                        ui,
-                        Tool::Link(PathMode::Orthogonal),
-                        Mark::Connect,
-                        "線を引く",
-                        "機器やポートを順にクリックして配線",
-                    );
-                    self.drawing_button(
-                        ui,
-                        Tool::Draw(Kind::Device),
-                        Mark::Device,
-                        if wide { "汎用機器" } else { "" },
-                        "ポートを追加できる汎用機器を置く",
-                    );
-                    if mode == Mode::Logical {
-                        self.drawing_button(
-                            ui,
-                            Tool::Draw(Kind::Segment),
-                            Mark::Segment,
-                            "LANを描く",
-                            "複数の機器で共有する LAN を横線で描く。縦にもドラッグできます",
-                        );
-                    } else if let Some(id) = self.single()
-                        && self
-                            .sheet()
-                            .shape(id)
-                            .is_ok_and(|s| s.kind == Kind::Device && !s.locked)
-                        && self.port.is_none()
-                        && self.tool == Tool::Select
-                        && button(
-                            ui,
-                            Mark::Ports,
-                            "ポートを追加",
-                            "選択した機器にポートを追加",
-                            false,
-                        )
-                        .clicked()
-                    {
-                        AfterEdit::AddPorts(id).queue(ui);
-                    }
-                }
-            }
+            // Reserve one slot for the current tab. Formatting and routing
+            // keep their positions even when device actions appear.
+            let slot = if wide { 300. } else { 226. };
+            ui.allocate_ui_with_layout(
+                vec2(slot, 30.),
+                eg::Layout::left_to_right(eg::Align::Center),
+                |ui| {
+                    ui.set_min_width(slot);
+                    self.tab_tools(ui, mode, wide);
+                },
+            );
             // Blank drawing cells have no content to format. A real range,
             // text, a selected object or the table workspace restores the tools.
             let format = mode == Mode::Table
@@ -465,11 +392,122 @@ impl App {
             });
         });
     }
+    fn tab_tools(&mut self, ui: &mut Ui, mode: Mode, wide: bool) {
+        match mode {
+            Mode::Table => {
+                for (mark, label, hint, action) in [
+                    (
+                        Mark::Paste,
+                        "貼り付け",
+                        "貼り付け   ⌘V / Ctrl+V",
+                        AfterEdit::Paste,
+                    ),
+                    (
+                        Mark::Cut,
+                        "切り取り",
+                        "切り取り   ⌘X / Ctrl+X",
+                        AfterEdit::Copy(true),
+                    ),
+                    (
+                        Mark::Copy,
+                        "コピー",
+                        "コピー   ⌘C / Ctrl+C",
+                        AfterEdit::Copy(false),
+                    ),
+                ] {
+                    if button(
+                        ui,
+                        mark,
+                        if wide || matches!(mark, Mark::Paste) {
+                            label
+                        } else {
+                            ""
+                        },
+                        hint,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        action.queue(ui);
+                    }
+                }
+            }
+            Mode::Rough => {
+                self.drawing_button(
+                    ui,
+                    Tool::Link(PathMode::Orthogonal),
+                    Mark::Arrow,
+                    "矢印",
+                    "図形を矢印でつなぐ",
+                );
+                self.drawing_button(
+                    ui,
+                    Tool::Draw(Kind::Region),
+                    Mark::Region,
+                    "領域",
+                    "構成のまとまりを囲む",
+                );
+                self.drawing_button(
+                    ui,
+                    Tool::Draw(Kind::Rectangle),
+                    Mark::Rectangle,
+                    "四角形",
+                    "四角形を描く",
+                );
+            }
+            Mode::Physical | Mode::Logical => {
+                self.drawing_button(
+                    ui,
+                    Tool::Draw(Kind::Device),
+                    Mark::Device,
+                    if wide { "汎用機器" } else { "" },
+                    "ポートを追加できる汎用機器を置く",
+                );
+                self.drawing_button(
+                    ui,
+                    Tool::Link(PathMode::Orthogonal),
+                    Mark::Connect,
+                    "線を引く",
+                    "機器やポートを順にクリックして配線",
+                );
+                if mode == Mode::Logical {
+                    self.drawing_button(
+                        ui,
+                        Tool::Draw(Kind::Segment),
+                        Mark::Segment,
+                        "LANを描く",
+                        "複数の機器で共有する LAN を横線で描く。縦にもドラッグできます",
+                    );
+                } else if let Some(id) = self.single()
+                    && self
+                        .sheet()
+                        .shape(id)
+                        .is_ok_and(|s| s.kind == Kind::Device && !s.locked)
+                    && self.port.is_none()
+                    && self.tool == Tool::Select
+                    && button(
+                        ui,
+                        Mark::Ports,
+                        if wide {
+                            "ポートを追加"
+                        } else {
+                            "ポート追加"
+                        },
+                        "選択した機器にポートを追加",
+                        false,
+                    )
+                    .clicked()
+                {
+                    AfterEdit::AddPorts(id).queue(ui);
+                }
+            }
+        }
+    }
     fn format_bar(&mut self, ui: &mut Ui) {
         // Reserve the right-aligned inspector and search buttons.
         let space = ui.available_width() - 207.;
         let range = self.selection.range();
-        if space < 150. {
+        if space < 134. {
             return;
         }
         divider(ui);
@@ -510,6 +548,9 @@ impl App {
                 "下線  Ctrl+U",
             ),
         ] {
+            if space < 224. && key != eg::Key::B {
+                continue;
+            }
             if ui
                 .add_sized(
                     [27., 28.],
@@ -526,25 +567,36 @@ impl App {
         if space >= 356. {
             self.paint_buttons(ui);
         }
-        let min_width = if range.is_some() { 250. } else { 218. };
-        if space < min_width {
-            return;
-        }
         if let Some(range) = range {
-            divider(ui);
+            if space >= 180. {
+                divider(ui);
+            }
             let r = button(ui, Mark::Grid, "", "罫線", false);
             eg::Popup::menu(&r).show(|ui| self.border_menu(ui));
-            if button(
-                ui,
-                Mark::Merge,
-                if space >= 390. { "結合" } else { "" },
-                "結合 / 結合解除",
-                self.sheet().merges.contains(&range),
-            )
-            .clicked()
-            {
-                self.merge();
-            }
+            let merged = self.sheet().merges.contains(&range);
+            ui.add_enabled_ui(range.w > 1 || range.h > 1, |ui| {
+                if button(
+                    ui,
+                    Mark::Merge,
+                    if space < 390. {
+                        ""
+                    } else if merged {
+                        "結合解除"
+                    } else {
+                        "結合"
+                    },
+                    if merged {
+                        "結合を解除"
+                    } else {
+                        "セルを結合"
+                    },
+                    merged,
+                )
+                .clicked()
+                {
+                    self.merge();
+                }
+            });
         } else {
             ui.menu_button("配置", |ui| self.arrange_menu(ui));
         }

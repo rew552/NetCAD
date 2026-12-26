@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 99;
+const CAMPUS: usize = 106;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -17,6 +17,7 @@ pub(super) struct Capture {
     step: usize,
     start: Instant,
     last: Instant,
+    pointer: Option<Pos2>,
     gaps: Vec<f64>,
     work: Vec<f64>,
 }
@@ -30,6 +31,7 @@ impl Capture {
             step: 0,
             start,
             last: start,
+            pointer: None,
             gaps: vec![],
             work: vec![],
         }
@@ -101,8 +103,8 @@ impl Capture {
         for (index, (vlan, suffix, y)) in
             [("100", "A", 5), ("200", "B", 19)].into_iter().enumerate()
         {
-            app.lib.wire_fields.insert("vlan".into(), vlan.into());
-            app.lib.wire_fields.insert(
+            app.lib.wire.fields.insert("vlan".into(), vlan.into());
+            app.lib.wire.fields.insert(
                 "subnet".into(),
                 if index == 0 {
                     "198.51.100.0/24"
@@ -193,6 +195,24 @@ impl Capture {
     }
 }
 impl eframe::App for Capture {
+    // These inputs are local to the synthetic test window. Never move the OS
+    // pointer or click other apps. Locate controls using the rendered labels.
+    fn raw_input_hook(&mut self, _: &Context, input: &mut eg::RawInput) {
+        if let Some(pos) = self.pointer {
+            if self.frame == 5 {
+                input.events.push(eg::Event::PointerMoved(pos));
+            }
+            if !matches!(self.step, 102 | 105) && matches!(self.frame, 6 | 7) {
+                input.events.push(eg::Event::PointerButton {
+                    pos,
+                    button: eg::PointerButton::Primary,
+                    pressed: self.frame == 6,
+                    modifiers: Default::default(),
+                });
+            }
+        }
+    }
+
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         if self.step > LABELED {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
@@ -225,6 +245,30 @@ impl eframe::App for Capture {
             }
         }
         self.app.show(ctx);
+        if (99..=105).contains(&self.step) && self.frame == 4 && self.step != 104 {
+            let (label, offset) = match self.step {
+                99 => ("ファイル", 0.),
+                100 => ("ファイル", -50.),
+                101 => ("罫線", 0.),
+                102 | 105 => ("凡例を挿入", 0.),
+                103 => ("線の色", 67.),
+                _ => unreachable!(),
+            };
+
+            self.pointer = ctx.graphics(|g| {
+                g.get(eg::LayerId::background())?
+                    .all_entries()
+                    .find_map(|s| {
+                        let eg::Shape::Text(t) = &s.shape else {
+                            return None;
+                        };
+                        let at = t.pos + t.galley.size() * 0.5;
+                        (t.galley.text() == label && s.clip_rect.contains(at))
+                            .then(|| at + vec2(offset, 0.))
+                    })
+            });
+            assert!(self.pointer.is_some(), "missing {label}");
+        }
         if self.step == 0 && self.frame == 0 {
             eprintln!(
                 "NetCAD GUI entry to first UI pass {:.2} ms",
@@ -240,6 +284,10 @@ impl eframe::App for Capture {
         self.frame += 1;
         let goal = if self.step >= CAMPUS {
             WARMUP + FRAMES
+        } else if matches!(self.step, 102 | 105) {
+            122
+        } else if self.pointer.is_some() {
+            34
         } else {
             18
         };
@@ -265,6 +313,9 @@ impl eframe::App for Capture {
             buffer
                 .save_png(self.dir.join(format!("screen-{}.png", self.step)))
                 .unwrap();
+            if self.pointer.take().is_some() {
+                eg::Popup::close_all(ctx);
+            }
             self.step += 1;
             self.frame = 0;
             match self.step {
@@ -1076,7 +1127,8 @@ impl eframe::App for Capture {
                     self.app.start_connection(preset);
                     self.app
                         .lib
-                        .wire_fields
+                        .wire
+                        .fields
                         .insert("vlan".into(), "4094".into());
                 }
                 96 => {
@@ -1116,6 +1168,42 @@ impl eframe::App for Capture {
                                 .id(),
                         );
                     }
+                }
+                99 | 100 | 102 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                    self.management_networks();
+                    self.app.cancel();
+                    self.app.cell(pt(0, 0), false);
+                }
+                101 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Table;
+                    self.app.proceed(Next::Sample);
+                    self.app.sheet_step(1);
+                    self.app.sheet_step(1);
+                    self.app.cell(pt(3, 6), false);
+                    self.app.cell(pt(12, 8), true);
+                    self.app.view.fit = true;
+                }
+                103 | 104 => {
+                    let width = if self.step == 103 {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    };
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(width));
+                    self.management_networks();
+                    self.app.lib.style = None;
+                    self.app.lib.wire.fields = [
+                        ("network".into(), "監視".into()),
+                        ("vlan".into(), "310".into()),
+                    ]
+                    .into();
+                    self.app.lib.wire.color = Some("#7741BD".into());
+                }
+                105 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app = App::default();
                 }
                 COMPOSITE => {
                     self.app = App::default();

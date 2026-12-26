@@ -217,6 +217,43 @@ pub(in crate::ui) fn text_input(
     response
 }
 
+/// Apply palette input immediately, except for unconfirmed IME text.
+/// A click on the drawing must not turn a phonetic reading into a label.
+pub(in crate::ui) fn live_input(ui: &mut Ui, id: eg::Id, base: &str, width: f32) -> Option<String> {
+    let focused = ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id));
+    let mut draft = ui
+        .data_mut(|data| data.remove_temp::<Draft>(id))
+        .filter(|_| focused)
+        .unwrap_or_else(|| Draft {
+            value: base.into(),
+            composing: false,
+        });
+    if focused {
+        ime_input(ui.ctx(), id, &mut draft.composing);
+    }
+    let preedit = if draft.composing {
+        eg::text_edit::TextEditState::load(ui.ctx(), id)
+    } else {
+        None
+    };
+    let response = text_input(ui, id, |ui| {
+        ui.add_sized(
+            [width, 26.],
+            eg::TextEdit::singleline(&mut draft.value)
+                .id(id)
+                .margin(eg::Margin::symmetric(5, 5))
+                .hint_text("任意"),
+        )
+    });
+    if draft.composing {
+        hold_ime_focus(&response, preedit);
+        ui.data_mut(|data| data.insert_temp(id, draft));
+        None
+    } else {
+        (draft.value != base).then_some(draft.value)
+    }
+}
+
 fn finish_id() -> eg::Id {
     eg::Id::new("property-file-action")
 }

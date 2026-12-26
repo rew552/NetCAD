@@ -5,43 +5,61 @@ impl Document {
     /// network values as well as the definition ID before inheriting them.
     pub(super) fn inherit_network(&self, sheet: &Sheet, link: &mut Link) {
         let keys = ["network", "vlan", "subnet"];
+        // Choosing a wire color does not specify a logical network.
+        let mut allowed = Style::default();
+        if link.relation == Relation::Network {
+            allowed.stroke.clone_from(&link.style.stroke);
+        }
         if link.preset.is_some()
-            || link.style != Style::default()
+            || link.style != allowed
             || keys.iter().any(|key| link.attrs.contains_key(*key))
         {
             return;
         }
         let source = |end: &Endpoint| {
-            let (id, attrs, shared) = if let Some(id) = end.tap_link() {
+            let (id, attrs, shared, style) = if let Some(id) = end.tap_link() {
                 let other = sheet.link(id).ok()?;
                 if other.relation != Relation::Network || link.relation != Relation::Network {
                     return None;
                 }
-                (other.preset, &other.attrs, true)
+                (other.preset, &other.attrs, true, &other.style)
             } else {
                 let shape = sheet.shape(end.owner()?).ok()?;
-                (shape.preset, &shape.attrs, shape.kind == Kind::Segment)
+                (
+                    shape.preset,
+                    &shape.attrs,
+                    shape.kind == Kind::Segment,
+                    &shape.style,
+                )
             };
             let preset = id
                 .and_then(|id| self.preset(id).ok())
                 .filter(|p| p.category == Category::Network);
+            let stroke = style
+                .stroke
+                .as_deref()
+                .filter(|s| shared && link.relation == Relation::Network && *s != "none");
             // An unstyled end may still contradict the other end.
-            (preset.is_some() || keys.iter().any(|key| attrs.contains_key(*key)))
-                .then_some((preset, attrs, shared))
+            (preset.is_some()
+                || keys.iter().any(|key| attrs.contains_key(*key))
+                || stroke.is_some())
+            .then_some((preset, attrs, shared, stroke))
         };
         let ends = [&link.start, &link.end].map(source);
         // An ad-hoc LAN can supply VLAN/subnet values without first being
         // registered as a preset. An ordinary device is not such a source.
-        let Some(&(preset, attrs, _)) = ends
+        let Some(&(preset, attrs, _, _)) = ends
             .iter()
             .flatten()
-            .filter(|(p, _, shared)| p.is_some() || *shared && link.relation == Relation::Network)
-            .max_by_key(|(p, _, _)| p.is_some())
+            .filter(|(p, _, shared, _)| {
+                p.is_some() || *shared && link.relation == Relation::Network
+            })
+            .max_by_key(|(p, _, _, _)| p.is_some())
         else {
             return;
         };
         let value = |p, a, key| palette::network_value(p, a, key).unwrap_or("").trim();
-        for (other, local, _) in ends.into_iter().flatten() {
+        for (other, local, _, _) in ends.into_iter().flatten() {
             if other.is_some_and(|p| Some(p.id) != preset.map(|p| p.id))
                 || keys
                     .iter()
@@ -49,6 +67,18 @@ impl Document {
             {
                 return;
             }
+        }
+        // Inherit only an unambiguous local stroke. LAN thickness and
+        // endpoint-specific formatting do not belong to the branch.
+        let mut colors = ends
+            .into_iter()
+            .flatten()
+            .filter_map(|(_, _, _, color)| color);
+        if link.style.stroke.is_none()
+            && let Some(color) = colors.next()
+            && colors.all(|c| c == color)
+        {
+            link.style.stroke = Some(color.into());
         }
         link.preset = preset.map(|p| p.id);
         for key in keys {

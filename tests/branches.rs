@@ -775,3 +775,48 @@ fn grid_edits_shift_only_the_affected_anchors_along_a_shared_lan() {
         assert_eq!(before, e.snapshot());
     }
 }
+
+#[test]
+fn choosing_a_stroke_is_independent_from_inheriting_the_lan_and_its_addresses() {
+    let mut e = Editor::new();
+    let mut lan = Shape::new(Kind::Segment, "", rect(1, 3, 20, 1));
+    lan.thin = true;
+    lan.preset = Some(
+        e.doc()
+            .presets
+            .iter()
+            .find(|p| p.name == "管理系")
+            .unwrap()
+            .id,
+    );
+    lan.attrs = [
+        ("vlan".into(), "110".into()),
+        ("subnet".into(), "192.0.2.0/24".into()),
+    ]
+    .into();
+    lan.style.stroke = Some("#7741BD".into());
+    lan.style.width = Some(9);
+    e.apply(&[AddShape { shape: lan.clone() }]).unwrap();
+    for (x, stroke) in [(3, None), (9, Some("#CC3737"))] {
+        let mut link = Link::new(lan.anchor_at(pt(x, 3)), Endpoint::free(x, 14));
+        link.relation = Relation::Network;
+        link.style.stroke = stroke.map(str::to_owned);
+        e.apply(&[AddLink { link }]).unwrap();
+        let branch = e.sheet().links.last().unwrap();
+        assert_eq!(branch.preset, lan.preset);
+        assert_eq!(branch.attrs, lan.attrs);
+        assert_eq!(
+            branch.style.stroke.as_deref(),
+            Some(stroke.unwrap_or("#7741BD"))
+        );
+        assert_eq!(branch.style.width, None);
+    }
+    let tap = e.sheet().links[1].tap_at(pt(9, 7)).unwrap();
+    let mut extra = Link::new(tap, Endpoint::free(13, 7));
+    extra.relation = Relation::Network;
+    e.apply(&[AddLink { link: extra }]).unwrap();
+    let branch = e.sheet().links.last().unwrap();
+    assert_eq!(branch.preset, lan.preset);
+    assert_eq!(branch.style.stroke.as_deref(), Some("#CC3737"));
+    assert_eq!(branch.attrs, lan.attrs);
+}

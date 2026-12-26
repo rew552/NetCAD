@@ -821,8 +821,8 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
     };
     let initial = labels(&mut app);
     assert!(initial.contains_key("管理系"));
-    assert!(initial.contains_key("論理線を引く"));
-    app.lib.wire_fields.insert("vlan".into(), "200".into());
+    assert!(initial.contains_key("論理配線"));
+    app.lib.wire.fields.insert("vlan".into(), "200".into());
     let after = labels(&mut app);
     assert!(after.contains_key("200"), "{after:?}");
     assert!(!after.contains_key("VLAN 200"));
@@ -1274,4 +1274,98 @@ fn inspector_keeps_horizontal_and_vertical_alignment_on_one_row() {
     app.history(false);
     assert_eq!(app.current_style().align, Some(Align::Right));
     assert_eq!(app.current_style().vertical, None);
+}
+
+#[test]
+fn a_cell_range_has_the_same_formatting_anchor_in_each_mode() {
+    let ctx = Context::default();
+    install(&ctx);
+    for w in [900., 975., 1055., 1110., 1111., 1250., 1440.] {
+        let mut app = App::default();
+        let mut previous = None;
+        for mode in [Mode::Table, Mode::Rough, Mode::Logical, Mode::Physical] {
+            app.switch_mode(&ctx, mode);
+            app.cell(pt(2, 3), false);
+            app.cell(pt(5, 8), true);
+            let draw = |a: &mut App| draw_ui_size(a, &ctx, vec2(w, 660.), vec![]);
+            for _ in 0..3 {
+                draw(&mut app);
+            }
+            let output = draw(&mut app);
+            let row = |p: Pos2| (54.0..94.).contains(&p.y);
+            let positions =
+                ["14", "B", "コンポーネント一覧"].map(|name| control(&output, name, row));
+            assert_eq!(
+                *previous.get_or_insert(positions),
+                positions,
+                "{mode:?} at width {w}"
+            );
+            assert!(positions[2].x < w - 84.);
+            control(&output, "基本図形", |p| p.y > 96. && p.x < 240.);
+        }
+    }
+}
+#[test]
+fn compact_network_rows_show_both_vlan_numbers_with_their_subnets() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.switch_mode(&ctx, Mode::Logical);
+    let p = app
+        .edit()
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "管理系")
+        .unwrap()
+        .id;
+    app.start_connection(p);
+    for (x, vlan, subnet) in [(1, "100", "198.51.100.0/24"), (10, "200", "203.0.113.0/24")] {
+        app.lib.wire.fields = [
+            ("vlan".into(), vlan.into()),
+            ("subnet".into(), subnet.into()),
+        ]
+        .into();
+        app.connect(
+            Endpoint::free(x, 3),
+            Endpoint::free(x, 7),
+            PathMode::Orthogonal,
+        );
+    }
+    let draw = |app: &mut App| draw_ui_size(app, &ctx, vec2(900., 600.), vec![]);
+    for _ in 0..8 {
+        draw(&mut app);
+    }
+    let out = draw(&mut app);
+    for item in [
+        "VLAN 100",
+        "198.51.100.0/24",
+        "VLAN 200",
+        "203.0.113.0/24",
+        "機器を置く",
+    ] {
+        control(&out, item, |p| p.x < 196. && p.y < 533.);
+    }
+}
+
+#[test]
+fn home_row_and_column_menu_targets_the_range_and_never_a_stale_cell() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.switch_mode(&ctx, Mode::Table);
+    let item = Shape::new(Kind::Rectangle, "", rect(1, 1, 3, 3));
+    let id = item.id;
+    app.exec(Command::AddShape { shape: item });
+    app.objects(vec![id], None);
+    click_label(&mut app, &ctx, "列を削除", |p| p.x < 240.);
+    assert!(app.dialog.is_none());
+    app.cell(pt(2, 5), false);
+    app.cell(pt(3, 8), true);
+    click_label(&mut app, &ctx, "列を削除", |p| p.x < 240.);
+    assert!(matches!(
+        app.dialog,
+        Some(Dialog::Space(Axis::Column, 2, -2))
+    ));
+    assert!(app.sheet().shape(id).is_ok());
 }
