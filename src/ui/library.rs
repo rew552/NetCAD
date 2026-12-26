@@ -326,8 +326,8 @@ const COMMON: [Kind; 7] = [
 ];
 const SPECIAL: [(Tool, &str); 6] = [
     (Tool::Draw(Kind::Device), "機器"),
-    (Tool::Draw(Kind::Segment), "LAN（横線）"),
-    (Tool::Link(PathMode::Orthogonal), "接続線"),
+    (Tool::Draw(Kind::Segment), "LANを描く"),
+    (Tool::Link(PathMode::Orthogonal), "線を引く"),
     (Tool::Link(PathMode::Straight), "直線接続"),
     (Tool::Cable, "分岐"),
     (Tool::Draw(Kind::Legend), "凡例"),
@@ -673,18 +673,12 @@ impl App {
             && self.lib.query.is_empty()
             && self.lib.parts == Parts::All
         {
-            section(ui, "表の編集", true, |ui| {
+            section(ui, "セルの編集", true, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("結合 / 解除").clicked() {
                         self.merge();
                     }
                     ui.menu_button("罫線", |ui| self.border_menu(ui));
-                    if ui.button("下へ展開").clicked() {
-                        self.repeat(Repeatable::Repeat(Axis::Row, 1, 0, false));
-                    }
-                    if ui.button("右へ展開").clicked() {
-                        self.repeat(Repeatable::Repeat(Axis::Column, 1, 0, false));
-                    }
                     if ui.button("行を挿入").clicked() {
                         self.space(Axis::Row, 1);
                     }
@@ -822,7 +816,7 @@ impl App {
             let mut views = [
                 (Mode::Logical, "論理構成図"),
                 (Mode::Physical, "物理構成図"),
-                (Mode::Rough, "ラフ"),
+                (Mode::Rough, "汎用"),
             ];
             views.sort_by_key(|(usage, _)| *usage != mode);
             for (usage, label) in views {
@@ -880,7 +874,7 @@ impl App {
         let generic = &all.parts[..self.catalog.generic_count];
         if self.lib.parts == Parts::Templates {
             let mut views = [
-                (Mode::Rough, "ラフ"),
+                (Mode::Rough, "汎用"),
                 (Mode::Physical, "物理構成図"),
                 (Mode::Logical, "論理構成図"),
             ];

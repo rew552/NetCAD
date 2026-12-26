@@ -28,6 +28,16 @@ pub(super) enum Mark {
     Segment,
     Direct,
     Arrow,
+    Region,
+    Rectangle,
+    Ports,
+    Paste,
+    Copy,
+    Cut,
+    Border(Border),
+    Lock(bool),
+    Align(Align),
+    Vertical(Vertical),
     Text,
     Device,
     Fit,
@@ -87,6 +97,109 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
         p.circle_filled(q(x, y), 1.85 * unit, color);
     };
     match mark {
+        Mark::Lock(locked) => {
+            frame(3., 9., 14., 10.);
+            let end = if locked { 9. } else { 6. };
+            path(&[
+                (6., 9.),
+                (6., 5.),
+                (7., 2.5),
+                (10., 1.5),
+                (13., 2.5),
+                (14., 5.),
+                (14., end),
+            ]);
+            wire(10., 13., 10., 15.);
+        }
+        Mark::Align(side) => {
+            for (i, w) in [16., 10., 16., 12.].into_iter().enumerate() {
+                let x = match side {
+                    Align::Left => 2.,
+                    Align::Right => 18. - w,
+                    Align::Center => 10. - w * 0.5,
+                };
+                let y = 4. + 4. * i as f32;
+                wire(x, y, x + w, y);
+            }
+        }
+        Mark::Vertical(side) => {
+            let y = match side {
+                Vertical::Top => 2.,
+                Vertical::Middle => 6.,
+                Vertical::Bottom => 10.,
+            };
+            for dy in [0., 4., 8.] {
+                wire(5., y + dy, 15., y + dy);
+            }
+            for y in [2., 18.] {
+                wire(1., y, 2., y);
+                wire(18., y, 19., y);
+            }
+        }
+        Mark::Border(mode) => {
+            let edge = matches!(mode, Border::All | Border::Outline);
+            let middle = matches!(mode, Border::All | Border::Inside | Border::ClearOutline);
+            for (a, b, on) in [
+                ((2., 2.), (18., 2.), edge || mode == Border::Top),
+                ((2., 18.), (18., 18.), edge || mode == Border::Bottom),
+                ((2., 2.), (2., 18.), edge || mode == Border::Left),
+                ((18., 2.), (18., 18.), edge || mode == Border::Right),
+                ((2., 10.), (18., 10.), middle),
+                ((10., 2.), (10., 18.), middle),
+            ] {
+                let points = [q(a.0, a.1), q(b.0, b.1)];
+                if on {
+                    p.line_segment(points, stroke);
+                } else {
+                    p.extend(eg::Shape::dashed_line(
+                        &points,
+                        (0.8, color.gamma_multiply(0.52)),
+                        1.6,
+                        1.4,
+                    ));
+                }
+            }
+            if matches!(mode, Border::ClearOutline | Border::None) {
+                p.line_segment(
+                    [q(1., 19.), q(19., 1.)],
+                    (1.6, Color::from_rgb(196, 58, 46)),
+                );
+            }
+        }
+        Mark::Region => {
+            let corners = [q(1., 3.), q(19., 3.), q(19., 17.), q(1., 17.), q(1., 3.)];
+            p.extend(eg::Shape::dashed_line(&corners, stroke, 4., 2.));
+        }
+        Mark::Rectangle => frame(1., 3., 18., 14.),
+        Mark::Ports => {
+            frame(1., 5., 18., 10.);
+            for x in [5., 10., 15.] {
+                wire(x, 9., x, 12.);
+            }
+        }
+        Mark::Paste => {
+            path(&[
+                (6., 4.),
+                (3., 4.),
+                (3., 19.),
+                (17., 19.),
+                (17., 4.),
+                (14., 4.),
+            ]);
+            frame(6., 1., 8., 5.);
+            wire(6., 10., 14., 10.);
+            wire(6., 14., 12., 14.);
+        }
+        Mark::Copy => {
+            frame(7., 6., 11., 13.);
+            path(&[(4., 14.), (2., 14.), (2., 1.), (13., 1.), (13., 3.)]);
+        }
+        Mark::Cut => {
+            for x in [5., 15.] {
+                p.circle_stroke(q(x, 15.), 3. * unit, stroke);
+                wire(if x < 10. { 7. } else { 13. }, 13., 20. - x, 1.);
+            }
+        }
         Mark::Menu => {
             for y in [5., 10., 15.] {
                 wire(2., y, 18., y);
@@ -387,8 +500,45 @@ pub(super) fn button(ui: &mut Ui, mark: Mark, label: &str, hint: &str, active: b
             color,
         );
     }
+    r.widget_info(|| {
+        eg::WidgetInfo::labeled(
+            eg::WidgetType::Button,
+            ui.is_enabled(),
+            if label.is_empty() { hint } else { label },
+        )
+    });
+    let r = r.on_hover_cursor(eg::CursorIcon::PointingHand);
+    if hint.is_empty() {
+        r
+    } else {
+        r.on_hover_text(hint)
+    }
+}
+pub(super) fn icon_toggle(ui: &mut Ui, mark: Mark, hint: &str, active: bool, width: f32) -> bool {
+    let (area, r) = ui.allocate_exact_size(vec2(width, 28.), eg::Sense::click());
+    let p = ui.painter();
+    if let Some(fill) = control_fill(&r, active) {
+        p.rect_filled(area, 4., fill);
+    }
+    glyph(
+        p,
+        mark,
+        area.center(),
+        18.,
+        if active { ACCENT } else { INK },
+    );
+    focus_ring(p, &r);
+    r.widget_info(|| {
+        eg::WidgetInfo::selected(
+            eg::WidgetType::SelectableLabel,
+            ui.is_enabled(),
+            active,
+            hint,
+        )
+    });
     r.on_hover_cursor(eg::CursorIcon::PointingHand)
         .on_hover_text(hint)
+        .clicked()
 }
 pub(super) fn toggle(ui: &mut Ui, label: &str, active: bool, width: f32) -> bool {
     let (area, r) = ui.allocate_exact_size(vec2(width, 30.), eg::Sense::click());
@@ -417,6 +567,40 @@ pub(super) fn divider(ui: &mut Ui) {
 pub(super) fn menu(ui: &mut Ui, label: &str, shortcut: &str) -> bool {
     let r = ui.add(eg::Button::new(label).shortcut_text(shortcut));
     if r.clicked() {
+        ui.close();
+        true
+    } else {
+        false
+    }
+}
+
+pub(super) fn icon_menu(ui: &mut Ui, mark: Mark, label: &str, shortcut: &str) -> bool {
+    let (area, r) = ui.allocate_exact_size(vec2(ui.available_width(), 28.), eg::Sense::click());
+    let p = ui.painter();
+    if let Some(fill) = control_fill(&r, false) {
+        p.rect_filled(area, 4., fill);
+    }
+    let c = if ui.is_enabled() { INK } else { MUTED };
+    glyph(p, mark, area.left_center() + vec2(14., 0.), 17., c);
+    p.text(
+        area.left_center() + vec2(31., 0.),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(13.),
+        c,
+    );
+    if !shortcut.is_empty() {
+        p.text(
+            area.right_center() - vec2(7., 0.),
+            Align2::RIGHT_CENTER,
+            shortcut,
+            FontId::proportional(12.),
+            MUTED,
+        );
+    }
+    r.widget_info(|| eg::WidgetInfo::labeled(eg::WidgetType::Button, ui.is_enabled(), label));
+    focus_ring(p, &r);
+    if r.on_hover_cursor(eg::CursorIcon::PointingHand).clicked() {
         ui.close();
         true
     } else {

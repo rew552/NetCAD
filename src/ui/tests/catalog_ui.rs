@@ -791,13 +791,13 @@ fn preview_preserves_workspace() {
 }
 
 fn preview_examples(app: &mut App, ctx: &Context) {
-    click_label(app, ctx, "文書操作", |p| p.y < 55.);
+    open_options(app, ctx);
     click_label(app, ctx, "作例を見る", |_| true);
     assert!(matches!(app.dialog, Some(Dialog::Examples(_))));
 }
 
 fn open_example_menu_during_composition(app: &mut App, ctx: &Context) {
-    click_label(app, ctx, "文書操作", |p| p.y < 55.);
+    open_options(app, ctx);
     click_label(app, ctx, "作例を見る", |_| true);
     assert!(app.dialog.is_none());
     for _ in 0..3 {
@@ -1019,7 +1019,9 @@ fn switching_the_next_route_keeps_the_first_click_and_speed() {
     click(&mut app, &ctx, from);
     click_label(&mut app, &ctx, "直線", |p| (52.0..95.).contains(&p.y));
     assert_eq!(app.view.wire, Some(a.clone()));
-    click_label(&mut app, &ctx, "接続線", |p| (52.0..95.).contains(&p.y));
+    click_label(&mut app, &ctx, "線を引く", |p| {
+        (52.0..95.).contains(&p.y)
+    });
     assert_eq!(app.tool, Tool::Link(PathMode::Straight));
     assert_eq!(app.lib.style, preset);
     click_label(&mut app, &ctx, "10GbE", |p| p.x < 270.);
@@ -1073,12 +1075,12 @@ fn toolsets_follow_mode_without_editing() {
     for (mode, section) in [
         ("物理構成図", "配線を引く"),
         ("論理構成図", "論理線を引く"),
-        ("ラフ", "アイコンを置く"),
-        ("表", "表の編集"),
+        ("汎用", "アイコンを置く"),
+        ("ホーム", "セルの編集"),
     ] {
         click_label(&mut app, &ctx, mode, |p| p.y < 54.);
         label_position(&mut app, &ctx, section, |p| p.x < 300.);
-        if mode != "表" {
+        if mode != "ホーム" {
             let pos = label_position(&mut app, &ctx, "基本図形", |p| p.x < 300.);
             assert_eq!(*fixed.get_or_insert(pos), pos);
         }
@@ -1218,7 +1220,7 @@ fn same_name_and_vlan_show_the_same_key_when_choosing_drawing_and_editing() {
     app.prefs.left = true;
     escape(&mut app, &ctx);
     label_position(&mut app, &ctx, &title, |q| q.x > 1100.);
-    click_label(&mut app, &ctx, "定義を登録・編集", |q| q.y < 54.);
+    option_action(&mut app, &ctx, "定義を登録・編集");
     app.lib.definitions = title.clone();
     click_label(&mut app, &ctx, &title, |q| q.x < 280.);
     assert!(matches!(app.dialog, Some(Dialog::Preset(ref edited,false)) if edited.id == p.id));
@@ -1475,7 +1477,7 @@ fn definitions_and_sheet_search_have_distinct_targets() {
     app.connect(a, b, PathMode::Orthogonal);
     let line = app.single().unwrap();
     let before = app.edit().snapshot();
-    click_label(&mut app, &ctx, "定義を登録・編集", |p| p.y < 54.);
+    option_action(&mut app, &ctx, "定義を登録・編集");
     click_label(&mut app, &ctx, "10GbE", |p| p.x < 300.);
     assert!(matches!(app.dialog, Some(Dialog::Preset(_, false))));
     click_label(&mut app, &ctx, "別名で登録", |_| true);
@@ -1551,26 +1553,53 @@ fn dragging_a_port_logically_requires_an_explicit_definition_or_a_lan() {
 fn header_names_document_operations_and_keeps_shortcuts_available() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
-    for label in ["新規", "開く", "保存", "Excel 出力", "構成テンプレート"] {
-        label_position(&mut app, &ctx, label, |p| p.y < 55.);
-    }
-    for (label, commands) in [
-        (
-            "文書操作",
-            &["作例を見る", "自動復旧データ…", "名前を付けて保存…", "終了"][..],
-        ),
-        ("画像出力", &["PNG を出力…", "SVG を出力…"][..]),
+    let header = labels_in(&mut app, &ctx, |p| p.y < 52.);
+    for label in [
+        "新規",
+        "開く",
+        "保存",
+        "マイ部品",
+        "定義を登録・編集",
+        "文書操作",
+        "Excel 出力",
     ] {
-        click_label(&mut app, &ctx, label, |p| p.y < 55.);
-        for command in commands {
-            label_position(&mut app, &ctx, command, |p| p.y > 35.);
-        }
-        draw_ui(
-            &mut app,
-            &ctx,
-            vec![pressed(eg::Key::Escape, Default::default())],
-        );
+        assert!(!header.iter().any(|t| t == label), "{label}: {header:?}");
     }
+    for label in ["ファイル", "構成テンプレート", "凡例を挿入"] {
+        assert!(header.iter().any(|t| t == label), "{label}: {header:?}");
+    }
+    click_label(&mut app, &ctx, "ファイル", |p| p.y < 52.);
+    for label in [
+        "新規",
+        "開く",
+        "保存",
+        "名前を付けて保存…",
+        "Excel に出力…",
+        "PNG を出力…",
+        "SVG を出力…",
+    ] {
+        label_position(&mut app, &ctx, label, |p| p.y > 40.);
+    }
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Escape, Default::default())],
+    );
+    open_options(&mut app, &ctx);
+    for label in [
+        "定義を登録・編集",
+        "マイ部品",
+        "作例を見る",
+        "自動復旧データ…",
+        "終了",
+    ] {
+        label_position(&mut app, &ctx, label, |p| p.y > 36.);
+    }
+    assert!(
+        !left_text(&mut app, &ctx)
+            .iter()
+            .any(|t| t == "名前を付けて保存…")
+    );
 }
 
 #[test]
@@ -1584,7 +1613,7 @@ fn rough_arrows_and_ime_protect_a_draft() {
     assert_eq!(app.view.inline.as_ref().unwrap().text, "管理用 VLAN 20");
     assert_eq!(app.edit().snapshot(), before);
     app.view.inline = None;
-    click_label(&mut app, &ctx, "ラフ", |p| p.y < 54.);
+    click_label(&mut app, &ctx, "汎用", |p| p.y < 54.);
     click_label(&mut app, &ctx, "矢印", |p| p.y < 105.);
     assert_eq!(app.tool, Tool::Link(PathMode::Orthogonal));
     assert_eq!(app.edit().snapshot(), before);
@@ -1621,7 +1650,7 @@ fn registering_from_selection_keeps_only_fields_of_the_chosen_kind() {
 
 #[test]
 fn drawing_a_lan_or_a_link_needs_neither_a_system_name_nor_a_saved_preset() {
-    for (label, lan) in [("LAN（横線）", true), ("接続線", false)] {
+    for (label, lan) in [("LANを描く", true), ("線を引く", false)] {
         let (mut app, ctx, [a, b, ..]) = wire_fixture();
         app.switch_mode(&ctx, Mode::Logical);
         click_label(&mut app, &ctx, label, |p| (52.0..95.).contains(&p.y));
@@ -1663,7 +1692,7 @@ fn subnet_line_is_drawn_from_the_wiring_palette_in_either_selection_order() {
         app.switch_mode(&ctx, Mode::Logical);
         let left = |p: Pos2| p.x < 270.;
         if !pick_network_first {
-            click_label(&mut app, &ctx, "LAN（横線）", |p| {
+            click_label(&mut app, &ctx, "LANを描く", |p| {
                 (52.0..95.).contains(&p.y)
             });
         }
@@ -1680,7 +1709,7 @@ fn subnet_line_is_drawn_from_the_wiring_palette_in_either_selection_order() {
             ],
         );
         if pick_network_first {
-            click_label(&mut app, &ctx, "LAN（横線）", |p| {
+            click_label(&mut app, &ctx, "LANを描く", |p| {
                 (52.0..95.).contains(&p.y)
             });
         }
@@ -1705,10 +1734,12 @@ fn subnet_line_is_drawn_from_the_wiring_palette_in_either_selection_order() {
             lan.anchor_at(target)
         );
         assert_eq!(app.tool, Tool::Select);
-        click_label(&mut app, &ctx, "LAN（横線）", |p| {
+        click_label(&mut app, &ctx, "LANを描く", |p| {
             (52.0..95.).contains(&p.y)
         });
-        click_label(&mut app, &ctx, "接続線", |p| (52.0..95.).contains(&p.y));
+        click_label(&mut app, &ctx, "線を引く", |p| {
+            (52.0..95.).contains(&p.y)
+        });
         assert!(matches!(app.tool, Tool::Link(_)));
     }
 }
@@ -2340,7 +2371,7 @@ fn template_menu_opens_the_current_diagram_after_switching_modes() {
     let (mut app, ctx) = isolated(dir.path());
     for (name, part) in [
         ("物理構成図", "冗長ネットワーク"),
-        ("ラフ", "負荷分散と DB"),
+        ("汎用", "負荷分散と DB"),
         ("論理構成図", "拠点間 VPN"),
     ] {
         click_label(&mut app, &ctx, name, |p| p.y < 54.);
@@ -2835,8 +2866,17 @@ fn new_legend_previews_only_checked_rows_and_places_in_one_undo_step() {
         app.connect(start, end, PathMode::Orthogonal);
     }
     let before = app.edit().snapshot();
-    app.legend_dialog(None, false);
-    label_position(&mut app, &ctx, "凡例を追加", |_| true);
+    let pos = label_position(&mut app, &ctx, "凡例を挿入", |p| p.y < 52.);
+    ctx.style_mut(|style| style.interaction.tooltip_delay = 0.);
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(pos)]);
+    let hover = labels_in(&mut app, &ctx, |p| p.x > 730. && p.y > 43.);
+    for expected in ["10GbE", "25GbE"] {
+        assert!(hover.iter().any(|s| s.contains(expected)), "{hover:?}");
+    }
+    assert!(app.dialog.is_none());
+    assert_eq!(*before, *app.edit().doc());
+    click(&mut app, &ctx, pos);
+    label_position(&mut app, &ctx, "凡例を挿入", |p| p.y > 52.);
     click_label(&mut app, &ctx, "25GbE", |p| p.x > 300. && p.x < 700.);
     click_label(&mut app, &ctx, "横並び", |_| true);
     assert_eq!(*before, *app.edit().doc());
@@ -3052,7 +3092,7 @@ fn paste_and_field_switch_in_one_frame_edit_just_the_intended_network_field() {
             ];
             events.insert(if after { 3 } else { 0 }, eg::Event::Paste("200".into()));
             draw_ui(&mut app, &ctx, events);
-            click_label(&mut app, &ctx, "新規", |p| p.y < 55.);
+            file_action(&mut app, &ctx, "新規");
             let key = if after != reverse { "vlan" } else { "network" };
             assert_eq!(
                 app.sheet().links[0].attrs,
@@ -3097,7 +3137,7 @@ fn switching_to_vlan_during_an_ime_commit_finishes_the_network_name_only() {
             pointer(vlan, false),
         ],
     );
-    click_label(&mut app, &ctx, "新規", |p| p.y < 55.);
+    file_action(&mut app, &ctx, "新規");
     assert_eq!(
         app.sheet().links[0].attrs,
         [("network".into(), "支店東京".into())].into()
@@ -3165,7 +3205,7 @@ fn choose_vlan_before_wiring_and_adjust_only_one_wire_from_the_right() {
             eg::Event::Text("200".into()),
         ],
     );
-    click_label(&mut app, &ctx, "保存", |p| p.y < 50.);
+    file_action(&mut app, &ctx, "保存");
     assert!(!app.ws.dirty());
     assert_eq!(
         storage::read(&file).unwrap().0.sheets[0].links[1].attrs["vlan"],
@@ -3454,8 +3494,8 @@ fn logical_palette_keeps_controls_still_and_only_lists_reusable_networks() {
     }
     let pos = |app: &mut App| {
         [
-            label_position(app, &ctx, "接続線", |p| (52.0..95.).contains(&p.y)),
-            label_position(app, &ctx, "LAN（横線）", |p| (52.0..95.).contains(&p.y)),
+            label_position(app, &ctx, "線を引く", |p| (52.0..95.).contains(&p.y)),
+            label_position(app, &ctx, "LANを描く", |p| (52.0..95.).contains(&p.y)),
             label_position(app, &ctx, "VLAN ID", left),
             label_position(app, &ctx, "機器を置く", left),
         ]
@@ -3515,11 +3555,11 @@ fn changing_purpose_or_drawing_tool_keeps_the_number_and_subnet_until_the_vlan_c
     click_label(&mut app, &ctx, "検証", |p| left(p) && p.x > 120.);
     click_label(&mut app, &ctx, "管理系", left);
     assert_eq!(app.active_wiring().unwrap().name, "管理系");
-    click_label(&mut app, &ctx, "LAN（横線）", |p| {
+    click_label(&mut app, &ctx, "LANを描く", |p| {
         (52.0..95.).contains(&p.y)
     });
     assert_eq!(app.lib.wire_fields["subnet"], "192.0.2.0/24");
-    click_label(&mut app, &ctx, "接続線", |p| p.y < 100.);
+    click_label(&mut app, &ctx, "線を引く", |p| p.y < 100.);
     assert_eq!(app.active_wiring().unwrap().name, "管理系");
     click_label(&mut app, &ctx, "管理系", left);
     click_label(&mut app, &ctx, "用途なし", left);

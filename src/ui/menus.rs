@@ -130,9 +130,14 @@ impl App {
         });
     }
     pub fn border_menu(&mut self, ui: &mut Ui) {
+        ui.set_width(198.);
         for &(mode, label) in BORDERS {
-            if menu(
+            if matches!(mode, Border::Top | Border::ClearOutline) {
+                ui.separator();
+            }
+            if icon_menu(
                 ui,
+                Mark::Border(mode),
                 label,
                 match mode {
                     Border::Outline => "Ctrl+Shift+&",
@@ -375,9 +380,6 @@ impl App {
         });
         if menu(ui, "プロパティ", "Ctrl+1") {
             self.open_inspector();
-        }
-        if menu(ui, "繰り返し展開…", "") {
-            self.modal(Dialog::Repeat(Axis::Row, 1, 1, false));
         }
         ui.separator();
         if menu(

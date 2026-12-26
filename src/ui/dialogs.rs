@@ -36,7 +36,7 @@ impl Dialog {
                 }
             }
             Dialog::Legend(draft) if draft.id.is_some() => ("凡例を編集", "更新"),
-            Dialog::Legend(_) => ("凡例を追加", "配置場所を選ぶ"),
+            Dialog::Legend(_) => ("凡例を挿入", "配置場所を選ぶ"),
             Dialog::Trunk(..) => ("トランクを設定", "適用"),
             Dialog::Bundle(Kind::Lag, ..) => ("LAG を作成", "作成"),
             Dialog::Bundle(..) => ("チーミングを作成", "作成"),
@@ -50,7 +50,6 @@ impl Dialog {
                     ("行・列の削除", "削除")
                 }
             }
-            Dialog::Repeat(..) => ("繰り返し展開", "展開"),
             Dialog::Help => ("NetCAD 操作ガイド", "閉じる"),
         }
     }
@@ -197,20 +196,6 @@ impl App {
                         ui.label(subtle("同じ図面のコピーでは書式と図形を保持します。外部からは TSV の文字を取り込みます。"));
                     }
                     Dialog::Space(axis, at, n) => valid = self.space_dialog(ui, axis, at, n),
-                    Dialog::Repeat(axis, count, gap, number) => {
-                        ui.horizontal(|ui| {
-                            ui.selectable_value(axis, Axis::Row, "下方向");
-                            ui.selectable_value(axis, Axis::Column, "右方向");
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("追加回数");
-                            ui.add(eg::DragValue::new(count).range(1..=256));
-                            ui.label("間隔");
-                            ui.add(eg::DragValue::new(gap).range(0..=4096).suffix(" セル"));
-                        });
-                        ui.checkbox(number, "名前の末尾の数字を繰り上げる");
-                        ui.label(subtle("IPアドレスやポート名はそのまま複製します。"));
-                    }
                     Dialog::Help => help(ui),
                 });
             ui.add_space(6.);
@@ -395,16 +380,12 @@ impl App {
                 count,
                 confirm: false,
             },
-            Dialog::Repeat(axis, n, gap, num) => {
-                self.repeat(Repeatable::Repeat(axis, n, gap, num));
-                return;
-            }
         };
         self.exec(command);
     }
 }
 fn help(ui: &mut Ui) {
-    ui.label("「文書操作」から「作例を見る」を選ぶと、1 枚ずつ別ウィンドウで試せます。");
+    ui.label("「☰」から「作例を見る」を選ぶと、1 枚ずつ別ウィンドウで試せます。");
     let section = |ui: &mut Ui, name: &str, open: bool, rows: &[(&str, &str)]| {
         eg::CollapsingHeader::new(emphasis(name))
             .default_open(open)
@@ -442,7 +423,7 @@ fn help(ui: &mut Ui) {
                 "構成",
                 "上部の「構成テンプレート」から汎用構成や製品名を選び、図に配置",
             ),
-            ("作例", "「文書操作」→「作例を見る」で別のウィンドウに開く"),
+            ("作例", "「☰」→「作例を見る」で別のウィンドウに開く"),
             (
                 "一覧",
                 "「コンポーネント一覧」で作図済みの機器、配線、ポートを探す",
@@ -453,7 +434,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "配線",
-                "ポートや丸い接続点からドラッグ。「接続線」なら両端を順にクリック",
+                "ポートや丸い接続点からドラッグ。「線を引く」なら両端を順にクリック",
             ),
             (
                 "連続配線",
@@ -473,7 +454,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "複数の機器を同じ LAN につなぐ",
-                "「LAN（横線）」を選んで図上でドラッグ。「接続線」で機器から横線へ",
+                "「LANを描く」を選んで図上でドラッグ。「線を引く」で機器から横線へ",
             ),
             (
                 "論理インターフェース",
@@ -487,7 +468,7 @@ fn help(ui: &mut Ui) {
             ("共有先", "「接続する」で論理接続やストレージ利用を選択"),
             (
                 "再利用",
-                "右クリックで「マイ部品に保存」。取り込みは「マイ部品」",
+                "右クリックで「マイ部品に保存」。取り込みは「☰」→「マイ部品」",
             ),
             (
                 "移動・ズーム",
@@ -519,8 +500,8 @@ fn help(ui: &mut Ui) {
                 "Ctrl+D / R で先頭行 / 列の内容と書式を範囲内にコピー",
             ),
             (
-                "繰り返し展開",
-                "右下のハンドルか右クリックで機器を含む範囲全体を複製",
+                "範囲のコピー",
+                "右下のハンドルをドラッグして機器を含む範囲全体をコピー",
             ),
         ],
     );

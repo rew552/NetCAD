@@ -61,7 +61,7 @@ impl App {
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             let mut views = [
-                                (Rough, "ラフ"),
+                                (Rough, "汎用"),
                                 (Physical, "物理構成図"),
                                 (Logical, "論理構成図"),
                             ];

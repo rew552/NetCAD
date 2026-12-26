@@ -131,7 +131,6 @@ pub(super) enum Dialog {
     Paste(PasteKind),
     Goto(String),
     Space(Axis, i32, i32),
-    Repeat(Axis, u32, i32, bool),
     Help,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]

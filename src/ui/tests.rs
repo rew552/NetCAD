@@ -401,7 +401,6 @@ fn modal_previews_show_and_cancel_without_committing() {
             "LAG 1".into(),
         ),
         Dialog::Space(Axis::Column, 5, -2),
-        Dialog::Repeat(Axis::Row, 2, 1, false),
         Dialog::Unsaved(Next::Blank),
         Dialog::Help,
         Dialog::Paste(PasteKind::All),
@@ -466,6 +465,22 @@ fn os_close_request_with_unsaved_text_waits_for_a_decision() {
 }
 
 /// Drive actual painted controls instead of duplicating their positions in tests.
+fn open_options(app: &mut App, ctx: &Context) {
+    // The icon-only options menu is immediately left of File.
+    let file = label_position(app, ctx, "ファイル", |p| p.y < 52.);
+    click(app, ctx, file - vec2(50., 0.));
+}
+
+fn option_action(app: &mut App, ctx: &Context, label: &str) {
+    open_options(app, ctx);
+    click_label(app, ctx, label, |p| p.y > 36. && p.x < 335.);
+}
+
+fn file_action(app: &mut App, ctx: &Context, action: &str) {
+    click_label(app, ctx, "ファイル", |p| p.y < 52.);
+    click_label(app, ctx, action, |p| p.y > 36. && p.x < 390.);
+}
+
 fn click_label(app: &mut App, ctx: &Context, text: &str, area: impl Fn(Pos2) -> bool) {
     let pos = label_position(app, ctx, text, area);
     click(app, ctx, pos);
@@ -572,6 +587,7 @@ fn from_blank_through_port_dialog_drag_and_file_round_trip() {
     let mut app = App::default();
     let ctx = Context::default();
     install(&ctx);
+    click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
     for x in [4, 21] {
         click_label(&mut app, &ctx, "汎用機器", |p| p.y < 100.);
         assert_eq!(app.tool, Tool::Draw(Kind::Device));
@@ -1125,7 +1141,7 @@ fn property_buttons_save_once_and_prompt_before_replacing_the_drawing() {
     app.ws.save_as(&file, None).unwrap();
     let ctx = Context::default();
     enter_property_text(&mut app, &ctx, "上流回線");
-    click_label(&mut app, &ctx, "保存", |p| p.y < 50.);
+    file_action(&mut app, &ctx, "保存");
     assert!(!app.ws.dirty());
     assert_eq!(
         storage::read(&file).unwrap().0.sheets[0]
@@ -1137,7 +1153,8 @@ fn property_buttons_save_once_and_prompt_before_replacing_the_drawing() {
 
     app.cell(pt(0, 1), false);
     enter_property_text(&mut app, &ctx, "下流回線");
-    let pos = label_position(&mut app, &ctx, "新規", |p| p.y < 50.);
+    click_label(&mut app, &ctx, "ファイル", |p| p.y < 52.);
+    let pos = label_position(&mut app, &ctx, "新規", |p| p.y > 42.);
     draw_ui(
         &mut app,
         &ctx,
@@ -1189,7 +1206,7 @@ fn property_buttons_do_not_discard_ime_preedit() {
         &ctx,
         vec![Ime(Enabled), Ime(Preedit("かいせん".into()))],
     );
-    click_label(&mut app, &ctx, "新規", |p| p.y < 50.);
+    file_action(&mut app, &ctx, "新規");
     assert!(ctx.wants_keyboard_input() && app.dialog.is_none() && !app.ws.dirty());
     draw_ui(
         &mut app,
@@ -1223,7 +1240,7 @@ fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
         }
         app.ws.save_as(&file, None).unwrap();
         enter_property_text(&mut app, &ctx, "本社");
-        click_label(&mut app, &ctx, "文書操作", |p| p.y < 55.);
+        open_options(&mut app, &ctx);
         label_position(&mut app, &ctx, "作例を見る", |_| true);
         assert!(!app.ws.dirty());
         if action == "閉じる" {
@@ -1232,7 +1249,7 @@ fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
             let pos = app.view.map.unwrap().point(pt(11, 12));
             click(&mut app, &ctx, pos);
             assert_eq!(app.cursor, pt(0, 0));
-            click_label(&mut app, &ctx, "保存", |p| p.y < 55.);
+            file_action(&mut app, &ctx, "保存");
         } else if action == "自動復旧データ…" {
             click_label(&mut app, &ctx, action, |p| p.y > 33.);
             assert!(matches!(app.dialog, Some(Dialog::Recovery)));
@@ -1242,7 +1259,7 @@ fn opening_the_examples_menu_cannot_hide_a_draft_from_file_actions() {
                 Some(Dialog::Unsaved(Next::Recover(_)))
             ));
         } else {
-            click_label(&mut app, &ctx, action, |p| p.y < 55.);
+            file_action(&mut app, &ctx, action);
         }
         assert!(!app.quitting);
         assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "本社");
@@ -1278,7 +1295,7 @@ fn a_save_click_keeps_the_complete_ime_commit_in_either_editor() {
             } else {
                 enter_property_text(&mut app, &ctx, "支店");
             }
-            let save = label_position(&mut app, &ctx, "保存", |p| p.y < 55.);
+            let save = label_position(&mut app, &ctx, "ファイル", |p| p.y < 52.);
             if order != 0 {
                 draw_ui(
                     &mut app,
@@ -1302,6 +1319,7 @@ fn a_save_click_keeps_the_complete_ime_commit_in_either_editor() {
                 _ => vec![down, up, clear, commit, end],
             });
             draw_ui(&mut app, &ctx, events);
+            click_label(&mut app, &ctx, "保存", |p| p.y > 42.);
             let doc = storage::read(&file).unwrap().0;
             assert_eq!(
                 doc.sheets[0].cell(pt(0, 0)).unwrap().text,
@@ -1356,7 +1374,7 @@ fn clicking_again_in_one_field_keeps_text_on_both_sides_of_the_click() {
             eg::Event::Text("C".into()),
         ],
     );
-    click_label(&mut app, &ctx, "新規", |p| p.y < 55.);
+    file_action(&mut app, &ctx, "新規");
     assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "ABC");
 }
 
@@ -1369,7 +1387,7 @@ fn save_in_the_same_frame_keeps_the_last_inline_character() {
     let file = dir.path().join("入力中.ncad");
     app.ws.save_as(&file, None).unwrap();
     draw_ui(&mut app, &ctx, vec![]);
-    let save = label_position(&mut app, &ctx, "保存", |p| p.y < 55.);
+    let save = label_position(&mut app, &ctx, "ファイル", |p| p.y < 52.);
     app.begin_text(Some("本".into()));
     draw_ui(&mut app, &ctx, vec![]);
     draw_ui(
@@ -1382,6 +1400,7 @@ fn save_in_the_same_frame_keeps_the_last_inline_character() {
             pointer(save, false),
         ],
     );
+    click_label(&mut app, &ctx, "保存", |p| p.y > 42.);
     let doc = storage::read(&file).unwrap().0;
     assert_eq!(doc.sheets[0].cell(pt(0, 0)).unwrap().text, "本社");
     assert!(!app.ws.dirty());
@@ -1403,7 +1422,7 @@ fn picking_a_search_result_commits_the_previous_inspector_target() {
     enter_property_text(&mut app, &ctx, "本社");
     click_label(&mut app, &ctx, "Link-99", |p| p.x < 270.);
     assert_eq!(app.single(), Some(id));
-    click_label(&mut app, &ctx, "保存", |p| p.y < 55.);
+    file_action(&mut app, &ctx, "保存");
     let doc = storage::read(&file).unwrap().0;
     assert_eq!(doc.sheets[0].cell(pt(0, 0)).unwrap().text, "本社");
     assert_eq!(doc.sheets[0].links[0].name, "Link-99");

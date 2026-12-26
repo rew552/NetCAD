@@ -101,14 +101,24 @@ impl App {
                 if button(ui, Mark::Fit, "", "選択位置へ移動", false).clicked() {
                     self.focus_selection();
                 }
+                let lock = if has_lock {
+                    "ロック解除"
+                } else {
+                    "ロック"
+                };
                 if !selection.ids().is_empty()
-                    && ui
-                        .small_button(if has_lock {
-                            "ロック解除"
+                    && button(
+                        ui,
+                        Mark::Lock(has_lock),
+                        if ui.available_width() >= 190. {
+                            lock
                         } else {
-                            "ロック"
-                        })
-                        .clicked()
+                            ""
+                        },
+                        lock,
+                        has_lock,
+                    )
+                    .clicked()
                 {
                     AfterEdit::apply(
                         ui,
@@ -236,9 +246,6 @@ impl App {
                                 self.definition_actions(ui)
                             });
                         }
-                        if shape.is_none() {
-                            group(ui, "複製・展開", false, |ui| self.repeat_buttons(ui));
-                        }
                         ui.add_space(16.);
                     })
                 });
@@ -285,19 +292,6 @@ impl App {
             });
         }
     }
-    fn repeat_buttons(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            if ui.button("右へ").clicked() {
-                self.repeat(Repeatable::Repeat(Axis::Column, 1, 0, false));
-            }
-            if ui.button("下へ").clicked() {
-                self.repeat(Repeatable::Repeat(Axis::Row, 1, 0, false));
-            }
-            if ui.button("詳細…").clicked() {
-                self.modal(Dialog::Repeat(Axis::Row, 1, 1, false));
-            }
-        });
-    }
     fn definition_actions(&mut self, ui: &mut Ui) {
         if ui.button("選択内容から定義を作成…").clicked() {
             self.new_preset(true);
@@ -315,20 +309,19 @@ impl App {
             |ui| {
                 ui.horizontal(|ui| {
                     let merged = self.sheet().merges.contains(&range);
-                    if ui
-                        .add_enabled(
-                            range.w > 1 || range.h > 1,
-                            eg::Button::new(if merged {
-                                "結合を解除"
-                            } else {
-                                "セルを結合"
-                            }),
-                        )
-                        .clicked()
-                    {
-                        self.merge();
-                    }
-                    ui.menu_button("罫線", |ui| self.border_menu(ui));
+                    ui.spacing_mut().item_spacing.x = 4.;
+                    ui.add_enabled_ui(range.w > 1 || range.h > 1, |ui| {
+                        let action = if merged {
+                            "結合を解除"
+                        } else {
+                            "セルを結合"
+                        };
+                        if button(ui, Mark::Merge, action, action, merged).clicked() {
+                            self.merge();
+                        }
+                    });
+                    let r = button(ui, Mark::Grid, "罫線", "選択範囲の罫線を設定", false);
+                    eg::Popup::menu(&r).show(|ui| self.border_menu(ui));
                 });
                 if ui.button("文字と書式を消去").clicked() {
                     self.exec(Command::ClearCells {
@@ -382,8 +375,6 @@ impl App {
                 numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
                 numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
                 ui.menu_button("配置と重なり順", |ui| self.arrange_menu(ui));
-                ui.label(subtle("複製・展開"));
-                self.repeat_buttons(ui);
                 if r != s.bounds {
                     AfterEdit::apply(
                         ui,

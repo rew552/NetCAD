@@ -33,31 +33,23 @@ fn visual_states_at_window_sizes() {
         for (mode, label) in [
             (Mode::Physical, "物理構成図"),
             (Mode::Logical, "論理構成図"),
-            (Mode::Rough, "ラフ"),
-            (Mode::Table, "表"),
+            (Mode::Rough, "汎用"),
+            (Mode::Table, "ホーム"),
         ] {
             for _ in 0..3 {
                 paint(&mut app, vec![]);
             }
             let out = paint(&mut app, vec![]);
             let p = control(&out, label, |p| p.y < 54.);
-            let export = control(&out, "Excel 出力", |p| p.y < 54.);
-            let mine = control(&out, "マイ部品", |p| p.y < 54.);
-            control(
-                &out,
-                if w < 1055. {
-                    "テンプレート"
-                } else {
-                    "構成テンプレート"
-                },
-                |p| p.y < 54.,
-            );
-            control(&out, "文書操作", |p| p.y < 54.);
+            let file = control(&out, "ファイル", |p| p.y < 52.);
+            let legend = control(&out, "凡例を挿入", |p| p.y < 52.);
+            let templates = control(&out, "構成テンプレート", |p| p.y < 52.);
             assert!(
-                p.x < mine.x
-                    && mine.x + 43. < control(&out, "新規", |p| p.y < 54.).x
-                    && export.x + 36. <= w,
-                "{size:?} {label} {p:?} {mine:?} {export:?}"
+                file.x < p.x
+                    && p.x < templates.x
+                    && templates.x + 94. < legend.x
+                    && legend.x + 47. <= w,
+                "{size:?} {label} {file:?} {templates:?} {legend:?}"
             );
             paint(&mut app, vec![eg::Event::PointerMoved(p), pointer(p, true)]);
             paint(&mut app, vec![pointer(p, false)]);
@@ -101,7 +93,7 @@ fn toolbar_keeps_search_in_place_and_formatting_out_of_blank_drawings() {
         let search = |out: &eg::FullOutput| control(out, "コンポーネント一覧", row);
         let at = search(&out);
         assert!(at.x < w - 80.);
-        for name in ["接続線", "LAN（横線）"] {
+        for name in ["線を引く", "LANを描く"] {
             control(&out, name, row);
         }
         let bold = |out: &eg::FullOutput| {
@@ -213,23 +205,28 @@ fn mixed_script_labels_use_a_consistent_face() {
 }
 
 #[test]
-fn visual_states_export_has_a_single_high_contrast_button_and_named_siblings() {
+fn legend_is_the_single_primary_action_and_exports_are_in_file() {
     let mut app = App::default();
     let ctx = Context::default();
     install(&ctx);
     draw_ui(&mut app, &ctx, vec![]);
     let out = draw_ui(&mut app, &ctx, vec![]);
-    let export = control(&out, "Excel 出力", |p| p.y < 54.);
-    let image = control(&out, "画像出力", |p| p.y < 54.);
-    let save = control(&out, "保存", |p| p.y < 54.);
-    assert!(save.x < image.x && image.x < export.x);
-    assert!(!out.shapes.iter().any(|s|matches!(&s.shape,eg::Shape::Text(t) if t.pos.y<54. && matches!(t.galley.text(), "▼" | "…" | "製品別"))));
-    assert!(
-        out.shapes.iter().any(
-            |s| matches!(&s.shape,eg::Shape::Rect(r) if r.rect.contains(export) && r.fill==ACCENT)
-        ),
-        "primary export button must have a contrasting background"
-    );
+    let legend = control(&out, "凡例を挿入", |p| p.y < 54.);
+    let file = control(&out, "ファイル", |p| p.y < 54.);
+    assert!(file.x < legend.x);
+    assert!(!out.shapes.iter().any(|s|matches!(&s.shape,eg::Shape::Text(t) if t.pos.y<54. && (matches!(t.galley.text(), "▼" | "…" | "製品別") || t.galley.text().contains("出力")))));
+    assert!(out.shapes.iter().any(
+        |s| matches!(&s.shape,eg::Shape::Rect(r) if r.rect.contains(legend) && r.fill==ACCENT)
+    ));
+    click(&mut app, &ctx, file);
+    let labels = [
+        "名前を付けて保存…",
+        "Excel に出力…",
+        "PNG を出力…",
+        "SVG を出力…",
+    ]
+    .map(|l| label_position(&mut app, &ctx, l, |p| p.y > 43.));
+    assert!(labels.windows(2).all(|v| v[0].y < v[1].y));
 }
 
 #[test]
@@ -629,7 +626,7 @@ fn pressing_toolbar_tabs_and_wiring_rows_is_visible_before_release() {
     install(&ctx);
     let mut app = App::default();
     app.prefs.mode = Mode::Physical;
-    for (label, bar) in [("汎用機器", true), ("ラフ", true), ("10GbE", false)] {
+    for (label, bar) in [("汎用機器", true), ("汎用", true), ("10GbE", false)] {
         let p = label_position(&mut app, &ctx, label, |p| {
             if bar { p.y < 95. } else { p.x < 265. }
         });
@@ -777,11 +774,11 @@ fn palette_sections_collapse_as_units_and_header_tools_keep_the_current_diagram(
     click_label(&mut app, &ctx, "機器を置く", left);
     assert!(shown(&mut app, "スイッチ"));
     app.prefs.left = false;
-    click_label(&mut app, &ctx, "定義を登録・編集", |p| p.y < 53.);
+    option_action(&mut app, &ctx, "定義を登録・編集");
     assert!(app.prefs.left && app.lib.panel == Panel::Definitions);
-    click_label(&mut app, &ctx, "マイ部品", |p| p.y < 53.);
+    option_action(&mut app, &ctx, "マイ部品");
     assert!(app.lib.panel == Panel::Parts && app.lib.parts == Parts::Mine);
-    click_label(&mut app, &ctx, "マイ部品", |p| p.y < 53.);
+    option_action(&mut app, &ctx, "マイ部品");
     assert!(app.lib.parts == Parts::All);
     assert_eq!(app.prefs.mode, Mode::Physical);
     assert_eq!(*before, *app.edit().doc());
@@ -862,9 +859,9 @@ fn long_document_titles_leave_room_for_every_header_action() {
             }
             let out = draw_ui_size(&mut app, &ctx, size, vec![]);
             let x = |label| control(&out, label, |p| p.y < 52.).x;
-            let gap = x("新規") - x("マイ部品");
-            let right = w - x("Excel 出力");
-            if gap < if w >= 1150. { 74. } else { 46. } || right < 40. {
+            let gap = x("構成テンプレート") - x("論理構成図");
+            let right = w - x("凡例を挿入");
+            if gap < 110. || right < 40. {
                 problems.push((readonly, w, gap, right));
             }
         }
@@ -946,7 +943,7 @@ fn custom_icons_are_beside_the_import_controls_and_not_in_the_favorites_menu() {
     install(&ctx);
     let mut app = App::default();
     app.prefs.mode = Mode::Rough;
-    click_label(&mut app, &ctx, "マイ部品", |p| p.y < 53.);
+    option_action(&mut app, &ctx, "マイ部品");
     let left = |p: Pos2| p.x < 255. && p.y > 115.;
     label_position(&mut app, &ctx, "部品を取り込む…", left);
     label_position(&mut app, &ctx, "SVG アイコンを追加…", left);
@@ -1137,4 +1134,144 @@ fn wire_inspector_has_one_action_per_end_and_no_trunk_button_on_plain_sas() {
     assert!(!labels.contains(&"トランクを設定…"));
     assert!(labels.contains(&"SAS"));
     assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn shared_ribbon_actions_do_not_move_when_switching_tabs() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    for width in [900., 1055., 1170., 1440.] {
+        let mut fixed = None;
+        for mode in [Mode::Table, Mode::Rough, Mode::Physical, Mode::Logical] {
+            app.switch_mode(&ctx, mode);
+            let draw = |a: &mut App| draw_ui_size(a, &ctx, vec2(width, 670.), vec![]);
+            draw(&mut app);
+            let out = draw(&mut app);
+            let at = [
+                "ファイル",
+                "ホーム",
+                "汎用",
+                "物理構成図",
+                "論理構成図",
+                "選択",
+                "文字",
+                "凡例を挿入",
+                "コンポーネント一覧",
+                "構成テンプレート",
+            ]
+            .map(|name| control(&out, name, |p| p.y < 95.));
+            assert!(at[..5].windows(2).all(|p| p[0].x < p[1].x));
+            assert_eq!(*fixed.get_or_insert(at), at, "{width} {mode:?}");
+        }
+    }
+}
+
+#[test]
+fn home_border_menu_shows_a_different_grid_for_each_edge_and_applies_the_choice() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.switch_mode(&ctx, Mode::Table);
+    app.cell(pt(1, 1), false);
+    app.cell(pt(3, 3), true);
+    click_label(&mut app, &ctx, "罫線", |p| p.x > 1150. && p.y > 100.);
+    let pos = label_position(&mut app, &ctx, "下罫線", |p| p.x > 900.);
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    let mut patterns = std::collections::HashSet::new();
+    for (_, label) in menus::BORDERS {
+        let text = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                eg::Shape::Text(t) if t.galley.text() == *label && t.pos.x > 900. => Some(t),
+                _ => None,
+            })
+            .unwrap();
+        let anchor = text.pos + vec2(0., text.galley.size().y * 0.5);
+        let mut lines = vec![];
+        for s in &out.shapes {
+            if let eg::Shape::LineSegment { points, stroke } = &s.shape {
+                let p = points[0] - anchor;
+                let q = points[1] - anchor;
+                if p.x < 0.
+                    && p.x >= -30.
+                    && p.y.abs() <= 11.
+                    && q.y.abs() <= 11.
+                    && stroke.width >= 1.4
+                {
+                    lines.push([
+                        p.x.round() as i32,
+                        p.y.round() as i32,
+                        q.x.round() as i32,
+                        q.y.round() as i32,
+                    ]);
+                }
+            }
+        }
+        assert!(
+            !lines.is_empty() && patterns.insert(lines),
+            "{label} needs a distinct border preview"
+        );
+    }
+    click(&mut app, &ctx, pos);
+    assert_eq!(app.sheet().cell(pt(2, 3)).unwrap().style.borders, Some(4));
+    assert_eq!(
+        app.sheet()
+            .cell(pt(2, 2))
+            .and_then(|c| c.style.borders)
+            .unwrap_or(0),
+        0
+    );
+    app.history(false);
+    assert!(app.sheet().cells.is_empty());
+}
+
+#[test]
+fn home_clipboard_copies_actual_cells_and_the_sidebar_has_no_duplicate_repeat_controls() {
+    let mut app = App::default();
+    let ctx = Context::default();
+    install(&ctx);
+    app.switch_mode(&ctx, Mode::Table);
+    app.exec(Command::SetCell {
+        at: pt(0, 0),
+        text: "回線名".into(),
+    });
+    click_label(&mut app, &ctx, "コピー", |p| p.y < 95.);
+    let data = app.clip.as_ref().unwrap();
+    assert_eq!(data.text, "回線名");
+    assert!(!data.cut);
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    assert!(!out.shapes.iter().any(|s|matches!(&s.shape,eg::Shape::Text(t) if matches!(t.galley.text(),"複製・展開"|"下へ展開"|"右へ展開"))));
+}
+
+#[test]
+fn inspector_keeps_horizontal_and_vertical_alignment_on_one_row() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.switch_mode(&ctx, Mode::Table);
+    app.cell(pt(1, 1), false);
+    for _ in 0..3 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    let out = draw_ui(&mut app, &ctx, vec![]);
+    let zone = app.view.map.unwrap().zone;
+    let color = control(&out, "文字色", |p| p.x > zone.right());
+    let y = color.y + 34.;
+    // Click the last item of each three-icon alignment group.
+    let width = ctx.content_rect().width() - zone.right() - 28.;
+    for end in [0.5, 1.] {
+        click(
+            &mut app,
+            &ctx,
+            pos2(zone.right() + 14. + width * (end - 1. / 12.), y),
+        );
+    }
+    let s = &app.sheet().cell(pt(1, 1)).unwrap().style;
+    assert_eq!(s.align, Some(Align::Right));
+    assert_eq!(s.vertical, Some(Vertical::Bottom));
+    app.history(false);
+    assert_eq!(app.current_style().align, Some(Align::Right));
+    assert_eq!(app.current_style().vertical, None);
 }

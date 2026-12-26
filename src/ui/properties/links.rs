@@ -346,9 +346,12 @@ impl App {
         });
         ui.horizontal(|ui| {
             ui.label(subtle("経路"));
-            for (mode, label) in [(PathMode::Orthogonal, "直交"), (PathMode::Straight, "直線")]
-            {
-                if toggle(ui, label, mode == l.mode, 67.) && mode != l.mode {
+            ui.spacing_mut().item_spacing.x = 3.;
+            for (mode, mark, label) in [
+                (PathMode::Orthogonal, Mark::Connect, "直交"),
+                (PathMode::Straight, Mark::Direct, "直線"),
+            ] {
+                if button(ui, mark, label, "", mode == l.mode).clicked() && mode != l.mode {
                     AfterEdit::apply(
                         ui,
                         Command::SetPath {

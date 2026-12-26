@@ -33,6 +33,9 @@ pub(in crate::ui) enum AfterEdit {
     ToggleDrawings,
     Mode(Mode),
     History(bool),
+    Copy(bool),
+    Paste,
+    AddPorts(Id),
     Legend,
 }
 
@@ -280,6 +283,21 @@ impl App {
             AfterEdit::ToggleInspector => self.toggle_inspector(),
             AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
             AfterEdit::History(redo) => self.history(redo),
+            AfterEdit::Copy(cut) => {
+                if self.commit_text() {
+                    self.copy(ctx, cut);
+                }
+            }
+            AfterEdit::Paste => {
+                if self.commit_text() {
+                    self.request_clipboard(ctx, false);
+                }
+            }
+            AfterEdit::AddPorts(id) => {
+                if self.commit_text() {
+                    self.modal(Dialog::Ports(id, vec![PortRow::default()]));
+                }
+            }
             AfterEdit::Legend => self.legend_dialog(None, false),
         }
         ctx.request_repaint();
@@ -639,31 +657,34 @@ pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> St
     let align = current
         .align
         .unwrap_or(if cell { Align::Left } else { Align::Center });
-    for vertical in [false, true] {
-        ui.horizontal(|ui| {
-            let w = (ui.available_width() - 12.) / 3.;
-            let values = if vertical {
-                ["上", "中央", "下"]
-            } else {
-                ["左", "中央", "右"]
-            };
-            for (i, label) in values.into_iter().enumerate() {
-                let a = [Align::Left, Align::Center, Align::Right][i];
-                let v = [Vertical::Top, Vertical::Middle, Vertical::Bottom][i];
-                let selected = if vertical {
-                    current.vertical.unwrap_or_default() == v
-                } else {
-                    align == a
-                };
-                if toggle(ui, label, selected, w) {
-                    if vertical {
-                        patch.vertical = Some(v)
-                    } else {
-                        patch.align = Some(a)
-                    }
-                }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.;
+        let w = (ui.available_width() - 18.) / 6.;
+        for (a, hint) in [
+            (Align::Left, "左揃え"),
+            (Align::Center, "中央揃え"),
+            (Align::Right, "右揃え"),
+        ] {
+            if icon_toggle(ui, Mark::Align(a), hint, align == a, w) {
+                patch.align = Some(a);
             }
-        });
-    }
+        }
+        ui.separator();
+        for (v, hint) in [
+            (Vertical::Top, "上揃え"),
+            (Vertical::Middle, "上下中央揃え"),
+            (Vertical::Bottom, "下揃え"),
+        ] {
+            if icon_toggle(
+                ui,
+                Mark::Vertical(v),
+                hint,
+                current.vertical.unwrap_or_default() == v,
+                w,
+            ) {
+                patch.vertical = Some(v);
+            }
+        }
+    });
     patch
 }

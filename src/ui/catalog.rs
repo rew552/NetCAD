@@ -492,7 +492,7 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     use parts::DiagramUse::*;
                     ui.label(subtle("用途（任意）"));
-                    for (usage, label) in [(Rough, "ラフ"), (Physical, "物理"), (Logical, "論理")]
+                    for (usage, label) in [(Rough, "汎用"), (Physical, "物理"), (Logical, "論理")]
                     {
                         let mut enabled = part.uses.contains(&usage);
                         if ui.checkbox(&mut enabled, label).changed() {

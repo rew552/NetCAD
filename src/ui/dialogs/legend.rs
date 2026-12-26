@@ -2,6 +2,37 @@ use super::*;
 use netcad::geometry::PITCH;
 
 impl App {
+    pub(in crate::ui) fn legend_hint(&self, ui: &mut Ui) {
+        let doc = self.edit().doc();
+        let mut entries = doc.legend_candidates(self.sheet(), &[]);
+        let count = entries.len();
+        if entries.is_empty() {
+            ui.label(emphasis("凡例を挿入"));
+            ui.label("配線や LAN を描くと、ここに凡例の見本が表示されます。");
+            ui.label(subtle("クリックして定義から選ぶこともできます。"));
+            return;
+        }
+        // Render the very same entries as the dialog without starting an
+        // edit or putting a new shape on the sheet.
+        entries.truncate(6);
+        let base = Shape::new(Kind::Legend, "凡例", rect(0, 0, 1, 1));
+        let shape = doc.with_legend_items(&base, entries, false);
+        let size = vec2(shape.bounds.w as f32, shape.bounds.h as f32) * PITCH;
+        let zoom = (380. / size.x).min(225. / size.y).min(1.);
+        ui.set_width((size.x * zoom + 12.).max(230.));
+        ui.label(emphasis(&format!("このシートの凡例　{count} 件")));
+        let (r, _) = ui.allocate_exact_size(
+            vec2(ui.available_width(), size.y * zoom + 12.),
+            eg::Sense::hover(),
+        );
+        ui.painter().rect_filled(r, 4., Color::WHITE);
+        paint_legend(ui, doc, &shape, r, size, zoom);
+        if count > shape.entries.len() {
+            ui.label(subtle(&format!("ほか {} 件", count - shape.entries.len())));
+        }
+        ui.label(subtle("クリックして項目と並び方を選べます。"));
+    }
+
     pub(super) fn legend_editor(&self, ui: &mut Ui, draft: &mut LegendDraft) -> bool {
         let doc = self.edit().doc();
         let room = (ui.ctx().content_rect().height() - 333.).clamp(176., 412.);
@@ -76,14 +107,7 @@ impl App {
                             (size * zoom + Vec2::splat(4.)).max(vec2(width - 8., height - 8.)),
                             eg::Sense::hover(),
                         );
-                        let map = canvas::Map::new(
-                            eg::Rect::from_center_size(r.center(), size * zoom),
-                            Vec2::ZERO,
-                            zoom,
-                        );
-                        for part in render::legend_item(doc, &shape).parts {
-                            canvas::paint::primitive(ui.painter(), map, &part, None);
-                        }
+                        paint_legend(ui, doc, &shape, r, size, zoom);
                     });
             });
         ui.add_space(5.);
@@ -92,6 +116,18 @@ impl App {
         } else {
             "次に図面をクリックして配置します。"
         }));
+    }
+}
+
+fn paint_legend(ui: &Ui, doc: &Document, shape: &Shape, r: eg::Rect, size: Vec2, zoom: f32) {
+    let map = canvas::Map::new(
+        eg::Rect::from_center_size(r.center(), size * zoom),
+        Vec2::ZERO,
+        zoom,
+    );
+    let painter = ui.painter().with_clip_rect(ui.clip_rect().intersect(r));
+    for part in render::legend_item(doc, shape).parts {
+        canvas::paint::primitive(&painter, map, &part, None);
     }
 }
 
