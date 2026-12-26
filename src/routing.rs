@@ -108,6 +108,9 @@ fn overlap((a, b): Line, (c, d): Line) -> i32 {
     }
 }
 fn compact(path: impl IntoIterator<Item = Point>) -> Vec<Point> {
+    simplify(path, false)
+}
+pub(crate) fn simplify(path: impl IntoIterator<Item = Point>, remove_folds: bool) -> Vec<Point> {
     let mut out: Vec<Point> = Vec::new();
     for p in path {
         if out.last() == Some(&p) {
@@ -116,10 +119,17 @@ fn compact(path: impl IntoIterator<Item = Point>) -> Vec<Point> {
         if out.len() >= 2 {
             let a = out[out.len() - 2];
             let b = out[out.len() - 1];
-            if (a.x == b.x && b.x == p.x && (a.y.min(p.y)..=a.y.max(p.y)).contains(&b.y))
-                || (a.y == b.y && b.y == p.y && (a.x.min(p.x)..=a.x.max(p.x)).contains(&b.x))
+            if (a.x == b.x
+                && b.x == p.x
+                && (remove_folds || (a.y.min(p.y)..=a.y.max(p.y)).contains(&b.y)))
+                || (a.y == b.y
+                    && b.y == p.y
+                    && (remove_folds || (a.x.min(p.x)..=a.x.max(p.x)).contains(&b.x)))
             {
                 out.pop();
+                if a == p {
+                    continue;
+                }
             }
         }
         out.push(p);
@@ -402,6 +412,15 @@ impl Map {
         };
         let start = tip(a);
         let finish = tip(b);
+        // On a one-cell gap the two outward leads are the same segment.
+        // Only an obstacle spanning both ends can block its interior.
+        if prior.via.is_empty() && start == b.0 && finish == a.0 && a.0 != b.0 {
+            return Ok(Route {
+                points: vec![a.0, b.0],
+                unresolved: self.blocks.iter().any(|r| r.covers(a.0) && r.covers(b.0)),
+                ..Default::default()
+            });
+        }
         let mut result = vec![a.0];
         if start != a.0 {
             result.push(start);
@@ -419,7 +438,12 @@ impl Map {
                 from = to;
                 continue;
             }
-            let (points, ok) = self.between(id, from, to, prior, deadline);
+            let leads = if prior.via.is_empty() {
+                (a.0, b.0)
+            } else {
+                (from, to)
+            };
+            let (points, ok) = self.between(id, (from, to), leads, prior, deadline);
             fail |= !ok;
             result.extend(points.into_iter().skip(1));
             from = to;
@@ -443,8 +467,8 @@ impl Map {
     fn between(
         &self,
         id: Id,
-        a: Point,
-        b: Point,
+        (a, b): Line,
+        leads: Line,
         prior: &Route,
         deadline: Instant,
     ) -> (Vec<Point>, bool) {
@@ -474,7 +498,11 @@ impl Map {
         let mut consider = |path: Vec<Point>| {
             // compact removes straight runs. A remaining collinear triple
             // doubles back and would count the same old segment as reused twice.
-            if path.windows(3).any(|w| axis_aligned(w[0], w[2]))
+            // A container has no solid wall to stop a path from turning
+            // back along the one-cell lead outside the search interval.
+            if overlap((leads.0, a), (a, path[1])) > 0
+                || overlap((b, leads.1), (b, path[path.len() - 2])) > 0
+                || path.windows(3).any(|w| axis_aligned(w[0], w[2]))
                 || path.iter().any(|p| !p.inside())
                 || self.blocks.iter().any(|r| hits(&path, *r))
             {
@@ -508,12 +536,12 @@ impl Map {
             return (path, true);
         }
         // Complex paths which need more than two bends.
-        match self.search(a, b, deadline) {
+        match self.search(a, b, leads, deadline) {
             Some(v) => (v, true),
             None => (fallback(), false),
         }
     }
-    fn search(&self, a: Point, b: Point, deadline: Instant) -> Option<Vec<Point>> {
+    fn search(&self, a: Point, b: Point, leads: Line, deadline: Instant) -> Option<Vec<Point>> {
         let mut frontier = BinaryHeap::new();
         let mut prev = HashMap::new();
         let mut costs = HashMap::new();
@@ -540,7 +568,11 @@ impl Map {
             for side in Side::ALL {
                 let q = p.shifted(side.normal());
                 let way = *side as usize;
-                if !q.inside() || self.blocks.iter().any(|r| r.covers(q)) {
+                if (p == a && q == leads.0)
+                    || (q == b && p == leads.1)
+                    || !q.inside()
+                    || self.blocks.iter().any(|r| r.covers(q))
+                {
                     continue;
                 }
                 let new_cost = cost + 1 + if last != 4 && last != way { 4 } else { 0 };
@@ -558,6 +590,67 @@ impl Map {
 }
 
 impl Sheet {
+    /// For a new wire between two chosen components, prefer a free column
+    /// between their facing edges. Existing wire anchors are handled separately.
+    pub fn part_link(&self, hint: &parts::Connection, from: &Shape, to: &Shape) -> Link {
+        let (a, b) = (from.bounds, to.bounds);
+        let left = a.x.max(b.x + 1);
+        let right = a.right().min(b.right() - 1);
+        if left <= right && (a.bottom() < b.y || b.bottom() < a.y) {
+            let (side, y1, y2) = if a.bottom() < b.y {
+                (Side::Bottom, a.bottom(), b.y)
+            } else {
+                (Side::Top, a.y, b.bottom())
+            };
+            let clear = |&x: &i32| {
+                let lane = (pt(x, y1), pt(x, y2));
+                let blocked = self
+                    .shapes
+                    .iter()
+                    .filter(|s| s.id != from.id && s.id != to.id)
+                    .flat_map(obstacles)
+                    .any(|s| intersects(lane, s.bounds));
+                let paths = self.links.iter().map(|l| &l.route).chain(
+                    self.breakouts
+                        .iter()
+                        .flat_map(Breakout::ends)
+                        .map(|l| &l.route),
+                );
+                !blocked
+                    && !paths
+                        .flat_map(|r| segments(&r.points))
+                        .any(|s| overlap(lane, s) > 0)
+            };
+            let center = a.center().x;
+            // Bound the search even for wide user-defined components.
+            let columns = [center.clamp(left, right), (left + right) / 2, left, right];
+            // With no free column, retain the centre projection so the
+            // router can turn around an intervening card on either side.
+            if let Some(x) = columns
+                .into_iter()
+                .find(clear)
+                .or_else(|| (left..=right).contains(&center).then_some(center))
+            {
+                return hint.link(
+                    Endpoint::Anchor {
+                        shape: from.id,
+                        side,
+                        offset: x - a.x,
+                    },
+                    Endpoint::Anchor {
+                        shape: to.id,
+                        side: side.opposite(),
+                        offset: x - b.x,
+                    },
+                );
+            }
+        }
+        hint.link(
+            from.anchor_towards(b.center()),
+            to.anchor_towards(a.center()),
+        )
+    }
+
     pub(crate) fn refresh(
         &mut self,
         before: Option<&Before>,

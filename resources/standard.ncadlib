@@ -471,7 +471,7 @@
         "id": "b848aecb-e2d7-55d5-b2ab-74deee5f77c1", "name": "ホスト NIC",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "d608495d-5f1c-5b5d-8f3f-040f2580496c","kind": "device","component": "interface","name": "NIC 1","bounds": {"x": 0,"y": 0,"w": 14,"h": 4},"style": {"stroke": "#265C9B","fill": "#EFF6FF"}}
+        {"id": "d608495d-5f1c-5b5d-8f3f-040f2580496c","kind": "device","component": "interface","name": "NIC 1","bounds": {"x": 0,"y": 0,"w": 8,"h": 2},"style": {"stroke": "#265C9B","fill": "#EFF6FF"}}
         ],
         "links": [], "breakouts": [], "groups": [],
         "order": ["d608495d-5f1c-5b5d-8f3f-040f2580496c"]

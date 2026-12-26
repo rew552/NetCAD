@@ -83,23 +83,19 @@ impl Link {
     /// active layer supplies defaults to a drawn line and its legend.
     pub fn diagram_preset(&self, doc: &Document) -> Option<Id> {
         let id = self.preset?;
-        match (self.relation, doc.preset(id).ok()?.category) {
-            (_, Category::Network) if self.is_trunk() => None,
-            (Relation::Physical, Category::Network) | (Relation::Network, Category::Physical) => {
-                None
-            }
+        match doc.preset(id).ok()?.category {
+            Category::Network if self.relation != Relation::Network || self.is_trunk() => None,
+            Category::Physical if self.relation != Relation::Physical => None,
             _ => Some(id),
         }
     }
 
     pub(crate) fn diagram_field(&self, key: &str) -> bool {
-        if self.is_trunk() && matches!(key, "network" | "vlan" | "subnet") {
-            return false;
-        }
-        match self.relation {
-            Relation::Physical => !matches!(key, "network" | "vlan" | "subnet"),
-            Relation::Network => !matches!(key, "speed" | "medium" | "standard" | "output_speed"),
-            Relation::Storage => true,
+        match key {
+            "network" | "vlan" | "subnet" => self.relation == Relation::Network && !self.is_trunk(),
+            "speed" | "medium" | "standard" | "output_speed" => self.relation == Relation::Physical,
+            "protocol" | "path" | "lun" => self.relation == Relation::Storage,
+            _ => true,
         }
     }
 }
@@ -578,12 +574,21 @@ impl Document {
                 Some(LegendSample::Link { relation }) => relation.line_style(style),
                 _ => style,
             };
+            // Storage entries keep their role separately from the editable
+            // description, even when there is no active definition.
+            let by_description = e.preset.is_none()
+                && !matches!(
+                    sample,
+                    Some(LegendSample::Link {
+                        relation: Relation::Storage
+                    })
+                );
             (
                 e.preset,
                 style,
                 self.attributes(e.preset, &e.attrs),
                 sample,
-                e.preset.is_none().then(|| e.description.clone()),
+                by_description.then(|| e.description.clone()),
             )
         };
         let existing = entries.len();
@@ -693,6 +698,9 @@ impl Document {
                 let label = if l.is_trunk() {
                     "トランク".into()
                 } else if let Some(role) = l.attrs.get("role").filter(|v| !v.trim().is_empty()) {
+                    if l.relation == Relation::Storage {
+                        a.insert("role".into(), role.clone());
+                    }
                     role.clone()
                 } else if l.relation == Relation::Storage
                     || (l.relation == Relation::Network && preset.is_none() && a.is_empty())

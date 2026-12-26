@@ -230,9 +230,10 @@ fn pick<'a>(
     }
     ui.set_width(239.);
     ui.spacing_mut().item_spacing.y = 2.;
+    let empty = current.get(key).is_empty();
     if ui
         .selectable_label(
-            current.get(key).is_empty(),
+            empty,
             if purpose {
                 "用途なし"
             } else {
@@ -242,7 +243,7 @@ fn pick<'a>(
         .clicked()
     {
         ui.close();
-        return Some(Pick::Clear);
+        return (!empty).then_some(Pick::Clear);
     }
     if options.is_empty() {
         ui.label(subtle("入力して作図すると、ここから選べます。"));
@@ -442,6 +443,10 @@ pub(in crate::ui) fn fields(
         } else if key == "vlan" {
             override_value(attrs, preset, "vlan", String::new());
             override_value(attrs, preset, "subnet", String::new());
+        } else if !live {
+            // Clearing an existing object's purpose is the same as typing
+            // an empty value. Keep the other fields and style inherited.
+            override_value(attrs, preset, key, String::new());
         } else {
             if let Some(p) = preset {
                 for k in ["vlan", "subnet"] {

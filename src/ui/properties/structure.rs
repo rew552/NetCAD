@@ -227,7 +227,12 @@ impl App {
         if targets.is_empty() {
             return;
         }
-        for nic in sheet.children(s.id).filter(|n| n.part == Some(source_part)) {
+        let adapters = || sheet.children(s.id).filter(|n| n.part == Some(source_part));
+        let mut counts = std::collections::HashMap::new();
+        for nic in adapters() {
+            *counts.entry(&nic.name).or_insert(0) += 1;
+        }
+        for nic in adapters() {
             let mut wires = sheet.links.iter().filter(|l| {
                 l.relation == hint.relation
                     && (l.start.owner() == Some(nic.id) || l.end.owner() == Some(nic.id))
@@ -248,7 +253,12 @@ impl App {
                 }
                 _ => "未接続".into(),
             };
-            ui.label(subtle(&format!("{} の接続先", nic.name)));
+            let label = if counts[&nic.name] > 1 {
+                format!("{}（{}）の接続先", nic.name, cell_name(nic.bounds.origin()))
+            } else {
+                format!("{} の接続先", nic.name)
+            };
+            ui.label(subtle(&label));
             ui.add_enabled_ui(!nic.locked && !wire.is_some_and(|l| l.locked), |ui| {
                 let menu = eg::ComboBox::from_id_salt(("adapter", nic.id))
                     .width(ui.available_width() - 4.)
@@ -261,24 +271,20 @@ impl App {
                     && existing.is_none_or(|s| s.id != target)
                     && let Ok(next) = sheet.shape(target)
                 {
-                    let mut link = wire.cloned().unwrap_or_else(|| {
-                        hint.link(
-                            nic.anchor_towards(next.bounds.center()),
-                            next.anchor_towards(nic.bounds.center()),
-                        )
-                    });
-                    link.relation = hint.relation;
-                    let end = next.anchor_towards(nic.bounds.center());
-                    if forward {
-                        link.end = end;
+                    if let Some(wire) = wire {
+                        let mut link = wire.clone();
+                        let end = next.anchor_towards(nic.bounds.center());
+                        if forward {
+                            link.end = end;
+                        } else {
+                            link.start = end;
+                        }
+                        self.exec(Command::UpdateLink { link });
                     } else {
-                        link.start = end;
+                        self.exec(Command::AddLink {
+                            link: sheet.part_link(hint, nic, next),
+                        });
                     }
-                    self.exec(if wire.is_some() {
-                        Command::UpdateLink { link }
-                    } else {
-                        Command::AddLink { link }
-                    });
                 }
             });
         }

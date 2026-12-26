@@ -1,5 +1,5 @@
 use crate::*;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 fn add_edge(target: &mut Style, source: &Style, mask: u8) {
     let existing = target.borders.unwrap_or(0);
@@ -82,6 +82,31 @@ impl Transform {
     fn route(&self, route: &mut Route) {
         for p in route.via.iter_mut().chain(&mut route.points) {
             *p = self.point(*p);
+        }
+    }
+    // Keep the straight run at a stationary endpoint on its original
+    // grid line. Only the bends beyond it move with the inserted cells.
+    fn automatic_path(&self, points: &mut Vec<Point>, start_fixed: bool, end_fixed: bool) {
+        let mut lo = 0;
+        let mut hi = points.len();
+        if start_fixed {
+            let axis = self.coordinate(points[0]);
+            while lo < hi && self.coordinate(points[lo]) == axis {
+                lo += 1;
+            }
+        } else if end_fixed {
+            let axis = self.coordinate(points[hi - 1]);
+            while hi > 0 && self.coordinate(points[hi - 1]) == axis {
+                hi -= 1;
+            }
+        }
+        for p in &mut points[lo..hi] {
+            *p = self.point(*p);
+        }
+        if self.count < 0 && points.windows(2).any(|w| w[0] == w[1]) {
+            // Removing the entire gap between two bends can leave a
+            // redundant point or a fold that doubles back on itself.
+            *points = routing::simplify(points.iter().copied(), true);
         }
     }
     fn tap(&self, (mut x, mut y): (f64, f64)) -> (f64, f64) {
@@ -251,6 +276,8 @@ impl Sheet {
         }
         self.sort_cells();
         let mut segments = HashMap::new();
+        let mut frames = HashMap::new();
+        let mut fixed_ports = HashSet::new();
         for s in &mut self.shapes {
             let along_lan = s.kind == Kind::Segment && s.vertical == (axis == Axis::Row);
             if along_lan && (count < 0 || at < shift.coordinate(s.bounds.end())) {
@@ -264,6 +291,16 @@ impl Sheet {
                 !s.locked || next == s.bounds,
                 "ロックされた図形の位置が変わります"
             );
+            if !along_lan {
+                frames.insert(s.id, (s.bounds, next));
+            }
+            // The port pitch and inset from the start of each face are
+            // constant even when the opposite face of a chassis moves.
+            for port in &s.ports {
+                if port.side.point(s.bounds, 0) == port.side.point(next, 0) {
+                    fixed_ports.insert(port.id);
+                }
+            }
             s.bounds = next;
         }
         // A tap stores distance as a fraction of the whole wire. Shift the
@@ -272,7 +309,26 @@ impl Sheet {
         for (id, position) in self.taps_mut() {
             taps.entry(id).or_default().insert(*position, *position);
         }
+        let fixed = |e: &Endpoint| match e {
+            Endpoint::Anchor {
+                shape,
+                side,
+                offset,
+            } => frames
+                .get(shape)
+                .is_some_and(|&(a, b)| side.point(a, *offset) == side.point(b, *offset)),
+            Endpoint::Port { port, .. } => fixed_ports.contains(port),
+            _ => false,
+        };
         for l in &mut self.links {
+            // The grid may shift under two stationary ports. Moving the
+            // cached path alone would displace it into a neighbouring lane.
+            // Refresh still checks for newly moved obstacles.
+            let automatic = l.route.via.is_empty() && !taps.contains_key(&l.id);
+            let (start_fixed, end_fixed) = (fixed(&l.start), fixed(&l.end));
+            if automatic && start_fixed && end_fixed {
+                continue;
+            }
             ensure!(
                 !l.locked
                     || l.route
@@ -284,6 +340,10 @@ impl Sheet {
             );
             shift.endpoint(&mut l.start, &segments);
             shift.endpoint(&mut l.end, &segments);
+            if automatic && !l.locked && l.route.points.len() > 2 {
+                shift.automatic_path(&mut l.route.points, start_fixed, end_fixed);
+                continue;
+            }
             if let Some(positions) = taps.get_mut(&l.id)
                 && let Some(&first) = l.route.points.first()
                 && l.route

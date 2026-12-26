@@ -390,6 +390,38 @@ impl Shape {
     }
 }
 impl Sheet {
+    /// Measure whole drawings and clipboard selections alike. Cable vertices
+    /// are intersections, so a port on the right edge adds no extra cell.
+    pub(crate) fn drawing_bounds(&self, include: impl Fn(Id) -> bool) -> Option<Rect> {
+        let routes = self
+            .links
+            .iter()
+            .filter(|l| include(l.id))
+            .map(|l| &l.route)
+            .chain(
+                self.breakouts
+                    .iter()
+                    .filter(|b| include(b.id))
+                    .flat_map(Breakout::ends)
+                    .map(|l| &l.route),
+            );
+        let bounds = self
+            .shapes
+            .iter()
+            .filter(|s| include(s.id))
+            .map(|s| s.bounds)
+            .chain(routes.flat_map(|r| r.points.iter().map(|p| rect(p.x, p.y, 0, 0))))
+            .reduce(Rect::union)?;
+        // A selection consisting of a single line still occupies a cell,
+        // even on the last grid intersection.
+        Some(rect(
+            bounds.x.min(COLS - 1),
+            bounds.y.min(ROWS - 1),
+            bounds.w.max(1),
+            bounds.h.max(1),
+        ))
+    }
+
     pub fn resolve(&self, e: &Endpoint) -> Result<(Point, Option<Side>)> {
         match e {
             Endpoint::Tap { link, position } => {

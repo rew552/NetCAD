@@ -579,7 +579,8 @@ pub struct Link {
 }
 impl Link {
     pub fn is_trunk(&self) -> bool {
-        self.trunk_enabled.unwrap_or(!self.trunk.is_empty())
+        // Storage usage keeps the previous wire settings for switching back.
+        self.relation != Relation::Storage && self.trunk_enabled.unwrap_or(!self.trunk.is_empty())
     }
 
     pub fn set_trunk(&mut self, enabled: bool) {

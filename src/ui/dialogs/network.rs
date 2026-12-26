@@ -63,43 +63,96 @@ impl PortRow {
 }
 
 #[derive(Clone)]
-struct PortPreview {
+struct PlacementPreview {
     count: usize,
     bounds: Rect,
-    blocked: usize,
+    blocked: Vec<String>,
+    overlaps: Vec<String>,
 }
 impl App {
     // A detached Shape::fit cannot see the space taken by installed cards or
     // whether a port row will close the last lane for an existing connection.
-    fn port_impact(&self, id: Id, mut operations: Vec<Command>) -> Result<PortPreview> {
+    fn placement_impact(&self, id: Id, operations: &[Command]) -> Result<PlacementPreview> {
         let before = self.sheet();
         let mut edit = Editor::from_document(self.edit().doc().clone())?;
-        operations.insert(0, Command::SelectSheet { id: before.id });
-        edit.apply(&operations)?;
+        edit.apply(&[Command::SelectSheet { id: before.id }])?;
+        edit.apply(operations)?;
         let after = edit.sheet();
         let device = after.shape(id)?;
-        // Port edits keep all link and cable IDs and their order.
-        let blocked = before
-            .links
-            .iter()
-            .zip(&after.links)
-            .filter(|(a, b)| !a.route.unresolved && b.route.unresolved)
-            .count()
-            + before
-                .breakouts
-                .iter()
-                .zip(&after.breakouts)
-                .filter(|(a, b)| {
-                    a.ends()
-                        .zip(b.ends())
-                        .any(|(x, y)| !x.route.unresolved && y.route.unresolved)
-                })
-                .count();
-        Ok(PortPreview {
+        let mut overlaps = Vec::new();
+        // A new port band can grow both the card and its enclosure.
+        // Compare siblings at each level, never a card with its own host.
+        let mut current = Some(device);
+        while let Some(item) = current {
+            let old = before.shape(item.id)?;
+            if item.bounds != old.bounds {
+                for (a, b) in before.shapes.iter().zip(&after.shapes) {
+                    if b.id != item.id
+                        && b.kind == Kind::Device
+                        && b.parent == item.parent
+                        && item.bounds.intersects(b.bounds)
+                        && !old.bounds.intersects(a.bounds)
+                    {
+                        overlaps.push(if b.name.trim().is_empty() {
+                            cell_name(b.bounds.origin())
+                        } else {
+                            b.name.clone()
+                        });
+                    }
+                }
+            }
+            current = item.parent.map(|id| after.shape(id)).transpose()?;
+        }
+        // Both edits keep the original wires in order and may append more.
+        let mut blocked = Vec::new();
+        for (i, wire) in after.links.iter().enumerate() {
+            if wire.route.unresolved && !before.links.get(i).is_some_and(|old| old.route.unresolved)
+            {
+                let label = |e| properties::links::endpoint_label(edit.doc(), after, e);
+                blocked.push(format!("{} － {}", label(&wire.start), label(&wire.end)));
+            }
+        }
+        for (i, cable) in after.breakouts.iter().enumerate() {
+            let old = before.breakouts.get(i);
+            if cable.ends().enumerate().any(|(n, leg)| {
+                leg.route.unresolved
+                    && !old
+                        .and_then(|c| c.ends().nth(n))
+                        .is_some_and(|l| l.route.unresolved)
+            }) {
+                blocked.push(if cable.name.is_empty() {
+                    format!("ブレークアウト {}", cell_name(cable.junction))
+                } else {
+                    cable.name.clone()
+                });
+            }
+        }
+        Ok(PlacementPreview {
             count: device.ports.len(),
             bounds: device.bounds,
             blocked,
+            overlaps,
         })
+    }
+    pub(in crate::ui) fn addition_warning(
+        &self,
+        owner: Id,
+        command: &Command,
+    ) -> Result<Option<String>> {
+        let p = self.placement_impact(owner, std::slice::from_ref(command))?;
+        let mut warnings = Vec::new();
+        if !p.overlaps.is_empty() {
+            warnings.push(format!("{} と重なります。", p.overlaps.join("、")));
+        }
+        if !p.blocked.is_empty() {
+            warnings.push(format!(
+                "配線 {} 本の通り道が塞がります。\n{}",
+                p.blocked.len(),
+                p.blocked.join("\n")
+            ));
+        }
+        Ok((!warnings.is_empty())
+            .then(|| format!("{}\n\nこのまま部品を追加しますか？", warnings.join("\n"))))
     }
     fn port_preview(
         &self,
@@ -112,12 +165,12 @@ impl App {
         let slot = ui.make_persistent_id("port-preview");
         let key = slot.with((before.id, self.edit().serial(), id, input));
         let cached = ui
-            .data(|d| d.get_temp::<(eg::Id, Result<PortPreview>)>(slot))
+            .data(|d| d.get_temp::<(eg::Id, Result<PlacementPreview>)>(slot))
             .filter(|(k, _)| *k == key);
         let preview = if let Some((_, result)) = cached {
             result
         } else {
-            let result = commands().and_then(|ops| self.port_impact(id, ops));
+            let result = commands().and_then(|ops| self.placement_impact(id, &ops));
             ui.data_mut(|d| d.insert_temp(slot, (key, result.clone())));
             result
         };
@@ -127,14 +180,24 @@ impl App {
                     "合計 {} ポート　外形 {} × {} セル",
                     p.count, p.bounds.w, p.bounds.h
                 ));
-                if p.blocked > 0 {
+                if !p.blocked.is_empty() {
                     ui.colored_label(
                         AMBER,
                         format!(
                             "配線 {} 本の通り道が塞がります。配置面を変えるか、機器の間を広げてください。",
-                            p.blocked
+                            p.blocked.len()
                         ),
-                    );
+                    ).on_hover_text(p.blocked.join("\n"));
+                }
+                if !p.overlaps.is_empty() {
+                    let names = p.overlaps.join("、");
+                    ui.add(
+                        eg::Label::new(
+                            eg::RichText::new(format!("重なる機器・部品　{names}")).color(AMBER),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(names);
                 }
                 true
             }

@@ -307,6 +307,9 @@ pub(in crate::ui) fn rough_flow(mode: Mode, link: &Link) -> bool {
 // Keep the shortcut in sync across the context menu and inspector.
 // Other media can still be configured in the network section.
 pub(in crate::ui) fn trunk_shortcut(link: &Link, attributes: &Attributes) -> bool {
+    if link.relation == Relation::Storage {
+        return false;
+    }
     link.is_trunk()
         || link.relation == Relation::Network
         || attributes.contains_key("vlan")

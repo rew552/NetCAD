@@ -56,6 +56,22 @@ impl Shape {
         self.logical_role.is_some() || !self.ports.is_empty() && !self.container
     }
 
+    fn enclosing(&self, children: Rect) -> Rect {
+        let [_, bottom, _, right] = self.depths;
+        let heading = if self.heading_bottom {
+            self.heading_rows()
+        } else {
+            0
+        };
+        let old = self.bounds;
+        old.union(rect(
+            old.x,
+            old.y,
+            children.right() - old.x + right + 1,
+            children.bottom() - old.y + bottom + 1 + heading,
+        ))
+    }
+
     pub fn resize_handle(&self) -> Point {
         if self.heading_bottom {
             pt(self.bounds.right(), self.bounds.y)
@@ -326,6 +342,21 @@ impl Sheet {
         Ok(pt(area.x + 1, bottom + 1))
     }
 
+    // Siblings inside an assembly can move together. An independent
+    // enclosure outside it must stay put, so prefer another free column.
+    fn room_for(&self, parent: &Shape, slot: Rect) -> bool {
+        let expanded = parent.enclosing(slot);
+        expanded.valid()
+            && (parent.parent.is_some()
+                || expanded == parent.bounds
+                || !self.shapes.iter().any(|s| {
+                    s.parent.is_none()
+                        && s.kind == Kind::Device
+                        && !parent.bounds.intersects(s.bounds)
+                        && expanded.intersects(s.bounds)
+                }))
+    }
+
     // Try the free intervals in each row, left to right. Include the
     // outlines themselves so adjacent ports have a one-cell wiring gap.
     fn card_slot(&self, owner: Id, card: Rect, fallback: Point) -> Result<Point> {
@@ -335,12 +366,22 @@ impl Sheet {
         let left = area.x + 1;
         let right = (area.right() - 1).max(left + card.w);
         let top = area.y + 1;
-        let last = (area.bottom() - card.h - 1).max(fallback.y);
+        let mut last = (area.bottom() - card.h - 1).max(fallback.y);
         // If cables block the entire row, allow up to one extra column
         // or row. Never grow to the far end of a long through cable.
         let wider = right + card.w + 1;
+        let mut blocks = Vec::new();
+        for child in self.children(owner) {
+            let mut r = child.bounds;
+            // Leave a grid line for an adapter to turn out of its row,
+            // including when it is connected after installing the next one.
+            if child.component == Some(ComponentKind::Interface) && child.logical_role.is_none() {
+                r.h += 1;
+                last = last.max(r.bottom() + 1);
+            }
+            blocks.push(r);
+        }
         let lower = last + card.h + 1;
-        let mut blocks: Vec<_> = self.children(owner).map(|s| s.bounds).collect();
         let routes = self.links.iter().map(|l| &l.route).chain(
             self.breakouts
                 .iter()
@@ -379,7 +420,7 @@ impl Sheet {
                         }
                     }
                 }
-                if x + card.w <= right {
+                if x + card.w <= right && self.room_for(&parent, rect(x, y, card.w, card.h)) {
                     return Ok(pt(x, y));
                 }
                 y = next;
@@ -399,20 +440,7 @@ impl Sheet {
             let Some(children) = self.children(owner).map(|s| s.bounds).reduce(Rect::union) else {
                 return Ok(());
             };
-            let [_, bottom, _, right] = parent.depths;
-            let expanded = old.union(rect(
-                old.x,
-                old.y,
-                children.right() - old.x + right + 1,
-                children.bottom() - old.y
-                    + bottom
-                    + 1
-                    + if parent.heading_bottom {
-                        parent.heading_rows()
-                    } else {
-                        0
-                    },
-            ));
+            let expanded = parent.enclosing(children);
             if old == expanded {
                 return Ok(());
             }
@@ -608,27 +636,34 @@ impl Sheet {
     // slot to placing a new adapter below all switches and cabling.
     fn assembly_slot(&self, owner: Id, part: &parts::Part) -> Result<Point> {
         let fallback = self.next_slot(owner)?;
+        let bounds = part.bounds();
+        let wired = |slot| {
+            self.links.iter().any(|l| {
+                // A direct lead on the outside of the enclosure moves
+                // with its edge. It does not occupy an internal slot.
+                let outside = l.mode == PathMode::Orthogonal
+                    && !l.route.unresolved
+                    && l.route.points.len() == 2
+                    && (l.start.owner() == Some(owner) || l.end.owner() == Some(owner));
+                !outside && routing::hits(&l.route.points, slot)
+            }) || self
+                .breakouts
+                .iter()
+                .flat_map(Breakout::ends)
+                .any(|b| routing::hits(&b.route.points, slot))
+        };
         if part.connection.is_none() {
-            if let [card] = part.drawing.shapes.as_slice()
-                && card.compact_slot()
+            let slot = rect(fallback.x, fallback.y, bounds.w, bounds.h);
+            if matches!(part.drawing.shapes.as_slice(), [card] if card.compact_slot())
+                || wired(slot)
+                || !self.room_for(self.shape(owner)?, slot)
             {
-                return self.card_slot(owner, part.bounds(), fallback);
+                return self.card_slot(owner, bounds, fallback);
             }
             return Ok(fallback);
         }
         let area = self.shape(owner)?.content_area();
-        let bounds = part.bounds();
         let occupied: Vec<_> = self.children(owner).collect();
-        let wired = |slot| {
-            self.links
-                .iter()
-                .any(|l| routing::hits(&l.route.points, slot))
-                || self
-                    .breakouts
-                    .iter()
-                    .flat_map(Breakout::ends)
-                    .any(|b| routing::hits(&b.route.points, slot))
-        };
         for existing in occupied.iter().filter(|s| s.part == Some(part.id())) {
             // Prefer the compact slot. If occupied, leave room for two
             // parallel cables, or one if the enclosure is too narrow.
@@ -695,7 +730,14 @@ impl Document {
                     }
                     s.depths.swap(Side::Top as usize, Side::Bottom as usize);
                 }
+                // Plain adapter names such as vNIC0 are numbered within
+                // their host. A VLAN suffix (a0a-100) is part of the ID.
+                let adapter = at.is_none()
+                    && s.component == Some(ComponentKind::Interface)
+                    && s.logical_role.is_none()
+                    && !s.attrs.contains_key("vlan");
                 if (part.connection.is_some()
+                    || adapter
                     || single_card
                     || s.logical_role == Some(LogicalRole::Vrf))
                     && names.contains(&s.name)
@@ -733,32 +775,7 @@ impl Document {
             sheet.unlocked_path(target)?;
             let a = sheet.shape(new)?;
             let b = sheet.shape(target)?;
-            let link = if (b.bounds.x + 1..b.bounds.right()).contains(&a.bounds.center().x)
-                && (a.bounds.bottom() <= b.bounds.y || b.bounds.bottom() <= a.bounds.y)
-            {
-                let (from, to) = if a.bounds.y < b.bounds.y {
-                    (Side::Bottom, Side::Top)
-                } else {
-                    (Side::Top, Side::Bottom)
-                };
-                hint.link(
-                    Endpoint::Anchor {
-                        shape: new,
-                        side: from,
-                        offset: a.bounds.w / 2,
-                    },
-                    Endpoint::Anchor {
-                        shape: target,
-                        side: to,
-                        offset: a.bounds.center().x - b.bounds.x,
-                    },
-                )
-            } else {
-                hint.link(
-                    a.anchor_towards(b.bounds.center()),
-                    b.anchor_towards(a.bounds.center()),
-                )
-            };
+            let link = sheet.part_link(hint, a, b);
             let id = link.id;
             sheet.upsert_link(link, true)?;
             return Ok(Some(id));

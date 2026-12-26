@@ -122,25 +122,88 @@ impl Sheet {
             .flat_map(|leg| leg.route.points.iter().map(bounds))
             .reduce(Rect::union)
     }
-    pub fn selection_rect(&self, selection: &Selection) -> Result<Rect> {
-        let area = match selection {
-            Selection::Cells { range } => *range,
+    // Work out which cables travel with the selection before choosing its
+    // origin. A return path can extend to the left or above every device.
+    fn selection_contents(&self, selection: &Selection) -> Result<(Rect, HashSet<Id>)> {
+        let range = selection.range();
+        let mut ids = match selection {
+            Selection::Cells { range } => {
+                ensure!(range.valid(), "選択範囲がシート外です");
+                self.shapes
+                    .iter()
+                    .filter(|s| range.encloses(s.bounds))
+                    .map(|s| s.id)
+                    .collect()
+            }
             Selection::Objects { ids } => {
                 self.require_ids(ids, false)?;
                 self.with_contents(ids)
-                    .iter()
-                    .filter_map(|id| self.object_rect(*id))
-                    .reduce(Rect::union)
-                    .ok_or_else(|| Error::invalid("選択対象がありません"))?
             }
         };
+        // Explicit wires are already in the set. Visit tap parents first.
+        for i in self.link_order()? {
+            let l = &self.links[i];
+            let ends = [l.start.target_id(), l.end.target_id()];
+            if ends.iter().flatten().all(|id| ids.contains(id))
+                && (ends.iter().all(Option::is_some)
+                    || range.is_some_and(|r| l.route.points.iter().all(|p| r.covers(*p))))
+            {
+                ids.insert(l.id);
+            }
+        }
+        for cable in &self.breakouts {
+            if cable
+                .ends()
+                .all(|leg| leg.end.target_id().is_none_or(|id| ids.contains(&id)))
+                && (cable.ends().all(|leg| leg.end.target_id().is_some())
+                    || range.is_some_and(|r| {
+                        cable
+                            .ends()
+                            .all(|leg| leg.route.points.iter().all(|p| r.covers(*p)))
+                    }))
+            {
+                ids.insert(cable.id);
+            }
+        }
+        for s in self.shapes.iter().filter(|s| s.kind.is_bundle()) {
+            if s.members.iter().all(|id| ids.contains(id))
+                && range.is_none_or(|r| r.encloses(s.bounds))
+            {
+                ids.insert(s.id);
+            }
+        }
+        let area = match range {
+            Some(r) => r,
+            None => self
+                .drawing_bounds(|id| ids.contains(&id))
+                .ok_or_else(|| Error::invalid("選択対象がありません"))?,
+        };
         ensure!(area.valid(), "選択範囲がシート外です");
-        Ok(area)
+        Ok((area, ids))
     }
+
+    pub fn selection_rect(&self, selection: &Selection) -> Result<Rect> {
+        if let Some(range) = selection.range() {
+            ensure!(range.valid(), "選択範囲がシート外です");
+            return Ok(range);
+        }
+        self.selection_contents(selection).map(|(area, _)| area)
+    }
+
     pub fn copy(&self, selection: &Selection) -> Result<Fragment> {
-        let area = self.selection_rect(selection)?;
+        let (area, mut ids) = self.selection_contents(selection)?;
         let with_cells = selection.range().is_some();
-        let selected = self.with_contents(selection.ids());
+        // A bundle frame can be selected independently for focus and
+        // editing, but only travels with its full set of cables.
+        for s in self.shapes.iter().filter(|s| s.kind.is_bundle()) {
+            if !s.members.iter().all(|id| ids.contains(id)) {
+                ids.remove(&s.id);
+            }
+        }
+        ensure!(
+            with_cells || !ids.is_empty(),
+            "まとめた配線も一緒に選択してください"
+        );
         let mut out = Sheet::new("複製");
         if with_cells {
             ensure!(
@@ -162,61 +225,20 @@ impl Sheet {
                 .copied()
                 .collect();
         }
-        let want = |s: &Shape| {
-            if with_cells {
-                area.encloses(s.bounds)
-            } else {
-                selected.contains(&s.id)
-            }
-        };
-        let mut ids: HashSet<Id> = self
-            .shapes
-            .iter()
-            .filter(|s| want(s) && !s.kind.is_bundle())
-            .map(|s| s.id)
-            .collect();
-        // An explicitly picked wire is an object in its own right. For
-        // implicit wiring (devices and cell ranges), include only whole runs.
-        for i in self.link_order()? {
-            let l = &self.links[i];
-            let ends = [l.start.target_id(), l.end.target_id()];
-            if selected.contains(&l.id)
-                || (ends.iter().flatten().all(|id| ids.contains(id))
-                    && (ends.iter().all(Option::is_some)
-                        || with_cells && l.route.points.iter().all(|p| area.covers(*p))))
-            {
-                ids.insert(l.id);
-            }
-        }
         out.links = self
             .links
             .iter()
             .filter(|l| ids.contains(&l.id))
             .cloned()
             .collect();
-        let internal = |e: &Endpoint| e.target_id().is_none_or(|id| ids.contains(&id));
         out.breakouts = self
             .breakouts
             .iter()
-            .filter(|b| {
-                selected.contains(&b.id)
-                    || (b.ends().all(|leg| internal(&leg.end))
-                        && (b.ends().all(|leg| leg.end.target_id().is_some())
-                            || with_cells
-                                && b.ends()
-                                    .all(|leg| leg.route.points.iter().all(|p| area.covers(*p)))))
-            })
+            .filter(|b| ids.contains(&b.id))
             .cloned()
             .collect();
-        ids.extend(out.breakouts.iter().map(|b| b.id));
         out.detach_external_ends(&ids);
         for s in &self.shapes {
-            if s.kind.is_bundle()
-                && s.members.iter().all(|id| ids.contains(id))
-                && (!with_cells || want(s))
-            {
-                ids.insert(s.id);
-            }
             if ids.contains(&s.id) {
                 let mut shape = s.clone();
                 shape.parent = shape.parent.filter(|id| ids.contains(id));
@@ -241,10 +263,6 @@ impl Sheet {
                 break;
             }
         }
-        ensure!(
-            with_cells || !out.order.is_empty(),
-            "まとめた配線も一緒に選択してください"
-        );
         Ok(Fragment {
             content: out,
             area,

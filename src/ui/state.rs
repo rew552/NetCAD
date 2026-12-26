@@ -495,10 +495,31 @@ impl App {
                 confirm(op);
             }
             let is_cut = ops.iter().any(|op| matches!(op, Command::Cut { .. }));
+            let addition = match ops.as_slice() {
+                [
+                    Command::PlacePart {
+                        part,
+                        parent: Some(owner),
+                        ..
+                    }
+                    | Command::PlacePartConnected {
+                        part,
+                        parent: owner,
+                        ..
+                    },
+                ] => Some((part.id(), *owner, self.sheet().shapes.len())),
+                _ => None,
+            };
             let before = self.sheet().order.len();
-            if self.batch(ops) && is_cut {
-                self.select_pasted_objects(before);
-                self.clip = None;
+            if self.batch(ops) {
+                if is_cut {
+                    self.select_pasted_objects(before);
+                    self.clip = None;
+                }
+                if let Some((part, owner, first)) = addition {
+                    self.select_placed_part(first, part, Some(owner));
+                    self.focus_selection();
+                }
             }
         }
     }

@@ -946,6 +946,31 @@ fn arrangement_menu_only_lists_actions_for_independent_shapes() {
 }
 
 #[test]
+fn switching_a_trunk_to_storage_usage_hides_network_controls_until_switched_back() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut link = Link::new(a, b);
+    link.relation = Relation::Network;
+    link.attrs.insert("vlan".into(), "317".into());
+    link.set_trunk(true);
+    let id = link.id;
+    assert!(app.exec(Command::AddLink { link }));
+    app.objects(vec![id], None);
+    let right = |p: Pos2| p.x > 1100.;
+    let before = app.edit().snapshot();
+    app.keyboard_menu = true;
+    click_label(&mut app, &ctx, "ストレージ利用に変更", |_| true);
+    let labels = labels_in(&mut app, &ctx, right);
+    assert_eq!(app.sheet().link(id).unwrap().relation, Relation::Storage);
+    assert!(!labels.iter().any(|s| s.contains("トランク")), "{labels:?}");
+    assert!(labels.iter().any(|s| s == "方式と利用先を表示"));
+    click_label(&mut app, &ctx, "ストレージ利用", right);
+    click_label(&mut app, &ctx, "論理配線", right);
+    label_position(&mut app, &ctx, "トランク", right);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
 fn wire_context_prioritizes_trunks_for_ethernet_without_showing_them_for_sas_or_sketch_arrows() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
     for (mode, speed, trunk) in [
@@ -2064,13 +2089,8 @@ fn inserting_a_large_assembly_off_center_and_recapturing_its_guest() {
     part.validate().unwrap();
 }
 
-#[test]
-fn guest_adapter_reports_the_other_end_even_when_it_has_no_device() {
-    assert_eq!(actions::grid_address(pt(COLS, 0)), "XFD1 右上");
-    assert_eq!(actions::grid_address(pt(0, ROWS)), "A1048576 左下");
-    assert_eq!(actions::grid_address(pt(COLS, ROWS)), "XFD1048576 右下");
-    let dir = tempdir().unwrap();
-    let (mut app, ctx) = isolated(dir.path());
+fn esxi_guest(dir: &std::path::Path) -> (App, Context, Id) {
+    let (mut app, ctx) = isolated(dir);
     app.switch_mode(&ctx, Mode::Logical);
     let part = app
         .catalog
@@ -2088,6 +2108,89 @@ fn guest_adapter_reports_the_other_end_even_when_it_has_no_device() {
         .find(|s| s.name == "VM-01")
         .unwrap()
         .id;
+    (app, ctx, vm)
+}
+
+#[test]
+fn guest_adapters_can_be_identified_and_connected_individually() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx, vm) = esxi_guest(dir.path());
+    let right = |p: Pos2| p.x > 1100.;
+    app.objects(vec![vm], None);
+    for _ in 0..2 {
+        click_label(&mut app, &ctx, "部品を追加", right);
+        click_label(&mut app, &ctx, "仮想 NIC", |p| p.x > 800.);
+        app.objects(vec![vm], None);
+    }
+    let nics: Vec<_> = app.sheet().children(vm).cloned().collect();
+    assert_eq!(
+        nics.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(),
+        ["vNIC0", "vNIC1", "vNIC2"]
+    );
+    let before = app.edit().snapshot();
+    let second = label_position(&mut app, &ctx, "vNIC1 の接続先", right);
+    let third = label_position(&mut app, &ctx, "vNIC2 の接続先", right);
+    click_label(&mut app, &ctx, "未接続", |p| {
+        right(p) && (second.y..third.y).contains(&p.y)
+    });
+    click_label(&mut app, &ctx, "PG-管理  /  VLAN 10", |p| p.x > 830.);
+    let after = app.sheet();
+    let target = |id| {
+        after
+            .links
+            .iter()
+            .find(|l| l.start.owner() == Some(id))
+            .and_then(|l| l.end.owner())
+            .map(|id| after.shape(id).unwrap().name.as_str())
+    };
+    assert_eq!(target(nics[0].id), Some("PG-業務"));
+    assert_eq!(target(nics[1].id), Some("PG-管理"));
+    assert_eq!(target(nics[2].id), None);
+    // There is one clear column between the third adapter and the VM
+    // outline. Use it instead of hiding a bend on the frame.
+    let new = after.links.last().unwrap();
+    let lane = &new.route.points;
+    assert_eq!(lane.len(), 2, "{lane:?}");
+    assert_eq!(lane[0].x, lane[1].x);
+    assert!(lane[0].x > nics[2].bounds.right());
+    assert!(lane[0].x < after.shape(vm).unwrap().bounds.right());
+    for wire in &after.links {
+        assert!(!wire.route.unresolved, "{:?}", wire.route);
+    }
+    app.history(false);
+    assert_eq!(before, app.edit().snapshot());
+}
+
+#[test]
+fn matching_adapter_names_show_their_locations_without_renaming_either_one() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx, vm) = esxi_guest(dir.path());
+    let mut shape = app.sheet().children(vm).next().unwrap().clone();
+    shape.id = Id::new_v4();
+    shape.bounds.x += 9;
+    assert!(app.exec(Command::AddShape { shape }));
+    let before = app.edit().snapshot();
+    app.objects(vec![vm], None);
+    let labels = labels_in(&mut app, &ctx, |p| p.x > 1100.);
+    for nic in app.sheet().children(vm) {
+        let address = cell_name(nic.bounds.origin());
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.contains("vNIC0") && l.contains(&address)),
+            "{labels:?}"
+        );
+    }
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn guest_adapter_reports_the_other_end_even_when_it_has_no_device() {
+    assert_eq!(actions::grid_address(pt(COLS, 0)), "XFD1 右上");
+    assert_eq!(actions::grid_address(pt(0, ROWS)), "A1048576 左下");
+    assert_eq!(actions::grid_address(pt(COLS, ROWS)), "XFD1048576 右下");
+    let dir = tempdir().unwrap();
+    let (mut app, ctx, vm) = esxi_guest(dir.path());
     let nic = app.sheet().children(vm).next().unwrap().id;
     let mut wire = app
         .sheet()
@@ -4714,6 +4817,95 @@ fn open_wire_picker(app: &mut App, ctx: &Context, label: &str, right: bool) {
 }
 
 #[test]
+fn wire_picker_reselecting_an_empty_field_keeps_the_subnet_and_history() {
+    for (name, field, choice) in [
+        (None, "VLAN ID", "VLAN なし"),
+        (Some("保守"), "VLAN ID", "VLAN なし"),
+        (Some("VLAN 317"), "用途", "用途なし"),
+    ] {
+        let (mut app, ctx, [a, b, ..]) = wire_fixture();
+        app.switch_mode(&ctx, Mode::Logical);
+        let mut link = Link::new(a, b);
+        link.relation = Relation::Network;
+        if let Some(name) = name {
+            let mut preset = net_fixture::network(name);
+            if field == "用途" {
+                preset.attrs.insert("vlan".into(), "317".into());
+            }
+            preset.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+            link.preset = Some(preset.id);
+            assert!(app.exec(Command::AddPreset { preset }));
+        } else {
+            link.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+        }
+        let id = link.id;
+        assert!(app.exec(Command::AddLink { link }));
+        app.objects(vec![id], None);
+        let before = app.edit().snapshot();
+        let serial = app.edit().serial();
+        open_wire_picker(&mut app, &ctx, field, true);
+        click_label(&mut app, &ctx, choice, |p| p.x > 950.);
+        assert_eq!(app.edit().serial(), serial, "{name:?} {choice}");
+        assert_eq!(app.edit().doc(), &*before);
+        app.history(false);
+        assert!(app.sheet().links.is_empty());
+    }
+}
+
+#[test]
+fn wire_picker_clearing_a_purpose_keeps_the_definition_and_its_style() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut preset = net_fixture::network("保守");
+    preset.attrs.insert("vlan".into(), "317".into());
+    preset.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+    preset.style.stroke = Some("#D1353B".into());
+    preset.style.width = Some(5);
+    preset.style.dashed = Some(false);
+    assert!(app.exec(Command::AddPreset {
+        preset: preset.clone()
+    }));
+    app.start_connection(preset.id);
+    app.connect(a, b, PathMode::Orthogonal);
+    app.cancel();
+    let before = app.sheet().links[0].clone();
+    app.objects(vec![before.id], None);
+    open_wire_picker(&mut app, &ctx, "用途", true);
+    click_label(&mut app, &ctx, "用途なし", |p| p.x > 950.);
+    let wire = &app.sheet().links[0];
+    assert_eq!(wire.preset, Some(preset.id));
+    assert_eq!(wire.attrs["network"], "");
+    let doc = app.edit().doc();
+    assert_eq!(wire.display_style(doc), before.display_style(doc));
+    assert_eq!(
+        doc.attributes(wire.preset, &wire.attrs)["subnet"],
+        "192.0.2.0/24"
+    );
+
+    preset.attrs.insert("vlan".into(), "318".into());
+    preset.style.stroke = Some("#056399".into());
+    assert!(app.exec(Command::UpdatePreset {
+        preset,
+        confirm: true
+    }));
+    let doc = app.edit().doc();
+    let wire = &app.sheet().links[0];
+    assert_eq!(doc.attributes(wire.preset, &wire.attrs)["vlan"], "318");
+    assert_eq!(wire.display_style(doc).stroke.as_deref(), Some("#056399"));
+    assert_eq!(wire.attrs["network"], "");
+    app.objects(vec![before.id], None);
+    open_wire_picker(&mut app, &ctx, "VLAN ID", true);
+    click_label(&mut app, &ctx, "VLAN なし", |p| p.x > 950.);
+    let wire = &app.sheet().links[0];
+    assert_eq!(wire.attrs["vlan"], "");
+    assert_eq!(wire.attrs["subnet"], "");
+    app.history(false);
+    app.history(false);
+    app.history(false);
+    assert_eq!(before, app.sheet().links[0]);
+}
+
+#[test]
 fn both_pickers_apply_saved_and_in_use_networks_to_new_wires_lans_and_only_the_selected_line() {
     let (mut app, ctx, [a, b, c, d]) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);
@@ -5806,6 +5998,106 @@ fn inspector_cleanup_port_fields_have_labels_and_converted_names() {
         &ctx,
         "25GE1/0/08、25GE1/0/09、25GE1/0/10、25GE1/0/11",
         |_| true,
+    );
+}
+
+#[test]
+fn a_full_enclosure_warns_before_adding_a_part_across_a_connection() {
+    let tmp = tempdir().unwrap();
+    let (mut app, ctx) = isolated(tmp.path());
+    app.switch_mode(&ctx, Mode::Logical);
+    let [template, nic] = ["L3 スイッチと VLAN", "ホスト NIC"].map(|name| {
+        app.catalog
+            .all
+            .parts
+            .iter()
+            .find(|p| p.name() == name)
+            .unwrap()
+            .id()
+    });
+    app.place_part(template, pt(5, 5), None);
+    let host = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.name == "Web-01")
+        .unwrap()
+        .id;
+    app.place_part(nic, Point::default(), Some(host));
+    assert!(app.dialog.is_none());
+    let before = app.edit().snapshot();
+    for proceed in [false, true] {
+        app.objects(vec![host], None);
+        app.place_part(nic, Point::default(), Some(host));
+        let Some(Dialog::Confirm { message, .. }) = &app.dialog else {
+            panic!("追加前の警告がありません");
+        };
+        assert!(
+            message.contains("Web-01") && message.contains("配線"),
+            "{message}"
+        );
+        assert_eq!(app.edit().snapshot(), before);
+        click_label(
+            &mut app,
+            &ctx,
+            if proceed {
+                "続ける"
+            } else {
+                "キャンセル"
+            },
+            |_| true,
+        );
+        if proceed {
+            assert_eq!(app.sheet().children(host).count(), 2);
+            assert_eq!(
+                app.sheet().shape(app.single().unwrap()).unwrap().parent,
+                Some(host)
+            );
+            app.history(false);
+        }
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn port_preview_names_the_neighbour_that_would_cover_the_new_ports() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    let [server, nic] = ["サーバー", "NIC"].map(|name| {
+        app.catalog
+            .generic()
+            .iter()
+            .find(|p| p.name() == name)
+            .unwrap()
+            .id()
+    });
+    app.place_part(server, pt(3, 4), None);
+    let parent = app.single().unwrap();
+    app.place_part(nic, Point::default(), Some(parent));
+    let first = app.single().unwrap();
+    app.place_part(nic, Point::default(), Some(parent));
+    let next = app.single().unwrap();
+    let before = app.edit().snapshot();
+    let spec = PortRow {
+        prefix: "p".into(),
+        start: "3".into(),
+        count: "2".into(),
+        side: Side::Bottom,
+    };
+    app.modal(Dialog::Ports(first, vec![spec]));
+    let warning = |text: &String| text.contains("NIC 2") && text.contains("重な");
+    let labels = labels_in(&mut app, &ctx, |_| true);
+    assert!(labels.iter().any(warning), "{labels:?}");
+    assert_eq!(app.edit().snapshot(), before);
+    if let Some(Dialog::Ports(_, rows)) = &mut app.dialog {
+        rows[0].side = Side::Top;
+    }
+    assert!(!labels_in(&mut app, &ctx, |_| true).iter().any(warning));
+    click_label(&mut app, &ctx, "追加", |_| true);
+    assert_eq!(app.sheet().shape(first).unwrap().ports.len(), 4);
+    assert_eq!(
+        app.sheet().shape(next).unwrap(),
+        before.sheets[0].shape(next).unwrap()
     );
 }
 

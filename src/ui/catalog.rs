@@ -346,24 +346,43 @@ impl App {
                 parent,
             }
         };
+        if let Some(owner) = parent {
+            if !self.commit_text() {
+                return;
+            }
+            match self.addition_warning(owner, &command) {
+                Ok(Some(message)) => {
+                    self.modal(Dialog::Confirm {
+                        message,
+                        ops: vec![command],
+                    });
+                    return;
+                }
+                Ok(None) => {}
+                Err(e) => return self.warn(e),
+            }
+        }
         if self.exec(command) {
-            let ids = self.sheet().shapes[first..]
-                .iter()
-                .filter(|s| s.parent == parent)
-                .map(|s| s.id)
-                .collect();
-            self.objects(ids, None);
+            self.select_placed_part(first, id, parent);
             if from_templates {
                 self.change_parts(Parts::All);
             }
-            self.prefs.used(Tool::Part(id));
-            self.use_tool(Tool::Select);
             if fit {
                 self.view.fit = true;
             } else if first_assembly || parent.is_some() {
                 self.focus_selection();
             }
         }
+    }
+    pub(super) fn select_placed_part(&mut self, first: usize, id: Id, parent: Option<Id>) {
+        let ids = self.sheet().shapes[first..]
+            .iter()
+            .filter(|s| s.parent == parent)
+            .map(|s| s.id)
+            .collect();
+        self.objects(ids, None);
+        self.prefs.used(Tool::Part(id));
+        self.use_tool(Tool::Select);
     }
     pub fn register_selection(&mut self) {
         if !self.commit_text() {

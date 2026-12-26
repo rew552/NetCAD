@@ -276,28 +276,9 @@ impl Part {
         }
     }
 
-    /// A return cable may pass outside all enclosures. Include route vertices
-    /// as grid intersections (zero area) so edge ports do not add a cell.
     pub fn bounds(&self) -> Rect {
         self.drawing
-            .shapes
-            .iter()
-            .map(|s| s.bounds)
-            .chain(
-                self.drawing
-                    .links
-                    .iter()
-                    .map(|l| &l.route)
-                    .chain(
-                        self.drawing
-                            .breakouts
-                            .iter()
-                            .flat_map(Breakout::ends)
-                            .map(|b| &b.route),
-                    )
-                    .flat_map(|route| route.points.iter().map(|p| rect(p.x, p.y, 0, 0))),
-            )
-            .reduce(Rect::union)
+            .drawing_bounds(|_| true)
             .unwrap_or(rect(0, 0, 1, 1))
     }
 

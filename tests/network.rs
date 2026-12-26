@@ -183,6 +183,37 @@ fn copying_breakouts_and_branches_keeps_selected_taps_and_detaches_the_rest() {
 }
 
 #[test]
+fn widening_both_chassis_keeps_the_wire_at_the_stationary_ports() {
+    let mut e = Editor::new();
+    let mut a = Shape::new(Kind::Device, "A", rect(5, 2, 18, 10));
+    let mut b = Shape::new(Kind::Device, "B", rect(5, 24, 18, 10));
+    a.container = true;
+    b.container = true;
+    e.apply(&[
+        add(&a),
+        add(&b),
+        row(a.id, Side::Bottom, 4),
+        row(b.id, Side::Top, 4),
+    ])
+    .unwrap();
+    let [start, end] = [a.id, b.id].map(|id| port(e.sheet().shape(id).unwrap(), 2));
+    let l = Link::new(start, end);
+    e.apply(&[link(&l)]).unwrap();
+    let wire = e.sheet().link(l.id).unwrap().clone();
+    let col = wire.route.points[0].x;
+    for count in [1, -1] {
+        e.apply(&[Space {
+            axis: Axis::Column,
+            at: col,
+            count,
+            confirm: false,
+        }])
+        .unwrap();
+        assert_eq!(e.sheet().link(l.id).unwrap().route, wire.route);
+    }
+}
+
+#[test]
 fn adding_chassis_ports_reroutes_crossing_wires_but_keeps_open_lanes() {
     let mut e = Editor::new();
     let mut sw = Shape::new(Kind::Device, "SW", rect(5, 2, 18, 13));
@@ -335,6 +366,47 @@ fn forty_eight_ports_two_cell_spacing_and_stable_references() {
     );
     e.undo();
     assert_eq!(e.doc(), &before);
+}
+
+#[test]
+fn facing_anchors_one_cell_apart_share_a_single_segment() {
+    for (bounds, side, from, to) in [
+        (rect(10, 5, 4, 4), Side::Right, pt(9, 7), pt(10, 7)),
+        (rect(5, 10, 4, 4), Side::Bottom, pt(7, 9), pt(7, 10)),
+    ] {
+        let mut e = Editor::new();
+        let a = Shape::new(Kind::Device, "A", rect(5, 5, 4, 4));
+        let b = Shape::new(Kind::Device, "B", bounds);
+        let wire = Link::new(
+            Endpoint::Anchor {
+                shape: a.id,
+                side,
+                offset: 2,
+            },
+            Endpoint::Anchor {
+                shape: b.id,
+                side: side.opposite(),
+                offset: 2,
+            },
+        );
+        e.apply(&[add(&a), add(&b), link(&wire)]).unwrap();
+        let route = &e.sheet().link(wire.id).unwrap().route;
+        assert_eq!(route.points, [from, to]);
+        assert!(!route.unresolved);
+        let obstacle = Shape::new(Kind::Rectangle, "X", rect(6, 6, 5, 5));
+        e.apply(&[add(&obstacle)]).unwrap();
+        assert!(e.sheet().link(wire.id).unwrap().route.unresolved);
+        assert!(e.undo());
+        e.apply(&[SetPath {
+            id: wire.id,
+            mode: PathMode::Orthogonal,
+            via: vec![pt(14, 16)],
+        }])
+        .unwrap();
+        let route = &e.sheet().link(wire.id).unwrap().route;
+        assert!(route.unresolved);
+        assert!(route.points.contains(&pt(14, 16)));
+    }
 }
 
 #[test]
@@ -647,6 +719,12 @@ fn lag_membership_and_independent_bounds() {
     let mut g = Shape::bundle(Kind::Lag, "LAG1", vec![a.id, b.id], pt(21, 22));
     e.apply(&[link(&a), link(&b), add(&g)]).unwrap();
     let keep = e.sheet().links.clone();
+    let frame = Selection::objects(vec![g.id]);
+    assert_eq!(
+        e.sheet().selection_rect(&frame).unwrap(),
+        e.sheet().shape(g.id).unwrap().bounds
+    );
+    assert!(e.sheet().copy(&frame).is_err());
     assert!(g.bounds.w < 10);
     e.apply(&[
         Move {
@@ -2836,6 +2914,7 @@ fn a_wire_only_shows_the_active_layer_in_the_diagram_and_legend() {
     e.apply(&[AddPreset { preset: net }, link(&line)]).unwrap();
     for (relation, label, legend) in [
         (Relation::Physical, "25 GbE  DAC", "25GbE  DAC  25GBASE-CR"),
+        (Relation::Storage, "利用", "ストレージ利用"),
         (
             Relation::Network,
             "VLAN 210",
@@ -2860,6 +2939,82 @@ fn a_wire_only_shows_the_active_layer_in_the_diagram_and_legend() {
         assert_eq!(current.preset, line.preset);
         assert_eq!(current.attrs, line.attrs);
     }
+}
+
+#[test]
+fn storage_usage_hides_trunk_and_speed_but_keeps_them_for_switching_back() {
+    let mut e = Editor::new();
+    let vlan = numbered_vlan(317);
+    let mut wire = Link::new(Endpoint::free(3, 9), Endpoint::free(30, 9));
+    wire.relation = Relation::Physical;
+    wire.preset = Some(
+        e.doc()
+            .presets
+            .iter()
+            .find(|p| p.name == "10G DAC")
+            .unwrap()
+            .id,
+    );
+    wire.trunk = vec![vlan.id];
+    wire.show_trunk_vlans = true;
+    wire.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+    e.apply(&[AddPreset { preset: vlan }, link(&wire)]).unwrap();
+    let old = render::link_label(e.doc(), &wire);
+    assert!(old.contains("DAC") && old.contains("317"));
+    let mut usage = wire.clone();
+    usage.relation = Relation::Storage;
+    usage.attrs.insert("protocol".into(), "NFS".into());
+    usage.attrs.insert("path".into(), "/data".into());
+    usage.show_details = true;
+    e.apply(&[UpdateLink { link: usage }]).unwrap();
+    let saved = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    let sheet = &saved.sheets[0];
+    let usage = sheet.link(wire.id).unwrap();
+    assert_eq!(render::link_label(&saved, usage), "NFS  /data");
+    let scene = render::render(sheet, &saved);
+    assert!(
+        scene
+            .items
+            .iter()
+            .find(|i| i.id == wire.id)
+            .unwrap()
+            .description
+            .is_none()
+    );
+    assert_eq!(
+        usage.display_style(&saved),
+        Relation::Storage.line_style(Style::default())
+    );
+    let entries = saved.legend_candidates(sheet, &[]);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        saved.entry_info(&entries[0]),
+        ("ストレージ利用".into(), usage.display_style(&saved))
+    );
+    assert_eq!(usage.preset, wire.preset);
+    assert_eq!(usage.trunk, wire.trunk);
+    assert!(usage.show_trunk_vlans);
+    let mut back = usage.clone();
+    back.relation = Relation::Physical;
+    assert_eq!(render::link_label(&saved, &back), old);
+}
+
+#[test]
+fn storage_legend_distinguishes_roles_without_duplicating_edited_descriptions() {
+    let mut e = Editor::new();
+    for (y, role) in [(4, "マウント"), (8, "LUN の割当")] {
+        let mut wire = Link::new(Endpoint::free(1, y), Endpoint::free(21, y));
+        wire.relation = Relation::Storage;
+        wire.attrs.insert("role".into(), role.into());
+        e.apply(&[link(&wire)]).unwrap();
+    }
+    let mut rows = e.doc().legend_candidates(e.sheet(), &[]);
+    assert_eq!(rows.len(), 2);
+    rows[0].description = "編集済み".into();
+    e.doc().append_legend(&mut rows, e.sheet(), &[]);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].description, "編集済み");
+    assert_eq!(rows[1].description, "LUN の割当");
 }
 
 #[test]

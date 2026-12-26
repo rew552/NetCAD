@@ -421,6 +421,153 @@ fn imports_are_idempotent_and_keep_the_correct_version_of_each_dependency() {
 }
 
 #[test]
+fn editing_columns_inside_the_switch_keeps_stationary_lag_members_straight() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let mut e = Editor::new();
+    place(
+        &mut e,
+        named(&lib, "LAG と 802.1Q トランク"),
+        pt(5, 5),
+        None,
+    );
+    let before = e.snapshot();
+    for count in [-2, 2] {
+        e.apply(&[Command::Space {
+            axis: Axis::Column,
+            at: 6,
+            count,
+            confirm: false,
+        }])
+        .unwrap();
+        let old = &before.sheets[0];
+        assert_eq!(e.sheet().links, old.links);
+        let lag = old.shapes.iter().find(|s| s.kind == Kind::Lag).unwrap();
+        assert_eq!(e.sheet().shape(lag.id).unwrap().bounds, lag.bounds);
+        if e.snapshot() != before {
+            assert!(e.undo());
+            assert_eq!(e.snapshot(), before);
+        }
+    }
+}
+
+#[test]
+fn inserting_rows_at_one_stack_port_keeps_the_two_return_paths_in_their_lanes() {
+    let lib = Library::standard().unwrap();
+    let mut e = Editor::new();
+    place(&mut e, named(&lib, "スイッチスタック"), pt(5, 5), None);
+    let old = e.sheet().links.clone();
+    let row = old[0].route.points[0].y;
+    for count in [2, -2] {
+        e.apply(&[Command::Space {
+            axis: Axis::Row,
+            at: row,
+            count,
+            confirm: false,
+        }])
+        .unwrap();
+        for l in &old {
+            let mut expected = l.route.clone();
+            if count > 0 {
+                for p in &mut expected.points {
+                    if p.y > row {
+                        p.y += count;
+                    }
+                }
+            }
+            assert_eq!(e.sheet().link(l.id).unwrap().route, expected);
+        }
+    }
+}
+
+#[test]
+fn restoring_a_lan_attachment_removes_the_temporary_dogleg() {
+    let lib = Library::standard().unwrap();
+    let mut e = Editor::new();
+    place(&mut e, named(&lib, "L3 スイッチと VLAN"), pt(5, 5), None);
+    let old = e.sheet().links[0].clone();
+    for count in [2, -2] {
+        e.apply(&[Command::Space {
+            axis: Axis::Column,
+            at: old.route.points[0].x,
+            count,
+            confirm: false,
+        }])
+        .unwrap();
+        let line = e.sheet().link(old.id).unwrap();
+        if count > 0 {
+            assert_eq!(line.route.points.len(), 4);
+        } else {
+            assert_eq!(line, &old);
+        }
+    }
+}
+
+#[test]
+fn removing_a_column_gap_does_not_leave_a_fold_at_the_storage_anchor() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let mut e = Editor::new();
+    place(&mut e, named(&lib, "SAN の LUN 利用"), pt(5, 5), None);
+    let before = e.snapshot();
+    for count in [2, -2] {
+        e.apply(&[Command::Space {
+            axis: Axis::Column,
+            at: 40,
+            count,
+            confirm: false,
+        }])
+        .unwrap();
+        assert!(e.sheet().links.iter().all(|l| !l.route.unresolved));
+    }
+    for l in &before.sheets[0].links {
+        assert_eq!(e.sheet().link(l.id).unwrap().route, l.route);
+    }
+}
+
+#[test]
+fn growing_the_switch_away_from_its_anchor_does_not_bend_the_guest_wire() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let mut e = Editor::new();
+    place(&mut e, named(&lib, "外部（管理共有＋SET）"), pt(5, 5), None);
+    let [old, lead] = ["vNIC0", "管理 OS vNIC"].map(|name| {
+        let sheet = e.sheet();
+        let nic = sheet.shapes.iter().find(|s| s.name == name).unwrap();
+        sheet
+            .links
+            .iter()
+            .find(|l| l.start.owner() == Some(nic.id))
+            .unwrap()
+            .clone()
+    });
+    for count in [2, -2] {
+        e.apply(&[Command::Space {
+            axis: Axis::Column,
+            at: 11,
+            count,
+            confirm: false,
+        }])
+        .unwrap();
+        assert_eq!(e.sheet().link(old.id).unwrap().route, old.route);
+        let path = &e.sheet().link(lead.id).unwrap().route.points;
+        if count > 0 {
+            // The vNIC moved two columns to the right, while the switch
+            // grew on the right. Turn in the gap and approach once.
+            let [a, b] = [lead.route.points[0], lead.route.points[1]];
+            assert_eq!(
+                path,
+                &[
+                    a.shifted(pt(2, 0)),
+                    a.shifted(pt(2, 1)),
+                    a.shifted(pt(0, 1)),
+                    b
+                ]
+            );
+        } else {
+            assert_eq!(path, &lead.route.points);
+        }
+    }
+}
+
+#[test]
 fn candidate_insertion_in_a_switch_preserves_lower_components_and_connections() {
     let lib = parts::Bundled::load().unwrap().all;
     let mut e = Editor::new();
@@ -440,6 +587,9 @@ fn candidate_insertion_in_a_switch_preserves_lower_components_and_connections() 
             assert!(children[..i].iter().all(|p| !p.bounds.intersects(c.bounds)));
         }
         assert_eq!(e.sheet().links.len(), 4);
+        for wire in &e.sheet().links {
+            assert!(!wire.route.unresolved, "{:?}", wire.route);
+        }
         assert!(e.undo());
         assert_eq!(e.snapshot(), prior);
         assert!(e.redo());
@@ -1052,6 +1202,84 @@ fn adding_a_second_guest_never_allocates_the_next_ip_address() {
 }
 
 #[test]
+fn additions_use_free_columns_before_growing_the_enclosure_into_other_devices() {
+    let lib = parts::Bundled::load().unwrap().all;
+    for (diagram, host, name, times) in [
+        ("分散スイッチ構成", "vDS-01", "分散ポートグループ", 2),
+        ("SAN の LUN 利用", "DB-01", "ホスト NIC", 3),
+    ] {
+        let mut e = Editor::new();
+        place(&mut e, named(&lib, diagram), pt(5, 5), None);
+        let id = e.sheet().shapes.iter().find(|s| s.name == host).unwrap().id;
+        for _ in 0..times {
+            place(&mut e, named(&lib, name), Point::default(), Some(id));
+        }
+        let bounds = e.sheet().shape(id).unwrap().bounds;
+        for other in &e.sheet().shapes {
+            if other.id != id && other.kind == Kind::Device && other.parent.is_none() {
+                assert!(!bounds.intersects(other.bounds), "{host} / {}", other.name);
+            }
+        }
+        assert!(e.sheet().links.iter().all(|l| !l.route.unresolved));
+    }
+}
+
+#[test]
+fn automatic_additions_leave_the_existing_wires_clear_in_every_bundled_drawing() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let mut blocked = Vec::new();
+    for drawing in &lib.parts {
+        let mut e = Editor::new();
+        place(&mut e, drawing, pt(5, 5), None);
+        let before = e.snapshot();
+        let sheet = &before.sheets[0];
+        for host in sheet.shapes.iter().filter(|s| s.kind == Kind::Device) {
+            let Some(parent) = host.part.and_then(|id| lib.get(id)) else {
+                continue;
+            };
+            for part in parent.additions.iter().map(|&id| lib.get(id).unwrap()) {
+                if part.attachment_root().is_none() {
+                    continue;
+                }
+                place(&mut e, part, Point::default(), Some(host.id));
+                let after = e.sheet();
+                let overlaps = after.shapes.iter().enumerate().any(|(i, a)| {
+                    a.kind == Kind::Device
+                        && after.shapes[..i].iter().any(|b| {
+                            b.kind == Kind::Device
+                                && a.parent == b.parent
+                                && a.bounds.intersects(b.bounds)
+                                && !sheet
+                                    .shape(a.id)
+                                    .ok()
+                                    .zip(sheet.shape(b.id).ok())
+                                    .is_some_and(|(a, b)| a.bounds.intersects(b.bounds))
+                        })
+                });
+                for old in &sheet.links {
+                    let wire = after.link(old.id).unwrap();
+                    assert_eq!(wire.start, old.start);
+                    assert_eq!(wire.end, old.end);
+                }
+                if overlaps
+                    || after.links.iter().any(|l| l.route.unresolved)
+                    || after
+                        .breakouts
+                        .iter()
+                        .flat_map(Breakout::ends)
+                        .any(|l| l.route.unresolved)
+                {
+                    blocked.push((drawing.name(), host.name.clone(), part.name()));
+                }
+                assert!(e.undo());
+                assert_eq!(e.snapshot(), before);
+            }
+        }
+    }
+    assert!(blocked.is_empty(), "{blocked:#?}");
+}
+
+#[test]
 fn every_bundled_connection_choice_routes_without_new_warnings() {
     let lib = parts::Bundled::load().unwrap().all;
     let mut checked = 0;
@@ -1382,6 +1610,76 @@ fn shared_vds_candidates_are_scoped_by_a_real_membership_and_survive_custom_pack
     assert_eq!(targets(e.sheet(), 1), [groups[0]]);
     assert!(e.undo());
     assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn copying_or_cutting_just_the_enclosures_preserves_the_outer_sas_runs_at_sheet_edges() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let mut e = Editor::new();
+    let part = named(&lib, "FAS8700 と DS224C 3 段");
+    place(&mut e, part, pt(5, 5), None);
+    let roots = Selection::objects(
+        e.sheet()
+            .shapes
+            .iter()
+            .filter(|s| s.parent.is_none())
+            .map(|s| s.id)
+            .collect(),
+    );
+    let all = Selection::objects(e.sheet().order.clone());
+    e.apply(&[Command::AddSheet {
+        name: "別構成".into(),
+    }])
+    .unwrap();
+    let before = e.snapshot();
+    let source = &before.sheets[0];
+    for selection in [roots, all] {
+        let data = source.copy(&selection).unwrap();
+        assert_eq!(data.area.origin(), pt(5, 5));
+        assert_eq!(source.selection_rect(&selection).unwrap(), data.area);
+        for to in [pt(0, 0), pt(COLS - part.bounds().w, ROWS - part.bounds().h)] {
+            for op in [
+                Command::Paste {
+                    data: Box::new(data.clone()),
+                    to,
+                },
+                Command::Cut {
+                    source: source.id,
+                    selection: selection.clone(),
+                    to,
+                    confirm: false,
+                },
+            ] {
+                let cut = matches!(op, Command::Cut { .. });
+                e.apply(&[op]).unwrap();
+                assert_eq!(e.doc().sheets[0].links.is_empty(), cut);
+                assert_eq!(e.sheet().links.len(), 8);
+                let delta = to.delta(pt(5, 5));
+                for (a, b) in source.links.iter().zip(&e.sheet().links) {
+                    assert!(!b.route.unresolved);
+                    assert_eq!(
+                        a.route
+                            .points
+                            .iter()
+                            .map(|p| p.shifted(delta))
+                            .collect::<Vec<_>>(),
+                        b.route.points
+                    );
+                    for (old, new) in [(&a.start, &b.start), (&a.end, &b.end)] {
+                        assert!(new.port_id().is_some());
+                        assert_eq!(
+                            source.resolve(old).unwrap().0.shifted(delta),
+                            e.sheet().resolve(new).unwrap().0
+                        );
+                    }
+                }
+                let saved = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+                assert_eq!(e.doc(), &saved);
+                assert!(e.undo());
+                assert_eq!(e.snapshot(), before);
+            }
+        }
+    }
 }
 
 #[test]
