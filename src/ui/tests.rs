@@ -329,7 +329,7 @@ fn settings_row_preserves_individual_names_until_explicit_renumber() {
         side: Side::Left,
         prefix: "GE".into(),
         start: "01".into(),
-        count: 6,
+        count: "6".into(),
     };
     let shape = app.sheet().shape(id).unwrap();
     let ports = spec.update(shape, p.row, false).unwrap();

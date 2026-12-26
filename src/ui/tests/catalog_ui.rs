@@ -5621,3 +5621,102 @@ fn shift_select_and_drag_a_logical_trunk_previews_both_wires_without_moving_eith
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);
 }
+
+#[test]
+fn inspector_cleanup_home_font_applies_to_cells_but_is_disabled_for_wires() {
+    let tmp = tempdir().unwrap();
+    let (mut app, ctx) = isolated(tmp.path());
+    app.switch_mode(&ctx, Mode::Table);
+    app.cell(pt(2, 3), false);
+    app.cell(pt(3, 4), true);
+    let top = |p: Pos2| p.y < 95.;
+    let labels = labels_in(&mut app, &ctx, top);
+    for old in ["切り取り", "コピー", "貼り付け"] {
+        assert!(!labels.iter().any(|s| s == old), "{labels:?}");
+    }
+    let from = label_position(&mut app, &ctx, render::FONT, top);
+    click(&mut app, &ctx, from);
+    click_label(&mut app, &ctx, "Meiryo", |p| p.x < 900.);
+    for at in [pt(2, 3), pt(3, 4)] {
+        assert_eq!(
+            app.sheet().cell(at).unwrap().style.font.as_deref(),
+            Some("Meiryo")
+        );
+    }
+    app.history(false);
+    assert!(app.sheet().cells.is_empty());
+    let l = Link::new(Endpoint::free(1, 5), Endpoint::free(10, 5));
+    assert!(app.exec(Command::AddLink { link: l.clone() }));
+    app.objects(vec![l.id], None);
+    let pos = label_position(&mut app, &ctx, render::FONT, top);
+    assert!((pos.x - from.x).abs() < 1.);
+    click(&mut app, &ctx, pos);
+    assert!(
+        !labels_in(&mut app, &ctx, |p| p.x < 900.)
+            .iter()
+            .any(|s| s == "Meiryo")
+    );
+    assert_eq!(app.sheet().link(l.id).unwrap().style.font, None);
+}
+
+#[test]
+fn inspector_cleanup_cells_use_the_border_menu_instead_of_shape_line_settings() {
+    let tmp = tempdir().unwrap();
+    let (mut app, ctx) = isolated(tmp.path());
+    app.switch_mode(&ctx, Mode::Table);
+    app.cell(pt(1, 1), false);
+    let right = |p: Pos2| p.x > 1080. && p.y > 100.;
+    let labels = labels_in(&mut app, &ctx, right);
+    assert!(!labels.iter().any(|s| s == "塗りと線" || s == "線の色"));
+    assert!(labels.iter().any(|s| s == "背景色"), "{labels:?}");
+    click_label(&mut app, &ctx, "罫線", right);
+    label_position(&mut app, &ctx, "罫線の色", |_| true);
+    click_label(&mut app, &ctx, "破線", |_| true);
+    if !eg::Popup::is_any_open(&ctx) {
+        click_label(&mut app, &ctx, "罫線", right);
+    }
+    click_label(&mut app, &ctx, "外枠", |_| true);
+    let c = &app.sheet().cell(pt(1, 1)).unwrap().style;
+    assert_eq!(c.borders, Some(15));
+    assert_eq!(c.dashed, Some(true));
+    assert_eq!(c.fill, None);
+}
+
+#[test]
+fn inspector_cleanup_port_fields_have_labels_and_converted_names() {
+    let tmp = tempdir().unwrap();
+    let (mut app, ctx) = isolated(tmp.path());
+    let device = Shape::new(Kind::Device, "SW-01", rect(3, 3, 10, 4));
+    assert!(app.exec(Command::AddShape {
+        shape: device.clone()
+    }));
+    app.modal(Dialog::Ports(
+        device.id,
+        vec![PortRow {
+            prefix: "２５GE".into(),
+            start: "１/０/０８".into(),
+            count: "４".into(),
+            ..Default::default()
+        }],
+    ));
+    let labels = labels_in(&mut app, &ctx, |_| true);
+    for label in [
+        "配置面",
+        "ポート名の先頭",
+        "開始番号",
+        "ポート数",
+        "25GE",
+        "1/0/08",
+        "4",
+    ] {
+        assert!(labels.iter().any(|s| s == label), "{label}: {labels:?}");
+    }
+    click_label(&mut app, &ctx, "追加", |_| true);
+    let ports = &app.sheet().shape(device.id).unwrap().ports;
+    assert_eq!(ports.len(), 4);
+    assert_eq!(ports[0].name, "25GE1/0/08");
+    assert_eq!(ports[3].name, "25GE1/0/11");
+    let port = ports[0].id;
+    assert!(app.set_label(Target::Port(device.id, port), "ｐ１-３".into()));
+    assert_eq!(app.sheet().shape(device.id).unwrap().ports[0].name, "ｐ1-3");
+}

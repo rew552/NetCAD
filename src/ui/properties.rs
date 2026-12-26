@@ -285,21 +285,22 @@ impl App {
                     }
                 }
             });
-        if cells {
-            group(ui, "塗りと線", false, |ui| {
-                let patch = forms::line_fields(ui, &style, true);
-                if patch != Style::default() {
-                    self.format(patch);
-                }
-            });
-        }
     }
     fn cell_fields(&mut self, ui: &mut Ui, range: Rect) {
         group(
             ui,
-            "セルと表",
+            "セル",
             self.prefs.mode == Mode::Table || range.w > 1 || range.h > 1,
             |ui| {
+                let style = self.current_style();
+                if let Some(fill) =
+                    forms::color_field(ui, "背景色", style.fill.as_deref().unwrap_or("none"), true)
+                {
+                    self.format(Style {
+                        fill: Some(fill),
+                        ..Default::default()
+                    });
+                }
                 ui.horizontal(|ui| {
                     let merged = self.sheet().merges.contains(&range);
                     ui.spacing_mut().item_spacing.x = 4.;

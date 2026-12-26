@@ -106,6 +106,14 @@ impl Sheet {
             "機器のロックまたはポート数を確認してください"
         );
         for p in &mut ports {
+            if let std::borrow::Cow::Owned(name) = geometry::halfwidth_digits(&p.name)
+                && !device
+                    .ports
+                    .iter()
+                    .any(|old| old.id == p.id && old.name == p.name)
+            {
+                p.name = name;
+            }
             if p.id.is_nil() {
                 p.id = Id::new_v4();
             }

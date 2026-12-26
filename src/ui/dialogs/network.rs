@@ -1,39 +1,48 @@
 use super::*;
-fn port_row(ui: &mut Ui, spec: &mut PortRow, editing: bool) -> bool {
-    ui.horizontal(|ui| {
-        forms::side_select(ui, "side", &mut spec.side);
-        ui.add(
-            eg::TextEdit::singleline(&mut spec.prefix)
-                .hint_text("接頭辞")
-                .desired_width(92.),
-        );
-        ui.add(
-            eg::TextEdit::singleline(&mut spec.start)
-                .hint_text("開始番号")
-                .desired_width(96.),
-        );
-        ui.add(
-            eg::DragValue::new(&mut spec.count)
-                .suffix(" 個")
-                .range(u16::from(!editing)..=MAX_PORTS as u16),
-        );
+fn port_row(ui: &mut Ui, spec: &mut PortRow, editing: bool) -> Option<Vec<String>> {
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 12.;
+        ui.vertical(|ui| {
+            ui.set_width(72.);
+            ui.label(subtle("配置面"));
+            forms::side_select(ui, "side", &mut spec.side);
+        });
+        for (label, hint, width, value) in [
+            ("ポート名の先頭", "例　GE", 133., &mut spec.prefix),
+            ("開始番号", "例　1/0/1", 119., &mut spec.start),
+            ("ポート数", "例　8", 84., &mut spec.count),
+        ] {
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                let label = ui.label(subtle(label));
+                ui.add(
+                    eg::TextEdit::singleline(value)
+                        .desired_width(width - 12.)
+                        .margin(eg::Margin::symmetric(6, 5))
+                        .hint_text(hint),
+                )
+                .labelled_by(label.id);
+                if let std::borrow::Cow::Owned(digits) = geometry::halfwidth_digits(value) {
+                    *value = digits;
+                }
+            });
+        }
     });
-    if editing && spec.count == 0 {
-        return true;
-    }
-    match geometry::port_series(&spec.prefix, &spec.start, spec.count) {
+    match spec.names(editing) {
         Ok(names) => {
-            let sample = if names.len() > 4 {
+            let sample = if names.is_empty() {
+                "この列のポートを削除します".into()
+            } else if names.len() > 4 {
                 format!("{}、{}、…、{}", names[0], names[1], names.last().unwrap())
             } else {
                 names.join("、")
             };
-            ui.label(subtle(&sample));
-            true
+            ui.label(eg::RichText::new(sample).color(ACCENT));
+            Some(names)
         }
         Err(e) => {
             ui.colored_label(DANGER, e.message);
-            false
+            None
         }
     }
 }
@@ -43,19 +52,32 @@ impl App {
             return false;
         };
         ui.label(format!("{}　現在 {} ポート", s.name, s.ports.len()));
-        ui.label(subtle("配置面、接頭辞、開始番号、個数の順に入力します。"));
+        ui.label(subtle(
+            "番号だけにする場合は「ポート名の先頭」を空欄にします。",
+        ));
         let mut remove = None;
-        let mut valid = true;
+        let mut samples = vec![];
         let many = rows.len() > 1;
         for (i, row) in rows.iter_mut().enumerate() {
             ui.push_id(i, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
-                        ui.set_width(395.);
-                        valid &= port_row(ui, row, false);
+                        ui.set_width(462.);
+                        if let Some(names) = port_row(ui, row, false) {
+                            samples.push((row.side, names));
+                        }
                     });
-                    if many && ui.small_button("削除").clicked() {
-                        remove = Some(i);
+                    if many {
+                        ui.vertical(|ui| {
+                            ui.add_space(23.);
+                            if ui
+                                .button("削除")
+                                .on_hover_text("この設定行を削除")
+                                .clicked()
+                            {
+                                remove = Some(i);
+                            }
+                        });
                     }
                 });
             });
@@ -71,29 +93,31 @@ impl App {
                 ..Default::default()
             });
         }
-        let total = s.ports.len() + rows.iter().map(|r| r.count as usize).sum::<usize>();
-        if total > MAX_PORTS {
-            ui.colored_label(DANGER, format!("1台あたりの上限は {MAX_PORTS} 個です"));
+        if rows.len() != samples.len() || remove.is_some() {
             return false;
         }
-        if valid {
-            let mut demo = s.clone();
-            for r in rows {
-                if let Ok(names) = geometry::port_series(&r.prefix, &r.start, r.count) {
-                    demo.ports.extend(names.into_iter().map(|name| Port {
-                        name,
-                        side: r.side,
-                        ..Default::default()
-                    }))
-                }
+        let mut demo = s.clone();
+        let last_row = s.ports.iter().map(|p| p.row).max().unwrap_or(0);
+        for (i, (side, names)) in samples.into_iter().enumerate() {
+            if demo.ports.len() + names.len() > MAX_PORTS {
+                ui.colored_label(DANGER, format!("1台あたりの上限は {MAX_PORTS} 個です"));
+                return false;
             }
-            demo.fit(demo.preset.and_then(|id| self.edit().doc().preset(id).ok()));
-            ui.label(format!(
-                "合計 {total} ポート　変更後の外形 {} × {} セル",
-                demo.bounds.w, demo.bounds.h
-            ));
+            demo.ports.extend(names.into_iter().map(|name| Port {
+                name,
+                row: last_row.saturating_add(i as u32 + 1),
+                side,
+                ..Default::default()
+            }));
         }
-        valid
+        demo.fit(demo.preset.and_then(|id| self.edit().doc().preset(id).ok()));
+        ui.label(format!(
+            "追加後　合計 {} ポート　外形 {} × {} セル",
+            demo.ports.len(),
+            demo.bounds.w,
+            demo.bounds.h
+        ));
+        true
     }
     pub(super) fn row_dialog(
         &self,
@@ -106,25 +130,26 @@ impl App {
         let Ok(s) = self.sheet().shape(id) else {
             return false;
         };
-        ui.label(subtle("配置面、接頭辞、開始番号、個数"));
-        let valid = port_row(ui, spec, true);
+        if port_row(ui, spec, true).is_none() {
+            return false;
+        }
         ui.checkbox(renumber, "既存ポートも再採番する");
         if *renumber {
             ui.colored_label(AMBER, "個別に変更した名称も置き換わります。");
         } else {
-            ui.label(subtle("接頭辞と開始番号の変更は、追加分だけに適用します。"));
+            ui.label(subtle("名前と開始番号の変更は、追加分だけに適用します。"));
         }
         let removed = s
             .ports
             .iter()
             .filter(|p| p.row == row)
-            .skip(spec.count as usize)
+            .skip(spec.quantity(true).unwrap_or_default() as usize)
             .map(|p| p.name.as_str())
             .collect::<Vec<_>>();
         if !removed.is_empty() {
             ui.colored_label(AMBER, format!("削除するポート　{}", removed.join("、")));
         }
-        valid
+        true
     }
     pub(super) fn cable_dialog(&self, ui: &mut Ui, c: &mut CableConfig) {
         ui.label(emphasis("プリセット"));

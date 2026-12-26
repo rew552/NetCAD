@@ -1250,10 +1250,14 @@ fn home_clipboard_copies_actual_cells_and_the_sidebar_has_no_duplicate_repeat_co
         at: pt(0, 0),
         text: "回線名".into(),
     });
-    click_label(&mut app, &ctx, "コピー", |p| p.y < 95.);
+    // The three icon buttons after Text are Paste, Cut, Copy.
+    let text = label_position(&mut app, &ctx, "文字", |p| p.y < 95.);
+    click(&mut app, &ctx, text + vec2(116., 0.));
     let data = app.clip.as_ref().unwrap();
     assert_eq!(data.text, "回線名");
     assert!(!data.cut);
+    click(&mut app, &ctx, text + vec2(84., 0.));
+    assert!(app.clip.as_ref().unwrap().cut);
     let out = draw_ui(&mut app, &ctx, vec![]);
     assert!(!out.shapes.iter().any(|s|matches!(&s.shape,eg::Shape::Text(t) if matches!(t.galley.text(),"複製・展開"|"下へ展開"|"右へ展開"))));
 }

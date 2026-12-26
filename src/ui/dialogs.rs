@@ -99,7 +99,7 @@ impl App {
             ui.set_width(
                 if matches!(dialog, Dialog::Examples(_) | Dialog::Legend(_)) { (ctx.content_rect().width()-80.).clamp(340.,780.) } else if matches!(
                     dialog,
-                    Dialog::Help | Dialog::Ports(..) | Dialog::Library(_)
+                    Dialog::Help | Dialog::Ports(..) | Dialog::EditRow(..) | Dialog::Library(_)
                 ) {
                     570.
                 } else {
@@ -284,17 +284,20 @@ impl App {
             Dialog::Recovery | Dialog::Help => return,
             Dialog::Rename(id, name) => Command::RenameSheet { id, name },
             Dialog::Ports(id, rows) => {
-                self.batch(
-                    rows.into_iter()
-                        .map(|r| Command::AddPorts {
-                            shape: id,
-                            side: r.side,
-                            prefix: r.prefix,
-                            start: r.start,
-                            count: r.count,
-                        })
-                        .collect(),
-                );
+                let mut commands = Vec::with_capacity(rows.len());
+                for r in rows {
+                    let Ok(count) = r.quantity(false) else {
+                        return;
+                    };
+                    commands.push(Command::AddPorts {
+                        shape: id,
+                        side: r.side,
+                        prefix: r.prefix,
+                        start: r.start,
+                        count,
+                    });
+                }
+                self.batch(commands);
                 return;
             }
             Dialog::EditRow(id, row, spec, renumber) => {

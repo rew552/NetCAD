@@ -3342,3 +3342,13 @@ fn explicit_trunk_permissions_are_printed_once_with_physical_notes() {
     assert!(caption.contains("予備") && caption.contains("10 GbE"));
     assert_eq!(caption.matches("VLAN 200").count(), 1, "{caption}");
 }
+
+#[test]
+fn port_input_converts_only_full_width_digits_and_preserves_leading_zeroes() {
+    assert_eq!(
+        port_series("２５GE", "１/０/００９", 3).unwrap(),
+        ["25GE1/0/009", "25GE1/0/010", "25GE1/0/011"]
+    );
+    assert_eq!(port_series("日本語", "Ａ０１", 1).unwrap(), ["日本語Ａ01"]);
+    assert!(port_series("GE", "１８４４６７４４０７３７０９５５１６１５", 2).is_err());
+}

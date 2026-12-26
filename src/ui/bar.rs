@@ -399,41 +399,29 @@ impl App {
     fn tab_tools(&mut self, ui: &mut Ui, mode: Mode, wide: bool) {
         match mode {
             Mode::Table => {
-                for (mark, label, hint, action) in [
-                    (
-                        Mark::Paste,
-                        "貼り付け",
-                        "貼り付け   ⌘V / Ctrl+V",
-                        AfterEdit::Paste,
-                    ),
-                    (
-                        Mark::Cut,
-                        "切り取り",
-                        "切り取り   ⌘X / Ctrl+X",
-                        AfterEdit::Copy(true),
-                    ),
-                    (
-                        Mark::Copy,
-                        "コピー",
-                        "コピー   ⌘C / Ctrl+C",
-                        AfterEdit::Copy(false),
-                    ),
+                for (mark, hint, action) in [
+                    (Mark::Paste, "貼り付け   ⌘V / Ctrl+V", AfterEdit::Paste),
+                    (Mark::Cut, "切り取り   ⌘X / Ctrl+X", AfterEdit::Copy(true)),
+                    (Mark::Copy, "コピー   ⌘C / Ctrl+C", AfterEdit::Copy(false)),
                 ] {
-                    if button(
-                        ui,
-                        mark,
-                        if wide || matches!(mark, Mark::Paste) {
-                            label
-                        } else {
-                            ""
-                        },
-                        hint,
-                        false,
-                    )
-                    .clicked()
-                    {
+                    if button(ui, mark, "", hint, false).clicked() {
                         action.queue(ui);
                     }
+                }
+                divider(ui);
+                let enabled = self.tool == Tool::Select && !self.stroke_only();
+                let style = self.current_style();
+                let width = ui.available_width().max(96.);
+                if let Some(font) = ui
+                    .add_enabled_ui(enabled, |ui| {
+                        properties::forms::font_family(ui, &style, width)
+                    })
+                    .inner
+                {
+                    self.format(Style {
+                        font: Some(font),
+                        ..Default::default()
+                    });
                 }
             }
             Mode::Rough => {

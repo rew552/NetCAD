@@ -64,7 +64,7 @@ pub(super) struct PortRow {
     pub side: Side,
     pub prefix: String,
     pub start: String,
-    pub count: u16,
+    pub count: String,
 }
 impl Default for PortRow {
     fn default() -> Self {
@@ -72,7 +72,7 @@ impl Default for PortRow {
             side: Side::Bottom,
             prefix: "GE".into(),
             start: "1".into(),
-            count: 4,
+            count: "4".into(),
         }
     }
 }

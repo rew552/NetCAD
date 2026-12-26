@@ -681,7 +681,12 @@ pub(in crate::ui) fn side_select(ui: &mut Ui, id: impl std::hash::Hash, side: &m
         });
     before != *side
 }
-fn color_field(ui: &mut Ui, name: &str, base: &str, transparent: bool) -> Option<String> {
+pub(in crate::ui) fn color_field(
+    ui: &mut Ui,
+    name: &str,
+    base: &str,
+    transparent: bool,
+) -> Option<String> {
     ui.horizontal(|ui| {
         ui.add_sized(
             [56., 24.],
@@ -845,21 +850,31 @@ pub(super) fn marker_fields(
     (original != end).then_some(end)
 }
 
+pub(in crate::ui) fn font_family(ui: &mut Ui, current: &Style, width: f32) -> Option<String> {
+    let font = current.font.as_deref().unwrap_or(render::FONT);
+    let mut next = None;
+    eg::ComboBox::from_id_salt("font-family")
+        .width(width)
+        .truncate()
+        .selected_text(font)
+        .show_ui(ui, |ui| {
+            for family in FONTS {
+                if ui.selectable_label(family == font, family).clicked() {
+                    next = Some(family.to_owned());
+                }
+            }
+        })
+        .response
+        .on_hover_text("フォント")
+        .on_disabled_hover_text("文字のある図形またはセルを選択してください");
+    next
+}
+
 pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> Style {
     let mut patch = Style::default();
     ui.horizontal(|ui| {
-        let font = current.font.as_deref().unwrap_or(render::FONT);
-        let w = ui.available_width();
-        eg::ComboBox::from_id_salt("font")
-            .width((w - 67.).max(90.))
-            .selected_text(font)
-            .show_ui(ui, |ui| {
-                for family in FONTS {
-                    if ui.selectable_label(family == font, family).clicked() {
-                        patch.font = Some(family.to_string());
-                    }
-                }
-            });
+        let w = (ui.available_width() - 67.).max(90.);
+        patch.font = font_family(ui, current, w);
         let mut size = current.size.unwrap_or(14);
         if ui
             .add_sized(

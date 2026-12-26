@@ -36,6 +36,22 @@ pub fn text_width(s: &str, size: u8) -> f32 {
 pub fn columns(s: &str, size: u8) -> i32 {
     ((text_width(s, size) + 18.) / PITCH).ceil() as i32
 }
+/// Convert decimal digits only. In particular, preserve interface prefixes,
+/// leading zeroes, separators, Japanese names and all other user text.
+pub fn halfwidth_digits(value: &str) -> std::borrow::Cow<'_, str> {
+    if !value.contains(|c| matches!(c, '０'..='９')) {
+        return value.into();
+    }
+    value
+        .chars()
+        .map(|c| match c {
+            '０'..='９' => char::from(b'0' + (c as u32 - '０' as u32) as u8),
+            _ => c,
+        })
+        .collect::<String>()
+        .into()
+}
+
 pub fn port_series(prefix: &str, start: &str, count: u16) -> Result<Vec<String>> {
     ensure!(
         (1..=MAX_PORTS).contains(&(count as usize)),
@@ -47,6 +63,8 @@ pub fn port_series(prefix: &str, start: &str, count: u16) -> Result<Vec<String>>
     );
     crate::validation::text(prefix, 128)?;
     crate::validation::text(start, 128)?;
+    let prefix = halfwidth_digits(prefix);
+    let start = halfwidth_digits(start);
     let head = start.trim_end_matches(|c: char| c.is_ascii_digit());
     let tail = &start[head.len()..];
     if count == 1 && tail.is_empty() {

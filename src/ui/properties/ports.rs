@@ -18,6 +18,28 @@ pub(super) fn used_ports(sheet: &Sheet, shape: Id) -> std::collections::HashSet<
 }
 
 impl PortRow {
+    pub fn quantity(&self, editing: bool) -> Result<u16> {
+        let min = u16::from(!editing);
+        self.count
+            .trim()
+            .parse::<u16>()
+            .ok()
+            .filter(|n| (min..=MAX_PORTS as u16).contains(n))
+            .ok_or_else(|| {
+                Error::invalid(format!(
+                    "ポート数は {min}～{MAX_PORTS} の整数で入力してください"
+                ))
+            })
+    }
+
+    pub fn names(&self, editing: bool) -> Result<Vec<String>> {
+        let count = self.quantity(editing)?;
+        if count == 0 {
+            return Ok(vec![]);
+        }
+        geometry::port_series(&self.prefix, &self.start, count)
+    }
+
     pub fn from_shape(s: &Shape, row: u32) -> Self {
         let group = s.ports.iter().filter(|p| p.row == row).collect::<Vec<_>>();
         let Some(first) = group.first() else {
@@ -42,15 +64,11 @@ impl PortRow {
             side: first.side,
             prefix,
             start,
-            count: group.len() as u16,
+            count: group.len().to_string(),
         }
     }
     pub fn update(&self, s: &Shape, row: u32, renumber: bool) -> Result<Vec<Port>> {
-        let names = if self.count == 0 {
-            vec![]
-        } else {
-            geometry::port_series(&self.prefix, &self.start, self.count)?
-        };
+        let names = self.names(true)?;
         let mut ports = vec![];
         let mut i = 0;
         let mut insert = None;

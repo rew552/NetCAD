@@ -88,7 +88,9 @@ impl App {
         if !self.stroke_only() {
             self.paint_button(ui, 1);
         }
-        self.paint_button(ui, 2);
+        if self.selection.range().is_none() {
+            self.paint_button(ui, 2);
+        }
     }
     fn paint_button(&mut self, ui: &mut Ui, n: u8) {
         let style = self.current_style();
@@ -130,7 +132,7 @@ impl App {
         });
     }
     pub fn border_menu(&mut self, ui: &mut Ui) {
-        ui.set_width(198.);
+        ui.set_width(212.);
         for &(mode, label) in BORDERS {
             if matches!(mode, Border::Top | Border::ClearOutline) {
                 ui.separator();
@@ -148,6 +150,38 @@ impl App {
                 self.repeat(Repeatable::Border(mode));
             }
         }
+        ui.separator();
+        let style = self.current_style();
+        let color = style
+            .stroke
+            .as_deref()
+            .filter(|c| *c != "none")
+            .unwrap_or(render::BORDER);
+        if let Some(stroke) = properties::forms::color_field(ui, "罫線の色", color, false) {
+            self.format(Style {
+                stroke: Some(stroke),
+                ..Default::default()
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.;
+            for (title, width, dashed) in
+                [("細線", 1, false), ("太線", 2, false), ("破線", 1, true)]
+            {
+                let on = style.dashed.unwrap_or(false) == dashed
+                    && (dashed || style.width.unwrap_or(1).min(2) == width);
+                if ui
+                    .add_sized([67., 26.], eg::Button::selectable(on, title))
+                    .clicked()
+                {
+                    self.format(Style {
+                        width: Some(width),
+                        dashed: Some(dashed),
+                        ..Default::default()
+                    });
+                }
+            }
+        });
     }
     pub fn arrange_menu(&mut self, ui: &mut Ui) {
         let count = self

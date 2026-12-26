@@ -14,6 +14,7 @@ pub use shapes::legend_sample;
 
 pub const INK: &str = "#162D47";
 pub const EDGE: &str = "#345A7B";
+pub const BORDER: &str = "#93A5B7";
 pub const FONT: &str = "Yu Gothic";
 #[derive(Default, Debug, Clone, Copy, PartialEq)]
 pub struct Frame {
@@ -536,7 +537,7 @@ pub fn render(sheet: &Sheet, doc: &Document) -> Scene {
                 {
                     continue;
                 }
-                let line = stroke("#93A5B7", 1).with(&c.style);
+                let line = stroke(BORDER, 1).with(&c.style);
                 borders.push(Primitive::line(
                     "罫線",
                     points[i],

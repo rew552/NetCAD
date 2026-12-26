@@ -43,6 +43,9 @@ impl Sheet {
             } else if mode == Border::ClearOutline {
                 c.style.borders.map(|b| b & !edge).filter(|b| *b != 0)
             } else {
+                if bits != 0 && c.style.stroke.as_deref() == Some("none") {
+                    c.style.stroke = None;
+                }
                 Some(c.style.borders.unwrap_or(0) | bits)
             };
         })
