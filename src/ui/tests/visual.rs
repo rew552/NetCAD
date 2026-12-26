@@ -1369,3 +1369,110 @@ fn home_row_and_column_menu_targets_the_range_and_never_a_stale_cell() {
     ));
     assert!(app.sheet().shape(id).is_ok());
 }
+
+#[test]
+fn compact_purpose_menu_can_scroll_to_the_last_saved_name_and_apply_it() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.switch_mode(&ctx, Mode::Logical);
+    app.start_connection(None);
+    for i in 1..=32 {
+        let preset = Preset {
+            id: Id::new_v4(),
+            category: Category::Network,
+            name: format!("拠点 {i:02}"),
+            ..Default::default()
+        };
+        assert!(app.exec(Command::AddPreset { preset }));
+    }
+    app.lib.wire.fields.insert("vlan".into(), "200".into());
+    let draw = |app: &mut App, events| draw_ui_size(app, &ctx, vec2(900., 600.), events);
+    let press = |app: &mut App, at| {
+        draw(app, vec![eg::Event::PointerMoved(at), pointer(at, true)]);
+        draw(app, vec![pointer(at, false)]);
+    };
+    draw(&mut app, vec![]);
+    let out = draw(&mut app, vec![]);
+    let x = control(&out, "★", |p| p.x < 200.).x;
+    let y = control(&out, "用途", |p| p.x < 85.).y;
+    press(&mut app, pos2(x, y));
+    for _ in 0..4 {
+        draw(&mut app, vec![]);
+    }
+    let first = control(&draw(&mut app, vec![]), "用途なし", |_| true);
+    let over = first + vec2(25., 60.);
+    for _ in 0..8 {
+        draw(
+            &mut app,
+            vec![
+                eg::Event::PointerMoved(over),
+                eg::Event::MouseWheel {
+                    unit: eg::MouseWheelUnit::Point,
+                    delta: vec2(0., -200.),
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    for _ in 0..16 {
+        draw(&mut app, vec![]);
+    }
+    let last = control(&draw(&mut app, vec![]), "拠点 32", |p| {
+        p.x > x && p.y < 590.
+    });
+    press(&mut app, last);
+    assert_eq!(
+        app.active_wiring().map(|p| p.name.as_str()),
+        Some("拠点 32")
+    );
+    assert_eq!(app.lib.wire.fields["vlan"], "200");
+    assert!(app.sheet().links.is_empty());
+}
+
+#[test]
+fn hovering_the_legend_button_previews_the_sheet_and_keeps_all_rows_for_insertion() {
+    let ctx = Context::default();
+    install(&ctx);
+    ctx.style_mut(|style| style.interaction.tooltip_delay = 0.);
+    let mut app = App::default();
+    app.switch_mode(&ctx, Mode::Logical);
+    app.start_connection(None);
+    for i in 1..=8 {
+        app.lib
+            .wire
+            .fields
+            .insert("vlan".into(), (100 + i).to_string());
+        app.connect(
+            Endpoint::free(1, i),
+            Endpoint::free(6, i),
+            PathMode::Orthogonal,
+        );
+    }
+    app.use_tool(Tool::Select);
+    let before = app.edit().snapshot();
+    let draw = |app: &mut App, events| draw_ui_size(app, &ctx, vec2(900., 600.), events);
+    let button = control(&draw(&mut app, vec![]), "凡例を挿入", |p| p.y < 54.);
+    draw(&mut app, vec![eg::Event::PointerMoved(button)]);
+    for _ in 0..12 {
+        draw(&mut app, vec![]);
+    }
+    let preview = draw(&mut app, vec![]);
+    for label in [
+        "このシートの凡例　8 件",
+        "ほか 2 件",
+        "クリックして項目と並び方を選べます。",
+    ] {
+        control(&preview, label, |p| p.x > 450. && p.y < 596.);
+    }
+    assert!(app.dialog.is_none());
+    assert_eq!(*before, *app.edit().doc());
+    draw(&mut app, vec![pointer(button, true)]);
+    draw(&mut app, vec![pointer(button, false)]);
+    let Some(Dialog::Legend(draft)) = &app.dialog else {
+        panic!("open legend")
+    };
+    assert_eq!(draft.entries(), before.legend_candidates(app.sheet(), &[]));
+    assert_eq!(draft.entries().len(), 8);
+    assert_eq!(*before, *app.edit().doc());
+}

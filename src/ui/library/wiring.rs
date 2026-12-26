@@ -244,33 +244,40 @@ fn purpose_menu(
         ui.close();
         return Some(None);
     }
-    for p in doc
-        .presets
-        .iter()
-        .filter(|p| !p.hidden && purpose_only(p) && p.network_name().is_some())
-    {
-        let active = preset.is_some_and(|s| s.id == p.id) && name == p.network_name();
-        let sample = ui.make_persistent_id(("wire-sample", p.id));
-        let label = doc.preset_title_parts(p).0;
-        let row = eg::Button::selectable(active, &label)
-            .truncate()
-            .right_text(eg::Atom::custom(sample, vec2(24., 12.)))
-            .atom_ui(ui);
-        if let Some(r) = row.rect(sample) {
-            let style = p.preview_style();
-            let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
-            line(
-                ui.painter(),
-                r.left_center(),
-                r.right_center(),
-                Stroke::new(style.width.unwrap_or(2) as f32, color),
-                style.dashed.unwrap_or(false),
-            );
-        }
-        if row.response.on_hover_text(&label).clicked() {
-            ui.close();
-            return Some(Some(p.id));
-        }
-    }
-    None
+    // Keep the clear action in reach even with a long list of saved purposes.
+    eg::ScrollArea::vertical()
+        .max_height(224.)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for p in doc
+                .presets
+                .iter()
+                .filter(|p| !p.hidden && purpose_only(p) && p.network_name().is_some())
+            {
+                let active = preset.is_some_and(|s| s.id == p.id) && name == p.network_name();
+                let sample = ui.make_persistent_id(("wire-sample", p.id));
+                let label = doc.preset_title_parts(p).0;
+                let row = eg::Button::selectable(active, &label)
+                    .truncate()
+                    .right_text(eg::Atom::custom(sample, vec2(24., 12.)))
+                    .atom_ui(ui);
+                if let Some(r) = row.rect(sample) {
+                    let style = p.preview_style();
+                    let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
+                    line(
+                        ui.painter(),
+                        r.left_center(),
+                        r.right_center(),
+                        Stroke::new(style.width.unwrap_or(2) as f32, color),
+                        style.dashed.unwrap_or(false),
+                    );
+                }
+                if row.response.on_hover_text(&label).clicked() {
+                    ui.close();
+                    return Some(Some(p.id));
+                }
+            }
+            None
+        })
+        .inner
 }
