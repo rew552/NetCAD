@@ -197,10 +197,7 @@ impl Sheet {
         // and Cut use the same occupied rectangle, including free cable ends.
         if with_cells && area == rect(0, 0, COLS, ROWS) {
             area = self
-                .used_cells()
-                .into_iter()
-                .chain(self.drawing_bounds(|_| true))
-                .reduce(Rect::union)
+                .used_area()
                 .ok_or_else(|| Error::invalid("空のシートです。コピーする内容がありません"))?;
         }
         // A bundle frame can be selected independently for focus and
@@ -447,7 +444,7 @@ impl Document {
             if !data.content.order.is_empty() {
                 // The caller refreshes the destination only. Recalculate
                 // routes and bundle positions on the source just as Delete does.
-                let previous = routing::Before::new(sheet, false);
+                let previous = routing::Before::new(sheet);
                 sheet.delete_objects(&data.content.order, confirm, detached)?;
                 self.fit_sheet(src, &previous, None)?;
             }

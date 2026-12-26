@@ -79,30 +79,40 @@ impl App {
         edit.apply(operations)?;
         let after = edit.sheet();
         let device = after.shape(id)?;
-        let mut overlaps = Vec::new();
-        // A new port band can grow both the card and its enclosure.
-        // Compare siblings at each level, never a card with its own host.
-        let mut current = Some(device);
-        while let Some(item) = current {
-            let old = before.shape(item.id)?;
-            if item.bounds != old.bounds {
-                for (a, b) in before.shapes.iter().zip(&after.shapes) {
-                    if b.id != item.id
-                        && b.kind == Kind::Device
-                        && b.parent == item.parent
-                        && item.bounds.intersects(b.bounds)
-                        && !old.bounds.intersects(a.bounds)
-                    {
-                        overlaps.push(if b.name.trim().is_empty() {
-                            cell_name(b.bounds.origin())
-                        } else {
-                            b.name.clone()
-                        });
-                    }
+        // Making room may move a sibling into another row. Consider every
+        // changed device, and exclude existing overlaps and nested pairs.
+        let old: std::collections::HashMap<_, _> =
+            before.shapes.iter().map(|s| (s.id, s.bounds)).collect();
+        let devices = after.shapes.iter().filter(|s| s.kind == Kind::Device);
+        let mut collisions = std::collections::HashSet::new();
+        for a in devices
+            .clone()
+            .filter(|s| old.get(&s.id) != Some(&s.bounds))
+        {
+            for b in devices
+                .clone()
+                .filter(|s| s.parent == a.parent && s.id != a.id)
+            {
+                let Some(&previous) = old.get(&b.id) else {
+                    continue;
+                };
+                if a.bounds.intersects(b.bounds)
+                    && !old.get(&a.id).is_some_and(|r| r.intersects(previous))
+                {
+                    collisions.extend([a.id, b.id]);
                 }
             }
-            current = item.parent.map(|id| after.shape(id)).transpose()?;
         }
+        let overlaps = devices
+            .filter(|s| s.id != id && collisions.contains(&s.id))
+            .map(|s| {
+                if s.name.trim().is_empty() {
+                    cell_name(s.bounds.origin())
+                } else {
+                    s.name.clone()
+                }
+            })
+            .collect();
         // Both edits keep the original wires in order and may append more.
         let mut blocked = Vec::new();
         for (i, wire) in after.links.iter().enumerate() {
@@ -142,7 +152,7 @@ impl App {
         let p = self.placement_impact(owner, std::slice::from_ref(command))?;
         let mut warnings = Vec::new();
         if !p.overlaps.is_empty() {
-            warnings.push(format!("{} と重なります。", p.overlaps.join("、")));
+            warnings.push(format!("重なる機器・部品　{}", p.overlaps.join("、")));
         }
         if !p.blocked.is_empty() {
             warnings.push(format!(

@@ -90,21 +90,6 @@ impl Link {
         }
     }
 
-    // A logical trunk keeps the original color without exposing the
-    // single VLAN as an allowed network or as a legend reference.
-    pub(crate) fn diagram_overrides(&self, doc: &Document) -> Style {
-        let mut style = self.style.clone();
-        if self.is_trunk()
-            && self.relation == Relation::Network
-            && style.stroke.is_none()
-            && let Some(p) = self.preset.and_then(|id| doc.preset(id).ok())
-            && p.category == Category::Network
-        {
-            style.stroke.clone_from(&p.style.stroke);
-        }
-        style
-    }
-
     pub(crate) fn diagram_field(&self, key: &str) -> bool {
         match key {
             "network" | "vlan" | "subnet" => self.relation == Relation::Network && !self.is_trunk(),
@@ -733,7 +718,7 @@ impl Document {
                     relation: l.relation,
                     trunk: l.is_trunk(),
                 });
-                add(preset, l.diagram_overrides(self), a, label, sample);
+                add(preset, l.style.clone(), a, label, sample);
             }
             for id in l.allowed_networks() {
                 add(

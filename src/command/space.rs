@@ -317,12 +317,13 @@ impl Sheet {
             // Refresh still checks for newly moved obstacles.
             let automatic = l.route.via.is_empty();
             let (start_fixed, end_fixed) = (fixed(&l.start), fixed(&l.end));
-            if automatic && start_fixed && end_fixed {
-                continue;
-            }
             shift.endpoint(&mut l.start, &segments);
             shift.endpoint(&mut l.end, &segments);
             let transform = |route: &mut Route| {
+                if automatic && start_fixed && end_fixed {
+                    // Only the joins slide along this stationary path.
+                    return;
+                }
                 if automatic && route.points.len() > 2 {
                     shift.automatic_path(&mut route.points, start_fixed, end_fixed);
                 } else {
@@ -331,7 +332,7 @@ impl Sheet {
             };
             // Fractions on a rigid translation are already exact. When a
             // fixed endpoint holds one run in place its displacement is zero.
-            let changes_length = |points: &[Point]| {
+            let taps_can_shift = |points: &[Point]| {
                 let delta = |p| shift.point(p).delta(p);
                 let base = if automatic && (start_fixed || end_fixed) {
                     Point::default()
@@ -341,7 +342,7 @@ impl Sheet {
                 points.iter().any(|&p| delta(p) != base)
             };
             if let Some(positions) = taps.get_mut(&l.id)
-                && changes_length(&l.route.points)
+                && taps_can_shift(&l.route.points)
             {
                 let old = positions
                     .keys()

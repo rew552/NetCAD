@@ -329,6 +329,114 @@ fn a_card_connection_and_a_breakout_avoid_new_chassis_ports_and_undo_together() 
 }
 
 #[test]
+fn a_tap_slides_along_a_fixed_port_to_port_run_during_column_edits() {
+    let mut e = Editor::new();
+    let a = Shape::new(Kind::Device, "A", rect(4, 2, 30, 5));
+    let b = Shape::new(Kind::Device, "B", rect(4, 24, 30, 5));
+    e.apply(&[
+        add(&a),
+        add(&b),
+        row(a.id, Side::Bottom, 14),
+        row(b.id, Side::Top, 14),
+    ])
+    .unwrap();
+    let wire = Link::new(
+        port(e.sheet().shape(a.id).unwrap(), 0),
+        port(e.sheet().shape(b.id).unwrap(), 13),
+    );
+    e.apply(&[link(&wire)]).unwrap();
+    let parent = e.sheet().link(wire.id).unwrap();
+    let y = parent
+        .route
+        .points
+        .windows(2)
+        .find(|w| w[0].y == w[1].y)
+        .unwrap()[0]
+        .y;
+    let end = if y < 15 { 20 } else { 10 };
+    let branch = Link::new(parent.tap_at(pt(16, y)).unwrap(), Endpoint::free(16, end));
+    e.apply(&[link(&branch)]).unwrap();
+    let before = e.snapshot();
+    for (count, x) in [(3, 19), (-3, 16)] {
+        e.apply(&[Space {
+            axis: Axis::Column,
+            at: 13,
+            count,
+            confirm: false,
+        }])
+        .unwrap();
+        assert_eq!(e.sheet().links[0], before.sheets[0].links[0]);
+        assert_eq!(
+            e.sheet().link(branch.id).unwrap().route.points,
+            [pt(x, y), pt(x, end)]
+        );
+    }
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn internal_wires_shifted_by_ports_or_headings_avoid_stationary_devices() {
+    let mut e = Editor::new();
+    let mut host = Shape::new(Kind::Device, "SW-A", rect(2, 2, 32, 10));
+    let mut preset = Preset {
+        id: Id::new_v4(),
+        name: "機器".into(),
+        category: Category::Format,
+        ..Default::default()
+    };
+    host.preset = Some(preset.id);
+    host.container = true;
+    let mut a = Shape::new(Kind::Device, "A", rect(4, 5, 4, 5));
+    let mut b = Shape::new(Kind::Device, "B", rect(26, 5, 4, 5));
+    a.parent = Some(host.id);
+    b.parent = Some(host.id);
+    let other = Shape::new(Kind::Device, "SW-C", rect(13, 12, 6, 3));
+    e.apply(&[
+        AddPreset {
+            preset: preset.clone(),
+        },
+        add(&host),
+        add(&a),
+        add(&b),
+        add(&other),
+        row(a.id, Side::Bottom, 2),
+        row(b.id, Side::Bottom, 2),
+    ])
+    .unwrap();
+    let wire = Link::new(
+        port(e.sheet().shape(a.id).unwrap(), 0),
+        port(e.sheet().shape(b.id).unwrap(), 0),
+    );
+    e.apply(&[link(&wire)]).unwrap();
+    let before = e.snapshot();
+    assert!(!routing::hits(
+        &e.sheet().link(wire.id).unwrap().route.points,
+        other.bounds
+    ));
+    preset.style.size = Some(64);
+    for change in [
+        row(host.id, Side::Top, 3),
+        FormatObjects {
+            ids: vec![host.id],
+            style: preset.style.clone(),
+        },
+        UpdatePreset {
+            preset,
+            confirm: true,
+        },
+    ] {
+        e.apply(&[change]).unwrap();
+        let moved = e.sheet().link(wire.id).unwrap();
+        assert_eq!((&moved.start, &moved.end), (&wire.start, &wire.end));
+        assert_ne!(moved.route.points, before.sheets[0].links[0].route.points);
+        assert!(!moved.route.unresolved);
+        assert!(!routing::hits(&moved.route.points, other.bounds));
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
 fn adding_chassis_ports_reroutes_crossing_wires_but_keeps_open_lanes() {
     let mut e = Editor::new();
     let mut sw = Shape::new(Kind::Device, "SW", rect(5, 2, 18, 13));
@@ -2401,6 +2509,47 @@ fn physical_trunk_legend_tracks_the_definition_and_keeps_local_overrides() {
         e.doc().legend_candidates(e.sheet(), &[]).len(),
         3,
         "a trunk and a plain line with the same width are distinct"
+    );
+}
+
+#[test]
+fn a_logical_trunk_and_its_legend_ignore_the_inactive_vlans_color() {
+    let mut e = Editor::new();
+    let mut p = numbered_vlan(100);
+    p.style.stroke = Some("#E10203".into());
+    let mut wire = Link::new(Endpoint::free(3, 5), Endpoint::free(20, 5));
+    wire.relation = Relation::Network;
+    wire.preset = Some(p.id);
+    wire.set_trunk(true);
+    e.apply(&[AddPreset { preset: p.clone() }, link(&wire)])
+        .unwrap();
+    let mut key = Shape::new(Kind::Legend, "凡例", rect(2, 11, 24, 10));
+    key.entries = e.doc().legend_candidates(e.sheet(), &[]);
+    assert_eq!(key.entries.len(), 1);
+    assert_eq!(key.entries[0].preset, None);
+    e.apply(&[add(&key)]).unwrap();
+    let before = wire.display_style(e.doc());
+    p.style.stroke = Some("#0EE630".into());
+    e.apply(&[UpdatePreset {
+        preset: p.clone(),
+        confirm: true,
+    }])
+    .unwrap();
+    let entry = &e.sheet().shape(key.id).unwrap().entries[0];
+    assert_eq!(
+        e.doc().entry_info(entry),
+        ("トランク".into(), before.clone())
+    );
+    assert_eq!(wire.display_style(e.doc()), before);
+    wire.set_trunk(false);
+    e.apply(&[UpdateLink { link: wire.clone() }]).unwrap();
+    assert_eq!(
+        e.sheet()
+            .link(wire.id)
+            .unwrap()
+            .display_style(e.doc())
+            .stroke,
+        p.style.stroke
     );
 }
 

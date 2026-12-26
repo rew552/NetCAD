@@ -390,6 +390,14 @@ impl Shape {
     }
 }
 impl Sheet {
+    /// The cell extent of a sheet selection, including standalone wire runs.
+    pub fn used_area(&self) -> Option<Rect> {
+        self.used_cells()
+            .into_iter()
+            .chain(self.drawing_bounds(|_| true))
+            .reduce(Rect::union)
+    }
+
     /// Measure whole drawings and clipboard selections alike. Cable vertices
     /// are intersections, so a port on the right edge adds no extra cell.
     pub(crate) fn drawing_bounds(&self, include: impl Fn(Id) -> bool) -> Option<Rect> {

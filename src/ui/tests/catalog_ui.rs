@@ -5265,6 +5265,58 @@ fn registering_a_used_vlan_keeps_inherited_width_live_and_manual_width_local() {
 }
 
 #[test]
+fn registering_one_vlan_from_different_presets_keeps_each_lines_appearance() {
+    for reverse in [false, true] {
+        let (mut app, ctx, _) = wire_fixture();
+        app.switch_mode(&ctx, Mode::Logical);
+        let mut p = net_fixture::network("受注");
+        p.attrs.insert("vlan".into(), "200".into());
+        p.style.width = Some(7);
+        p.style.dashed = Some(false);
+        let mut q = p.clone();
+        q.id = Id::new_v4();
+        q.attrs.insert("vlan".into(), "300".into());
+        q.style.width = None;
+        q.style.dashed = None;
+        let mut sources = [p.id, q.id];
+        if reverse {
+            sources.reverse()
+        }
+        assert!(app.batch(vec![
+            Command::AddPreset { preset: p },
+            Command::AddPreset { preset: q }
+        ]));
+        for (y, id) in [22, 24].into_iter().zip(sources) {
+            let mut link = Link::new(Endpoint::free(2, y), Endpoint::free(12, y));
+            link.relation = Relation::Network;
+            link.preset = Some(id);
+            link.attrs.insert("vlan".into(), "123".into());
+            assert!(app.exec(Command::AddLink { link }));
+        }
+        let styles = |app: &App| {
+            app.sheet()
+                .links
+                .iter()
+                .map(|l| l.display_style(app.edit().doc()))
+                .collect::<Vec<_>>()
+        };
+        let before = styles(&app);
+        let doc = app.edit().doc();
+        let mut usage = library::networks::choices(doc, app.sheet())
+            .into_iter()
+            .find(|n| !n.saved())
+            .unwrap()
+            .usage();
+        usage.register = true;
+        assert_eq!(usage.ids.len(), 2);
+        let id = usage.draft.id;
+        assert!(app.batch(usage.commands(doc, app.sheet())));
+        assert!(app.sheet().links.iter().all(|l| l.preset == Some(id)));
+        assert_eq!(styles(&app), before);
+    }
+}
+
+#[test]
 fn registration_from_usage_is_explicit_atomic_and_preserves_anonymous_lan_ends() {
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);
@@ -6153,6 +6205,46 @@ fn a_full_enclosure_warns_before_adding_a_part_across_a_connection() {
         }
         assert_eq!(app.edit().snapshot(), before);
     }
+}
+
+#[test]
+fn part_preview_checks_collisions_between_displaced_siblings_before_committing() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    let mut rack = Shape::new(Kind::Device, "Rack", rect(1, 1, 56, 35));
+    rack.container = true;
+    let mut a = Shape::new(Kind::Device, "SW-A", rect(3, 5, 6, 6));
+    a.container = true;
+    let host = a.id;
+    let b = Shape::new(Kind::Device, "SW-B", rect(10, 5, 10, 13));
+    let c = Shape::new(Kind::Device, "SW-C", rect(22, 12, 10, 6));
+    let parent = rack.id;
+    assert!(app.exec(Command::AddShape { shape: rack }));
+    for mut shape in [a, b, c] {
+        shape.parent = Some(parent);
+        assert!(app.exec(Command::AddShape { shape }));
+    }
+    let card = app
+        .catalog
+        .all
+        .parts
+        .iter()
+        .find(|p| p.name() == "8ポート増設カード")
+        .unwrap()
+        .id();
+    app.objects(vec![host], None);
+    let before = app.edit().snapshot();
+    app.place_part(card, Point::default(), Some(host));
+    let Some(Dialog::Confirm { message, .. }) = &app.dialog else {
+        panic!("移動した SW-B と SW-C の重なりを確定前に確認する必要があります");
+    };
+    assert!(
+        message.contains("SW-B") && message.contains("SW-C"),
+        "{message}"
+    );
+    assert_eq!(app.edit().snapshot(), before);
+    click_label(&mut app, &ctx, "キャンセル", |_| true);
+    assert_eq!(app.edit().snapshot(), before);
 }
 
 #[test]

@@ -505,10 +505,7 @@ impl Relation {
 }
 impl Link {
     pub fn display_style(&self, doc: &Document) -> Style {
-        let base = match self.diagram_preset(doc) {
-            Some(id) => doc.style(Some(id), &self.style),
-            None => self.diagram_overrides(doc),
-        };
+        let base = doc.style(self.diagram_preset(doc), &self.style);
         self.relation.wire_style(base, self.is_trunk())
     }
 }

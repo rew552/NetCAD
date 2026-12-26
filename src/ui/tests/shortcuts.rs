@@ -268,6 +268,42 @@ fn f2_appends_direct_text_replaces_and_control_enter_commits_one_operation() {
 }
 
 #[test]
+fn row_and_column_transfers_include_wires_beyond_the_last_cell() {
+    for (range, modifier, start, end) in [
+        (rect(1, 0, 3, 1), M::CTRL, pt(2, 10), pt(2, 16)),
+        (rect(0, 1, 1, 3), M::SHIFT, pt(10, 2), pt(16, 2)),
+    ] {
+        for cut in [false, true] {
+            let (mut app, ctx) = blank();
+            app.prefs.mode = Mode::Table;
+            app.cell(if range.y == 0 { pt(2, 0) } else { pt(0, 2) }, false);
+            app.set_text("VLAN".into());
+            let link = Link::new(Endpoint::Free { at: start }, Endpoint::Free { at: end });
+            assert!(app.exec(Command::AddLink { link }));
+            app.select_range(range);
+            press(&mut app, &ctx, Space, modifier);
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![if cut { Event::Cut } else { Event::Copy }],
+            );
+            let clip = app.clip.as_ref().unwrap();
+            assert_eq!(clip.data.content.links.len(), 1);
+            let text = clip.text.clone();
+            app.add_sheet();
+            app.cell(range.origin(), false);
+            let before = app.edit().snapshot();
+            draw_ui(&mut app, &ctx, vec![Event::Paste(text)]);
+            assert_eq!(app.sheet().links[0].route.points, [start, end]);
+            assert_eq!(app.sheet().cells.len(), 1);
+            assert_eq!(app.edit().doc().sheets[0].links.len(), usize::from(!cut));
+            app.history(false);
+            assert_eq!(app.edit().snapshot(), before);
+        }
+    }
+}
+
+#[test]
 fn whole_sheet_copy_and_cut_use_the_same_extent_for_cells_merges_and_wiring() {
     for cut in [false, true] {
         let (mut app, ctx) = blank();

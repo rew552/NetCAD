@@ -46,16 +46,15 @@ impl Route {
     }
 }
 
-/// Capture only the geometry needed to distinguish translated routes from
-/// unaffected routes. Changing a label never requires copying the paths.
-#[derive(Default)]
+/// A larger heading or port band can translate an enclosing device's children
+/// and their wires. Detect movement from the result of layout, not the command.
 pub(crate) struct Before {
     bounds: HashSet<Block>,
     pub(crate) insets: HashMap<Id, Point>,
-    paths: Option<HashMap<Id, Vec<Point>>>,
+    paths: HashMap<Id, Vec<Point>>,
 }
 impl Before {
-    pub(crate) fn new(sheet: &Sheet, shift_paths: bool) -> Self {
+    pub(crate) fn new(sheet: &Sheet) -> Self {
         Self {
             bounds: sheet.shapes.iter().flat_map(obstacles).collect(),
             insets: sheet
@@ -64,21 +63,17 @@ impl Before {
                 .filter(|s| s.container)
                 .map(|s| (s.id, s.content_area().origin().delta(s.bounds.origin())))
                 .collect(),
-            // Adding an obstacle or growing a port band can reroute an otherwise
-            // untouched wire. Its taps still need the original segment.
-            paths: (shift_paths || sheet.has_taps()).then(|| {
-                sheet
-                    .links
-                    .iter()
-                    .map(|l| (l.id, l.route.points.clone()))
-                    .chain(
-                        sheet
-                            .breakouts
-                            .iter()
-                            .flat_map(|b| b.ends().map(|l| (l.id, l.route.points.clone()))),
-                    )
-                    .collect()
-            }),
+            paths: sheet
+                .links
+                .iter()
+                .map(|l| (l.id, l.route.points.clone()))
+                .chain(
+                    sheet
+                        .breakouts
+                        .iter()
+                        .flat_map(|b| b.ends().map(|l| (l.id, l.route.points.clone()))),
+                )
+                .collect(),
         }
     }
 }
@@ -657,8 +652,9 @@ impl Sheet {
             if mode == PathMode::Straight {
                 return false;
             }
-            let moved = before.and_then(|p| p.paths.as_ref()).is_some_and(|paths| {
-                paths
+            let moved = before.is_some_and(|prior| {
+                prior
+                    .paths
                     .get(&id)
                     .is_none_or(|old| *old != r.points && !old.iter().rev().eq(&r.points))
             });
@@ -713,7 +709,7 @@ impl Sheet {
                 }
                 map.lines.retain(|(other, _)| *other != id);
                 map.record(id, &route);
-                if let Some(old) = before.and_then(|prior| prior.paths.as_ref()?.get(&id)) {
+                if let Some(old) = before.and_then(|prior| prior.paths.get(&id)) {
                     // A grid edit has already transformed the cached route and
                     // its taps. A rewire instead cleared the cached points.
                     let prior = std::mem::take(&mut self.links[i].route.points);

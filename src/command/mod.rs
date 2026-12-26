@@ -265,27 +265,7 @@ impl State {
                 | FormatObjects { .. }
         );
         let rewire = matches!(c, SetPath { .. } | UpdateLink { .. }) && doc.sheets[i].has_taps();
-        let previous = (layout || rewire).then(|| {
-            routing::Before::new(
-                &doc.sheets[i],
-                rewire
-                    || matches!(
-                        c,
-                        Move { .. }
-                            | PlacePart { .. }
-                            | PlacePartConnected { .. }
-                            | UpdateShape { .. }
-                            | Resize { .. }
-                            | SetParent { .. }
-                            | Arrange { .. }
-                            | Space { .. }
-                            | Paste { .. }
-                            | Copy { .. }
-                            | Cut { .. }
-                            | Repeat { .. }
-                    ),
-            )
-        });
+        let previous = (layout || rewire).then(|| routing::Before::new(&doc.sheets[i]));
         let mut auto_link = None;
         match c {
             AddPreset { preset } => {
@@ -318,7 +298,7 @@ impl State {
                     .ok_or_else(|| Error::invalid("定義が見つかりません"))?;
                 *old = preset;
                 for k in 0..doc.sheets.len() {
-                    let previous = routing::Before::new(&doc.sheets[k], false);
+                    let previous = routing::Before::new(&doc.sheets[k]);
                     doc.fit_sheet(k, &previous, None)?;
                 }
             }

@@ -503,15 +503,7 @@ impl App {
     pub fn header(&mut self, axis: Axis, start: i32, end: i32) {
         let a = start.min(end);
         let n = start.abs_diff(end) as i32 + 1;
-        let used = self.sheet().used_cells().unwrap_or_default();
-        let diagrams = self
-            .sheet()
-            .shapes
-            .iter()
-            .map(|s| s.bounds)
-            .reduce(Rect::union)
-            .unwrap_or_default();
-        let last = used.union(diagrams).end();
+        let last = self.sheet().used_area().unwrap_or_default().end();
         let range = if axis == Axis::Row {
             rect(0, a, last.x.max(1), n)
         } else {

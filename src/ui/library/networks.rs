@@ -17,21 +17,25 @@ impl<'a> Network<'a> {
         self.preset.is_some() && self.values == WireSettings::default()
     }
 
+    fn definition_style(&self) -> Style {
+        Style {
+            stroke: self.style().stroke,
+            width: self.values.style.width.or_else(|| self.preset?.style.width),
+            dashed: self
+                .values
+                .style
+                .dashed
+                .or_else(|| self.preset?.style.dashed),
+            ..Style::default()
+        }
+    }
+
     pub fn usage(self) -> Usage {
         let mut draft = Preset {
             id: Id::new_v4(),
             category: Category::Network,
             name: self.get("network").to_owned(),
-            style: Style {
-                stroke: self.style().stroke,
-                width: self.values.style.width.or_else(|| self.preset?.style.width),
-                dashed: self
-                    .values
-                    .style
-                    .dashed
-                    .or_else(|| self.preset?.style.dashed),
-                ..Style::default()
-            },
+            style: self.definition_style(),
             ..Default::default()
         };
         for k in ["vlan", "subnet"] {
@@ -154,32 +158,46 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
         if wire {
             values.style.width = style.width;
         }
-        let item = Network {
+        let mut item = Network {
             preset,
             values,
             objects: Vec::new(),
         };
-        if KEYS.iter().any(|k| !item.get(k).is_empty()) {
-            let width = item.values.style.width;
-            let dashed = item.values.style.dashed;
-            let index = *seen.entry(item.key()).or_insert_with(|| {
-                choices.push(item);
-                choices.len() - 1
-            });
-            let choice = &mut choices[index];
-            if !choice.saved() {
-                // Keep one option per network. Reuse only formatting common
-                // to the group, avoiding an arbitrary first wire's overrides.
-                let common = &mut choice.values.style;
-                if common.width != width {
-                    common.width = None;
-                }
-                if common.dashed != dashed {
-                    common.dashed = None;
-                }
-                choice.objects.push(object);
-            }
+        if KEYS.iter().all(|k| item.get(k).is_empty()) {
+            continue;
         }
+        let key = item.key();
+        let Some(&index) = seen.get(&key) else {
+            seen.insert(key, choices.len());
+            item.objects.push(object);
+            choices.push(item);
+            continue;
+        };
+        let choice = &mut choices[index];
+        if choice.saved() {
+            continue;
+        }
+        // The same VLAN can be derived from several definitions. A shared
+        // choice must not inherit the first wire's definition in that case.
+        if choice.id() != item.id() {
+            choice.values.style = choice.definition_style();
+            item.values.style = item.definition_style();
+            choice.preset = None;
+            choice.values.fields = KEYS
+                .into_iter()
+                .zip(key.0)
+                .filter(|(_, v)| !v.is_empty())
+                .map(|(k, v)| (k.into(), v))
+                .collect();
+        }
+        let common = &mut choice.values.style;
+        if common.width != item.values.style.width {
+            common.width = None;
+        }
+        if common.dashed != item.values.style.dashed {
+            common.dashed = None;
+        }
+        choice.objects.push(object);
     }
     choices
 }
