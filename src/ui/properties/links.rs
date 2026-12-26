@@ -406,7 +406,7 @@ impl App {
                         self.sheet(),
                         &mut edit.preset,
                         &mut edit.attrs,
-                        &mut edit.style.stroke,
+                        &mut edit.style,
                         false,
                     );
                     let selected = edit.preset.and_then(|id| doc.preset(id).ok());

@@ -1339,22 +1339,11 @@ impl App {
         };
         let gap = if compact { 6. } else { 10. };
         let a = r.left_top() + vec2(6., 14.);
-        let style = if !manage
+        let lan = !manage
             && self.tool == Tool::Draw(Kind::Segment)
-            && preset.is_none_or(|p| p.category == Category::Network)
-        {
-            Style::lan_line(preset)
-        } else {
-            preset.map_or_else(
-                || Relation::Network.line_style(Style::default()),
-                Preset::preview_style,
-            )
-        };
-        let color = rgb(settings
-            .color
-            .as_deref()
-            .or(style.stroke.as_deref())
-            .unwrap_or(render::EDGE));
+            && preset.is_none_or(|p| p.category == Category::Network);
+        let style = settings.preview(preset, lan);
+        let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
         line(
             &p,
             a,

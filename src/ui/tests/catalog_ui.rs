@@ -5061,3 +5061,55 @@ fn switching_a_cable_to_an_empty_network_keeps_the_layer_switch_even_on_the_gene
     label_position(&mut app, &ctx, "速度", right);
     assert_eq!(app.sheet().links[0].relation, Relation::Physical);
 }
+
+#[test]
+fn a_reused_network_shows_and_draws_the_same_stroke_without_copying_arrowheads() {
+    let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut wire = Link::new(a, b);
+    wire.relation = Relation::Network;
+    wire.attrs = [
+        ("network".into(), "保守".into()),
+        ("vlan".into(), "320".into()),
+    ]
+    .into();
+    wire.style = Style {
+        width: Some(3),
+        dashed: Some(false),
+        stroke: Some("#087B75".into()),
+        end_marker: Some(LineMarker {
+            kind: MarkerKind::Arrow,
+            size: MarkerSize::Large,
+        }),
+        ..Style::default()
+    };
+    assert!(app.exec(Command::AddLink { link: wire.clone() }));
+    let want = wire.display_style(app.edit().doc()).without_markers();
+    let choices = library::networks::choices(app.edit().doc(), app.sheet());
+    assert_eq!(choices.len(), 1);
+    assert_eq!(choices[0].style(), want);
+    assert_eq!(choices[0].clone().usage().draft.preview_style(), want);
+    click_label(&mut app, &ctx, "VLAN 320", left_diagram);
+    let preview = app.proposed_link(c.clone(), d.clone(), PathMode::Orthogonal, false);
+    assert_eq!(preview.display_style(app.edit().doc()), want);
+    app.cancel();
+    click_label(&mut app, &ctx, "線を引く", left_diagram);
+    open_wire_picker(&mut app, &ctx, "VLAN ID", false);
+    click_label(&mut app, &ctx, "VLAN 320  保守", |p| p.x < 550.);
+    app.connect(c, d, PathMode::Orthogonal);
+    let mut second = app.sheet().links[1].clone();
+    assert_eq!(second.display_style(app.edit().doc()), want);
+    assert_eq!(
+        app.edit().doc().legend_candidates(app.sheet(), &[]).len(),
+        1
+    );
+    // Distinct local formatting must not turn a single VLAN into several choices.
+    second.style.dashed = Some(true);
+    second.style.width = Some(1);
+    assert!(app.exec(Command::UpdateLink { link: second }));
+    let choices = library::networks::choices(app.edit().doc(), app.sheet());
+    assert_eq!(choices.len(), 1);
+    assert_eq!(choices[0].style().dashed, Some(true));
+    assert_eq!(choices[0].style().width, Some(2));
+    assert_eq!(app.sheet().link(wire.id).unwrap().style, wire.style);
+}

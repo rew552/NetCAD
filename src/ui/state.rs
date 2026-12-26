@@ -168,12 +168,32 @@ pub(super) enum ObjectFilter {
     Links,
 }
 
-/// Only the fields shared by consecutive wires. Endpoint IPs, ports and
-/// notes stay on individual objects, and color is never a network attribute.
-#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// Only network fields and line stroke, width and dash pattern can
+/// carry across consecutive wires. Endpoints and markers stay local.
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub(super) struct WireSettings {
     pub fields: Attributes,
-    pub color: Option<String>,
+    pub style: Style,
+}
+
+impl WireSettings {
+    pub fn preview(&self, preset: Option<&Preset>, lan: bool) -> Style {
+        if lan {
+            // A shared LAN has its own minimum width, independent of its drops.
+            let mut base = Style::lan_line(preset);
+            if self.style.stroke.is_some() {
+                base.stroke.clone_from(&self.style.stroke);
+            }
+            base
+        } else {
+            preset
+                .map_or_else(
+                    || Relation::Network.line_style(Style::default()),
+                    Preset::preview_style,
+                )
+                .with(&self.style)
+        }
+    }
 }
 
 #[derive(Default)]

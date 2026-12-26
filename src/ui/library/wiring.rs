@@ -107,26 +107,16 @@ impl App {
             sheet,
             &mut self.lib.style,
             &mut self.lib.wire.fields,
-            &mut self.lib.wire.color,
+            &mut self.lib.wire.style,
             true,
         );
         ui.horizontal(|ui| {
             field_label(ui, "線の色");
-            let style = if self.tool == LAN {
-                Style::lan_line(self.wire_definition())
-            } else {
-                self.wire_definition().map_or_else(
-                    || Relation::Network.line_style(Style::default()),
-                    Preset::preview_style,
-                )
-            };
-            let base = self
+            let style = self
                 .lib
                 .wire
-                .color
-                .as_deref()
-                .or(style.stroke.as_deref())
-                .unwrap_or(render::EDGE);
+                .preview(self.wire_definition(), self.tool == LAN);
+            let base = style.stroke.as_deref().unwrap_or(render::EDGE);
             let (r, res) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 26.), eg::Sense::click());
             let p = ui.painter();
@@ -136,7 +126,7 @@ impl App {
                 (1., if res.hovered() { ACCENT } else { LINE }),
                 StrokeKind::Inside,
             );
-            let automatic = self.lib.wire.color.is_none();
+            let automatic = self.lib.wire.style.stroke.is_none();
             let end = r.right_center() - vec2(if automatic { 60. } else { 28. }, 0.);
             line(
                 p,
@@ -166,11 +156,11 @@ impl App {
                     .on_hover_text("用途や接続先の色を使います")
                     .clicked()
                 {
-                    self.lib.wire.color = None;
+                    self.lib.wire.style.stroke = None;
                     ui.close();
                 }
                 if let Some(c) = menus::colors(ui, &base, false) {
-                    self.lib.wire.color = Some(c);
+                    self.lib.wire.style.stroke = Some(c);
                     ui.close();
                 }
             });

@@ -24,6 +24,12 @@ impl<'a> Network<'a> {
             name: self.get("network").to_owned(),
             style: Style {
                 stroke: self.style().stroke,
+                width: self.values.style.width.or_else(|| self.preset?.style.width),
+                dashed: self
+                    .values
+                    .style
+                    .dashed
+                    .or_else(|| self.preset?.style.dashed),
                 ..Style::default()
             },
             ..Default::default()
@@ -50,14 +56,7 @@ impl<'a> Network<'a> {
             .trim()
     }
     pub fn style(&self) -> Style {
-        let mut style = self.preset.map_or_else(
-            || Relation::Network.line_style(Style::default()),
-            Preset::preview_style,
-        );
-        if let Some(color) = &self.values.color {
-            style.stroke = Some(color.clone());
-        }
-        style
+        self.values.preview(self.preset, false)
     }
     fn key(&self) -> ([String; 3], String) {
         (
@@ -125,6 +124,7 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
                 l.diagram_preset(doc),
                 shared.branch_network(doc, l),
                 &l.style,
+                true,
             )
         })
         .chain(
@@ -132,9 +132,9 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
                 .shapes
                 .iter()
                 .filter(|s| s.kind == Kind::Segment)
-                .map(|s| (s.id, s.preset, &s.attrs, &s.style)),
+                .map(|s| (s.id, s.preset, &s.attrs, &s.style, false)),
         );
-    for (object, id, attrs, style) in objects {
+    for (object, id, attrs, style, wire) in objects {
         let preset = id
             .and_then(|id| doc.preset(id).ok())
             .filter(|p| p.category == Category::Network);
@@ -149,19 +149,35 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
                 values.fields.insert(k.to_owned(), v.clone());
             }
         }
-        values.color = style.stroke.clone().filter(|c| c != "none");
+        values.style.stroke = style.stroke.clone().filter(|c| c != "none");
+        if wire {
+            values.style.width = style.width;
+            values.style.dashed = style.dashed;
+        }
         let item = Network {
             preset,
             values,
             objects: Vec::new(),
         };
         if KEYS.iter().any(|k| !item.get(k).is_empty()) {
+            let width = item.values.style.width;
+            let dashed = item.values.style.dashed;
             let index = *seen.entry(item.key()).or_insert_with(|| {
                 choices.push(item);
                 choices.len() - 1
             });
-            if !choices[index].saved() {
-                choices[index].objects.push(object);
+            let choice = &mut choices[index];
+            if !choice.saved() {
+                // Keep one option per network. Reuse only formatting common
+                // to the group, avoiding an arbitrary first wire's overrides.
+                let common = &mut choice.values.style;
+                if common.width != width {
+                    common.width = None;
+                }
+                if common.dashed != dashed {
+                    common.dashed = None;
+                }
+                choice.objects.push(object);
             }
         }
     }
@@ -330,7 +346,7 @@ pub(in crate::ui) fn fields(
     sheet: &Sheet,
     id: &mut Option<Id>,
     attrs: &mut Attributes,
-    color: &mut Option<String>,
+    style: &mut Style,
     live: bool,
 ) {
     let original = (*id).and_then(|id| doc.preset(id).ok());
@@ -353,7 +369,7 @@ pub(in crate::ui) fn fields(
                             preset,
                             values: WireSettings {
                                 fields: attrs.clone(),
-                                color: color.clone(),
+                                style: style.clone(),
                             },
                         };
                         selected = pick(ui, doc, sheet, key, &current);
@@ -393,8 +409,8 @@ pub(in crate::ui) fn fields(
                         values.fields.insert(k.into(), v.into());
                     }
                 }
-                if values.color.is_none() && live {
-                    values.color.clone_from(color);
+                if values.style.stroke.is_none() && live {
+                    values.style.stroke.clone_from(&style.stroke);
                 }
             }
             if let Some(previous) = original.filter(|p| p.category != Category::Network) {
@@ -405,7 +421,13 @@ pub(in crate::ui) fn fields(
             attrs.retain(|k, _| !KEYS.contains(&k.as_str()));
             attrs.extend(values.fields);
             *id = next;
-            *color = values.color;
+            if live {
+                *style = values.style;
+            } else {
+                // Changing an existing network leaves the object's own line
+                // width, pattern and end decorations intact.
+                style.stroke = values.style.stroke;
+            }
         } else if key == "vlan" {
             override_value(attrs, preset, "vlan", String::new());
             override_value(attrs, preset, "subnet", String::new());

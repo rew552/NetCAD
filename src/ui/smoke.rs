@@ -1134,7 +1134,7 @@ impl eframe::App for Capture {
                         .wire
                         .fields
                         .insert("network".into(), "ストレージ系".into());
-                    self.app.lib.wire.color = Some("#9333EA".into());
+                    self.app.lib.wire.style.stroke = Some("#9333EA".into());
                     self.app
                         .lib
                         .wire
@@ -1209,7 +1209,7 @@ impl eframe::App for Capture {
                         ("vlan".into(), "310".into()),
                     ]
                     .into();
-                    self.app.lib.wire.color = Some("#7741BD".into());
+                    self.app.lib.wire.style.stroke = Some("#7741BD".into());
                 }
                 105 => {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));

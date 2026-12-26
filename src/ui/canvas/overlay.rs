@@ -612,14 +612,8 @@ impl App {
             let preset = self
                 .wire_definition()
                 .filter(|p| p.category == Category::Network);
-            let style = Style::lan_line(preset);
-            let color = rgb(self
-                .lib
-                .wire
-                .color
-                .as_deref()
-                .or(style.stroke.as_deref())
-                .unwrap_or(render::EDGE));
+            let style = self.lib.wire.preview(preset, true);
+            let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
             let width = f32::from(style.width.unwrap_or(4)) * m.zoom;
             line(
                 p,
