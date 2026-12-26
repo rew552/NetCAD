@@ -5593,8 +5593,12 @@ fn shift_select_and_drag_a_logical_trunk_previews_both_wires_without_moving_eith
     let center = app.sheet().shape(mark).unwrap().bounds.center();
     draw_ui(&mut app, &ctx, vec![]);
     let m = app.view.map.unwrap();
-    let from = m.point(center);
-    let to = m.point(center.shifted(pt(2, 0)));
+    click(&mut app, &ctx, m.point(center));
+    assert_eq!(app.single(), Some(mark));
+    // The pointer can fall just outside a one-pixel dashed outline.
+    let edge = m.point(pt(app.sheet().shape(mark).unwrap().bounds.x, center.y));
+    let from = edge - eg::vec2(3., 0.);
+    let to = from + eg::vec2(m.step() * 2., 0.);
     let before = app.edit().snapshot();
     wire_button(&mut app, &ctx, from, true);
     draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(to)]);

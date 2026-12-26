@@ -332,10 +332,11 @@ impl App {
                     if self.single() == Some(id)
                         && let Ok(s) = self.sheet().shape(id)
                         && s.kind.is_bundle()
-                        && let Some(frame) =
-                            scene.items.iter().find(|i| i.id == id).and_then(|i| {
-                                i.bundle_frames().find(|f| m.rect(*f).contains(start))
-                            })
+                        && let Some(frame) = scene
+                            .items
+                            .iter()
+                            .find(|i| i.id == id)
+                            .and_then(|i| m.bundle_frame_at(i, start))
                     {
                         let origin = m.snap(m.rect(frame).min);
                         return Gesture::Move(at.delta(origin.delta(s.bounds.origin())));

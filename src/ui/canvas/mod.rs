@@ -313,6 +313,13 @@ impl Map {
         }
         None
     }
+    // Dashed frames are thin. Keep both sides of the stroke draggable, without
+    // reaching across the next grid line at small zoom levels.
+    fn bundle_frame_at(self, item: &render::Item, pos: Pos2) -> Option<Frame> {
+        let margin = 4_f32.min(self.step() * 0.25);
+        item.bundle_frames()
+            .find(|f| self.rect(*f).expand(margin).contains(pos))
+    }
     pub fn hit(self, sheet: &Sheet, scene: &Scene, ids: &[Id], pos: Pos2) -> Hit {
         if let [id] = ids
             && let Some(hit) = self.handle(sheet, scene, *id, pos)
@@ -358,7 +365,7 @@ impl Map {
                     Kind::Trunk => {
                         // A common span is transparent. Keep its individual
                         // VLANs selectable even while the outline is selected.
-                        if item.bundle_frames().any(|f| self.rect(f).contains(pos)) {
+                        if self.bundle_frame_at(item, pos).is_some() {
                             if let Some(lane) = scene.items.iter().find(|i| {
                                 s.members.contains(&i.id)
                                     && i.parts.iter().any(|p| {
@@ -380,7 +387,7 @@ impl Map {
                         }
                     }
                     Kind::Lag | Kind::Team => {
-                        if item.bundle_frames().any(|f| self.rect(f).contains(pos)) {
+                        if self.bundle_frame_at(item, pos).is_some() {
                             return Hit::Object(s.id);
                         }
                         continue;
