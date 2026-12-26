@@ -3632,7 +3632,7 @@ fn a_card_near_the_edge_only_scrolls_enough_to_show_the_new_ports() {
     let right = |p: Pos2| p.x > 1100.;
     click_label(&mut app, &ctx, "部品を追加", right);
     let before = app.view.map.unwrap();
-    click_label(&mut app, &ctx, "NIC", right);
+    click_label(&mut app, &ctx, "NIC", |p| p.x > 800.);
     draw_ui(&mut app, &ctx, vec![]);
     let after = app.view.map.unwrap();
     let bounds = app.sheet().shape(app.single().unwrap()).unwrap().bounds;
@@ -3643,12 +3643,9 @@ fn a_card_near_the_edge_only_scrolls_enough_to_show_the_new_ports() {
 }
 
 #[test]
-fn add_menu_keeps_device_search_separate_from_normal_expansion() {
+fn internal_parts_are_one_click_away_and_tabs_do_not_offer_standalone_equipment() {
     let (mut app, ctx, _) = wire_fixture();
-    let right = |p: Pos2| p.x > 1050.;
-    let switch = app.sheet().shapes[0].id;
-    app.objects(vec![switch], None);
-    let add_at = label_position(&mut app, &ctx, "部品を追加", right);
+    let menu = |p: Pos2| p.x > 850. && p.y > 100.;
     for (name, local) in [("switch", "8ポート増設カード"), ("server", "NIC")] {
         let part = app
             .catalog
@@ -3660,88 +3657,104 @@ fn add_menu_keeps_device_search_separate_from_normal_expansion() {
         app.place_part(part, pt(23, 2), None);
         let parent = app.single().unwrap();
         let original = app.edit().snapshot();
-        assert_eq!(label_position(&mut app, &ctx, "部品を追加", right), add_at);
-        click_label(&mut app, &ctx, "部品を追加", right);
-        label_position(&mut app, &ctx, local, right);
-        let menu = labels_in(&mut app, &ctx, right);
-        assert!(!menu.iter().any(|s| matches!(
-            s.as_str(),
-            "図面の部品を取り付ける" | "24ポートスイッチ" | "部品集から選ぶ…"
-        )));
-        click_label(&mut app, &ctx, "ほかの部品を探す…", right);
-        let labels = |app: &mut App| labels_in(app, &ctx, |p| p.x > 300. && p.x < 1050.);
+        click_label(&mut app, &ctx, "部品を追加", menu);
+        for label in [
+            "おすすめ",
+            "物理部品",
+            "論理 IF",
+            "仮想化",
+            "ストレージ",
+            local,
+        ] {
+            label_position(&mut app, &ctx, label, menu);
+        }
+        click_label(&mut app, &ctx, "論理 IF", menu);
+        label_position(&mut app, &ctx, "VLAN インターフェース", menu);
+        click_label(&mut app, &ctx, "物理部品", menu);
+        let list = labels_in(&mut app, &ctx, menu);
         assert!(
-            !labels(&mut app)
-                .iter()
-                .any(|s| s.contains("24ポートスイッチ"))
+            !list.iter().any(|s| matches!(
+                s.as_str(),
+                "VLAN インターフェース" | "24ポートスイッチ" | "無線 LAN と PoE" | "利用者"
+            )),
+            "{list:?}"
         );
-        draw_ui(
-            &mut app,
-            &ctx,
-            vec![eg::Event::Text("24ポートスイッチ".into())],
-        );
-        let list = labels(&mut app);
-        assert!(list.iter().any(|s| s.contains("ネットワーク")));
-        let row =
-            |app: &mut App| label_position(app, &ctx, "24ポートスイッチ", |p| p.x > 300.);
-        let pos = row(&mut app);
-        click(&mut app, &ctx, pos);
-        assert_eq!(pos, row(&mut app));
-        click_label(&mut app, &ctx, "追加", |p| p.x < 1050.);
-        assert!(app.sheet().children(parent).any(|ch| ch.ports.len() == 24));
-        app.history(false);
-        assert_eq!(&*original, app.edit().doc());
-        app.objects(vec![parent], None);
-        click_label(&mut app, &ctx, "部品を追加", right);
-        click_label(&mut app, &ctx, local, right);
-        assert_eq!(app.sheet().children(parent).count(), 1);
+        click_label(&mut app, &ctx, local, menu);
         let child = app.sheet().children(parent).next().unwrap();
         assert_eq!(child.ports.len(), if name == "server" { 2 } else { 8 });
         assert!(app.sheet().alignment_targets(&[parent, child.id]).is_err());
+        app.history(false);
+        assert_eq!(&*original, app.edit().doc());
+        app.objects(vec![parent], None);
+        click_label(&mut app, &ctx, "部品を追加", menu);
+        click_label(&mut app, &ctx, local, menu);
+        assert_eq!(app.sheet().children(parent).count(), 1);
         app.history(false);
     }
 }
 
 #[test]
-fn adding_to_a_plain_device_allows_explicit_browsing_and_clears_hidden_selections() {
-    let (mut app, ctx, _) = wire_fixture();
-    app.place(Tool::Draw(Kind::Device), pt(22, 2), None);
-    let original = app.edit().snapshot();
-    let modal = |p: Pos2| p.x > 350. && p.x < 1050.;
-    click_label(&mut app, &ctx, "部品を追加", |p| p.x > 1100.);
-    let search = label_position(&mut app, &ctx, "名前・分類・略称で検索", modal);
-    click_label(&mut app, &ctx, "すべての部品を表示", modal);
-    click_label(&mut app, &ctx, "24ポートスイッチ", modal);
-    assert!(matches!(
-        app.dialog,
-        Some(Dialog::Library(LibraryAction::Insert {
-            chosen: Some(_),
-            ..
-        }))
-    ));
-    assert_eq!(
-        label_position(&mut app, &ctx, "名前・分類・略称で検索", modal),
-        search
-    );
-    click(&mut app, &ctx, search);
-    draw_ui(&mut app, &ctx, vec![eg::Event::Text("nic".into())]);
-    let labels = labels_in(&mut app, &ctx, modal);
-    let query = labels.iter().position(|s| s == "nic").unwrap();
-    assert_eq!(labels[query + 1], "NIC", "{labels:?}");
-    assert!(matches!(
-        app.dialog,
-        Some(Dialog::Library(LibraryAction::Insert { chosen: None, .. }))
-    ));
-    draw_ui(&mut app, &ctx, vec![eg::Event::Text("no-matches".into())]);
-    label_position(&mut app, &ctx, "一致する部品がありません", modal);
-    click_label(&mut app, &ctx, "追加", modal);
-    assert!(app.dialog.is_some());
-    click_label(&mut app, &ctx, "キャンセル", modal);
-    assert_eq!(app.edit().snapshot(), original);
+fn internal_part_search_spans_tabs_and_never_imports_a_diagram_or_icon() {
+    for q in ["24ポートスイッチ", "冗長ネットワーク", "利用者", "NIC"] {
+        let (mut app, ctx, _) = wire_fixture();
+        app.place(Tool::Draw(Kind::Device), pt(22, 2), None);
+        let parent = app.single().unwrap();
+        let menu = |p: Pos2| p.x > 850. && p.y > 100.;
+        click_label(&mut app, &ctx, "部品を追加", menu);
+        click_label(&mut app, &ctx, "ストレージ", menu);
+        click_label(&mut app, &ctx, "部品名・製品名で検索", menu);
+        draw_ui(&mut app, &ctx, vec![eg::Event::Text(q.into())]);
+        if q == "NIC" {
+            click_label(&mut app, &ctx, "NIC", menu);
+            assert_eq!(app.sheet().children(parent).next().unwrap().ports.len(), 2);
+        } else {
+            label_position(&mut app, &ctx, "一致する部品がありません", menu);
+            assert_eq!(app.sheet().children(parent).count(), 0);
+        }
+    }
 }
 
 #[test]
-fn rack_still_offers_servers_and_an_existing_switch_can_be_attached_from_details() {
+fn device_fields_follow_the_component_after_renaming_and_changing_the_icon() {
+    for (name, group, expected, absent) in [
+        ("switch", "機器情報", "管理 IP", "LUN ID"),
+        ("lun", "LUN 情報", "LUN ID", "管理 IP"),
+        ("nfs", "共有情報", "パス", "LUN ID"),
+        ("logical_nic", "インターフェース情報", "IP", "型番"),
+    ] {
+        let (mut app, ctx, _) = wire_fixture();
+        let id = app
+            .catalog
+            .generic()
+            .iter()
+            .find(|p| p.aliases[0] == name)
+            .unwrap()
+            .id();
+        app.place_part(id, pt(23, 2), None);
+        let mut shape = app.sheet().shape(app.single().unwrap()).unwrap().clone();
+        shape.icon = "switch".into();
+        shape.name = "A".into();
+        assert!(app.exec(Command::UpdateShape { shape }));
+        let right = |p: Pos2| p.x > 1100. && p.y > 96.;
+        if !labels_in(&mut app, &ctx, right)
+            .iter()
+            .any(|l| l == expected)
+        {
+            click_label(&mut app, &ctx, group, right);
+        }
+        let list = labels_in(&mut app, &ctx, right);
+        assert!(list.iter().any(|s| s == expected), "{name} {list:?}");
+        assert!(
+            !list
+                .iter()
+                .any(|s| s == absent || matches!(s.as_str(), "公開ポリシー" | "LUN" | "方式")),
+            "{name} {list:?}"
+        );
+    }
+}
+
+#[test]
+fn rack_still_offers_servers_and_an_existing_switch_can_be_attached() {
     let (mut app, ctx, [a, ..]) = wire_fixture();
     let rack = app
         .catalog
@@ -3754,13 +3767,15 @@ fn rack_still_offers_servers_and_an_existing_switch_can_be_attached_from_details
     let id = app.single().unwrap();
     let right = |p: Pos2| p.x > 1050.;
     click_label(&mut app, &ctx, "部品を追加", right);
-    click_label(&mut app, &ctx, "サーバー", right);
+    click_label(&mut app, &ctx, "サーバー", |p| p.x > 800.);
     assert_eq!(app.sheet().children(id).next().unwrap().name, "SV-01");
     app.objects(vec![id], None);
     let before = app.edit().snapshot();
-    click_label(&mut app, &ctx, "機器の詳細", right);
-    click_label(&mut app, &ctx, "図面の部品を取り付ける", right);
-    click_label(&mut app, &ctx, "SW-01    ·    B2", right);
+    click_label(&mut app, &ctx, "部品を追加", right);
+    click_label(&mut app, &ctx, "配置済みの機器を移す", |p| {
+        p.x > 800.
+    });
+    click_label(&mut app, &ctx, "SW-01    ·    B2", |p| p.x > 300.);
     assert_eq!(
         app.sheet().shape(a.owner().unwrap()).unwrap().parent,
         Some(id)

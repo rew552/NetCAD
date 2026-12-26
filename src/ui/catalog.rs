@@ -146,12 +146,6 @@ pub(super) enum LibraryAction {
         query: String,
     },
     Remove(Id),
-    Insert {
-        parent: Id,
-        chosen: Option<Id>,
-        query: String,
-        show_all: bool,
-    },
 }
 impl LibraryAction {
     pub fn title(&self) -> (&'static str, &'static str) {
@@ -161,7 +155,6 @@ impl LibraryAction {
             Self::Import(_) => ("部品を取り込む", "取り込む"),
             Self::Export { .. } => ("マイ部品を管理", "選択した部品をファイルに保存…"),
             Self::Remove(_) => ("マイ部品から削除", "削除"),
-            Self::Insert { .. } => ("部品を探す", "追加"),
         }
     }
 }
@@ -196,14 +189,7 @@ fn part_search(ui: &mut Ui, query: &mut String) -> eg::Response {
     )
 }
 
-fn choices(
-    ui: &mut Ui,
-    catalog: &Catalog,
-    query: &str,
-    selected: &mut Vec<Id>,
-    one: bool,
-    custom_only: bool,
-) {
+fn choices(ui: &mut Ui, catalog: &Catalog, query: &str, selected: &mut Vec<Id>, custom_only: bool) {
     eg::ScrollArea::vertical()
         .id_salt(("parts-choices", query))
         .max_height(165.)
@@ -213,58 +199,35 @@ fn choices(
                 .search(&catalog.all, query)
                 .into_iter()
                 .map(|(p, _)| p)
-                .filter(|p| !custom_only || catalog.custom(p.id()))
+                .filter(|p| {
+                    if custom_only {
+                        catalog.custom(p.id())
+                    } else {
+                        p.attachment_root().is_some()
+                    }
+                })
                 .collect();
             if visible.is_empty() {
                 ui.label(subtle("一致する部品がありません"));
             }
-            if one && !query.trim().is_empty() {
-                // A NIC is a better result for "NIC" than a whole server
-                // whose aliases mention its NICs. Keep catalog order on ties.
-                let term = query.trim().to_lowercase();
-                visible.sort_by_cached_key(|part| {
-                    let name = part.name().to_lowercase();
-                    (
-                        name != term,
-                        !name.contains(&term),
-                        part.drawing.shapes.len() > 1,
-                    )
-                });
-            } else if !one && !selected.is_empty() {
-                visible.sort_by_key(|p| !selected.contains(&p.id()));
-            }
+            visible.sort_by_key(|p| !selected.contains(&p.id()));
             for p in visible {
-                let source = catalog.source(p);
-                let label = format!("{}    ·    {}    ·    {}", p.name(), p.category, source);
-                let active = selected.contains(&p.id());
-                let response = ui
-                    .push_id(p.id(), |ui| {
-                        if one {
-                            let detail = if source.contains(&p.category) {
-                                source
-                            } else {
-                                format!("{}  ·  {source}", p.category)
-                            };
-                            ui.add_sized(
-                                [ui.available_width() - 6., 28.],
-                                eg::Button::selectable(active, p.name())
-                                    .truncate()
-                                    .right_text(subtle(&detail)),
-                            )
-                            .on_hover_text(&label)
-                        } else {
-                            ui.checkbox(&mut active.clone(), label)
-                        }
-                    })
-                    .inner;
-                if response.clicked() {
-                    if one {
-                        selected.clear();
-                    }
-                    if active && !one {
-                        selected.retain(|&id| id != p.id());
-                    } else {
+                let label = format!(
+                    "{}    ·    {}    ·    {}",
+                    p.name(),
+                    p.category,
+                    catalog.source(p)
+                );
+                let mut active = selected.contains(&p.id());
+                if ui
+                    .push_id(p.id(), |ui| ui.checkbox(&mut active, label))
+                    .inner
+                    .changed()
+                {
+                    if active {
                         selected.push(p.id());
+                    } else {
+                        selected.retain(|&id| id != p.id());
                     }
                 }
             }
@@ -513,7 +476,7 @@ impl App {
                     part.additions.len()
                 )));
                 part_search(ui, query);
-                choices(ui, &self.catalog, query, &mut part.additions, false, false);
+                choices(ui, &self.catalog, query, &mut part.additions, false);
                 ui.add_space(7.);
                 ui.label(subtle(
                     "選択した構成を保存します。元の図面と配置済みの部品は変わりません。",
@@ -529,7 +492,7 @@ impl App {
                     "渡したい部品を選択してください。追加候補も一緒に保存します。",
                 ));
                 part_search(ui, query);
-                choices(ui, &self.catalog, query, ids, false, true);
+                choices(ui, &self.catalog, query, ids, true);
                 ui.separator();
                 match self.catalog.all.subset(ids) {
                     Ok(lib) => {
@@ -547,37 +510,6 @@ impl App {
                     ui.label(format!("「{}」を削除します。追加候補からも外れます。配置済みの図面は変わりません。",p.name()));
                 }
                 self.catalog.custom(*id)
-            }
-            LibraryAction::Insert {
-                parent,
-                chosen,
-                query,
-                show_all,
-            } => {
-                if let Ok(owner) = self.sheet().shape(*parent) {
-                    ui.label(emphasis(&format!("追加先　{}", owner.name)));
-                }
-                let search = part_search(ui, query);
-                if first {
-                    search.request_focus();
-                }
-                if search.changed() {
-                    *chosen = None;
-                    *show_all = false;
-                }
-                if query.trim().is_empty() && !*show_all {
-                    if ui.link("すべての部品を表示").clicked() {
-                        *show_all = true;
-                    }
-                    return false;
-                }
-                let mut selected: Vec<_> = chosen.iter().copied().collect();
-                choices(ui, &self.catalog, query, &mut selected, true, false);
-                *chosen = selected.first().copied();
-                if let Some(p) = chosen.and_then(|id| self.catalog.all.get(id)) {
-                    preview(ui, p, 170.);
-                }
-                chosen.is_some()
             }
         }
     }
@@ -659,12 +591,6 @@ impl App {
                     );
                     lease.save_library(&lib, storage::revision(lease.path())?.as_deref())?;
                     self.notify(format!("{} 件の部品を書き出しました", lib.parts.len()));
-                }
-                return Ok(());
-            }
-            LibraryAction::Insert { parent, chosen, .. } => {
-                if let Some(id) = chosen {
-                    self.place_part(*id, Point::default(), Some(*parent));
                 }
                 return Ok(());
             }

@@ -153,6 +153,8 @@ impl Shape {
                     }
                     if key == "vlan" {
                         label.push_str("VLAN ");
+                    } else if key == "lun" && s.bytes().all(|c| c.is_ascii_digit()) {
+                        label.push_str("LUN ID ");
                     }
                     label.push_str(s);
                 }

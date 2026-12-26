@@ -209,6 +209,10 @@ impl Document {
                     s.line_direction.is_none() || matches!(s.kind, Kind::Line | Kind::Arrow),
                     "線と矢印以外に線の向きは指定できません"
                 );
+                ensure!(
+                    s.component.is_none() || s.kind == Kind::Device && s.logical_role.is_none(),
+                    "内部部品の種類は通常の機器にだけ指定できます"
+                );
                 if let Some(role) = s.logical_role {
                     ensure!(
                         s.kind == Kind::Device

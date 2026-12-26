@@ -193,6 +193,21 @@ impl Part {
         &self.drawing.name
     }
 
+    /// An addition must have one owner. A whole template, a loose symbol
+    /// or a top-level set of objects is placed from the palette instead.
+    pub fn attachment_root(&self) -> Option<&Shape> {
+        if self.is_template()
+            || !self.drawing.cells.is_empty()
+            || !self.drawing.merges.is_empty()
+            || !self.drawing.breakouts.is_empty()
+        {
+            return None;
+        }
+        let mut roots = self.drawing.shapes.iter().filter(|s| s.parent.is_none());
+        let root = roots.next()?;
+        (root.kind == Kind::Device && roots.next().is_none()).then_some(root)
+    }
+
     pub fn is_template(&self) -> bool {
         self.template
     }

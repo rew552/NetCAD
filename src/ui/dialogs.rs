@@ -85,14 +85,7 @@ impl App {
                 && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
         });
         let id = eg::Id::new(("settings", label));
-        let mut area = eg::Modal::default_area(id);
-        if matches!(dialog, Dialog::Library(LibraryAction::Insert { .. })) {
-            // Grow downwards as matches and the preview appear. Keep the
-            // search field and the row under the cursor in the same place.
-            let top = ((ctx.content_rect().height() - 560.) / 2.).max(12.);
-            area = area.anchor(eg::Align2::CENTER_TOP, vec2(0., top));
-        }
-        let modal = eg::Modal::new(id).area(area)
+        let modal = eg::Modal::new(id)
             .backdrop_color(Color::from_rgba_unmultiplied(18,38,57,78))
             .frame(eg::Frame::window(&ctx.style()).inner_margin(eg::Margin::symmetric(18,14)))
             .show(ctx, |ui| {

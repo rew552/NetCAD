@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 128;
+const CAMPUS: usize = 131;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -409,8 +409,11 @@ impl eframe::App for Capture {
             }
         }
         self.app.show(ctx);
-        if matches!(self.step, 99..=103 | 105 | 108 | 109 | 111) && self.frame == 4 {
+        if matches!(self.step, 96..=103 | 105 | 108 | 109 | 111 | 128 | 130) && self.frame == 4 {
             let (label, offset) = match self.step {
+                96..=98 => ("部品を追加", 0.),
+                128 => ("機器情報", 0.),
+                130 => ("部品を追加", 0.),
                 99 => ("ファイル", 0.),
                 100 => ("オプション", 0.),
                 101 => ("罫線", 0.),
@@ -432,7 +435,7 @@ impl eframe::App for Capture {
                         let at = t.pos + t.galley.size() * 0.5;
                         (t.galley.text() == label
                             && s.clip_rect.contains(at)
-                            && (self.step < 108 || at.x < 230.))
+                            && (!(108..=111).contains(&self.step) || at.x < 230.))
                             .then(|| at + vec2(offset, 0.))
                     })
             });
@@ -1297,42 +1300,31 @@ impl eframe::App for Capture {
                         .fields
                         .insert("vlan".into(), "4094".into());
                 }
-                96 => {
+                96..=98 => {
                     self.app = App::default();
-                    self.app.prefs.mode = Mode::Physical;
-                    let id = self
-                        .app
-                        .catalog
-                        .generic()
-                        .iter()
-                        .find(|p| p.name() == "サーバー")
-                        .unwrap()
-                        .id();
-                    self.app.place_part(id, pt(1, 2), None);
-                    self.app.modal(Dialog::Library(LibraryAction::Insert {
-                        parent: self.app.single().unwrap(),
-                        chosen: None,
-                        query: String::new(),
-                        show_all: false,
-                    }));
-                }
-                97 | 98 => {
-                    let Some(Dialog::Library(LibraryAction::Insert { query, chosen, .. })) =
-                        &mut self.app.dialog
-                    else {
-                        panic!("missing part picker")
+                    self.app.prefs.mode = if self.step == 98 {
+                        Mode::Logical
+                    } else {
+                        Mode::Physical
                     };
-                    *query = "NIC".into();
-                    if self.step == 98 {
-                        *chosen = Some(
-                            self.app
-                                .catalog
-                                .generic()
-                                .iter()
-                                .find(|p| p.name() == "NIC")
-                                .unwrap()
-                                .id(),
-                        );
+                    if self.step == 97 {
+                        self.app.place(Tool::Draw(Kind::Device), pt(1, 2), None);
+                    } else {
+                        let name = if self.step == 96 {
+                            "サーバー"
+                        } else {
+                            "ESXi ホスト"
+                        };
+                        let id = self
+                            .app
+                            .catalog
+                            .all
+                            .parts
+                            .iter()
+                            .find(|p| p.name() == name)
+                            .unwrap()
+                            .id();
+                        self.app.place_part(id, pt(1, 2), None);
                     }
                 }
                 99 | 100 | 102 => {
@@ -1429,6 +1421,31 @@ impl eframe::App for Capture {
                         vec2(1440., 900.)
                     }));
                     self.trunk_example();
+                }
+                128..=130 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = if self.step == 129 {
+                        Mode::Logical
+                    } else {
+                        Mode::Physical
+                    };
+                    let name = if self.step == 129 {
+                        "LUN"
+                    } else {
+                        "スイッチ"
+                    };
+                    let id = self
+                        .app
+                        .catalog
+                        .generic()
+                        .iter()
+                        .find(|p| p.name() == name)
+                        .unwrap()
+                        .id();
+                    self.app.place_part(id, pt(1, 2), None);
+                    if self.step == 130 {
+                        ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    }
                 }
                 COMPOSITE => {
                     self.app = App::default();

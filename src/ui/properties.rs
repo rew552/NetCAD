@@ -24,7 +24,69 @@ pub(super) fn definition_keys(category: Category) -> &'static [(&'static str, &'
         Category::Format => &[],
     }
 }
-const DEVICE_KEYS: &[(&str, &str)] = &[("role", "役割"), ("model", "型番"), ("notes", "備考")];
+fn device_info(
+    ui: &mut Ui,
+    edit: &mut Shape,
+    preset: Option<&Preset>,
+    component: Option<ComponentKind>,
+) {
+    use ComponentKind::*;
+    let (title, keys): (_, &[(&str, &str)]) = match component {
+        Some(Hardware) => ("部品情報", &[("model", "型番"), ("role", "役割")]),
+        Some(Interface) => ("インターフェース情報", &[("ip", "IP"), ("vlan", "VLAN ID")]),
+        Some(StorageInterface) => (
+            "インターフェース情報",
+            &[("ip", "IP"), ("protocol", "通信方式")],
+        ),
+        Some(PortGroup) => ("ポートグループ情報", &[("vlan", "VLAN ID")]),
+        Some(Virtual) => ("仮想ネットワーク情報", &[("role", "役割")]),
+        Some(Vm) => ("仮想マシン情報", &[("ip", "IP"), ("role", "役割")]),
+        Some(Storage) => ("ストレージ情報", &[("role", "役割")]),
+        Some(Share) => ("共有情報", &[("path", "パス"), ("protocol", "共有方式")]),
+        Some(Lun) => ("LUN 情報", &[("lun", "LUN ID"), ("path", "パス")]),
+        Some(Mount) => (
+            "マウント情報",
+            &[("path", "接続先"), ("protocol", "通信方式")],
+        ),
+        None => (
+            "機器情報",
+            &[("role", "役割"), ("model", "型番"), ("ip", "管理 IP")],
+        ),
+    };
+    group(
+        ui,
+        title,
+        matches!(
+            component,
+            Some(Interface | StorageInterface | PortGroup | Share | Lun | Mount)
+        ),
+        |ui| {
+            forms::attributes(ui, &mut edit.attrs, preset, keys);
+            // A saved address or mount path in a template remains editable.
+            // Do not turn every optional value into a blank field on all devices.
+            for field in NET_KEYS.iter().copied().chain([
+                ("ip", "IP"),
+                ("path", "パス"),
+                ("model", "型番"),
+                ("protocol", "通信方式"),
+            ]) {
+                if !keys.iter().any(|k| k.0 == field.0)
+                    && palette::network_value(preset, &edit.attrs, field.0).is_some()
+                {
+                    forms::attributes(ui, &mut edit.attrs, preset, &[field]);
+                }
+            }
+            if component == Some(Share)
+                && palette::network_value(preset, &edit.attrs, "policy").is_some()
+            {
+                ui.label(subtle("NFS のアクセス制御（エクスポートポリシー）"));
+                forms::attributes(ui, &mut edit.attrs, preset, &[("policy", "")]);
+            }
+            forms::attributes(ui, &mut edit.attrs, preset, &[("notes", "備考")]);
+            ui.checkbox(&mut edit.show_details, "入力した情報を図に表示");
+        },
+    );
+}
 
 fn group(ui: &mut Ui, label: &str, open: bool, content: impl FnOnce(&mut Ui)) {
     ui.add_space(3.);
@@ -386,31 +448,14 @@ impl App {
         }
         match s.kind {
             Kind::Device if s.logical_role.is_none() => {
-                group(ui, "機器の詳細", false, |ui| {
-                    self.attach_from_sheet(ui, s, &doc.sheets[self.index()]);
-                    ui.label(subtle("アイコン"));
-                    self.icon_fields(ui, s, &mut edit, doc);
-                    let preset = s.preset.and_then(|id| doc.preset(id).ok());
-                    forms::attributes(ui, &mut edit.attrs, preset, DEVICE_KEYS);
-                    let network_fields = NET_KEYS
-                        .iter()
-                        .copied()
-                        .filter(|(k, _)| palette::network_value(preset, &edit.attrs, k).is_some())
-                        .collect::<Vec<_>>();
-                    forms::attributes(ui, &mut edit.attrs, preset, &network_fields);
-                    forms::attributes(
-                        ui,
-                        &mut edit.attrs,
-                        preset,
-                        &[
-                            ("ip", "IP"),
-                            ("protocol", "方式"),
-                            ("path", "パス"),
-                            ("lun", "LUN"),
-                            ("policy", "公開ポリシー"),
-                        ],
-                    );
-                    ui.checkbox(&mut edit.show_details, "図中にも表示");
+                let preset = s.preset.and_then(|id| doc.preset(id).ok());
+                let component = s.component.or_else(|| {
+                    let part = self.catalog.all.get(s.part?)?;
+                    part.attachment_root()?.component
+                });
+                device_info(ui, &mut edit, preset, component);
+                group(ui, "アイコン", false, |ui| {
+                    self.icon_fields(ui, s, &mut edit, doc)
                 });
             }
             Kind::Segment => {

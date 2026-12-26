@@ -1,3 +1,4 @@
+mod additions;
 use super::*;
 
 pub(in crate::ui) fn display_name(doc: &Document, s: &Shape) -> String {
@@ -310,15 +311,6 @@ impl App {
         }
     }
 
-    fn find_part(&mut self, parent: Id) {
-        self.modal(Dialog::Library(LibraryAction::Insert {
-            parent,
-            chosen: None,
-            query: String::new(),
-            show_all: false,
-        }));
-    }
-
     pub(super) fn attach_from_sheet(&self, ui: &mut Ui, s: &Shape, sheet: &Sheet) {
         let mut ancestors = vec![s.id];
         let mut parent = s.parent;
@@ -339,7 +331,9 @@ impl App {
         if candidates.is_empty() {
             return;
         }
-        choice_menu(ui, "図面の部品を取り付ける", |ui| {
+        ui.separator();
+        ui.menu_button("配置済みの機器を移す", |ui| {
+            ui.set_min_width(216.);
             if let Some(part) = s.part.and_then(|id| self.catalog.all.get(id)) {
                 candidates.sort_by_key(|child| {
                     !child.part.is_some_and(|id| part.additions.contains(&id))
@@ -370,8 +364,7 @@ impl App {
                         ui.label(subtle("一致する部品がありません"));
                     }
                 });
-        })
-        .on_hover_text("配置済みの機器を、この機器の中に移します");
+        });
     }
 
     pub(super) fn vrf_actions(&mut self, ui: &mut Ui, s: &Shape) {
@@ -389,8 +382,17 @@ impl App {
             {
                 self.place_part(*id, Point::default(), Some(s.id));
             }
-        } else if ui.button("部品を追加").clicked() {
-            self.find_part(s.id);
+        } else {
+            choice_menu(ui, "論理 IF を追加", |ui| {
+                for p in &catalog.parts {
+                    if p.attachment_root()
+                        .is_some_and(|root| root.logical_role == Some(LogicalRole::Interface))
+                        && menu(ui, p.name(), "")
+                    {
+                        self.place_part(p.id(), Point::default(), Some(s.id));
+                    }
+                }
+            });
         }
     }
 
@@ -453,46 +455,24 @@ impl App {
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().button_padding.x = 6.;
-            let add = eg::RichText::new("部品を追加").color(ACCENT).strong();
-            if let Some(part) = definition.filter(|p| !p.additions.is_empty()) {
+            let resource = matches!(
+                s.component,
+                Some(ComponentKind::Share | ComponentKind::Lun | ComponentKind::Mount)
+            );
+            if !resource || s.container || definition.is_some_and(|p| !p.additions.is_empty()) {
+                let add = eg::RichText::new("部品を追加").color(ACCENT).strong();
                 choice_menu(ui, add, |ui| {
-                    ui.set_min_width(195.);
-                    ui.label(subtle(&format!("追加先　{}", s.name)));
-                    for id in &part.additions {
-                        if let Some(candidate) = all.get(*id) {
-                            let source = if self.catalog.custom(*id) {
-                                self.catalog.source(candidate)
-                            } else if let [shape] = candidate.drawing.shapes.as_slice()
-                                && shape.ports.len() > 1
-                                && !candidate.name().contains("ポート")
-                            {
-                                format!("{} ポート", shape.ports.len())
-                            } else {
-                                String::new()
-                            };
-                            if ui
-                                .add(eg::Button::new(candidate.name()).right_text(subtle(&source)))
-                                .on_hover_ui(|ui| {
-                                    ui.set_width(238.);
-                                    catalog::preview(ui, candidate, 150.);
-                                })
-                                .clicked()
-                            {
-                                ui.close();
-                                self.place_part(*id, Point::default(), Some(s.id));
-                            }
-                        }
+                    if let Some(id) =
+                        additions::picker(ui, &self.catalog, definition, s, self.prefs.mode)
+                    {
+                        ui.close();
+                        self.place_part(id, Point::default(), Some(s.id));
                     }
-                    ui.separator();
-                    if menu(ui, "ほかの部品を探す…", "") {
-                        self.find_part(s.id);
-                    }
+                    self.attach_from_sheet(ui, s, sheet);
                 })
                 .on_hover_text(format!("「{}」に部品を追加", s.name));
-            } else if ui.button(add).clicked() {
-                self.find_part(s.id);
             }
-            if ui.button("ポートを追加").clicked() {
+            if (!resource || !s.ports.is_empty()) && ui.button("ポートを追加").clicked() {
                 self.modal(Dialog::Ports(s.id, vec![PortRow::default()]));
             }
             if !sheet

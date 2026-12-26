@@ -151,6 +151,21 @@ values!(
     Team, Legend, AutoShape, Trunk
 );
 values!(LogicalRole, Interface, Vrf);
+// A component's purpose survives renaming, changing the icon, copying to
+// another drawing and opening a document without its originating library.
+values!(
+    ComponentKind,
+    Hardware,
+    Interface,
+    Virtual,
+    Vm,
+    PortGroup,
+    Storage,
+    StorageInterface,
+    Share,
+    Lun,
+    Mount
+);
 values!(Category, Network, Physical, Format);
 values!(PathMode, Orthogonal, Straight);
 values!(NetworkLabel, Vlan, Subnet, Both);
@@ -368,6 +383,8 @@ pub struct Shape {
     /// independent of the name, originating part ID and installed libraries.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logical_role: Option<LogicalRole>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub component: Option<ComponentKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_shape: Option<crate::AutoShape>,
     pub name: String,

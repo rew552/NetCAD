@@ -118,7 +118,7 @@ fn section(ui: &mut Ui, label: &str, open: bool, content: impl FnOnce(&mut Ui)) 
         );
     }
 }
-fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Response {
+pub(super) fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> eg::Response {
     let w = ui.available_width();
     let frame = eg::Frame::new()
         .fill(Color::WHITE)

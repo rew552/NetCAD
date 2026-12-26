@@ -1814,3 +1814,60 @@ fn capturing_a_logical_trunk_keeps_only_internal_wires_and_remaps_additional_per
         assert!(group.members.iter().all(|id| e.sheet().link(*id).is_err()));
     }
 }
+
+#[test]
+fn suggested_parts_have_a_single_root_and_roles_are_portable() {
+    let lib = parts::Bundled::load().unwrap().all;
+    for p in &lib.parts {
+        if p.is_template() {
+            assert!(p.attachment_root().is_none());
+        }
+        for id in &p.additions {
+            let child = lib.get(*id).unwrap();
+            assert!(
+                child.attachment_root().is_some(),
+                "{} -> {}",
+                p.name(),
+                child.name()
+            );
+        }
+        for s in &p.drawing.shapes {
+            if let Some(def) = s
+                .part
+                .and_then(|id| lib.get(id))
+                .and_then(Part::attachment_root)
+            {
+                assert_eq!(s.component, def.component, "{} / {}", p.name(), s.name);
+            }
+        }
+    }
+    for (name, tag) in [
+        ("NIC", ComponentKind::Hardware),
+        ("仮想マシン", ComponentKind::Vm),
+        ("VMkernel NIC", ComponentKind::Interface),
+        ("内部仮想スイッチ", ComponentKind::Virtual),
+        ("LUN", ComponentKind::Lun),
+        ("NFS エクスポート", ComponentKind::Share),
+    ] {
+        let mut editor = Editor::new();
+        let id = place(&mut editor, named(&lib, name), pt(0, 0), None);
+        let mut object = editor.sheet().shape(id).unwrap().clone();
+        object.name = "A".into();
+        object.part = None;
+        object.icon.clear();
+        editor
+            .apply(&[Command::UpdateShape { shape: object }])
+            .unwrap();
+        let saved = storage::decode(&storage::encode(editor.doc()).unwrap()).unwrap();
+        assert_eq!(saved.sheets[0].shape(id).unwrap().component, Some(tag));
+        let custom = Part::capture(&saved, saved.sheets[0].id, &[id], "A", "test").unwrap();
+        assert_eq!(custom.attachment_root().unwrap().component, Some(tag));
+    }
+    let mut symbol = Shape::new(Kind::Rectangle, "A", rect(0, 0, 4, 4));
+    symbol.component = Some(ComponentKind::Lun);
+    assert!(
+        Editor::new()
+            .apply(&[Command::AddShape { shape: symbol }])
+            .is_err()
+    );
+}
