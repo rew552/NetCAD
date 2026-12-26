@@ -84,6 +84,7 @@ impl Link {
     pub fn diagram_preset(&self, doc: &Document) -> Option<Id> {
         let id = self.preset?;
         match (self.relation, doc.preset(id).ok()?.category) {
+            (_, Category::Network) if !self.trunk.is_empty() => None,
             (Relation::Physical, Category::Network) | (Relation::Network, Category::Physical) => {
                 None
             }
@@ -92,6 +93,9 @@ impl Link {
     }
 
     pub(crate) fn diagram_field(&self, key: &str) -> bool {
+        if !self.trunk.is_empty() && matches!(key, "network" | "vlan" | "subnet") {
+            return false;
+        }
         match self.relation {
             Relation::Physical => !matches!(key, "network" | "vlan" | "subnet"),
             Relation::Network => !matches!(key, "speed" | "medium" | "standard" | "output_speed"),
@@ -127,7 +131,7 @@ impl<'a> NetworkLabels<'a> {
         let wires = sheet
             .links
             .iter()
-            .filter(|l| l.relation == Relation::Network && !l.hide_summary)
+            .filter(|l| l.relation == Relation::Network && l.trunk.is_empty() && !l.hide_summary)
             .map(|l| {
                 (
                     l.id,
@@ -145,7 +149,7 @@ impl<'a> NetworkLabels<'a> {
     /// explicitly cleared fields, distinct definitions or a LAN-to-LAN link.
     pub fn branch_network<'b>(&'b self, doc: &Document, link: &'b Link) -> &'b Attributes {
         let local = &link.attrs;
-        if link.relation != Relation::Network {
+        if link.relation != Relation::Network || !link.trunk.is_empty() {
             return local;
         }
         let mut ends = [&link.start, &link.end]

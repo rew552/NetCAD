@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 mod icons;
 mod labels;
 use crate::palette::NetworkLabels;
-pub use labels::{link_description, link_label};
+pub use labels::{link_description, link_label, trunk_members};
 mod shapes;
 use crate::{
     geometry::{PITCH as U, text_width},
@@ -192,6 +192,8 @@ impl Primitive {
 pub struct Item {
     pub id: Id,
     pub name: String,
+    /// Extra connection details used for hover and exported alternate text.
+    pub description: Option<String>,
     pub bounds: Frame,
     pub parts: Vec<Primitive>,
     pub group: bool,
@@ -212,6 +214,7 @@ impl Item {
         Self {
             id,
             name: name.into(),
+            description: None,
             bounds,
             parts: vec![],
             group: true,

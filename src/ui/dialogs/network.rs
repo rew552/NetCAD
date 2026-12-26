@@ -178,35 +178,25 @@ impl App {
             }
             return false;
         }
+        ui.label("この線で通すネットワークにチェックを入れます。");
         if link.relation == Relation::Network
-            && let Some(vlan) = doc
+            && let Some(v) = doc
                 .attributes(link.preset, &link.attrs)
                 .get("vlan")
-                .filter(|v| !v.trim().is_empty())
+                .filter(|n| !n.trim().is_empty())
         {
-            ui.label(format!(
-                "この線の VLAN {vlan} に加えて、通すネットワークを選びます。"
-            ));
-        } else {
-            ui.label("この配線で通すネットワークを選びます。");
+            ui.label(subtle(&format!(
+                "元の VLAN {v} は自動で含めません。トランクを解除すると元に戻ります。"
+            )));
         }
         let mut next = link.clone();
         next.trunk = ids.clone();
-        if link.hide_summary {
-            ui.label(subtle("図では要約を非表示にしています。"));
-            next.hide_summary = false;
-        }
-        let caption = |l: &Link| {
-            let name = render::link_label(doc, l);
-            if name.is_empty() {
-                "（表示なし）".into()
+        for (key, l) in [("現在", link), ("変更後", &next)] {
+            let summary = if l.trunk.is_empty() {
+                "トランクなし".to_string()
             } else {
-                name
-            }
-        };
-        let mut current = link.clone();
-        current.hide_summary = false;
-        for (key, summary) in [("現在", caption(&current)), ("変更後", caption(&next))] {
+                format!("トランク {}", render::trunk_members(doc, l))
+            };
             ui.horizontal_top(|ui| {
                 ui.add_sized([60., 22.], eg::Label::new(subtle(key)));
                 ui.add(

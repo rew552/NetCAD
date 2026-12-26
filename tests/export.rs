@@ -1576,3 +1576,58 @@ fn circles_touch_device_outlines_without_disappearing_behind_the_device() {
     assert_eq!(count(&d, "headEnd"), 1);
     assert_eq!(count(&d, "tailEnd"), 1);
 }
+
+#[test]
+fn ten_allowed_vlans_stay_off_the_overview_and_travel_with_the_excel_wire() {
+    let mut e = Editor::new();
+    let mut l = Link::new(Endpoint::free(6, 3), Endpoint::free(6, 18));
+    l.relation = Relation::Network;
+    l.attrs.insert("vlan".into(), "99".into());
+    let mut ops = vec![];
+    for vlan in [300, 200, 10, 30, 80, 12, 11, 4094, 100, 402] {
+        let p = Preset {
+            id: Id::new_v4(),
+            category: Category::Network,
+            name: format!("VLAN {vlan}"),
+            attrs: [("vlan".into(), vlan.to_string())].into(),
+            ..Default::default()
+        };
+        l.trunk.push(p.id);
+        ops.push(AddPreset { preset: p });
+    }
+    ops.push(AddLink { link: l.clone() });
+    e.apply(&ops).unwrap();
+    let doc = e.doc();
+    let scene = render(e.sheet(), doc);
+    let values = "VLAN 10–12, 30, 80, 100, 200, 300, 402, 4094";
+    let visible = scene.items[0]
+        .parts
+        .iter()
+        .filter_map(|p| match &p.geom {
+            Geometry::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(visible, ["トランク"]);
+    assert_eq!(doc.legend_candidates(e.sheet(), &[]).len(), 10);
+    assert!(link_description(doc, &l).contains(values));
+    let source = svg(&scene, doc).unwrap();
+    let xml = roxmltree::Document::parse(&source).unwrap();
+    assert!(
+        xml.descendants()
+            .any(|n| n.has_tag_name("title") && n.text().unwrap_or("").contains(values))
+    );
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(doc).unwrap().bytes)).unwrap();
+    let drawing = part(&mut zip, "xl/drawings/drawing1.xml");
+    let xml = roxmltree::Document::parse(&drawing).unwrap();
+    assert!(xml.descendants().any(|n| n.has_tag_name("cNvPr")
+        && n.attribute("descr").unwrap_or("").contains(values)
+        && n.ancestors().any(|a| a.has_tag_name("cxnSp"))));
+    assert_eq!(
+        xml.descendants()
+            .filter(|n| n.has_tag_name("t"))
+            .filter_map(|n| n.text())
+            .collect::<Vec<_>>(),
+        ["トランク"]
+    );
+}

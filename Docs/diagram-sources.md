@@ -7,6 +7,11 @@
 - [日経BOOKプラスの作図例](https://bookplus.nikkei.com/atcl/column/011300641/031300010/)を参考に、複数の機器が共有するセグメントを太い横線、個別の機器からの接続を細い枝線で区別します。
 - [Packet Pushers の L3 構成図](https://packetpushers.net/blog/how-to-draw-clear-l3-logical-network-diagrams/)では、一つのサブネットに複数の機器がつながり、機器側には短い IP が並びます。[端点の表記例](https://packetpushers.net/blog/network-documentation-series-logical-diagram/)も参考に、VLAN ID と CIDR はセグメントに一度だけ記載し、機器側に必要な IP や IF 名を添えます。用途名を凡例にまとめるのは NetCAD での選択です。
 
+## トランクと論理インターフェース
+
+- [Cisco のキャンパス構成図 57](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/HA_campus_DG/hacampus-dg.pdf#page=63)では「Layer 2 Trunk」、[Juniper の図 5](https://www.juniper.net/documentation/us/en/software/junos/stp-l2/stp-l2.pdf#page=180)では「Trunk」と記しています。[Cisco の設定手順](https://www.cisco.com/c/dam/en/us/td/docs/solutions/CVD/Oct2015/CVD-Campus_LAN_L2_Access_Simplified_Dist_Deployment-Oct2015.pdf#page=31)では、許可 VLAN と Native VLAN を別に指定します。NetCAD は接続を追う図と、許可リストを調べる一覧を分けました。作図上の選択であり、統一規格ではありません。
+- [Cisco のブリッジ構成図 1](https://www.cisco.com/c/en/us/td/docs/routers/sdwan/configuration/bridging/ios-xe-17/bridging-book-xe/m-bridging-xe-sd-wan.pdf#page=2)では 1 つの VRF と複数の SVI、対応する VLAN、物理ポートの関係を層に分けています。[VRF-Lite の図 8](https://www.cisco.com/c/dam/en/us/td/docs/solutions/Enterprise/Campus/Network_Virtualization/sccsol-over.pdf#page=18)では領域を色で区別しています。NetCAD ではグループ名と枠でも所属が分かるようにします。
+
 ## 仮想基盤
 
 - 標準スイッチではポートグループがホスト内にあり、業務 VM の vNIC と管理用 vmk0 の所属を区別します。vDS ではホスト上のプロキシスイッチが転送を担い、分散ポートグループを複数ホストで共有します。参加の破線は管理上の関係です。vCenter をデータ経路には置きません。物理 NIC の対応はホスト別に扱います。[Broadcom の vDS オブジェクトとホスト参加手順](https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.DistributedVirtualSwitch.html)を参照しました。

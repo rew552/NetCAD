@@ -629,6 +629,14 @@ impl App {
             }
             // Highlight geometry below the wire itself and its label, preserving
             // the foreground order of text, VLAN tags and overlapping devices.
+            if let Some(text) = &item.description
+                && hover.id() == Some(item.id)
+                && self.view.drag.is_none()
+                && self.view.wire.is_none()
+                && self.view.drop.is_none()
+            {
+                response.clone().on_hover_text(text);
+            }
             self.wire_highlight(&p, map, item, hover, members, adding);
             for part in &item.parts {
                 paint::primitive(&p, map, part, Some((&mut self.view.images, &doc)));

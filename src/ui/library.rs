@@ -340,7 +340,8 @@ impl App {
         if let Ok(l) = sheet.link(id) {
             return match l.relation {
                 Relation::Physical => Some(Category::Physical),
-                Relation::Network => Some(Category::Network),
+                Relation::Network if l.trunk.is_empty() => Some(Category::Network),
+                Relation::Network => None,
                 Relation::Storage => None,
             };
         }
@@ -1179,10 +1180,9 @@ impl App {
                                 || sheet.cable(id).is_ok()
                         }
                         Category::Network => {
-                            sheet
-                                .link(id)
-                                .is_ok_and(|l| l.relation == Relation::Network)
-                                || sheet.shape(id).is_ok_and(|s| s.kind == Kind::Segment)
+                            sheet.link(id).is_ok_and(|l| {
+                                l.relation == Relation::Network && l.trunk.is_empty()
+                            }) || sheet.shape(id).is_ok_and(|s| s.kind == Kind::Segment)
                         }
                     }
             })

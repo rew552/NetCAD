@@ -524,6 +524,9 @@ pub struct Link {
     pub style: Style,
     pub attrs: Attributes,
     pub trunk: Vec<Id>,
+    /// Detailed diagrams may opt into listing allowed networks on the wire.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub show_trunk_vlans: bool,
     /// The direction belongs to the connection, including after a reroute.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub arrow: bool,

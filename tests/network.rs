@@ -1216,8 +1216,10 @@ fn trunk_labels_distinguish_same_color_networks_across_links_and_follow_edits() 
     let mut b = network("20", "#ffeeff");
     let mut first = Link::new(Endpoint::free(2, 4), Endpoint::free(30, 4));
     first.trunk = vec![a.id];
+    first.show_trunk_vlans = true;
     let mut second = Link::new(Endpoint::free(2, 9), Endpoint::free(30, 9));
     second.trunk = vec![b.id];
+    second.show_trunk_vlans = true;
     edit.apply(&[
         AddPreset { preset: a.clone() },
         AddPreset { preset: b.clone() },
@@ -1368,7 +1370,7 @@ fn numbered_vlan(v: u16) -> Preset {
 }
 
 #[test]
-fn trunk_combines_the_wire_vlan_and_additional_networks_once_beside_a_vertical_span() {
+fn trunk_overview_stays_beside_the_wire_and_details_use_only_explicitly_allowed_vlans() {
     let mut e = Editor::new();
     let a = Shape::new(Kind::Device, "SW", rect(2, 2, 14, 4));
     let b = Shape::new(Kind::Device, "L3", rect(2, 10, 16, 4));
@@ -1391,8 +1393,18 @@ fn trunk_combines_the_wire_vlan_and_additional_networks_once_beside_a_vertical_s
             l.trunk.push(p.id);
             e.apply(&[UpdateLink { link: l.clone() }]).unwrap();
         }
-        let title = "トランク VLAN 100, 200";
+        let title = "トランク";
         assert_eq!(render::link_label(e.doc(), &l), title);
+        let allowed = if include_base {
+            "VLAN 100, 200"
+        } else {
+            "VLAN 200"
+        };
+        assert_eq!(render::trunk_members(e.doc(), &l), allowed);
+        assert_eq!(
+            render::link_description(e.doc(), &l),
+            format!("トランク {allowed}")
+        );
         let scene = render::render(e.sheet(), e.doc());
         assert_eq!(link_text(&scene, l.id).replace('\n', " "), title);
         let item = scene.items.iter().find(|i| i.id == l.id).unwrap();
@@ -1404,14 +1416,18 @@ fn trunk_combines_the_wire_vlan_and_additional_networks_once_beside_a_vertical_s
             .frame;
         let x = item.parts[0].frame.x;
         assert!(label.x > x || label.x + label.w < x, "{label:?} at {x:?}");
-        assert_eq!(e.doc().legend_candidates(e.sheet(), &[l.id]).len(), 2);
+        assert_eq!(
+            e.doc().legend_candidates(e.sheet(), &[l.id]).len(),
+            l.trunk.len()
+        );
     }
+    l.show_trunk_vlans = true;
     l.attrs.insert("vlan".into(), "201".into());
     l.name = "予備".into();
     e.apply(&[UpdateLink { link: l.clone() }]).unwrap();
     assert_eq!(
         render::link_label(e.doc(), &l),
-        "予備  トランク VLAN 100, 200, 201"
+        "予備  トランク VLAN 100, 200"
     );
     l.trunk.clear();
     assert_eq!(render::link_label(e.doc(), &l), "予備  VLAN 201");
@@ -1436,6 +1452,7 @@ fn link_label_includes_meaning() {
     ]
     .into();
     let (a, b) = (numbered_vlan(10), numbered_vlan(20));
+    l.show_trunk_vlans = true;
     l.trunk = vec![a.id, b.id];
     e.apply(&[AddPreset { preset: a }, AddPreset { preset: b }, link(&l)])
         .unwrap();
@@ -1521,6 +1538,7 @@ fn link_label_avoids_intersections_objects_and_previous_text() {
 fn link_label_ranges_do_not_merge_duplicate_vlans_and_keep_system_names_in_the_legend() {
     let mut e = Editor::new();
     let mut l = Link::new(Endpoint::free(1, 6), Endpoint::free(21, 6));
+    l.show_trunk_vlans = true;
     let mut ops = vec![];
     for n in [
         10, 11, 12, 13, 13, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42,
@@ -2845,28 +2863,23 @@ fn a_trunk_is_visible_in_both_layers_without_revealing_inactive_fields() {
     ]
     .into();
     e.apply(&[AddPreset { preset: p }, link(&wire)]).unwrap();
-    for (kind, shown, hidden) in [
-        (Relation::Physical, "DAC", "310"),
-        (Relation::Network, "310", "DAC"),
+    for (kind, expected) in [
+        (Relation::Physical, "25 GbE  DAC  トランク"),
+        (Relation::Network, "トランク"),
     ] {
         wire.relation = kind;
         e.apply(&[UpdateLink { link: wire.clone() }]).unwrap();
-        let label = render::link_label(e.doc(), e.sheet().link(wire.id).unwrap());
-        assert!(
-            label.contains(if kind == Relation::Physical {
-                "トランク VLAN 320"
-            } else {
-                "トランク VLAN 310, 320"
-            }) && label.contains(shown)
-                && !label.contains(hidden),
-            "{label}"
-        );
+        let current = e.sheet().link(wire.id).unwrap();
+        assert_eq!(render::link_label(e.doc(), current), expected);
+        assert_eq!(current.attrs, wire.attrs);
         let items = e.doc().legend_candidates(e.sheet(), &[wire.id]);
-        assert_eq!(items.len(), 2);
-        let desc = e.doc().entry_info(&items[0]).0;
-        assert!(desc.contains(shown) && !desc.contains(hidden), "{desc}");
-        assert_eq!(items[1].preset, Some(wire.trunk[0]));
-        assert!(e.doc().entry_info(&items[1]).0.contains("VLAN 320"));
+        assert_eq!(items.len(), 1 + usize::from(kind == Relation::Physical));
+        if kind == Relation::Physical {
+            assert!(e.doc().entry_info(&items[0]).0.contains("DAC"));
+        }
+        let entry = items.last().unwrap();
+        assert_eq!(entry.preset, Some(wire.trunk[0]));
+        assert!(e.doc().entry_info(entry).0.contains("VLAN 320"));
     }
 }
 

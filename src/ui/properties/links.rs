@@ -219,7 +219,40 @@ fn physical_fields(ui: &mut Ui, doc: &Document, wire: &mut Link) {
 fn wire_summary(ui: &mut Ui, doc: &Document, sheet: &Sheet, edit: &mut Link, attrs: &Attributes) {
     let has = |k| attrs.get(k).is_some_and(|v| !v.trim().is_empty());
     let (vlan, subnet) = (has("vlan"), has("subnet"));
-    if edit.relation == Relation::Network && edit.trunk.is_empty() {
+    if !edit.trunk.is_empty() {
+        let summary = if edit.relation == Relation::Physical {
+            "速度・媒体とトランク"
+        } else {
+            "トランクのみ"
+        };
+        let choices = [
+            (false, false, summary),
+            (false, true, "VLAN も表示"),
+            (true, false, "表示しない"),
+        ];
+        let selected = if edit.hide_summary {
+            2
+        } else {
+            usize::from(edit.show_trunk_vlans)
+        };
+        ui.horizontal(|ui| {
+            ui.label(subtle("線の表示"));
+            eg::ComboBox::from_id_salt("wire-summary")
+                .width(ui.available_width() - 4.)
+                .truncate()
+                .selected_text(choices[selected].2)
+                .show_ui(ui, |ui| {
+                    for (i, (hidden, detailed, title)) in choices.into_iter().enumerate() {
+                        if ui.selectable_label(i == selected, title).clicked() {
+                            edit.hide_summary = hidden;
+                            edit.show_trunk_vlans = detailed;
+                        }
+                    }
+                });
+        });
+        return;
+    }
+    if edit.relation == Relation::Network {
         if !vlan && !subnet {
             return;
         }
@@ -273,11 +306,10 @@ fn wire_summary(ui: &mut Ui, doc: &Document, sheet: &Sheet, edit: &mut Link, att
         return;
     }
     let mut visible = !edit.hide_summary;
-    let description = match edit.relation {
-        Relation::Physical if edit.trunk.is_empty() => "速度・媒体を表示",
-        Relation::Storage => "方式と利用先を表示",
-        Relation::Network => "トランクの VLAN を表示",
-        _ => "速度・媒体・VLAN を表示",
+    let description = if edit.relation == Relation::Storage {
+        "方式と利用先を表示"
+    } else {
+        "速度・媒体を表示"
     };
     if ui.checkbox(&mut visible, description).changed() {
         edit.hide_summary = !visible;
@@ -395,10 +427,19 @@ impl App {
         if !flow {
             let preset = l.diagram_preset(doc).and_then(|id| doc.preset(id).ok());
             ui.separator();
-            if focus {
+            if focus && edit.trunk.is_empty() {
                 forms::focus_wire_field(ui);
             }
+            if !edit.trunk.is_empty() {
+                self.trunk_button(ui, l, focus);
+                let allowed = render::trunk_members(doc, l);
+                ui.add(eg::Label::new(allowed).wrap().selectable(true));
+                if edit.relation == Relation::Physical {
+                    ui.separator();
+                }
+            }
             match edit.relation {
+                Relation::Network if !edit.trunk.is_empty() => {}
                 Relation::Network => {
                     library::networks::fields(
                         ui,
@@ -476,8 +517,8 @@ impl App {
                 });
             }
             let show_trunk = trunk_shortcut(&edit, &attributes);
-            if show_trunk {
-                self.trunk_button(ui, l);
+            if show_trunk && edit.trunk.is_empty() {
+                self.trunk_button(ui, l, false);
             }
         }
         ui.horizontal_wrapped(|ui| {
@@ -505,13 +546,17 @@ impl App {
             self.exec(Command::UpdateLink { link: edit });
         }
     }
-    fn trunk_button(&mut self, ui: &mut Ui, l: &Link) {
+    fn trunk_button(&mut self, ui: &mut Ui, l: &Link, focus: bool) {
         ui.horizontal(|ui| {
-            if ui.button("トランクを設定…").clicked() {
-                self.modal(Dialog::Trunk(l.id, l.trunk.clone()));
-            }
             if !l.trunk.is_empty() {
-                ui.label(subtle(&format!("{} 件", l.trunk.len())));
+                ui.label(emphasis("許可 VLAN"));
+            }
+            let settings = ui.button("トランクを設定…");
+            if focus {
+                settings.request_focus();
+            }
+            if settings.clicked() {
+                self.modal(Dialog::Trunk(l.id, l.trunk.clone()));
             }
         });
     }

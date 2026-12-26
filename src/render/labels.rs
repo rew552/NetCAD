@@ -32,21 +32,10 @@ fn ranges(ids: &mut Vec<u16>, out: &mut Vec<String>) {
     ids.clear();
 }
 
-fn trunk(doc: &Document, l: &Link, inventory: bool, base: Option<&str>) -> String {
-    // The additional networks and the logical wire share a single VLAN
-    // signature on the diagram. The inventory retains their separate roles.
+/// Only checked definitions are members. A previous single VLAN remains
+/// stored on the link and must not silently become allowed or native.
+fn trunk(doc: &Document, l: &Link, inventory: bool) -> String {
     let mut tags = Vec::new();
-    if let Some(v) = base {
-        let key = l
-            .preset
-            .and_then(|id| doc.preset(id).ok())
-            .filter(|p| {
-                p.category == Category::Network
-                    && p.attrs.get("vlan").is_some_and(|n| n.trim() == v)
-            })
-            .and_then(|p| doc.network_key(p));
-        tags.push((v, key));
-    }
     let mut numbers = vec![];
     let mut names = vec![];
     let mut run = vec![];
@@ -86,6 +75,10 @@ fn trunk(doc: &Document, l: &Link, inventory: bool, base: Option<&str>) -> Strin
     names.join(" / ")
 }
 
+pub fn trunk_members(doc: &Document, link: &Link) -> String {
+    trunk(doc, link, true)
+}
+
 #[derive(PartialEq)]
 enum Caption {
     Wire,
@@ -110,6 +103,9 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
         }
     };
     let mut a = doc.attributes(l.preset, &l.attrs);
+    if !l.trunk.is_empty() {
+        a.retain(|k, _| !matches!(k.as_str(), "network" | "vlan" | "subnet"));
+    }
     if context != Caption::Inventory {
         a.retain(|k, _| l.diagram_field(k));
     }
@@ -149,12 +145,11 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
         } else {
             Some(NetworkLabel::Both)
         };
-        if context == Caption::Inventory {
+        if context == Caption::Inventory && l.trunk.is_empty() {
             for label in doc.network_labels(l.preset, &a) {
                 push(label);
             }
         } else if context == Caption::Wire
-            && l.trunk.is_empty()
             && let Some(vlan) = vlan
             && (choice != Some(NetworkLabel::Subnet) || subnet.is_none())
         {
@@ -177,12 +172,11 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
             push(subnet.to_owned());
         }
         if !l.trunk.is_empty() {
-            let base = if context != Caption::Inventory && l.relation == Relation::Network {
-                vlan
+            let allowed = if context == Caption::Inventory || l.show_trunk_vlans {
+                trunk(doc, l, context == Caption::Inventory)
             } else {
-                None
+                String::new()
             };
-            let allowed = trunk(doc, l, context == Caption::Inventory, base);
             push(if explicit == "トランク" {
                 allowed
             } else if allowed.is_empty() {
@@ -685,7 +679,10 @@ pub(super) fn place(
         if dims.w <= 372. || l.trunk.is_empty() {
             // A vertical trunk reads like a column. Keep the conductor intact
             // and give the VLAN list its own line when there is room beside it.
-            if !l.trunk.is_empty() && title.starts_with("トランク VLAN ") && l.name.is_empty() {
+            if !l.trunk.is_empty()
+                && (title == "トランク" || title.starts_with("トランク VLAN "))
+                && l.name.is_empty()
+            {
                 let stacked = title.replacen("トランク ", "トランク\n", 1);
                 if let Some(r) = layout.beside(&spans, measure(&stacked, size)) {
                     layout.note(item, r, "配線ラベル", &stacked, &face);

@@ -11,7 +11,8 @@ impl Document {
             allowed.stroke.clone_from(&link.style.stroke);
             allowed.dashed = link.style.dashed;
         }
-        if link.preset.is_some()
+        if !link.trunk.is_empty()
+            || link.preset.is_some()
             || link.style != allowed
             || keys.iter().any(|key| link.attrs.contains_key(*key))
         {
@@ -20,7 +21,10 @@ impl Document {
         let source = |end: &Endpoint| {
             let (id, attrs, shared, style) = if let Some(id) = end.tap_link() {
                 let other = sheet.link(id).ok()?;
-                if other.relation != Relation::Network || link.relation != Relation::Network {
+                if other.relation != Relation::Network
+                    || link.relation != Relation::Network
+                    || !other.trunk.is_empty()
+                {
                     return None;
                 }
                 (other.preset, &other.attrs, true, &other.style)

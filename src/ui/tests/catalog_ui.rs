@@ -5301,3 +5301,50 @@ fn logical_palette_and_manager_leave_no_unrelated_format_tabs_or_presets() {
         click_label(&mut app, &ctx, "キャンセル", |p| p.x > 350.);
     }
 }
+
+#[test]
+fn a_trunk_shows_only_configured_networks_and_returns_to_single_vlan_when_cleared() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut p = net_fixture::network("管理系");
+    p.attrs.insert("vlan".into(), "210".into());
+    let mut l = Link::new(a, b);
+    l.relation = Relation::Network;
+    l.trunk = vec![p.id];
+    l.attrs.insert("vlan".into(), "101".into());
+    let id = l.id;
+    assert!(app.batch(vec![
+        Command::AddPreset { preset: p },
+        Command::AddLink { link: l }
+    ]));
+    app.objects(vec![id], None);
+    let right = |p: Pos2| p.x > 1100.;
+    let before = app.edit().snapshot();
+    label_position(&mut app, &ctx, "VLAN 210", right);
+    assert!(
+        !labels_in(&mut app, &ctx, right)
+            .iter()
+            .any(|t| matches!(t.as_str(), "VLAN ID" | "用途"))
+    );
+    assert!(!left_text(&mut app, &ctx).iter().any(|v| v == "VLAN 101"));
+    assert_eq!(
+        render::link_label(app.edit().doc(), app.sheet().link(id).unwrap()),
+        "トランク"
+    );
+    click_label(&mut app, &ctx, "トランクのみ", right);
+    click_label(&mut app, &ctx, "VLAN も表示", right);
+    assert_eq!(
+        render::link_label(app.edit().doc(), app.sheet().link(id).unwrap()),
+        "トランク VLAN 210"
+    );
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+    click_label(&mut app, &ctx, "トランクを設定…", right);
+    click_label(&mut app, &ctx, "選択をすべて解除", |_| true);
+    click_label(&mut app, &ctx, "適用", |_| true);
+    label_position(&mut app, &ctx, "VLAN ID", right);
+    assert_eq!(
+        render::link_label(app.edit().doc(), app.sheet().link(id).unwrap()),
+        "VLAN 101"
+    );
+}

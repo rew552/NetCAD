@@ -38,9 +38,12 @@ fn xfrm(out: &mut String, r: Frame, origin: Frame, flip: &str, group: bool) {
     }
     out.push_str("</a:xfrm>");
 }
-fn properties(id: usize, name: &str) -> String {
+fn properties(id: usize, name: &str, description: Option<&str>) -> String {
     let name = xml(&truncate_utf16(&name.replace(['\r', '\n', '\t'], " "), 180));
-    format!(r#"<xdr:cNvPr id="{id}" name="{name} {id}"/>"#)
+    let detail = description
+        .map(|d| format!(r#" descr="{}""#, xml(d)))
+        .unwrap_or_default();
+    format!(r#"<xdr:cNvPr id="{id}" name="{name} {id}"{detail}/>"#)
 }
 fn color(out: &mut String, c: Option<&str>) {
     if let Some(rgb) = c.and_then(|s| s.strip_prefix('#')) {
@@ -299,7 +302,7 @@ pub(super) fn write(
             write!(
                 out,
                 "<xdr:grpSp><xdr:nvGrpSpPr>{}<xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr>",
-                properties(id, &item.name)
+                properties(id, &item.name, item.description.as_deref())
             )
             .unwrap();
             xfrm(&mut out, r, origin, "", true);
@@ -312,7 +315,13 @@ pub(super) fn write(
             if !group && depth == 0 {
                 anchor(&mut out, p.frame);
             }
-            let nv = properties(id, &p.name);
+            // Connectors are separate editable Excel shapes. Keep the full
+            // allowed list accessible on the wire and its short caption.
+            let detail = item
+                .description
+                .as_deref()
+                .filter(|_| i == 0 || p.name == "配線ラベル");
+            let nv = properties(id, &p.name, detail);
             match p.geom {
                 Geometry::Line { a, b } => {
                     write!(out, "<xdr:cxnSp><xdr:nvCxnSpPr>{nv}<xdr:cNvCxnSpPr>").unwrap();

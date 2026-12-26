@@ -369,6 +369,9 @@ impl App {
                     return;
                 };
                 link.trunk = trunk;
+                if link.trunk.is_empty() {
+                    link.show_trunk_vlans = false;
+                }
                 Command::UpdateLink { link }
             }
             Dialog::Bundle(kind, members, name) => {

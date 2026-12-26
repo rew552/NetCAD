@@ -30,7 +30,12 @@ pub fn svg(scene: &Scene, doc: &Document) -> Result<String> {
             out,
             r#"<g id="obj-{}"><title>{}</title>"#,
             item.id,
-            xml(&item.name)
+            xml(item
+                .description
+                .as_ref()
+                .map(|d| format!("{}  {d}", item.name))
+                .as_deref()
+                .unwrap_or(&item.name))
         )
         .unwrap();
         for p in &item.parts {

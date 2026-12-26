@@ -117,7 +117,7 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
     let objects = sheet
         .links
         .iter()
-        .filter(|l| l.relation == Relation::Network)
+        .filter(|l| l.relation == Relation::Network && l.trunk.is_empty())
         .map(|l| {
             (
                 l.id,

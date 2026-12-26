@@ -501,6 +501,12 @@ pub fn link(doc: &Document, l: &Link) -> Item {
     );
     item.group = false;
     item.unresolved = l.route.unresolved;
+    if !l.trunk.is_empty() {
+        item.description = Some(format!(
+            "トランク　許可ネットワーク  {}",
+            trunk_members(doc, l)
+        ));
+    }
     let style = l.display_style(doc);
     item.polyline(p, &style);
     let [start, end] = style.markers(l.arrow);
