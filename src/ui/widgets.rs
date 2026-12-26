@@ -584,6 +584,14 @@ pub(super) fn toggle(ui: &mut Ui, label: &str, active: bool, width: f32) -> bool
         if active { ACCENT } else { MUTED },
     );
     focus_ring(p, &r);
+    r.widget_info(|| {
+        eg::WidgetInfo::selected(
+            eg::WidgetType::SelectableLabel,
+            ui.is_enabled(),
+            active,
+            label,
+        )
+    });
     r.on_hover_cursor(eg::CursorIcon::PointingHand).clicked()
 }
 pub(super) fn divider(ui: &mut Ui) {

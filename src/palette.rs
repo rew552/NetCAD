@@ -90,6 +90,28 @@ pub fn network_value<'a>(
         .or_else(|| preset?.attribute(key))
 }
 
+impl Link {
+    /// Switching layers does not delete the previous values. Only the
+    /// active layer supplies defaults to a drawn line and its legend.
+    pub fn diagram_preset(&self, doc: &Document) -> Option<Id> {
+        let id = self.preset?;
+        match (self.relation, doc.preset(id).ok()?.category) {
+            (Relation::Physical, Category::Network) | (Relation::Network, Category::Physical) => {
+                None
+            }
+            _ => Some(id),
+        }
+    }
+
+    pub(crate) fn diagram_field(&self, key: &str) -> bool {
+        match self.relation {
+            Relation::Physical => !matches!(key, "network" | "vlan" | "subnet"),
+            Relation::Network => !matches!(key, "speed" | "medium" | "standard" | "output_speed"),
+            Relation::Storage => true,
+        }
+    }
+}
+
 /// Hiding a label on the canvas doesn't remove its mapping from the legend.
 struct NetworkSource<'a> {
     preset: Option<Id>,
@@ -544,7 +566,7 @@ impl Document {
             .links
             .iter()
             .filter(|l| l.relation == Relation::Network)
-            .filter_map(|l| l.preset)
+            .filter_map(|l| l.diagram_preset(self))
             .collect();
         let key = |e: &Entry| {
             let style = self.style(e.preset, &e.style).without_markers();
@@ -673,15 +695,17 @@ impl Document {
                     a.insert(key.into(), value.clone());
                 }
             }
-            if l.preset.is_some() || !a.is_empty() || l.trunk.is_empty() {
+            a.retain(|k, _| l.diagram_field(k));
+            let preset = l.diagram_preset(self);
+            if preset.is_some() || !a.is_empty() || l.trunk.is_empty() {
                 let label = if let Some(role) = l.attrs.get("role").filter(|v| !v.trim().is_empty())
                 {
                     role.clone()
                 } else if l.relation == Relation::Storage
-                    || (l.relation == Relation::Network && l.preset.is_none() && a.is_empty())
+                    || (l.relation == Relation::Network && preset.is_none() && a.is_empty())
                 {
                     l.relation.title().to_string()
-                } else if l.preset.is_none() && a.is_empty() {
+                } else if preset.is_none() && a.is_empty() {
                     "接続".into()
                 } else {
                     String::new()
@@ -689,7 +713,7 @@ impl Document {
                 let sample = Some(LegendSample::Link {
                     relation: l.relation,
                 });
-                add(l.preset, l.style.clone(), a, label, sample);
+                add(preset, l.style.clone(), a, label, sample);
             }
             for id in &l.trunk {
                 add(

@@ -135,35 +135,10 @@ impl App {
             },
         );
         ui.separator();
-        if let Some(wire) = link {
-            ui.add_enabled_ui(!has_lock, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(subtle("種類"));
-                    eg::ComboBox::from_id_salt(("relation", wire.id))
-                        .selected_text(
-                            eg::RichText::new(wire.relation.title())
-                                .font(bold(13.))
-                                .color(ACCENT),
-                        )
-                        .width(ui.available_width() - 4.)
-                        .truncate()
-                        .show_ui(ui, |ui| {
-                            for &relation in Relation::ALL {
-                                if ui
-                                    .selectable_label(wire.relation == relation, relation.title())
-                                    .clicked()
-                                    && wire.relation != relation
-                                {
-                                    let mut edit = wire.clone();
-                                    edit.relation = relation;
-                                    self.exec(Command::UpdateLink { link: edit });
-                                }
-                            }
-                        })
-                        .response
-                        .on_hover_text("選択中の配線だけ、種類を変更します");
-                });
-            });
+        if let Some(wire) = link
+            && !links::rough_flow(self.prefs.mode, wire)
+        {
+            ui.add_enabled_ui(!has_lock, |ui| links::wire_type(ui, wire));
         }
         let tag = (
             sheet.id,
@@ -388,7 +363,12 @@ impl App {
                     self.icon_fields(ui, s, &mut edit, doc);
                     let preset = s.preset.and_then(|id| doc.preset(id).ok());
                     forms::attributes(ui, &mut edit.attrs, preset, DEVICE_KEYS);
-                    forms::attributes(ui, &mut edit.attrs, preset, NET_KEYS);
+                    let network_fields = NET_KEYS
+                        .iter()
+                        .copied()
+                        .filter(|(k, _)| palette::network_value(preset, &edit.attrs, k).is_some())
+                        .collect::<Vec<_>>();
+                    forms::attributes(ui, &mut edit.attrs, preset, &network_fields);
                     forms::attributes(
                         ui,
                         &mut edit.attrs,
@@ -415,12 +395,17 @@ impl App {
                     }
                 });
                 group(ui, "ネットワーク", true, |ui| {
-                    forms::attributes(
+                    library::networks::fields(
                         ui,
+                        doc,
+                        self.sheet(),
+                        &mut edit.preset,
                         &mut edit.attrs,
-                        s.preset.and_then(|id| doc.preset(id).ok()),
-                        NET_KEYS,
+                        &mut edit.style.stroke,
+                        false,
                     );
+                    let preset = edit.preset.and_then(|id| doc.preset(id).ok());
+                    forms::attributes(ui, &mut edit.attrs, preset, &[("subnet", "サブネット")]);
                     ui.checkbox(&mut edit.show_details, "VLAN・IPセグメントを表示");
                 });
             }
@@ -514,39 +499,6 @@ impl App {
             });
         if s.kind == Kind::Device {
             ui.checkbox(&mut edit.hide_icon, "アイコンを隠す");
-        }
-    }
-    fn definition(&mut self, ui: &mut Ui, preset: Option<Id>, style: &mut Style) {
-        let doc = self.edit().snapshot();
-        let reference = preset.and_then(|id| doc.preset(id).ok());
-        ui.add_space(3.);
-        ui.label(subtle("適用中の定義"));
-        let title = reference.map_or_else(|| "指定なし".to_owned(), |p| doc.preset_title(p));
-        eg::ComboBox::from_id_salt("applied")
-            .width(ui.available_width() - 4.)
-            .truncate()
-            .selected_text(&title)
-            .show_ui(ui, |ui| {
-                for p in doc.presets.iter().filter(|p| !p.hidden) {
-                    if ui
-                        .selectable_label(preset == Some(p.id), doc.preset_title(p))
-                        .clicked()
-                    {
-                        self.repeat(Repeatable::Preset(p.id));
-                    }
-                }
-            })
-            .response
-            .on_hover_text(title);
-        if let Some(p) = reference {
-            ui.horizontal_wrapped(|ui| {
-                if ui.link("定義を編集…").clicked() {
-                    self.modal(Dialog::Preset(Box::new(p.clone()), false));
-                }
-                if *style != Style::default() && ui.link("上書きを解除").clicked() {
-                    *style = Style::default();
-                }
-            });
         }
     }
     fn multi_fields(&mut self, ui: &mut Ui, ids: &[Id]) {

@@ -462,7 +462,12 @@ fn drawing_from_a_selected_dac_matches_the_rack_design() {
     tap(&mut app, pos2(map.zone.right() + 242., speed.y));
     let out = paint(&mut app, vec![]);
     tap(&mut app, control(&out, "25GbE", |p| p.x > 1100.));
-    assert_eq!(app.sheet().links[0].attrs["speed"], "25GbE");
+    let changed = &app.sheet().links[0];
+    assert_eq!(
+        app.edit().doc().attributes(changed.preset, &changed.attrs)["speed"],
+        "25GbE"
+    );
+    assert_eq!(original.presets, app.edit().doc().presets);
     assert_eq!(app.sheet().links[1..], original.sheets[0].links[1..]);
     app.history(false);
     app.objects(vec![id], None);

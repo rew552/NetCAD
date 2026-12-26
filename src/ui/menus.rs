@@ -288,13 +288,17 @@ impl App {
                 if kind == Some(Kind::Legend) && menu(ui, "凡例を編集…", "") {
                     self.legend_dialog(Some(id), false);
                 }
-                if let Ok(link) = self.sheet().link(id) {
+                if let Ok(link) = self.sheet().link(id).cloned() {
                     let attrs = self.edit().doc().attributes(link.preset, &link.attrs);
-                    if !properties::links::rough_flow(self.prefs.mode, link)
-                        && properties::links::trunk_shortcut(link, &attrs)
+                    if !properties::links::rough_flow(self.prefs.mode, &link)
+                        && properties::links::trunk_shortcut(&link, &attrs)
                         && menu(ui, "トランクを設定…", "")
                     {
                         self.modal(Dialog::Trunk(id, link.trunk.clone()));
+                    }
+                    if link.relation != Relation::Storage && menu(ui, "ストレージ利用に変更", "")
+                    {
+                        properties::forms::AfterEdit::Relation(id, Relation::Storage).queue(ui);
                     }
                     for (mode, name) in [
                         (PathMode::Orthogonal, "自動配線に戻す"),

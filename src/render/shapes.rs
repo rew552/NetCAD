@@ -478,7 +478,7 @@ impl Relation {
 impl Link {
     pub fn display_style(&self, doc: &Document) -> Style {
         self.relation
-            .line_style(doc.style(self.preset, &self.style))
+            .line_style(doc.style(self.diagram_preset(doc), &self.style))
     }
 }
 pub fn link(doc: &Document, l: &Link) -> Item {

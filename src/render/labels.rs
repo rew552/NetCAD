@@ -91,7 +91,10 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
             parts.push(s);
         }
     };
-    let a = doc.attributes(l.preset, &l.attrs);
+    let mut a = doc.attributes(l.preset, &l.attrs);
+    if context != Caption::Inventory {
+        a.retain(|k, _| l.diagram_field(k));
+    }
     let value = |key: &str| a.get(key).map(|s| s.trim()).filter(|v| !v.is_empty());
     let explicit = l.name.trim();
     push(l.name.clone());

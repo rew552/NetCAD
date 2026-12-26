@@ -30,6 +30,8 @@ pub(in crate::ui) enum AfterEdit {
     },
     AddSheet,
     ToggleInspector,
+    Relation(Id, Relation),
+    Preset(Id),
     ToggleDrawings,
     Mode(Mode),
     History(bool),
@@ -315,6 +317,13 @@ impl App {
                     self.focus_selection();
                 }
             }
+            AfterEdit::Preset(id) => self.repeat(Repeatable::Preset(id)),
+            AfterEdit::Relation(id, relation) => {
+                if let Ok(mut link) = self.sheet().link(id).cloned() {
+                    link.relation = relation;
+                    self.exec(Command::UpdateLink { link });
+                }
+            }
             AfterEdit::ToggleDrawings => self.toggle_drawings(),
             AfterEdit::AddSheet => self.add_sheet(),
             AfterEdit::ToggleInspector => self.toggle_inspector(),
@@ -507,6 +516,51 @@ fn choice_field(
     }
     None
 }
+/// The drawing tool has live input. An inspector field commits a single
+/// object edit on blur. Both use the same label and drop-down affordance.
+pub(in crate::ui) fn picker(
+    ui: &mut Ui,
+    label: &str,
+    base: &str,
+    live: Option<eg::Id>,
+    hint: &str,
+    menu: impl FnOnce(&mut Ui),
+) -> Option<String> {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.;
+        ui.add_sized(
+            [if live.is_some() { 53. } else { 59. }, 26.],
+            eg::Label::new(subtle(label)).halign(eg::Align::Min),
+        );
+        let width = (ui.available_width() - 28.).max(40.);
+        let edit = if let Some(id) = live {
+            live_input(ui, id, base, width)
+        } else {
+            ui.allocate_ui_with_layout(
+                vec2(width, 27.),
+                eg::Layout::top_down(eg::Align::Min),
+                |ui| {
+                    ui.set_width(width);
+                    field(ui, "", base, false)
+                },
+            )
+            .inner
+        };
+        let (r, res) = ui.allocate_exact_size(vec2(25., 26.), eg::Sense::click());
+        if let Some(bg) = control_fill(&res, false) {
+            ui.painter().rect_filled(r, 4., bg);
+        }
+        glyph(ui.painter(), Mark::Down, r.center(), 15., INK);
+        focus_ring(ui.painter(), &res);
+        res.widget_info(|| eg::WidgetInfo::labeled(eg::WidgetType::Button, ui.is_enabled(), hint));
+        eg::Popup::menu(&res).show(menu);
+        res.on_hover_cursor(eg::CursorIcon::PointingHand)
+            .on_hover_text(hint);
+        edit
+    })
+    .inner
+}
+
 pub(in crate::ui) fn attributes(
     ui: &mut Ui,
     attrs: &mut Attributes,

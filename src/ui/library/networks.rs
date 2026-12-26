@@ -1,0 +1,336 @@
+//! One source for the drawing palette, its drop-downs and the inspector.
+//! Saved definitions belong to the document. A combination used in a drawing
+//! is only a view of those objects, never an extra preset written on a click.
+use super::*;
+
+const KEYS: [&str; 3] = ["network", "vlan", "subnet"];
+
+#[derive(Clone)]
+pub(in crate::ui) struct Network<'a> {
+    pub preset: Option<&'a Preset>,
+    pub values: WireSettings,
+}
+
+impl<'a> Network<'a> {
+    pub fn id(&self) -> Option<Id> {
+        self.preset.map(|p| p.id)
+    }
+    pub fn get(&self, key: &str) -> &str {
+        palette::network_value(self.preset, &self.values.fields, key)
+            .unwrap_or("")
+            .trim()
+    }
+    pub fn style(&self) -> Style {
+        let mut style = self.preset.map_or_else(
+            || Relation::Network.line_style(Style::default()),
+            Preset::preview_style,
+        );
+        if let Some(color) = &self.values.color {
+            style.stroke = Some(color.clone());
+        }
+        style
+    }
+    fn key(&self) -> ([String; 3], String) {
+        (
+            KEYS.map(|k| self.get(k).to_owned()),
+            self.style().stroke.unwrap_or_default().to_ascii_uppercase(),
+        )
+    }
+    fn label(&self, doc: &Document, key: &str) -> String {
+        let mut parts = doc.network_labels(self.id(), &self.values.fields);
+        if key == "vlan" && parts.len() > 1 {
+            parts.reverse();
+        }
+        parts.join("  ")
+    }
+    pub fn matches(&self, doc: &Document, query: &str) -> bool {
+        if query.is_empty() {
+            return true;
+        }
+        if let Some(p) = self.preset
+            && self.values.fields.is_empty()
+        {
+            return preset_match(doc, p, query);
+        }
+        let label = self.label(doc, "network");
+        let search = format!(
+            "{} {label} {} {}",
+            category_name(Category::Network),
+            label.replace(' ', ""),
+            self.get("subnet")
+        )
+        .to_lowercase();
+        query
+            .to_lowercase()
+            .split_whitespace()
+            .all(|q| search.contains(q))
+    }
+}
+
+pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Network<'a>> {
+    let mut choices = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    // Keep distinct explicitly saved IDs selectable, even when they currently
+    // look identical. Repeated drawing objects do not get their own row.
+    for preset in doc
+        .presets
+        .iter()
+        .filter(|p| p.category == Category::Network && !p.hidden)
+    {
+        let item = Network {
+            preset: Some(preset),
+            values: WireSettings::default(),
+        };
+        seen.insert(item.key());
+        choices.push(item);
+    }
+    let shared = palette::NetworkLabels::new(sheet);
+    let objects = sheet
+        .links
+        .iter()
+        .filter(|l| l.relation == Relation::Network)
+        .map(|l| (l.preset, shared.branch_network(doc, l), &l.style))
+        .chain(
+            sheet
+                .shapes
+                .iter()
+                .filter(|s| s.kind == Kind::Segment)
+                .map(|s| (s.preset, &s.attrs, &s.style)),
+        );
+    for (id, attrs, style) in objects {
+        let preset = id
+            .and_then(|id| doc.preset(id).ok())
+            .filter(|p| p.category == Category::Network);
+        if preset.is_some_and(|p| p.hidden) {
+            continue;
+        }
+        let mut values = WireSettings::default();
+        for k in KEYS {
+            if let Some(v) = attrs.get(k)
+                && v.trim() != preset.and_then(|p| p.attribute(k)).unwrap_or("").trim()
+            {
+                values.fields.insert(k.to_owned(), v.clone());
+            }
+        }
+        values.color = style.stroke.clone().filter(|c| c != "none");
+        let item = Network { preset, values };
+        if KEYS.iter().any(|k| !item.get(k).is_empty()) && seen.insert(item.key()) {
+            choices.push(item);
+        }
+    }
+    choices
+}
+
+pub(super) fn palette<'a>(doc: &'a Document, sheet: &Sheet, query: &str) -> Vec<Network<'a>> {
+    let mut items = choices(doc, sheet);
+    // Avoid an extra unnumbered quick action beside the VLANs using that
+    // purpose. The purpose itself is always available in the drop-down.
+    let family = |n: &Network<'_>| (n.get("network").to_owned(), n.style().stroke);
+    let numbered = items
+        .iter()
+        .filter(|n| !n.get("network").is_empty() && !n.get("vlan").is_empty())
+        .map(family)
+        .collect::<std::collections::HashSet<_>>();
+    items.retain(|n| {
+        n.matches(doc, query)
+            && (!n.get("vlan").is_empty()
+                || !n.get("subnet").is_empty()
+                || !numbered.contains(&family(n)))
+    });
+    items.sort_by_cached_key(|n| {
+        (
+            n.preset.is_some(),
+            n.get("network").to_owned(),
+            n.get("vlan").parse::<u16>().unwrap_or(0),
+        )
+    });
+    items
+}
+
+enum Pick<'a> {
+    Clear,
+    Apply(Network<'a>),
+}
+
+fn pick<'a>(
+    ui: &mut Ui,
+    doc: &'a Document,
+    sheet: &Sheet,
+    key: &str,
+    current: &Network<'_>,
+) -> Option<Pick<'a>> {
+    let purpose = key == "network";
+    let mut options = choices(doc, sheet);
+    options.retain(|n| !n.get(key).is_empty());
+    if !purpose {
+        options.sort_by_key(|n| n.get(key).parse::<u16>().unwrap_or(u16::MAX));
+    }
+    ui.set_width(220.);
+    ui.spacing_mut().item_spacing.y = 2.;
+    if ui
+        .selectable_label(
+            current.get(key).is_empty(),
+            if purpose {
+                "用途なし"
+            } else {
+                "VLAN なし"
+            },
+        )
+        .clicked()
+    {
+        ui.close();
+        return Some(Pick::Clear);
+    }
+    if options.is_empty() {
+        ui.label(subtle("入力して作図すると、ここから選べます。"));
+        return None;
+    }
+    let active = current.key();
+    eg::ScrollArea::vertical()
+        .max_height(224.)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for (index, n) in options.into_iter().enumerate() {
+                let sample = ui.make_persistent_id(("network-sample", index));
+                let label = n.label(doc, key);
+                let subnet = n.get("subnet");
+
+                let selected =
+                    n.key() == active && (n.id() == current.id() || current.id().is_none());
+                let row = eg::Button::selectable(selected, &label)
+                    .truncate()
+                    .right_text(eg::Atom::custom(sample, vec2(24., 12.)))
+                    .atom_ui(ui);
+                if let Some(r) = row.rect(sample) {
+                    let style = n.style();
+                    line(
+                        ui.painter(),
+                        r.left_center(),
+                        r.right_center(),
+                        Stroke::new(
+                            style.width.unwrap_or(2).min(5) as f32,
+                            rgb(style.stroke.as_deref().unwrap_or(render::EDGE)),
+                        ),
+                        style.dashed.unwrap_or(false),
+                    );
+                }
+                if row
+                    .response
+                    .on_hover_text(format!("{label}  {subnet}"))
+                    .clicked()
+                {
+                    ui.close();
+                    return Some(Pick::Apply(n));
+                }
+            }
+            None
+        })
+        .inner
+}
+
+fn override_value(attrs: &mut Attributes, preset: Option<&Preset>, key: &str, value: String) {
+    if value == preset.and_then(|p| p.attribute(key)).unwrap_or("") {
+        attrs.remove(key);
+    } else {
+        attrs.insert(key.into(), value);
+    }
+}
+
+pub(in crate::ui) fn fields(
+    ui: &mut Ui,
+    doc: &Document,
+    sheet: &Sheet,
+    id: &mut Option<Id>,
+    attrs: &mut Attributes,
+    color: &mut Option<String>,
+    live: bool,
+) {
+    let original = (*id).and_then(|id| doc.preset(id).ok());
+    let preset = original.filter(|p| p.category == Category::Network);
+    for (key, label) in [("network", "用途"), ("vlan", "VLAN ID")] {
+        let mut selected = None;
+        let edit = ui
+            .push_id(key, |ui| {
+                let field = live.then(|| ui.make_persistent_id(("next-wire", key, *id)));
+                let base = palette::network_value(preset, attrs, key).unwrap_or("");
+                properties::forms::picker(
+                    ui,
+                    label,
+                    base,
+                    field,
+                    &format!("{label}からネットワークを選ぶ"),
+                    |ui| {
+                        let current = Network {
+                            preset,
+                            values: WireSettings {
+                                fields: attrs.clone(),
+                                color: color.clone(),
+                            },
+                        };
+                        selected = pick(ui, doc, sheet, key, &current);
+                    },
+                )
+            })
+            .inner;
+        if let Some(value) = edit {
+            if key == "vlan" {
+                // A changed number must never inherit the old subnet.
+                if value == preset.and_then(|p| p.attribute(key)).unwrap_or("") {
+                    attrs.remove("subnet");
+                } else {
+                    override_value(attrs, preset, "subnet", String::new());
+                }
+            }
+            override_value(attrs, preset, key, value);
+        }
+        let Some(pick) = selected else { continue };
+        if properties::forms::composing(ui.ctx()) {
+            return;
+        }
+        if let Pick::Apply(item) = pick {
+            let next = item.id();
+            let mut values = item.values;
+            let selected = item.preset;
+            if key == "network"
+                && ["vlan", "subnet"].into_iter().all(|k| {
+                    palette::network_value(selected, &values.fields, k).is_none_or(|s| s.is_empty())
+                })
+            {
+                // A saved purpose alone is also useful for an existing VLAN.
+                for k in ["vlan", "subnet"] {
+                    if let Some(v) =
+                        palette::network_value(preset, attrs, k).filter(|s| !s.is_empty())
+                    {
+                        values.fields.insert(k.into(), v.into());
+                    }
+                }
+                if values.color.is_none() && live {
+                    values.color.clone_from(color);
+                }
+            }
+            if let Some(previous) = original.filter(|p| p.category != Category::Network) {
+                for (k, v) in &previous.attrs {
+                    attrs.entry(k.clone()).or_insert_with(|| v.clone());
+                }
+            }
+            attrs.retain(|k, _| !KEYS.contains(&k.as_str()));
+            attrs.extend(values.fields);
+            *id = next;
+            *color = values.color;
+        } else if key == "vlan" {
+            override_value(attrs, preset, "vlan", String::new());
+            override_value(attrs, preset, "subnet", String::new());
+        } else {
+            if let Some(p) = preset {
+                for k in ["vlan", "subnet"] {
+                    if let Some(v) = p.attribute(k) {
+                        attrs.entry(k.into()).or_insert_with(|| v.into());
+                    }
+                }
+                *id = None;
+            }
+            attrs.remove("network");
+        }
+        return;
+    }
+}

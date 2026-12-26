@@ -1957,7 +1957,11 @@ fn a_vlan_only_name_is_never_printed_twice_or_kept_after_line_override() {
     }])
     .unwrap();
     let changed = edit.sheet().link(l.id).unwrap();
-    assert_eq!(render::link_label(edit.doc(), changed), "10 GbE  VLAN 200");
+    assert_eq!(render::link_label(edit.doc(), changed), "VLAN 200");
+    assert_eq!(
+        render::link_description(edit.doc(), changed),
+        "10 GbE  VLAN 200"
+    );
     assert!(!changed.attrs.contains_key("network"));
     assert!(edit.undo());
     l.attrs.insert("vlan".into(), String::new());
@@ -2732,4 +2736,47 @@ fn a_blank_document_has_no_network_presets_and_examples_define_only_their_own() 
         .collect::<Vec<_>>();
     vlans.sort();
     assert_eq!(vlans, [("業務系", Some("10")), ("管理系", Some("20"))]);
+}
+
+#[test]
+fn a_wire_only_shows_the_active_layer_in_the_diagram_and_legend() {
+    let mut e = Editor::new();
+    let mut net = numbered_vlan(210);
+    net.name = "検証".into();
+    net.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+    let mut line = Link::new(Endpoint::free(1, 1), Endpoint::free(15, 1));
+    line.preset = Some(net.id);
+    line.attrs = [
+        ("speed".into(), "25GbE".into()),
+        ("medium".into(), "DAC".into()),
+        ("standard".into(), "25GBASE-CR".into()),
+    ]
+    .into();
+    e.apply(&[AddPreset { preset: net }, link(&line)]).unwrap();
+    for (relation, label, legend) in [
+        (Relation::Physical, "25 GbE  DAC", "25GbE  DAC  25GBASE-CR"),
+        (
+            Relation::Network,
+            "VLAN 210",
+            "検証  VLAN 210  192.0.2.0/24",
+        ),
+        (Relation::Physical, "25 GbE  DAC", "25GbE  DAC  25GBASE-CR"),
+    ] {
+        line.relation = relation;
+        e.apply(&[UpdateLink { link: line.clone() }]).unwrap();
+        let current = e.sheet().link(line.id).unwrap();
+        assert_eq!(render::link_label(e.doc(), current), label);
+        let items = e.doc().legend_candidates(e.sheet(), &[]);
+        assert_eq!(items.len(), 1);
+        let (desc, style) = e.doc().entry_info(&items[0]);
+        assert_eq!(desc, legend);
+        assert_eq!(style, current.display_style(e.doc()));
+        let inventory = render::link_description(e.doc(), current);
+        assert!(
+            inventory.contains("25 GbE") && inventory.contains("VLAN 210"),
+            "{inventory}"
+        );
+        assert_eq!(current.preset, line.preset);
+        assert_eq!(current.attrs, line.attrs);
+    }
 }

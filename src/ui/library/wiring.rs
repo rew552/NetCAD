@@ -100,68 +100,16 @@ impl App {
 
     pub(super) fn network_controls(&mut self, ui: &mut Ui) {
         let doc = self.edit().snapshot();
-        let preset = self
-            .lib
-            .style
-            .and_then(|id| doc.preset(id).ok())
-            .filter(|p| !p.hidden && p.category == Category::Network);
-        let mut picked = None;
-        for (key, label) in [("network", "用途"), ("vlan", "VLAN ID")] {
-            ui.horizontal(|ui| {
-                field_label(ui, label);
-                let base = palette::network_value(preset, &self.lib.wire.fields, key).unwrap_or("");
-                let field = ui.make_persistent_id(("next-wire", key, self.lib.style));
-                let width = ui.available_width() - if key == "network" { 28. } else { 0. };
-                if let Some(value) = properties::forms::live_input(ui, field, base, width) {
-                    let default = preset.and_then(|p| p.attribute(key)).unwrap_or("");
-                    if key == "vlan" {
-                        // A subnet belongs to the selected number only.
-                        self.lib.wire.fields.remove("subnet");
-                        if value != default
-                            && preset.is_some_and(|p| p.attrs.contains_key("subnet"))
-                        {
-                            self.lib.wire.fields.insert("subnet".into(), String::new());
-                        }
-                    }
-                    if value == default {
-                        self.lib.wire.fields.remove(key);
-                    } else {
-                        self.lib.wire.fields.insert(key.into(), value);
-                    }
-                }
-                if key == "network" {
-                    let (r, menu) = ui.allocate_exact_size(vec2(25., 26.), eg::Sense::click());
-                    if let Some(bg) = control_fill(&menu, false) {
-                        ui.painter().rect_filled(r, 4., bg);
-                    }
-                    glyph(ui.painter(), Mark::Down, r.center(), 15., INK);
-                    focus_ring(ui.painter(), &menu);
-                    let hint = "登録した用途から選ぶ";
-                    menu.widget_info(|| {
-                        eg::WidgetInfo::labeled(eg::WidgetType::Button, ui.is_enabled(), hint)
-                    });
-                    eg::Popup::menu(&menu).show(|ui| {
-                        let name = palette::network_value(preset, &self.lib.wire.fields, "network")
-                            .filter(|s| !s.trim().is_empty());
-                        picked = purpose_menu(ui, &doc, preset, name);
-                    });
-                    menu.on_hover_cursor(eg::CursorIcon::PointingHand)
-                        .on_hover_text(hint);
-                }
-            });
-        }
-        if let Some(id) = picked {
-            // Choosing a purpose leaves the address and explicit color intact.
-            self.lib.wire.fields = ["vlan", "subnet"]
-                .into_iter()
-                .filter_map(|key| {
-                    palette::network_value(preset, &self.lib.wire.fields, key)
-                        .filter(|v| !v.trim().is_empty())
-                        .map(|v| (key.to_owned(), v.to_owned()))
-                })
-                .collect();
-            self.lib.style = id;
-        }
+        let sheet = &doc.sheets[self.index()];
+        networks::fields(
+            ui,
+            &doc,
+            sheet,
+            &mut self.lib.style,
+            &mut self.lib.wire.fields,
+            &mut self.lib.wire.color,
+            true,
+        );
         ui.horizontal(|ui| {
             field_label(ui, "線の色");
             let style = if self.tool == LAN {
@@ -230,54 +178,4 @@ impl App {
                 .on_hover_text("これから描く線の色を選ぶ");
         });
     }
-}
-
-fn purpose_menu(
-    ui: &mut Ui,
-    doc: &Document,
-    preset: Option<&Preset>,
-    name: Option<&str>,
-) -> Option<Option<Id>> {
-    ui.set_width(180.);
-    ui.spacing_mut().item_spacing.y = 2.;
-    if ui.selectable_label(name.is_none(), "用途なし").clicked() {
-        ui.close();
-        return Some(None);
-    }
-    // Keep the clear action in reach even with a long list of saved purposes.
-    eg::ScrollArea::vertical()
-        .max_height(224.)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            for p in doc
-                .presets
-                .iter()
-                .filter(|p| !p.hidden && purpose_only(p) && p.network_name().is_some())
-            {
-                let active = preset.is_some_and(|s| s.id == p.id) && name == p.network_name();
-                let sample = ui.make_persistent_id(("wire-sample", p.id));
-                let label = doc.preset_title_parts(p).0;
-                let row = eg::Button::selectable(active, &label)
-                    .truncate()
-                    .right_text(eg::Atom::custom(sample, vec2(24., 12.)))
-                    .atom_ui(ui);
-                if let Some(r) = row.rect(sample) {
-                    let style = p.preview_style();
-                    let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
-                    line(
-                        ui.painter(),
-                        r.left_center(),
-                        r.right_center(),
-                        Stroke::new(style.width.unwrap_or(2) as f32, color),
-                        style.dashed.unwrap_or(false),
-                    );
-                }
-                if row.response.on_hover_text(&label).clicked() {
-                    ui.close();
-                    return Some(Some(p.id));
-                }
-            }
-            None
-        })
-        .inner
 }

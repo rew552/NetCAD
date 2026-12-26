@@ -1,4 +1,5 @@
 mod gallery;
+pub(super) mod networks;
 mod objects;
 mod wiring;
 use super::*;
@@ -186,13 +187,6 @@ fn is_standard_name(name: &str) -> bool {
                 .collect()
         });
     NAMES.contains(name)
-}
-
-fn purpose_only(p: &Preset) -> bool {
-    p.category == Category::Network
-        && ["vlan", "subnet"]
-            .iter()
-            .all(|key| p.attribute(key).is_none_or(|v| v.trim().is_empty()))
 }
 
 fn preset_match(doc: &Document, p: &Preset, q: &str) -> bool {
@@ -1054,168 +1048,28 @@ impl App {
     }
     fn preset_choices(&mut self, ui: &mut Ui, cat: Category, query: &str, all: bool) -> usize {
         let doc = self.edit().snapshot();
-        // Include combinations already used on this sheet without creating
-        // new definitions or copying unrelated notes, ports and names.
-        let mut variants =
-            std::collections::HashMap::<Option<Id>, std::collections::BTreeSet<WireSettings>>::new(
-            );
-        if cat == Category::Network {
-            let shared = palette::NetworkLabels::new(self.sheet());
-            let networks = self
-                .sheet()
-                .links
+        let mut items: Vec<_> = if cat == Category::Network {
+            networks::palette(&doc, self.sheet(), query)
+                .into_iter()
+                .map(|n| (n.preset, n.values))
+                .collect()
+        } else {
+            doc.presets
                 .iter()
-                .filter(|l| l.relation == Relation::Network)
-                .map(|l| (l.preset, shared.branch_network(&doc, l), &l.style))
-                .chain(
-                    self.sheet()
-                        .shapes
-                        .iter()
-                        .filter(|s| s.kind == Kind::Segment)
-                        .map(|s| (s.preset, &s.attrs, &s.style)),
-                );
-            for (preset, attrs, style) in networks {
-                let id = preset.filter(|id| {
-                    doc.preset(*id)
-                        .is_ok_and(|p| p.category == Category::Network)
-                });
-                let fields: Attributes = attrs
-                    .iter()
-                    .filter(|(k, v)| {
-                        matches!(k.as_str(), "network" | "vlan" | "subnet")
-                            && (id.is_some() || !v.trim().is_empty())
-                    })
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                let origin = id.and_then(|id| doc.preset(id).ok());
-                if ["network", "vlan", "subnet"].iter().any(|key| {
-                    palette::network_value(origin, &fields, key)
-                        .is_some_and(|v| !v.trim().is_empty())
-                }) {
-                    let color = style
-                        .stroke
-                        .as_ref()
-                        .filter(|c| c.as_str() != "none")
-                        .cloned();
-                    variants
-                        .entry(id)
-                        .or_default()
-                        .insert(WireSettings { fields, color });
-                }
-            }
-        }
-        let mut items = vec![];
-        for settings in variants.remove(&None).unwrap_or_default() {
-            let fields = &settings.fields;
-            let label = doc.network_labels(None, fields).join(" ").to_lowercase();
-            let subnet = fields.get("subnet").map_or("", String::as_str);
-            let search = format!(
-                "{} {label} {} {subnet}",
-                category_name(cat),
-                label.replace(' ', "")
-            )
-            .to_lowercase();
-            if query
-                .to_lowercase()
-                .split_whitespace()
-                .all(|q| search.contains(q))
-            {
-                items.push((None, settings));
-            }
-        }
-        for p in doc
-            .presets
-            .iter()
-            .filter(|p| p.category == cat && !p.hidden)
-        {
-            // Built-in purposes live in the picker. Only saved definitions
-            // and combinations used on the sheet deserve a persistent row.
-            let show_base = (all || !purpose_only(p) || !is_standard_name(&p.name))
-                && preset_match(&doc, p, query);
-            if show_base {
-                items.push((Some(p), WireSettings::default()));
-            }
-            if let Some(fields) = variants.remove(&Some(p.id)) {
-                let key = |a: &Attributes| {
-                    (
-                        doc.network_labels(Some(p.id), a),
-                        a.get("subnet").cloned().unwrap_or_default(),
-                    )
-                };
-                let mut seen = std::collections::HashSet::new();
-                if show_base {
-                    seen.insert((key(&p.attrs), None));
-                }
-                for local in fields {
-                    let mut instance = p.clone();
-                    instance.attrs.extend(local.fields.clone());
-                    if seen.insert((key(&instance.attrs), local.color.clone()))
-                        && preset_match(&doc, &instance, query)
-                    {
-                        items.push((Some(p), local));
-                    }
-                }
-            }
-        }
+                .filter(|p| p.category == cat && !p.hidden && preset_match(&doc, p, query))
+                .map(|p| (Some(p), WireSettings::default()))
+                .collect()
+        };
         if items.is_empty() {
             return 0;
         }
-        let suggested = ["業務系", "管理系", "ストレージ系", "外部接続系"];
-        // Only the drawing palette folds the bare row into its numbered
-        // variants. Keep a different style, title or subnet separately.
-        fn family(p: &Preset) -> (&str, &Style) {
-            (p.name.trim(), &p.style)
-        }
-        let mut numbered = std::collections::HashMap::new();
-        if cat == Category::Network {
-            for (i, (p, settings)) in items.iter().enumerate() {
-                let fields = &settings.fields;
-                if let Some(name) = palette::network_value(*p, fields, "network")
-                    && !name.trim().is_empty()
-                    && palette::network_value(*p, fields, "vlan")
-                        .is_some_and(|v| !v.trim().is_empty())
-                {
-                    numbered
-                        .entry((p.map(family), settings.color.clone()))
-                        .or_insert_with(std::collections::HashMap::new)
-                        .entry(name.trim().to_owned())
-                        .or_insert(i);
-                }
-            }
-        }
-        let group = |p: Option<&Preset>, settings: &WireSettings| {
-            let name = palette::network_value(p, &settings.fields, "network")?;
-            numbered
-                .get(&(p.map(family), settings.color.clone()))?
-                .get(name.trim())
-                .copied()
-        };
-        items.retain(|(p, settings)| {
-            group(*p, settings).is_none()
-                || ["vlan", "subnet"].iter().any(|k| {
-                    palette::network_value(*p, &settings.fields, k)
-                        .is_some_and(|s| !s.trim().is_empty())
-                })
-        });
-        items.sort_by_key(|(p, settings)| {
-            if p.is_some_and(|p| self.lib.registered == Some(p.id)) {
-                return (0, 0, false);
-            }
-            if let Some(i) = group(*p, settings) {
-                let tagged = palette::network_value(*p, &settings.fields, "vlan")
-                    .is_some_and(|v| !v.trim().is_empty());
-                return (1, i, tagged);
-            }
-            if let Some(p) = p
-                && is_standard_name(&p.name)
-            {
-                (
-                    2 + suggested.iter().position(|n| *n == p.name).unwrap_or(4),
-                    0,
-                    false,
-                )
+        items.sort_by_key(|(p, _)| {
+            if p.is_some_and(|p| Some(p.id) == self.lib.registered) {
+                0
+            } else if cat == Category::Physical && p.is_some_and(|p| is_standard_name(&p.name)) {
+                2
             } else {
-                (1, usize::MAX, false)
+                1
             }
         });
         if all {
