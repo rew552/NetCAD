@@ -265,10 +265,6 @@ impl Document {
                     s.bounds.w >= size.x && s.bounds.h >= size.y,
                     "図形が最小外形を下回っています"
                 );
-                ensure!(
-                    s.imported_networks.is_empty(),
-                    "トランク枠にネットワークは設定できません"
-                );
                 if s.kind.is_bundle() {
                     ensure!(
                         s.members.len() >= 2

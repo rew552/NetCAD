@@ -464,10 +464,7 @@ impl App {
                 .on_hover_text(&summary);
             ui.checkbox(show, "図に許可 VLAN を表示");
         }
-        if link.locked {
-            ui.colored_label(AMBER, "ロックを解除してください。");
-        }
-        !link.locked && (!link.is_trunk() || ids != saved || *show != link.show_trunk_vlans)
+        !link.is_trunk() || ids != saved || *show != link.show_trunk_vlans
     }
 
     pub(super) fn preset_dialog(
@@ -533,7 +530,6 @@ impl App {
         usage: &mut library::networks::Usage,
         first: bool,
     ) -> bool {
-        let locked = usage.ids.iter().any(|id| self.sheet().locked(*id));
         ui.label(emphasis(&format!(
             "このシートの {} 件を変更します",
             usage.ids.len()
@@ -546,16 +542,12 @@ impl App {
             &mut usage.register,
             "この文書に登録して、他のシートでも使う",
         );
-        if locked {
-            ui.colored_label(AMBER, "変更するには対象のロックを解除してください。");
-        }
-        !locked
-            && (valid
-                || !usage.register
-                    && draft
-                        .attrs
-                        .get("subnet")
-                        .is_some_and(|s| !s.trim().is_empty()))
+        valid
+            || !usage.register
+                && draft
+                    .attrs
+                    .get("subnet")
+                    .is_some_and(|s| !s.trim().is_empty())
     }
 }
 

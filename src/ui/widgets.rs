@@ -34,7 +34,6 @@ pub(super) enum Mark {
     Copy,
     Cut,
     Border(Border),
-    Lock(bool),
     Align(Align),
     Vertical(Vertical),
     Text,
@@ -98,20 +97,6 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
         p.circle_filled(q(x, y), 1.85 * unit, color);
     };
     match mark {
-        Mark::Lock(locked) => {
-            frame(3., 9., 14., 10.);
-            let end = if locked { 9. } else { 6. };
-            path(&[
-                (6., 9.),
-                (6., 5.),
-                (7., 2.5),
-                (10., 1.5),
-                (13., 2.5),
-                (14., 5.),
-                (14., end),
-            ]);
-            wire(10., 13., 10., 15.);
-        }
         Mark::Align(side) => {
             for (i, w) in [16., 10., 16., 12.].into_iter().enumerate() {
                 let x = match side {

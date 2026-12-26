@@ -1181,23 +1181,20 @@ impl App {
         let ids = self.selection.ids();
         let sheet = self.sheet();
         !ids.is_empty()
-            && ids.iter().all(|&id| {
-                !sheet.locked(id)
-                    && match cat {
-                        Category::Format => false,
-                        Category::Physical => {
-                            sheet
-                                .link(id)
-                                .is_ok_and(|l| l.relation == Relation::Physical)
-                                || sheet.cable(id).is_ok()
-                        }
-                        Category::Network => {
-                            sheet
-                                .link(id)
-                                .is_ok_and(|l| l.relation == Relation::Network && !l.is_trunk())
-                                || sheet.shape(id).is_ok_and(|s| s.kind == Kind::Segment)
-                        }
-                    }
+            && ids.iter().all(|&id| match cat {
+                Category::Format => false,
+                Category::Physical => {
+                    sheet
+                        .link(id)
+                        .is_ok_and(|l| l.relation == Relation::Physical)
+                        || sheet.cable(id).is_ok()
+                }
+                Category::Network => {
+                    sheet
+                        .link(id)
+                        .is_ok_and(|l| l.relation == Relation::Network && !l.is_trunk())
+                        || sheet.shape(id).is_ok_and(|s| s.kind == Kind::Segment)
+                }
             })
     }
 

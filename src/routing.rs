@@ -691,13 +691,6 @@ impl Sheet {
             let l = &self.links[i];
             let a = self.resolve(&l.start)?;
             let b = self.resolve(&l.end)?;
-            if l.locked && !l.route.points.is_empty() {
-                ensure!(
-                    l.route.points.first() == Some(&a.0) && l.route.points.last() == Some(&b.0),
-                    "接続中の配線のロックを解除してください"
-                );
-                continue;
-            }
             if needs(
                 l.id,
                 &l.route,
@@ -751,14 +744,6 @@ impl Sheet {
                         b.direction
                     }),
                 );
-                if b.locked && !leg.route.points.is_empty() {
-                    ensure!(
-                        leg.route.points.first() == Some(&a.0)
-                            && leg.route.points.last() == Some(&joint.0),
-                        "接続中の分岐配線のロックを解除してください"
-                    );
-                    continue;
-                }
                 if needs(
                     leg.id,
                     &leg.route,

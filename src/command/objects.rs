@@ -1,29 +1,14 @@
 use crate::*;
 use std::collections::{HashMap, HashSet};
 impl Sheet {
-    pub(crate) fn require_ids(&self, ids: &[Id], unlocked: bool) -> Result<()> {
+    pub(crate) fn require_ids(&self, ids: &[Id]) -> Result<()> {
         ensure!(
             !ids.is_empty() && crate::validation::unique(ids),
             "対象を重複せずに選択してください"
         );
         for id in ids {
             ensure!(self.order.contains(id), "対象がこのシートに存在しません");
-            ensure!(!unlocked || !self.locked(*id), "ロックを解除してください");
         }
-        Ok(())
-    }
-    pub(super) fn protect_cables(&self, changes: impl Fn(&Endpoint) -> bool) -> Result<()> {
-        ensure!(
-            !self
-                .links
-                .iter()
-                .any(|l| l.locked && (changes(&l.start) || changes(&l.end)))
-                && !self
-                    .breakouts
-                    .iter()
-                    .any(|b| b.locked && b.ends().any(|leg| changes(&leg.end))),
-            "接続中の配線のロックを解除してください"
-        );
         Ok(())
     }
     /// A drag along a pair of device edges moves the attachment points together.
@@ -91,15 +76,8 @@ impl Sheet {
     }
 
     pub(super) fn translate(&mut self, ids: &[Id], delta: Point) -> Result<()> {
-        self.require_ids(ids, true)?;
+        self.require_ids(ids)?;
         let ids = self.with_contents(ids);
-        if delta != Point::default() {
-            self.protect_cables(|e| e.owner().is_some_and(|id| ids.contains(&id)))?;
-        }
-        ensure!(
-            ids.iter().all(|id| !self.locked(*id)),
-            "内部にロックされた部品があります"
-        );
         ensure!(
             delta.x.unsigned_abs() <= COLS as u32 && delta.y.unsigned_abs() <= ROWS as u32,
             "移動先が範囲外です"
@@ -139,12 +117,6 @@ impl Sheet {
             }
             let l = &mut self.links[i];
             if moving_both {
-                // Both ends can be taps, including on wires which themselves
-                // followed a parent. Check before moving the cached path.
-                ensure!(
-                    !l.locked || delta == Point::default(),
-                    "接続中の配線のロックを解除してください"
-                );
                 moved.insert(l.id);
                 shift(&mut l.start);
                 shift(&mut l.end);
@@ -183,10 +155,6 @@ impl Sheet {
                 || b.ends()
                     .all(|e| e.end.target_id().is_some_and(|id| moved.contains(&id)))
             {
-                ensure!(
-                    !b.locked || delta == Point::default(),
-                    "接続中の分岐配線のロックを解除してください"
-                );
                 b.junction = b.junction.shifted(delta);
                 for leg in b.ends_mut() {
                     shift(&mut leg.end);
@@ -202,7 +170,7 @@ impl Sheet {
         confirm: bool,
         detached: usize,
     ) -> Result<()> {
-        self.require_ids(ids, true)?;
+        self.require_ids(ids)?;
         let mut removed = self.with_contents(ids);
 
         // Only wiring contained in one removed assembly follows its owner.
@@ -249,23 +217,14 @@ impl Sheet {
                 removed.insert(b.id);
             }
         }
-        ensure!(
-            removed.iter().all(|id| !self.locked(*id)),
-            "ロックされた部品や配線を含んでいます"
-        );
         for s in &mut self.shapes {
             if s.kind.is_bundle() {
-                ensure!(
-                    !s.locked || !s.members.iter().any(|id| removed.contains(id)),
-                    "所属グループのロックを解除してください"
-                );
                 s.members.retain(|id| !removed.contains(id));
                 if s.members.len() < 2 {
                     removed.insert(s.id);
                 }
             }
         }
-        self.protect_cables(|e| e.target_id().is_some_and(|id| removed.contains(&id)))?;
         let connected = self
             .links
             .iter()
@@ -357,7 +316,7 @@ impl Sheet {
             .collect()
     }
     pub(super) fn group_objects(&mut self, ids: &[Id]) -> Result<()> {
-        self.require_ids(ids, true)?;
+        self.require_ids(ids)?;
         let mut members = ids.to_vec();
         loop {
             let before = members.len();
@@ -382,7 +341,7 @@ impl Sheet {
         Ok(())
     }
     pub(super) fn ungroup(&mut self, ids: &[Id]) -> Result<()> {
-        self.require_ids(ids, true)?;
+        self.require_ids(ids)?;
         let mut targets = self
             .groups
             .iter()
@@ -420,7 +379,7 @@ impl Sheet {
         Ok(targets)
     }
     pub(super) fn arrange(&mut self, ids: &[Id], action: Layout) -> Result<()> {
-        self.require_ids(ids, true)?;
+        self.require_ids(ids)?;
         use Layout::*;
         let contains = |id: &Id| ids.contains(id);
         match action {

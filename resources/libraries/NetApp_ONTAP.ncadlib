@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "parts": [
     {
       "category": "ONTAP", "aliases": ["cluster_pair","NetApp","HA","VLAN","SVM","LIF","ifgrp","ノード","クラスター","構成","テンプレート","NAS","ホーム","現在","LIF 移行"],

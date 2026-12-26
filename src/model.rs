@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 pub use uuid::Uuid as Id;
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 pub const COLS: i32 = 16384;
 pub const ROWS: i32 = 1_048_576;
 pub const MAX_CELLS: usize = 250_000;
@@ -398,7 +398,6 @@ pub struct Shape {
     pub style: Style,
     pub preset: Option<Id>,
     pub attrs: Attributes,
-    pub locked: bool,
     pub show_details: bool,
     pub icon: String,
     pub asset: Option<Id>,
@@ -410,12 +409,6 @@ pub struct Shape {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_direction: Option<LineDirection>,
     pub members: Vec<Id>,
-    /// Read-only input from earlier test drawings of this same file version.
-    /// Converted to a plain note on open. Never part of a command or a saved frame.
-    #[doc(hidden)]
-    #[schemars(skip)]
-    #[serde(rename = "extra_networks", skip_serializing)]
-    pub imported_networks: Vec<Id>,
     /// A moved or resized group uses its own enclosure instead of following its links.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub manual_bundle: bool,
@@ -580,7 +573,6 @@ pub struct Link {
     /// Automatic when omitted. An explicit choice can also label a LAN branch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub network_label: Option<NetworkLabel>,
-    pub locked: bool,
     pub show_details: bool,
 }
 impl Link {
@@ -642,7 +634,6 @@ pub struct Breakout {
     pub style: Style,
     pub output_style: Style,
     pub attrs: Attributes,
-    pub locked: bool,
 }
 impl Breakout {
     pub fn ends(&self) -> impl Iterator<Item = &Branch> {
@@ -724,11 +715,6 @@ impl Sheet {
             .map(|c| rect(c.at.x, c.at.y, 1, 1))
             .chain(self.merges.iter().copied())
             .reduce(Rect::union)
-    }
-    pub fn locked(&self, id: Id) -> bool {
-        self.shapes.iter().any(|s| s.id == id && s.locked)
-            || self.links.iter().any(|l| l.id == id && l.locked)
-            || self.breakouts.iter().any(|b| b.id == id && b.locked)
     }
     pub fn empty(&self) -> bool {
         self.cells.is_empty() && self.merges.is_empty() && self.order.is_empty()

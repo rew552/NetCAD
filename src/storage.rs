@@ -3,7 +3,6 @@
 use crate::*;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{HashMap, HashSet},
     env,
     fs::{self, File, OpenOptions},
     io::{Read, Write},
@@ -41,61 +40,6 @@ pub(crate) fn encoded_size(value: &impl serde::Serialize) -> Result<usize> {
     Ok(count.0)
 }
 
-// The first schema-2 test builds linked each enclosure to its wires. Keep
-// their saved coordinates and leave the actual wires untouched on import.
-pub(crate) fn detach_frames(sheet: &mut Sheet, presets: &[Preset]) -> Result<HashSet<Id>> {
-    let mut detached = HashSet::new();
-    let mut frames = sheet
-        .shapes
-        .iter_mut()
-        .filter(|s| s.kind == Kind::Trunk && !s.members.is_empty())
-        .peekable();
-    if frames.peek().is_none() {
-        return Ok(detached);
-    }
-    let mut wires: HashSet<_> = sheet
-        .links
-        .iter()
-        .filter(|l| l.relation == Relation::Network && !l.is_trunk())
-        .map(|l| l.id)
-        .collect();
-    let definitions: HashMap<_, _> = presets
-        .iter()
-        .filter(|p| p.category == Category::Network)
-        .map(|p| (p.id, p))
-        .collect();
-    for s in frames {
-        ensure!(
-            s.members.len() >= 2
-                && s.members.iter().all(|id| wires.remove(id))
-                && validation::unique(&s.imported_networks),
-            "トランク枠の参照先を確認してください"
-        );
-        s.members.clear();
-        if s.imported_networks.is_empty() {
-            continue;
-        }
-        let note = s.attrs.entry("notes".into()).or_default();
-        if !note.is_empty() {
-            note.push('\n');
-        }
-        note.push_str("追加の許可 VLAN　");
-        for (i, id) in s.imported_networks.drain(..).enumerate() {
-            let p = definitions
-                .get(&id)
-                .ok_or_else(|| Error::invalid("トランク枠のネットワーク定義が見つかりません"))?;
-            if i > 0 {
-                note.push('、');
-            }
-            let tag = p.network_preview();
-            note.push_str(if tag.is_empty() { &p.name } else { &tag });
-            validation::text(note, 1024)?;
-            detached.insert(id);
-        }
-    }
-    Ok(detached)
-}
-
 pub fn decode(bytes: &[u8]) -> Result<Document> {
     ensure!(bytes.len() <= MAX_DOCUMENT, "文書が 32 MiB を超えています");
     #[derive(serde::Deserialize)]
@@ -113,10 +57,7 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
             ),
         ));
     }
-    let mut doc: Document = serde_json::from_slice(bytes)?;
-    for sheet in &mut doc.sheets {
-        detach_frames(sheet, &doc.presets)?;
-    }
+    let doc: Document = serde_json::from_slice(bytes)?;
     doc.validate()?;
     encoded_size(&doc)?;
     Ok(doc)

@@ -102,8 +102,8 @@ impl Sheet {
     pub(super) fn set_ports(&mut self, id: Id, mut ports: Vec<Port>, confirm: bool) -> Result<()> {
         let device = self.shape(id)?;
         ensure!(
-            device.kind == Kind::Device && !device.locked && ports.len() <= MAX_PORTS,
-            "機器のロックまたはポート数を確認してください"
+            device.kind == Kind::Device && ports.len() <= MAX_PORTS,
+            "機器の種類とポート数を確認してください"
         );
         for p in &mut ports {
             if let std::borrow::Cow::Owned(name) = geometry::halfwidth_digits(&p.name)
@@ -124,7 +124,6 @@ impl Sheet {
             .filter(|p| !ports.iter().any(|n| n.id == p.id))
             .map(|p| p.id)
             .collect();
-        self.protect_cables(|e| e.port_id().is_some_and(|p| removed.contains(&p)))?;
         let mut impact = 0;
         let mut detach = |e: &mut Endpoint, at: Point| {
             if e.port_id().is_some_and(|p| removed.contains(&p)) {
@@ -211,7 +210,6 @@ impl Sheet {
                 .iter_mut()
                 .find(|l| l.id == link.id)
                 .ok_or_else(|| Error::invalid("リンクが見つかりません"))?;
-            ensure!(!old.locked && !link.locked, "リンクがロックされています");
             let reverse_via = old.route.via.iter().rev().eq(&link.route.via);
             // A closed wire can have identical ends and just one waypoint.
             // Accept an exact reversal as a signal, never as a new route.
@@ -378,10 +376,6 @@ impl Sheet {
                 .iter_mut()
                 .find(|c| c.id == b.id)
                 .ok_or_else(|| Error::invalid("対象ケーブルが見つかりません"))?;
-            ensure!(
-                !old.locked && !b.locked,
-                "ケーブルのロックを解除してください"
-            );
             let lost = old
                 .outputs
                 .iter()

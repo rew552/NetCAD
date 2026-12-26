@@ -291,16 +291,11 @@ impl Sheet {
 
     /// Attach explicitly. A frame around a shape does not imply membership.
     pub(super) fn set_parent(&mut self, id: Id, parent: Option<Id>) -> Result<()> {
-        self.require_ids(&[id], true)?;
         let child = self.shape(id)?;
         if child.parent == parent {
             return Ok(());
         }
-        if let Some(prev) = child.parent {
-            self.require_ids(&[prev], true)?;
-        }
         if let Some(owner) = parent {
-            self.require_ids(&[owner], true)?;
             ensure!(
                 !self.with_contents(&[id]).contains(&owner),
                 "親子関係を循環させることはできません"
@@ -329,8 +324,8 @@ impl Sheet {
     pub fn next_slot(&self, id: Id) -> Result<Point> {
         let mut parent = self.shape(id)?.clone();
         ensure!(
-            parent.kind == Kind::Device && !parent.locked,
-            "追加先の機器とロックを確認してください"
+            parent.kind == Kind::Device,
+            "追加先の機器を選択してください"
         );
         parent.container = true;
         let area = parent.content_area();
@@ -444,10 +439,7 @@ impl Sheet {
             if old == expanded {
                 return Ok(());
             }
-            ensure!(
-                expanded.valid() && !parent.locked,
-                "追加先の空き領域とロックを確認してください"
-            );
+            ensure!(expanded.valid(), "追加先の空き領域を確認してください");
             self.shapes
                 .iter_mut()
                 .find(|s| s.id == owner)
@@ -610,28 +602,13 @@ impl Sheet {
                 needed.valid(),
                 "部品をシート内の見出しと重ならない位置に置いてください"
             );
-            let next = parent.bounds.union(needed);
-            ensure!(
-                !parent.locked || next == parent.bounds,
-                "所属先のサイズを変えるにはロックを解除してください"
-            );
-            parent.bounds = next;
+            parent.bounds = parent.bounds.union(needed);
         }
         Ok(())
     }
 }
 
 impl Sheet {
-    fn unlocked_path(&self, id: Id) -> Result<()> {
-        let mut current = Some(id);
-        while let Some(id) = current {
-            let s = self.shape(id)?;
-            ensure!(!s.locked, "「{}」のロックを解除してください", s.name);
-            current = s.parent;
-        }
-        Ok(())
-    }
-
     // An assembly can reserve space next to the first instance. Prefer this
     // slot to placing a new adapter below all switches and cabling.
     fn assembly_slot(&self, owner: Id, part: &parts::Part) -> Result<Point> {
@@ -701,7 +678,6 @@ impl Document {
             sheet.paste(&fragment, at.unwrap_or_default(), 0)?;
             return Ok(None);
         };
-        sheet.unlocked_path(parent)?;
         let slot = match at {
             Some(pos) => pos,
             None => sheet.assembly_slot(parent, part)?,
@@ -771,8 +747,6 @@ impl Document {
             let new = *ids
                 .get(&source)
                 .ok_or_else(|| Error::invalid("追加部品の接続元がありません"))?;
-            sheet.unlocked_path(new)?;
-            sheet.unlocked_path(target)?;
             let a = sheet.shape(new)?;
             let b = sheet.shape(target)?;
             let link = if (b.bounds.x + 1..b.bounds.right()).contains(&a.bounds.center().x)

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "parts": [
     {
       "category": "ネットワーク", "aliases": ["switch","L2","L3","SW","スイッチングハブ","8ポート","8port"],

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "parts": [
     {
       "category": "Hyper-V", "aliases": ["hv_ext","Hyper-V","HyperV","vSwitch","External","SET","管理OS","仮想スイッチ","物理NIC","構成","テンプレート","external","外部スイッチ構成","pNIC","Management"],

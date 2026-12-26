@@ -192,7 +192,9 @@ impl Local {
         ))
     }
     pub fn parts_path(&self) -> Option<PathBuf> {
-        self.folder.as_ref().map(|p| p.join("parts.ncadlib"))
+        self.folder
+            .as_ref()
+            .map(|p| p.join(format!("parts-v{}.ncadlib", parts::VERSION)))
     }
     pub fn save_settings(&self, prefs: &Settings) -> Result<()> {
         if let Some(folder) = &self.folder

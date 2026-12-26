@@ -24,13 +24,9 @@ pub(super) fn definition_keys(category: Category) -> &'static [(&'static str, &'
         Category::Format => &[],
     }
 }
-fn device_info(
-    ui: &mut Ui,
-    edit: &mut Shape,
-    preset: Option<&Preset>,
-    component: Option<ComponentKind>,
-) {
+fn device_info(ui: &mut Ui, edit: &mut Shape, preset: Option<&Preset>) {
     use ComponentKind::*;
+    let component = edit.component;
     let (title, keys): (_, &[(&str, &str)]) = match component {
         Some(Hardware) => ("部品情報", &[("model", "型番"), ("role", "役割")]),
         Some(Interface) => ("インターフェース情報", &[("ip", "IP"), ("vlan", "VLAN ID")]),
@@ -122,7 +118,6 @@ impl App {
         let id = self.single();
         let target = self.target();
         let selection = self.selection.clone();
-        let has_lock = selection.ids().iter().any(|id| sheet.locked(*id));
         let link = id.and_then(|id| sheet.link(id).ok());
         let title = match target {
             Some(Target::Cell(at)) => {
@@ -168,33 +163,6 @@ impl App {
                 if button(ui, Mark::Fit, "", "選択位置へ移動", false).clicked() {
                     self.focus_selection();
                 }
-                let lock = if has_lock {
-                    "ロック解除"
-                } else {
-                    "ロック"
-                };
-                if !selection.ids().is_empty()
-                    && button(
-                        ui,
-                        Mark::Lock(has_lock),
-                        if ui.available_width() >= 190. {
-                            lock
-                        } else {
-                            ""
-                        },
-                        lock,
-                        has_lock,
-                    )
-                    .clicked()
-                {
-                    AfterEdit::apply(
-                        ui,
-                        Command::SetLocked {
-                            ids: selection.ids().to_vec(),
-                            value: !has_lock,
-                        },
-                    );
-                }
                 ui.with_layout(eg::Layout::left_to_right(eg::Align::Center), |ui| {
                     ui.add(eg::Label::new(eg::RichText::new(&title).font(bold(15.))).truncate())
                         .on_hover_text(&title);
@@ -205,7 +173,7 @@ impl App {
         if let Some(wire) = link
             && !links::rough_flow(self.prefs.mode, wire)
         {
-            ui.add_enabled_ui(!has_lock, |ui| links::wire_type(ui, wire));
+            links::wire_type(ui, wire);
         }
         let tag = (
             sheet.id,
@@ -217,78 +185,76 @@ impl App {
             .id_salt(("properties", tag))
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.add_enabled_ui(!has_lock, |ui| {
-                    ui.push_id(tag, |ui| {
-                        if self.focus_next && self.focus == Focus::Right && link.is_none() {
-                            self.focus_next = false;
-                            let id = ui.make_persistent_id((
-                                "draft",
-                                if self.port.is_some() { "名称" } else { "" },
-                            ));
-                            ui.memory_mut(|m| m.request_focus(id));
+                ui.push_id(tag, |ui| {
+                    if self.focus_next && self.focus == Focus::Right && link.is_none() {
+                        self.focus_next = false;
+                        let id = ui.make_persistent_id((
+                            "draft",
+                            if self.port.is_some() { "名称" } else { "" },
+                        ));
+                        ui.memory_mut(|m| m.request_focus(id));
+                    }
+                    if let (Some(id), Some(pid)) = (id, self.port)
+                        && let Ok(s) = sheet.shape(id)
+                    {
+                        if std::mem::take(&mut self.show_format) {
+                            ui.scroll_to_cursor_animation(
+                                Some(eg::Align::Min),
+                                eg::style::ScrollAnimation::none(),
+                            );
                         }
-                        if let (Some(id), Some(pid)) = (id, self.port)
-                            && let Ok(s) = sheet.shape(id)
+                        self.port_fields(ui, s, pid);
+                        return;
+                    }
+                    let cells = selection.range().is_some();
+                    if let Some(object) = id.and_then(|key| sheet.shape(key).ok()) {
+                        self.ancestry(ui, sheet, object);
+                    }
+                    if link.is_none()
+                        && let Some(t) = target
+                        && let Some(text) = self.label(t)
+                    {
+                        let definition = id
+                            .and_then(|id| sheet.shape(id).ok())
+                            .and_then(|s| s.part)
+                            .and_then(|id| self.catalog.all.get(id));
+                        let title = if cells {
+                            "セルの内容".to_owned()
+                        } else if let Some(part) = definition {
+                            format!("名前   ·   {}", part.name())
+                        } else {
+                            "名前".to_owned()
+                        };
+                        ui.add(eg::Label::new(subtle(&title)).truncate())
+                            .on_hover_text(title);
+                        if let Some(next) =
+                            forms::field(ui, "", &text, cells || text.contains('\n'))
+                            && !self.set_label(t, next)
                         {
-                            if std::mem::take(&mut self.show_format) {
-                                ui.scroll_to_cursor_animation(
-                                    Some(eg::Align::Min),
-                                    eg::style::ScrollAnimation::none(),
-                                );
-                            }
-                            self.port_fields(ui, s, pid);
                             return;
                         }
-                        let cells = selection.range().is_some();
-                        if let Some(object) = id.and_then(|key| sheet.shape(key).ok()) {
-                            self.ancestry(ui, sheet, object);
+                    }
+                    // A blur may just have renamed (and resized) the object.
+                    // Use that version for any other edits from this click.
+                    let doc = self.edit().snapshot();
+                    let sheet = &doc.sheets[self.index()];
+                    if let Some(id) = id {
+                        if let Ok(s) = sheet.shape(id) {
+                            self.shape_fields(ui, s, &doc);
+                        } else if let Ok(l) = sheet.link(id) {
+                            self.link_fields(ui, l, &doc);
+                        } else if let Ok(b) = sheet.cable(id) {
+                            self.cable_fields(ui, b);
                         }
-                        if link.is_none()
-                            && let Some(t) = target
-                            && let Some(text) = self.label(t)
-                        {
-                            let definition = id
-                                .and_then(|id| sheet.shape(id).ok())
-                                .and_then(|s| s.part)
-                                .and_then(|id| self.catalog.all.get(id));
-                            let title = if cells {
-                                "セルの内容".to_owned()
-                            } else if let Some(part) = definition {
-                                format!("名前   ·   {}", part.name())
-                            } else {
-                                "名前".to_owned()
-                            };
-                            ui.add(eg::Label::new(subtle(&title)).truncate())
-                                .on_hover_text(title);
-                            if let Some(next) =
-                                forms::field(ui, "", &text, cells || text.contains('\n'))
-                                && !self.set_label(t, next)
-                            {
-                                return;
-                            }
-                        }
-                        // A blur may just have renamed (and resized) the object.
-                        // Use that version for any other edits from this click.
-                        let doc = self.edit().snapshot();
-                        let sheet = &doc.sheets[self.index()];
-                        if let Some(id) = id {
-                            if let Ok(s) = sheet.shape(id) {
-                                self.shape_fields(ui, s, &doc);
-                            } else if let Ok(l) = sheet.link(id) {
-                                self.link_fields(ui, l, &doc);
-                            } else if let Ok(b) = sheet.cable(id) {
-                                self.cable_fields(ui, b);
-                            }
-                        } else if !cells {
-                            self.multi_fields(ui, selection.ids());
-                        }
-                        self.appearance(ui, cells, self.stroke_only());
-                        if let Some(range) = selection.range() {
-                            self.cell_fields(ui, range);
-                        }
-                        ui.add_space(16.);
-                    })
-                });
+                    } else if !cells {
+                        self.multi_fields(ui, selection.ids());
+                    }
+                    self.appearance(ui, cells, self.stroke_only());
+                    if let Some(range) = selection.range() {
+                        self.cell_fields(ui, range);
+                    }
+                    ui.add_space(16.);
+                })
             });
     }
     fn appearance(&mut self, ui: &mut Ui, cells: bool, stroke_only: bool) {
@@ -453,7 +419,7 @@ impl App {
         match s.kind {
             Kind::Device if s.logical_role.is_none() => {
                 let preset = s.preset.and_then(|id| doc.preset(id).ok());
-                device_info(ui, &mut edit, preset, self.catalog.component(s));
+                device_info(ui, &mut edit, preset);
                 group(ui, "アイコン", false, |ui| {
                     self.icon_fields(ui, s, &mut edit, doc)
                 });

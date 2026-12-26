@@ -187,8 +187,7 @@ fn selected_line_can_be_copied_from_the_keyboard_or_by_dragging_a_segment() {
 #[test]
 fn fill_down_and_right_never_copy_the_device_or_change_cells_outside_selection() {
     let (mut app, ctx) = blank();
-    let mut shape = Shape::new(Kind::Device, "SW-01", rect(0, 0, 6, 2));
-    shape.locked = true;
+    let shape = Shape::new(Kind::Device, "SW-01", rect(0, 0, 6, 2));
     let marker = Endpoint::free(2, 3);
     assert!(app.batch(vec![
         Command::AddShape { shape },
@@ -475,26 +474,23 @@ fn modifiers_route_to_zoom_borders_formatting_and_sheets() {
 }
 
 #[test]
-fn panel_focus_menu_and_object_shortcuts_respect_lock_and_text_fields() {
+fn panel_focus_menu_and_object_shortcuts_reach_all_objects_and_respect_text_fields() {
     let (mut app, ctx) = blank();
     app.place(Tool::Draw(Kind::Device), pt(2, 3), None);
     let first = app.single().unwrap();
     app.place(Tool::Draw(Kind::Device), pt(10, 3), None);
     let second = app.single().unwrap();
     app.place(Tool::Draw(Kind::Device), pt(18, 3), None);
-    app.exec(Command::SetLocked {
-        ids: app.selection.ids().to_vec(),
-        value: true,
-    });
+    let third = app.single().unwrap();
     app.cell(pt(0, 0), false);
     press(&mut app, &ctx, Num5, M::CTRL | M::ALT);
     assert_eq!(app.single(), Some(first));
     press(&mut app, &ctx, Tab, M::SHIFT);
-    assert_eq!(app.single(), Some(second));
+    assert_eq!(app.single(), Some(third));
     press(&mut app, &ctx, Tab, M::NONE);
     assert_eq!(app.single(), Some(first));
     press(&mut app, &ctx, Space, M::SHIFT | M::CTRL);
-    assert_eq!(app.selection.ids(), &[first, second]);
+    assert_eq!(app.selection.ids(), &[first, second, third]);
     app.objects(vec![first], None);
     press(&mut app, &ctx, F6, M::NONE);
     assert_eq!(app.focus, Focus::Left);

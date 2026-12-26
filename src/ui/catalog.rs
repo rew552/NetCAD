@@ -28,16 +28,10 @@ impl Default for Catalog {
     }
 }
 impl Catalog {
-    // The stored kind wins over the library. Earlier schema-2 drawings may
-    // have only the original part ID; a display name or icon is not a type.
-    pub fn component(&self, s: &Shape) -> Option<ComponentKind> {
-        s.component
-            .or_else(|| self.all.get(s.part?)?.attachment_root()?.component)
-    }
     pub fn terminal_component(&self, s: &Shape) -> bool {
         use ComponentKind::*;
         matches!(
-            self.component(s),
+            s.component,
             Some(Share | Lun | Mount | PortGroup | Interface | StorageInterface)
         )
     }

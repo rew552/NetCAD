@@ -136,7 +136,7 @@ impl Sheet {
                     .collect()
             }
             Selection::Objects { ids } => {
-                self.require_ids(ids, false)?;
+                self.require_ids(ids)?;
                 self.with_contents(ids)
             }
         };

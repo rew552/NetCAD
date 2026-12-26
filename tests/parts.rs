@@ -66,7 +66,6 @@ fn new_card_uses_the_empty_slot_without_covering_a_cable_or_moving_existing_equi
     let id = host.id;
     let mut fixed = Shape::new(Kind::Device, "予約", rect(12, 6, 5, 5));
     fixed.parent = Some(id);
-    fixed.locked = true;
     let wire = Link::new(Endpoint::free(5, 6), Endpoint::free(5, 15));
     e.apply(&[
         Command::AddShape {
@@ -418,6 +417,38 @@ fn imports_are_idempotent_and_keep_the_correct_version_of_each_dependency() {
     std::fs::write(&path, b"{").unwrap();
     assert!(lease.save_library(&merged, Some(&rev)).is_err());
     assert_eq!(std::fs::read(path).unwrap(), b"{");
+}
+
+#[test]
+fn an_automatic_lag_avoids_a_region_title_without_moving_its_wires() {
+    let lib = Library::standard().unwrap();
+    let mut e = Editor::new();
+    place(
+        &mut e,
+        named(&lib, "LAG と 802.1Q トランク"),
+        pt(5, 5),
+        None,
+    );
+    let before = e.snapshot();
+    let lag = before.sheets[0]
+        .shapes
+        .iter()
+        .find(|s| s.kind == Kind::Lag)
+        .unwrap();
+    assert!(!lag.manual_bundle);
+    let title = Shape::new(Kind::Region, "A", rect(12, 17, 4, 6));
+    assert!(lag.bounds.intersects(title.bounds));
+    e.apply(&[Command::AddShape {
+        shape: title.clone(),
+    }])
+    .unwrap();
+    let moved = e.sheet().shape(lag.id).unwrap();
+    assert!(!moved.bounds.intersects(title.bounds));
+    assert!(!moved.manual_bundle);
+    assert_eq!(moved.members, lag.members);
+    assert_eq!(e.sheet().links, before.sheets[0].links);
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
 }
 
 #[test]
@@ -1533,17 +1564,6 @@ fn add_vm_to_selected_pg_is_atomic() {
         assert!(e.redo());
         assert_eq!(e.snapshot(), after);
         assert!(e.undo());
-        for lock in [pg, vs, parent] {
-            e.apply(&[Command::SetLocked {
-                ids: vec![lock],
-                value: true,
-            }])
-            .unwrap();
-            let locked = e.snapshot();
-            assert!(e.apply(std::slice::from_ref(&cmd)).is_err());
-            assert_eq!(e.snapshot(), locked);
-            assert!(e.undo());
-        }
         e.apply(&[Command::Delete {
             ids: vec![pg],
             confirm: true,
@@ -2090,17 +2110,7 @@ fn a_long_svi_address_reserves_space_without_covering_its_neighbours() {
     assert_eq!(a.bounds.y, e.sheet().shape(second).unwrap().bounds.y);
     a.attrs.insert("ip".into(), "192.168.100.254/24".into());
     let before = e.snapshot();
-    e.apply(&[Command::SetLocked {
-        ids: vec![second],
-        value: true,
-    }])
-    .unwrap();
-    let locked = e.snapshot();
-    let edit = Command::UpdateShape { shape: a };
-    assert!(e.apply(std::slice::from_ref(&edit)).is_err());
-    assert_eq!(e.snapshot(), locked);
-    assert!(e.undo());
-    e.apply(&[edit]).unwrap();
+    e.apply(&[Command::UpdateShape { shape: a }]).unwrap();
     let (a, b) = (
         e.sheet().shape(first).unwrap(),
         e.sheet().shape(second).unwrap(),

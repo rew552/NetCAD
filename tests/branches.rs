@@ -53,7 +53,7 @@ fn branch_tracks_translation_reversal_bends_and_undo_across_save() {
 }
 
 #[test]
-fn locked_cross_wires_stop_the_whole_move_including_indirect_followers() {
+fn moving_two_parent_links_also_moves_nested_branches_and_their_breakout() {
     let mut e = Editor::new();
     let mut ids = vec![];
     for x in [7, 15] {
@@ -82,29 +82,19 @@ fn locked_cross_wires_stop_the_whole_move_including_indirect_followers() {
     fan.input.end = tap(0, 12);
     fan.outputs[0].end = tap(1, 11);
     fan.outputs[1].end = tap(1, 13);
-    let locks = [bridges[0], nested.id, fan.id];
+    let nested_id = nested.id;
     e.apply(&[AddLink { link: nested }, AddBreakout { cable: fan }])
         .unwrap();
     let before = e.snapshot();
-    let move_both = || Move {
-        ids: ids.clone(),
+    e.apply(&[Move {
+        ids,
         delta: pt(2, 3),
-    };
-    for id in locks {
-        e.apply(&[SetLocked {
-            ids: vec![id],
-            value: true,
-        }])
-        .unwrap();
-        let locked = e.snapshot();
-        let serial = e.serial();
-        assert!(e.apply(&[move_both()]).is_err());
-        assert_eq!(e.snapshot(), locked);
-        assert_eq!(e.serial(), serial);
-        assert!(e.undo());
-        assert_eq!(e.snapshot(), before);
-    }
-    e.apply(&[move_both()]).unwrap();
+    }])
+    .unwrap();
+    assert_eq!(
+        e.sheet().link(nested_id).unwrap().route.points,
+        [pt(13, 13), pt(13, 17)]
+    );
     assert_eq!(
         e.sheet().link(bridges[0]).unwrap().route.points,
         [pt(9, 13), pt(17, 13)]
@@ -314,30 +304,6 @@ fn grid_edits_transform_taps_on_either_side_and_round_trip() {
 }
 
 #[test]
-fn a_grid_edit_can_lengthen_only_the_far_end_of_a_trunk_with_a_locked_branch() {
-    let (mut e, _, branch) = wired();
-    e.apply(&[SetLocked {
-        ids: vec![branch],
-        value: true,
-    }])
-    .unwrap();
-    let before = e.snapshot();
-    let insert = |at| Space {
-        axis: Axis::Column,
-        at,
-        count: 8,
-        confirm: false,
-    };
-    assert!(e.apply(&[insert(7)]).is_err());
-    assert_eq!(e.snapshot(), before);
-    e.apply(&[insert(18)]).unwrap();
-    assert_eq!(
-        e.sheet().link(branch).unwrap().route.points,
-        [pt(9, 10), pt(9, 21)]
-    );
-}
-
-#[test]
 fn branch_dependency_order_is_independent_of_layer_and_cycles_fail_atomically() {
     let (mut e, trunk, branch) = wired();
     let tap = e.sheet().link(branch).unwrap().tap_at(pt(9, 17)).unwrap();
@@ -368,21 +334,9 @@ fn deleting_a_parent_requires_confirmation_and_preserves_the_branch() {
     e.apply(&[delete(true)]).unwrap();
     assert_eq!(e.sheet().link(branch).unwrap().start, Endpoint::free(9, 10));
     assert!(e.undo());
-    e.apply(&[SetLocked {
-        ids: vec![branch],
-        value: true,
-    }])
-    .unwrap();
-    let before = e.snapshot();
-    assert!(e.apply(&[delete(true)]).is_err());
     assert!(
-        e.apply(&[Move {
-            ids: vec![trunk],
-            delta: pt(1, 1)
-        }])
-        .is_err()
+        matches!(e.sheet().link(branch).unwrap().start,Endpoint::Tap{link,..} if link == trunk)
     );
-    assert_eq!(*before, *e.doc());
 }
 
 #[test]
@@ -666,17 +620,11 @@ fn port_growth_does_not_drag_a_branch_along_the_shorter_wire() {
     );
     let ports = e.sheet().shape(id).unwrap().ports.clone();
     assert!(e.undo());
-    e.apply(&[
-        SetLocked {
-            ids: vec![child],
-            value: true,
-        },
-        SetPorts {
-            shape: id,
-            ports,
-            confirm: false,
-        },
-    ])
+    e.apply(&[SetPorts {
+        shape: id,
+        ports,
+        confirm: false,
+    }])
     .unwrap();
     assert_eq!(
         e.sheet().link(child).unwrap().route.points,

@@ -282,10 +282,6 @@ impl Sheet {
             let mut next = shift.interval(s.bounds, stretch);
             next.w = next.w.max(1);
             next.h = next.h.max(1);
-            ensure!(
-                !s.locked || next == s.bounds,
-                "ロックされた図形の位置が変わります"
-            );
             if !along_lan {
                 frames.insert(s.id, (s.bounds, next));
             }
@@ -324,15 +320,6 @@ impl Sheet {
             if automatic && start_fixed && end_fixed {
                 continue;
             }
-            ensure!(
-                !l.locked
-                    || l.route
-                        .points
-                        .iter()
-                        .chain(&l.route.via)
-                        .all(|&p| shift.point(p) == p),
-                "ロックされた配線の位置が変わります"
-            );
             shift.endpoint(&mut l.start, &segments);
             shift.endpoint(&mut l.end, &segments);
             let transform = |route: &mut Route| {
@@ -386,16 +373,6 @@ impl Sheet {
             *position = taps[&id][position];
         }
         for b in &mut self.breakouts {
-            ensure!(
-                !b.locked
-                    || b.ends().all(|leg| leg
-                        .route
-                        .points
-                        .iter()
-                        .chain(&leg.route.via)
-                        .all(|&p| shift.point(p) == p)),
-                "ロックされたブレークアウトの位置が変わります"
-            );
             b.junction = shift.point(b.junction);
             for leg in b.ends_mut() {
                 shift.endpoint(&mut leg.end, &segments);

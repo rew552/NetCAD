@@ -195,13 +195,7 @@ impl App {
         {
             return;
         }
-        let color = if self.sheet().locked(item.id) {
-            AMBER
-        } else if chosen {
-            BLUE
-        } else {
-            TARGET
-        };
+        let color = if chosen { BLUE } else { TARGET };
         for part in &item.parts {
             if let Geometry::Line { a, b, .. } = part.geom {
                 p.line_segment(
@@ -288,19 +282,13 @@ impl App {
             if !(chosen || hovered) {
                 continue;
             }
-            let color = if s.locked(item.id) {
-                AMBER
-            } else if chosen {
-                BLUE
-            } else {
-                TARGET
-            };
+            let color = if chosen { BLUE } else { TARGET };
             if let Ok(shape) = s.shape(item.id) {
                 if shape.is_lan_line() {
                     let (a, b) = shape.line_points();
                     let ends = [m.point(a), m.point(b)];
                     p.line_segment(ends, (7., color.gamma_multiply(0.25)));
-                    if chosen && selected.is_some() && !shape.locked && self.tool == Tool::Select {
+                    if chosen && selected.is_some() && self.tool == Tool::Select {
                         for point in ends {
                             handle(p, point, color);
                         }
@@ -312,10 +300,7 @@ impl App {
                         let r = m.rect(area);
                         if chosen {
                             outline(p, r.expand(2.), color);
-                            if selected.is_some()
-                                && !shape.locked
-                                && area == Frame::from(shape.bounds)
-                            {
+                            if selected.is_some() && area == Frame::from(shape.bounds) {
                                 handle(p, r.max, color);
                             }
                         } else {
@@ -327,7 +312,7 @@ impl App {
                 let r = m.rect(shape.bounds.into());
                 if chosen {
                     outline(p, r.expand(2.), color);
-                    if selected.is_some() && !shape.locked {
+                    if selected.is_some() {
                         if matches!(shape.kind, Kind::Line | Kind::Arrow) {
                             let (a, b) = shape.line_points();
                             let style = shape.display_style(self.edit().doc());
@@ -844,12 +829,8 @@ impl App {
                                 title,
                                 "クリックで新規　ドラッグでつなぎ替え".into(),
                             );
-                        } else if let Some(id) = end.tap_link() {
-                            let caption = if s.locked(id) {
-                                "クリックで分岐　経路はロック中"
-                            } else {
-                                "クリックで分岐　ドラッグで経路調整"
-                            };
+                        } else if end.tap_link().is_some() {
+                            let caption = "クリックで分岐　ドラッグで経路調整";
                             wire_caption(p, m, pos, title, caption.into());
                         } else if let Some(title) = title {
                             wire_caption(p, m, pos, None, title);

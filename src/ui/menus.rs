@@ -419,7 +419,7 @@ impl App {
                 if self
                     .sheet()
                     .shape(id)
-                    .is_ok_and(|s| !s.locked && self.catalog.offers_ports(s))
+                    .is_ok_and(|s| self.catalog.offers_ports(s))
                     && menu(ui, "ポートを追加…", "")
                 {
                     self.modal(Dialog::Ports(id, vec![PortRow::default()]));
@@ -501,21 +501,6 @@ impl App {
                 if menu(ui, "グループ解除", "Ctrl+Shift+G") {
                     self.exec(Command::Ungroup { ids: ids.clone() });
                 }
-            }
-            let locked = ids.iter().any(|id| self.sheet().locked(*id));
-            if menu(
-                ui,
-                if locked {
-                    "ロックを解除"
-                } else {
-                    "ロック"
-                },
-                "",
-            ) {
-                self.exec(Command::SetLocked {
-                    ids,
-                    value: !locked,
-                });
             }
         }
         if self.stroke_only() {

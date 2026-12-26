@@ -211,10 +211,6 @@ pub enum Command {
         ids: Vec<Id>,
         delta: Point,
     },
-    SetLocked {
-        ids: Vec<Id>,
-        value: bool,
-    },
     Delete {
         ids: Vec<Id>,
         #[serde(default)]
@@ -366,7 +362,6 @@ impl State {
                 confirm,
             } => doc.sheets[i].set_ports(*shape, ports.clone(), *confirm)?,
             Resize { id, bounds } => {
-                doc.sheets[i].require_ids(&[*id], true)?;
                 ensure!(bounds.valid(), "大きさまたは位置が不正です");
                 let mut shape = doc.sheets[i].shape(*id)?.clone();
                 shape.resize(
@@ -457,7 +452,7 @@ impl State {
             Arrange { ids, action } => doc.sheets[i].arrange(ids, *action)?,
             FormatObjects { ids, style } => {
                 let s = &mut doc.sheets[i];
-                s.require_ids(ids, true)?;
+                s.require_ids(ids)?;
                 style.validate()?;
                 for shape in s.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
                     shape.style.patch(style);
@@ -543,11 +538,8 @@ impl State {
                 let s = &mut doc.sheets[i];
                 let prev = s.shape(shape.id)?;
                 ensure!(
-                    !prev.locked
-                        && prev.kind == shape.kind
-                        && !shape.locked
-                        && prev.parent == shape.parent,
-                    "図形がロック中か種類が一致しません"
+                    prev.kind == shape.kind && prev.parent == shape.parent,
+                    "図形の種類や所属先は、この操作では変更できません"
                 );
                 ensure!(
                     prev.ports == shape.ports && prev.depths == shape.depths,
@@ -557,25 +549,6 @@ impl State {
                 s.replace_shape(shape.clone())?;
             }
             Move { ids, delta } => doc.sheets[i].translate(ids, *delta)?,
-            SetLocked { ids, value } => {
-                let s = &mut doc.sheets[i];
-                s.require_ids(ids, false)?;
-                for x in &mut s.shapes {
-                    if ids.contains(&x.id) {
-                        x.locked = *value
-                    }
-                }
-                for x in &mut s.links {
-                    if ids.contains(&x.id) {
-                        x.locked = *value
-                    }
-                }
-                for x in &mut s.breakouts {
-                    if ids.contains(&x.id) {
-                        x.locked = *value
-                    }
-                }
-            }
             Delete { ids, confirm } => doc.sheets[i].delete_objects(ids, *confirm, 0)?,
         }
         if let Some(previous) = &previous

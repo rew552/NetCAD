@@ -4,7 +4,7 @@ NetCAD は、方眼上にインフラ構成図と表を一緒に描ける日本�
 
 ![物理構成図のコアスイッチを選択。左にポートごとの接続先と空き状況、右にポートの配置と編集操作](Docs/media/component-ports.png)
 
-**0.2.0 開発版**　保存形式は `.ncad` の `schemaVersion: 2` です。0.1.0 の図面の読み込み・変換・旧形式での保存には対応しません。[以前のリリース](https://github.com/rew552/NetCAD/releases/tag/v0.1.0)とこのブランチの機能は異なります。Mac 版はアドホック署名で未公証、Windows 版は未署名です。[検証結果と実機での確認項目](Docs/verification-editor.md)を参照してください。
+**0.2.0 開発版**　図面は `.ncad`（`schemaVersion: 3`）、部品集は `.ncadlib`（`version: 2`）です。以前のテスト版を含め、旧形式の読み込み・変換・旧版向け保存には対応しません。[以前のリリース](https://github.com/rew552/NetCAD/releases/tag/v0.1.0)とこのブランチの機能は異なります。Mac 版はアドホック署名で未公証、Windows 版は未署名です。[検証結果と実機での確認項目](Docs/verification-editor.md)を参照してください。
 
 ## 最初の図を描く
 

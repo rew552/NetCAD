@@ -198,10 +198,6 @@ impl App {
     }
     pub fn begin_text(&mut self, start: Option<String>) {
         let Some(target) = self.target() else { return };
-        if self.single().is_some_and(|id| self.sheet().locked(id)) {
-            self.warn("ロックを解除してください");
-            return;
-        }
         let Some(label) = self.label(target) else {
             return;
         };

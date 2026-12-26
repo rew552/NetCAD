@@ -149,7 +149,7 @@ impl Sheet {
                     .retain(|c| !c.text.is_empty() || c.style != Style::default());
             }
             Selection::Objects { ids } => {
-                self.require_ids(ids, true)?;
+                self.require_ids(ids)?;
                 for s in self.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
                     change(&mut s.name)?;
                 }

@@ -104,24 +104,11 @@ impl App {
             self.pivot = at;
             self.cursor = at;
         } else {
-            let s = self.sheet();
-            let ids = s
-                .order
-                .iter()
-                .copied()
-                .filter(|id| !s.locked(*id))
-                .collect();
-            self.objects(ids, None);
+            self.objects(self.sheet().order.clone(), None);
         }
     }
     pub fn cycle_object(&mut self, back: bool, first: bool) {
-        let s = self.sheet();
-        let ids: Vec<_> = s
-            .order
-            .iter()
-            .copied()
-            .filter(|id| !s.locked(*id))
-            .collect();
+        let ids = &self.sheet().order;
         if ids.is_empty() {
             return;
         }

@@ -597,7 +597,7 @@ fn product_templates_still_place_directly_from_global_search_and_offer_children(
         );
         app.history(false);
         assert_eq!(app.edit().snapshot(), original);
-        assert!(!dir.path().join("parts.ncadlib").exists());
+        assert!(!app.local.parts_path().unwrap().exists());
     }
 }
 
@@ -715,7 +715,7 @@ fn shared_vm_is_discoverable_by_product_or_short_name_without_duplicate_entries(
         assert_eq!(app.catalog.all.parts.len(), count);
     }
     assert_eq!(app.edit().snapshot(), placed);
-    assert!(!dir.path().join("parts.ncadlib").exists());
+    assert!(!app.local.parts_path().unwrap().exists());
 }
 
 #[test]
@@ -3148,10 +3148,9 @@ fn wire_mode_drag_on_selected_end_reconnects_and_click_on_that_port_still_starts
 }
 
 #[test]
-fn wire_mode_locked_stroke_accepts_click_but_drag_never_adds_a_wire() {
+fn wire_mode_drag_adjusts_a_stroke_and_click_still_starts_a_branch_after_undo() {
     let (mut app, ctx, _) = wire_fixture();
-    let mut trunk = Link::new(Endpoint::free(1, 21), Endpoint::free(19, 21));
-    trunk.locked = true;
+    let trunk = Link::new(Endpoint::free(1, 21), Endpoint::free(19, 21));
     let id = trunk.id;
     assert!(app.exec(Command::AddLink { link: trunk }));
     click_label(&mut app, &ctx, "10GbE", |p| p.x < 270.);
@@ -3160,6 +3159,8 @@ fn wire_mode_locked_stroke_accepts_click_but_drag_never_adds_a_wire() {
     let start = m.point(pt(8, 21));
     drag_between(&mut app, &ctx, start, m.point(pt(8, 24)));
     assert_eq!(app.sheet().links.len(), 1);
+    assert_ne!(app.edit().doc(), original.as_ref());
+    app.history(false);
     assert_eq!(app.edit().doc(), original.as_ref());
     click(&mut app, &ctx, start);
     assert_eq!(
@@ -5306,23 +5307,6 @@ fn registration_from_usage_is_explicit_atomic_and_preserves_anonymous_lan_ends()
     edit(&mut app);
     click_label(&mut app, &ctx, "キャンセル", modal);
     assert_eq!(app.edit().snapshot(), before);
-    assert!(app.exec(Command::SetLocked {
-        ids: vec![lan.id],
-        value: true
-    }));
-    let locked = app.edit().snapshot();
-    edit(&mut app);
-    label_position(
-        &mut app,
-        &ctx,
-        "変更するには対象のロックを解除してください。",
-        modal,
-    );
-    click_label(&mut app, &ctx, "変更", modal);
-    assert_eq!(app.edit().snapshot(), locked);
-    assert!(app.dialog.is_some());
-    escape(&mut app, &ctx);
-    app.history(false);
     edit(&mut app);
     click_label(&mut app, &ctx, "変更", modal);
     assert!(app.dialog.is_none());
@@ -6284,12 +6268,6 @@ fn terminal_parts_have_consistent_actions_on_the_ribbon_in_the_inspector_and_on_
             .unwrap()
             .id();
         app.place_part(key, pt(4, 4), None);
-        let id = app.single().unwrap();
-        if name == "lun" {
-            let mut old = app.sheet().shape(id).unwrap().clone();
-            old.component = None;
-            assert!(app.exec(Command::UpdateShape { shape: old }));
-        }
         let expected = name == "switch";
         let labels = labels_in(&mut app, &ctx, |p| p.y < 95. || p.x > 1100.);
         assert_eq!(

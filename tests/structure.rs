@@ -118,31 +118,12 @@ fn child_copy_detaches_only_when_parent_is_outside_selection() {
         .is_err()
     );
     assert_eq!(&*saved, e.doc());
-    e.apply(&[SetLocked {
-        ids: vec![a],
-        value: true,
-    }])
-    .unwrap();
-    assert!(
-        e.apply(&[Move {
-            ids: vec![parent],
-            delta: pt(1, 0)
-        }])
-        .is_err()
-    );
-    assert!(
-        e.apply(&[Delete {
-            ids: vec![parent],
-            confirm: true
-        }])
-        .is_err()
-    );
 }
 
 #[test]
 fn previous_document_schema_is_not_accepted() {
     let mut v = serde_json::to_value(Document::default()).unwrap();
-    assert_eq!(v["schemaVersion"], 2);
+    assert_eq!(v["schemaVersion"], 3);
     v["schemaVersion"] = 1.into();
     assert_eq!(
         storage::decode(&serde_json::to_vec(&v).unwrap())
@@ -296,14 +277,9 @@ fn headers_and_port_bands_grow_at_a1_without_overlapping_the_cards() {
 }
 
 #[test]
-fn locked_cable_rejects_port_removal_reordering_and_indirect_moves_atomically() {
+fn port_changes_and_indirect_moves_can_be_undone_and_disconnects_require_confirmation() {
     let (mut e, parent, a, _) = chassis();
     let id = e.sheet().links[0].id;
-    e.apply(&[SetLocked {
-        ids: vec![id],
-        value: true,
-    }])
-    .unwrap();
     let before = e.snapshot();
     let mut ports = e.sheet().shape(a).unwrap().ports.clone();
     ports.swap(0, 1);
@@ -330,15 +306,12 @@ fn locked_cable_rejects_port_removal_reordering_and_indirect_moves_atomically() 
             confirm: true,
         },
     ] {
-        assert!(e.apply(&[op]).unwrap_err().to_string().contains("ロック"));
+        e.apply(&[op]).unwrap();
+        e.doc().validate().unwrap();
+        assert!(e.undo());
         assert_eq!(e.snapshot(), before);
     }
-    e.apply(&[SetLocked {
-        ids: vec![id],
-        value: false,
-    }])
-    .unwrap();
-    let old = e.snapshot();
+    let old = before;
     let remove = |confirm| SetPorts {
         shape: a,
         ports: ports[2..].to_vec(),
@@ -423,7 +396,7 @@ fn dragging_past_the_host_header_keeps_contents_and_wiring_together() {
 }
 
 #[test]
-fn flipping_at_the_sheet_edge_respects_port_bands_and_locked_contents() {
+fn flipping_at_the_sheet_edge_respects_port_bands_and_contents() {
     let (mut e, parent, _, b) = chassis();
     e.apply(&[AddPorts {
         shape: parent,
@@ -446,19 +419,20 @@ fn flipping_at_the_sheet_edge_respects_port_bands_and_locked_contents() {
     );
     let mut flipped_back = new.clone();
     flipped_back.heading_bottom = false;
-    e.apply(&[SetLocked {
-        ids: vec![b],
-        value: true,
+    let snapshot = e.snapshot();
+    e.apply(&[UpdateShape {
+        shape: flipped_back,
     }])
     .unwrap();
-    let snapshot = e.snapshot();
+    let flipped = e.sheet().shape(parent).unwrap();
+    assert!(!flipped.heading_bottom);
     assert!(
-        e.apply(&[UpdateShape {
-            shape: flipped_back
-        }])
-        .is_err()
+        flipped
+            .content_area()
+            .encloses(e.sheet().shape(b).unwrap().bounds)
     );
-    assert_eq!(*snapshot, *e.doc());
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), snapshot);
 }
 
 #[test]
@@ -561,23 +535,12 @@ fn resize_with_a_fixed_lower_heading_keeps_the_existing_contents_in_place() {
     e.apply(&[Resize { id, bounds }]).unwrap();
     assert_eq!(e.sheet().shape(child).unwrap().bounds, rect(8, 15, 8, 2));
     assert_eq!(e.doc(), &*expected);
-    e.apply(&[
-        SetLocked {
-            ids: vec![child],
-            value: true,
-        },
-        Resize {
-            id,
-            bounds: rect(5, 10, 20, 16),
-        },
-    ])
+    e.apply(&[Resize {
+        id,
+        bounds: rect(5, 10, 20, 16),
+    }])
     .unwrap();
     assert_eq!(e.sheet().shape(child).unwrap().bounds, rect(8, 15, 8, 2));
-    assert!(
-        e.apply(&[Resize {
-            id,
-            bounds: rect(5, 11, 20, 16)
-        }])
-        .is_err()
-    );
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), expected);
 }

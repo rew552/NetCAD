@@ -920,7 +920,7 @@ impl Document {
         ensure!(!p.hidden, "非表示の定義は再表示してから適用してください");
         let category = p.category;
         let sheet = &mut self.sheets[i];
-        sheet.require_ids(ids, true)?;
+        sheet.require_ids(ids)?;
         // A new network replaces the local network values. A change of
         // format alone keeps the effective values of the previous definition.
         let replace = |old: Option<Id>, attrs: &mut Attributes| {

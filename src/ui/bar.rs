@@ -474,7 +474,7 @@ impl App {
                     && self
                         .sheet()
                         .shape(id)
-                        .is_ok_and(|s| !s.locked && self.catalog.offers_ports(s))
+                        .is_ok_and(|s| self.catalog.offers_ports(s))
                     && self.port.is_none()
                     && self.tool == Tool::Select
                     && button(

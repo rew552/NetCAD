@@ -36,7 +36,7 @@ def verify(path):
             assert get(name)
         for stem in ["NetCAD", "Port-Test", "Infrastructure", "Templates"]:
             doc = json.loads(get(f"samples/{stem}.ncad"))
-            assert doc["schemaVersion"] == 2
+            assert doc["schemaVersion"] == 3
             names = [s["name"] for s in doc["sheets"]]
             with ZipFile(BytesIO(get(f"samples/{stem}.xlsx"))) as book:
                 assert book.testzip() is None
@@ -62,7 +62,7 @@ def verify(path):
         for file in libraries:
             assert get("samples/libraries/" + file.name) == file.read_bytes()
         lib = json.loads(get("samples/Modules.ncadlib"))
-        assert lib["version"] == 1 and len(lib["parts"]) >= 2
+        assert lib["version"] == 2 and len(lib["parts"]) >= 2
         examples = Path(__file__).resolve().parents[1] / "examples"
         for name in ("commands.json", "edge-device.ncadlib"):
             assert get("samples/" + name) == (examples / name).read_bytes()

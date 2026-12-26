@@ -1037,27 +1037,21 @@ fn inspector_parent_navigation_commits_the_name_to_the_child() {
 }
 
 #[test]
-fn inspector_lock_and_header_change_preserve_the_pending_name() {
-    for (parent, button) in [(false, "ロック"), (true, "見出しの上")] {
-        let (mut app, ctx, host, nic) = edit_device_name(parent, "監視");
-        click_label(&mut app, &ctx, button, |p| p.x > 1100.);
-        let s = app.sheet().shape(if parent { host } else { nic }).unwrap();
-        assert_eq!(s.name, "監視", "{button}");
-        assert_eq!(s.heading_bottom, parent);
-        assert_eq!(s.locked, !parent);
-    }
+fn inspector_header_change_preserves_the_pending_name() {
+    let (mut app, ctx, host, _) = edit_device_name(true, "監視");
+    click_label(&mut app, &ctx, "見出しの上", |p| p.x > 1100.);
+    let s = app.sheet().shape(host).unwrap();
+    assert_eq!(s.name, "監視");
+    assert!(s.heading_bottom);
 }
 
 #[test]
-fn inspector_does_not_leave_or_lock_a_child_with_an_invalid_name() {
-    for button in ["Host-01", "ロック"] {
-        let (mut app, ctx, host, nic) = edit_device_name(false, &"x".repeat(32768));
-        click_label(&mut app, &ctx, button, |p| p.x > 1100.);
-        assert_eq!(app.single(), Some(nic));
-        assert!(!app.sheet().shape(nic).unwrap().locked);
-        assert_eq!(app.sheet().shape(host).unwrap().name, "Host-01");
-        assert!(ctx.wants_keyboard_input());
-    }
+fn inspector_does_not_leave_a_child_with_an_invalid_name() {
+    let (mut app, ctx, host, nic) = edit_device_name(false, &"x".repeat(32768));
+    click_label(&mut app, &ctx, "Host-01", |p| p.x > 1100.);
+    assert_eq!(app.single(), Some(nic));
+    assert_eq!(app.sheet().shape(host).unwrap().name, "Host-01");
+    assert!(ctx.wants_keyboard_input());
 }
 
 #[test]

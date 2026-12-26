@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "parts": [
     {
       "category": "vSphere", "aliases": ["esxi_std","VMware","ホスト","ESXi","標準","vSwitch","vmkernel","VMnic","ポートグループ","構成","テンプレート","VM","vNIC","VMkernel NIC","標準スイッチ構成","vSwitch0","pg","vmk0","vmnic0","vmnic1"],

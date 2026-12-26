@@ -157,12 +157,7 @@ fn target_choices(ui: &mut Ui, doc: &Document, sheet: &Sheet, candidates: &[&Sha
                             cell_name(item.bounds.origin())
                         )));
                     }
-                    if ui
-                        .add_enabled(!item.locked, eg::Button::new(name))
-                        .on_hover_text(&path)
-                        .on_disabled_hover_text("ロックされています")
-                        .clicked()
-                    {
+                    if ui.button(name).on_hover_text(&path).clicked() {
                         next = Some(item.id);
                         ui.close();
                     }
@@ -259,37 +254,35 @@ impl App {
                 format!("{} の接続先", nic.name)
             };
             ui.label(subtle(&label));
-            ui.add_enabled_ui(!nic.locked && !wire.is_some_and(|l| l.locked), |ui| {
-                let menu = eg::ComboBox::from_id_salt(("adapter", nic.id))
-                    .width(ui.available_width() - 4.)
-                    .selected_text(name)
-                    .show_ui(ui, |ui| {
-                        ui.set_width(285.);
-                        target_choices(ui, self.edit().doc(), sheet, &targets)
-                    });
-                if let Some(target) = menu.inner.flatten()
-                    && existing.is_none_or(|s| s.id != target)
-                    && let Ok(next) = sheet.shape(target)
-                {
-                    if let Some(wire) = wire {
-                        let mut link = wire.clone();
-                        let end = next.anchor_towards(nic.bounds.center());
-                        if forward {
-                            link.end = end;
-                        } else {
-                            link.start = end;
-                        }
-                        self.exec(Command::UpdateLink { link });
+            let menu = eg::ComboBox::from_id_salt(("adapter", nic.id))
+                .width(ui.available_width() - 4.)
+                .selected_text(name)
+                .show_ui(ui, |ui| {
+                    ui.set_width(285.);
+                    target_choices(ui, self.edit().doc(), sheet, &targets)
+                });
+            if let Some(target) = menu.inner.flatten()
+                && existing.is_none_or(|s| s.id != target)
+                && let Ok(next) = sheet.shape(target)
+            {
+                if let Some(wire) = wire {
+                    let mut link = wire.clone();
+                    let end = next.anchor_towards(nic.bounds.center());
+                    if forward {
+                        link.end = end;
                     } else {
-                        self.exec(Command::AddLink {
-                            link: hint.link(
-                                nic.anchor_towards(next.bounds.center()),
-                                next.anchor_towards(nic.bounds.center()),
-                            ),
-                        });
+                        link.start = end;
                     }
+                    self.exec(Command::UpdateLink { link });
+                } else {
+                    self.exec(Command::AddLink {
+                        link: hint.link(
+                            nic.anchor_towards(next.bounds.center()),
+                            next.anchor_towards(nic.bounds.center()),
+                        ),
+                    });
                 }
-            });
+            }
         }
     }
     pub(super) fn ancestry(&mut self, ui: &mut Ui, sheet: &Sheet, s: &Shape) {
@@ -332,7 +325,6 @@ impl App {
             .iter()
             .filter(|child| {
                 child.kind == Kind::Device
-                    && !child.locked
                     && child.parent != Some(s.id)
                     && !ancestors.contains(&child.id)
             })
@@ -419,7 +411,7 @@ impl App {
         let choices = sheet
             .shapes
             .iter()
-            .filter(|p| p.logical_role == Some(LogicalRole::Vrf) && p.parent == owner && !p.locked)
+            .filter(|p| p.logical_role == Some(LogicalRole::Vrf) && p.parent == owner)
             .collect::<Vec<_>>();
         if choices.is_empty() && current.is_none() {
             return;

@@ -272,6 +272,63 @@ fn an_attached_branch_does_not_bend_a_straight_run_between_stationary_ports() {
 }
 
 #[test]
+fn a_card_connection_and_a_breakout_avoid_new_chassis_ports_and_undo_together() {
+    let mut e = Editor::new();
+    let mut chassis = Shape::new(Kind::Device, "SW-A", rect(5, 2, 20, 13));
+    chassis.container = true;
+    let mut card = Shape::new(Kind::Device, "Card 1", rect(7, 5, 8, 5));
+    card.parent = Some(chassis.id);
+    let other = Shape::new(Kind::Device, "SW-B", rect(7, 22, 16, 5));
+    e.apply(&[
+        add(&chassis),
+        add(&card),
+        add(&other),
+        row(card.id, Side::Bottom, 4),
+        row(other.id, Side::Top, 8),
+    ])
+    .unwrap();
+    let [a, b] = [card.id, other.id].map(|id| port(e.sheet().shape(id).unwrap(), 1));
+    let l = Link::new(a, b);
+    let mut cable = Breakout::new(pt(26, 13), Side::Right, 2, "100G", "50G").unwrap();
+    cable.input.end = Endpoint::free(1, 13);
+    e.apply(&[
+        link(&l),
+        AddBreakout {
+            cable: cable.clone(),
+        },
+    ])
+    .unwrap();
+    let before = e.snapshot();
+    let wire = e.sheet().link(l.id).unwrap();
+    assert_eq!(wire.route.points, [pt(10, 10), pt(10, 22)]);
+    let input = &e.sheet().cable(cable.id).unwrap().input.route;
+    assert_eq!(input.points.len(), 2);
+    e.apply(&[row(chassis.id, Side::Bottom, 6)]).unwrap();
+    let ports = e.sheet().shape(chassis.id).unwrap().port_layout();
+    let wire = e.sheet().link(l.id).unwrap();
+    assert_eq!((&wire.start, &wire.end), (&l.start, &l.end));
+    let leg = &e.sheet().cable(cable.id).unwrap().input;
+    assert_eq!(leg.end, cable.input.end);
+    for route in [&wire.route, &leg.route] {
+        assert!(!route.unresolved);
+        assert!(
+            ports
+                .iter()
+                .all(|p| !routing::hits(&route.points, p.bounds)),
+            "{route:?}"
+        );
+    }
+    let after = e.snapshot();
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+    assert!(e.redo());
+    assert_eq!(
+        storage::decode(&storage::encode(e.doc()).unwrap()).unwrap(),
+        *after
+    );
+}
+
+#[test]
 fn adding_chassis_ports_reroutes_crossing_wires_but_keeps_open_lanes() {
     let mut e = Editor::new();
     let mut sw = Shape::new(Kind::Device, "SW", rect(5, 2, 18, 13));
@@ -3215,7 +3272,7 @@ fn the_same_network_uses_the_same_legend_symbol_before_and_after_registration() 
 }
 
 #[test]
-fn parallel_move_slides_anchors_along_faces_with_taps_locked_dependents_and_undo() {
+fn parallel_move_slides_anchors_along_faces_with_taps_and_undo() {
     for mode in [PathMode::Orthogonal, PathMode::Straight] {
         let mut e = Editor::new();
         let a = Shape::new(Kind::Device, "A", rect(2, 2, 14, 4));
@@ -3232,7 +3289,7 @@ fn parallel_move_slides_anchors_along_faces_with_taps_locked_dependents_and_undo
             ids: vec![id],
             delta: pt(2, 0),
         };
-        e.apply(std::slice::from_ref(&shift)).unwrap();
+        e.apply(&[shift]).unwrap();
         let moved = e.sheet().link(id).unwrap();
         assert_eq!(moved.start, a.anchor_at(pt(11, 6)));
         assert_eq!(moved.end, b.anchor_at(pt(11, 15)));
@@ -3245,14 +3302,6 @@ fn parallel_move_slides_anchors_along_faces_with_taps_locked_dependents_and_undo
         );
         assert!(e.undo());
         assert_eq!(e.snapshot(), before);
-        e.apply(&[SetLocked {
-            ids: vec![branch.id],
-            value: true,
-        }])
-        .unwrap();
-        let locked = e.snapshot();
-        assert!(e.apply(&[shift]).is_err());
-        assert_eq!(e.snapshot(), locked);
     }
 }
 
@@ -3406,19 +3455,12 @@ fn trunk_caption_avoids_equipment_in_a_crowded_corner() {
 }
 
 #[test]
-fn trunk_frame_refuses_members_and_preserves_a_locked_wire() {
+fn trunk_frame_refuses_members_and_preserves_the_wire() {
     let mut e = Editor::new();
     let mut link = Link::new(Endpoint::free(6, 3), Endpoint::free(6, 15));
     link.relation = Relation::Network;
     let id = link.id;
-    e.apply(&[
-        AddLink { link },
-        SetLocked {
-            ids: vec![id],
-            value: true,
-        },
-    ])
-    .unwrap();
+    e.apply(&[AddLink { link }]).unwrap();
     let before = e.snapshot();
     let mut frame = Shape::new(Kind::Trunk, "トランク", rect(5, 6, 4, 2));
     frame.members.push(id);
@@ -3506,11 +3548,6 @@ fn trunk_frame_is_a_standalone_shape_at_any_gap_and_never_tracks_a_wire() {
     assert_eq!(e.sheet().links, original.sheets[0].links);
     assert!(e.undo());
     assert_eq!(e.snapshot(), saved);
-    e.apply(&[SetLocked {
-        ids: vec![id],
-        value: true,
-    }])
-    .unwrap();
     e.apply(&[Move {
         ids: vec![ids[0]],
         delta: pt(1, 0),
@@ -3523,7 +3560,7 @@ fn trunk_frame_is_a_standalone_shape_at_any_gap_and_never_tracks_a_wire() {
     .unwrap();
     assert_eq!(e.sheet().shape(id).unwrap().bounds, frame.bounds);
     assert!(e.sheet().links.is_empty());
-    for _ in 0..3 {
+    for _ in 0..2 {
         assert!(e.undo());
     }
     e.apply(&[Delete {

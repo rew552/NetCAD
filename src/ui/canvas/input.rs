@@ -312,10 +312,6 @@ impl App {
                     return Gesture::Handle(handle, at);
                 }
                 let end = m.target(self.sheet(), scene, start);
-                if end.tap_link().is_some_and(|id| self.sheet().locked(id)) {
-                    self.warn("経路はロック中です。クリックでこの線に接続できます。");
-                    return Gesture::Blocked;
-                }
                 Gesture::Wire(end, mode)
             }
             Tool::Select => match hit {
@@ -364,7 +360,7 @@ impl App {
     ) {
         let to = m.snap(pos);
         match drag {
-            Gesture::Blocked | Gesture::Range | Gesture::Header(..) | Gesture::Pan { .. } => {}
+            Gesture::Range | Gesture::Header(..) | Gesture::Pan { .. } => {}
             Gesture::Fill(r) => {
                 if let Some((axis, count, area)) = fill_target(r, to) {
                     let cmd = Command::Repeat {
@@ -399,9 +395,7 @@ impl App {
                 let ids = scene
                     .items
                     .iter()
-                    .filter(|item| {
-                        r.contains_rect(m.rect(item.bounds)) && !self.sheet().locked(item.id)
-                    })
+                    .filter(|item| r.contains_rect(m.rect(item.bounds)))
                     .map(|item| item.id)
                     .collect();
                 self.objects(ids, None)

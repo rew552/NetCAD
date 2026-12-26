@@ -8,7 +8,7 @@ use std::{
     path::Path,
 };
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// Hints for finding a part or example. They never constrain an existing drawing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -219,7 +219,7 @@ impl Part {
         category: &str,
     ) -> Result<Self> {
         let source = &doc.sheets[doc.sheet_index(sheet)?];
-        source.require_ids(ids, false)?;
+        source.require_ids(ids)?;
         // A library entry only owns connections between captured shapes.
         // LAG and team marks require complete internal connections.
         // A trunk frame, like a text annotation, is explicitly selected.
@@ -474,15 +474,7 @@ impl Library {
     }
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         ensure!(bytes.len() <= MAX_DOCUMENT, "部品集が32 MiBを超えています");
-        let mut lib: Self = serde_json::from_slice(bytes)?;
-        for part in &mut lib.parts {
-            let detached = storage::detach_frames(&mut part.drawing, &part.presets)?;
-            if !detached.is_empty() {
-                let (used, _) = resources(&part.drawing);
-                part.presets
-                    .retain(|p| used.contains(&p.id) || !detached.contains(&p.id));
-            }
-        }
+        let lib: Self = serde_json::from_slice(bytes)?;
         lib.validate()?;
         Ok(lib)
     }

@@ -222,9 +222,6 @@ impl Map {
             return Some(hit);
         }
         let id = self.target(sheet, scene, pos).tap_link()?;
-        if sheet.locked(id) {
-            return None;
-        }
         self.handle(sheet, scene, id, pos)
             .or(Some(Hit::Segment(id, 0)))
     }
@@ -237,9 +234,6 @@ impl Map {
         })
     }
     fn handle(self, sheet: &Sheet, scene: &Scene, id: Id, pos: Pos2) -> Option<Hit> {
-        if sheet.locked(id) {
-            return None;
-        }
         let near = |p| self.point(p).distance(pos) < 7.;
         if let Ok(s) = sheet.shape(id) {
             if matches!(s.kind, Kind::Line | Kind::Arrow) || s.is_lan_line() {
@@ -411,7 +405,6 @@ impl Map {
 
 #[derive(Clone, Debug)]
 pub(super) enum Gesture {
-    Blocked,
     Pan { offset: Vec2, origin: Pos2 },
     Range,
     Fill(Rect),
