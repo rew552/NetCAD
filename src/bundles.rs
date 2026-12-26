@@ -1,4 +1,4 @@
-//! LAG and team marks follow the final routes. They never participate in routing.
+//! Trunk, LAG and team marks follow the final routes. They never participate in routing.
 use crate::*;
 use std::collections::HashMap;
 
@@ -49,9 +49,10 @@ impl Sheet {
             let w = geometry::columns(&name, size).clamp(2, COLS);
             let h =
                 (((label_height(&name, size) + 4.) / geometry::PITCH).ceil() as i32).clamp(1, ROWS);
+            let trunk = s.kind == Kind::Trunk;
             let marks = if s.manual_bundle || members.len() < 2 {
                 vec![s.bounds.into()]
-            } else if let Some(r) = self.enclosure(&members, w, h, &taken) {
+            } else if let Some(r) = self.enclosure(&members, w, h, &taken, trunk) {
                 taken.push(r);
                 vec![r.into()]
             } else {
@@ -67,6 +68,20 @@ impl Sheet {
             result.insert(s.id, marks);
         }
         result
+    }
+
+    pub(crate) fn require_common_run(&self, shape: &Shape, presets: &[Preset]) -> Result<()> {
+        self.require_ids(&shape.members, true)?;
+        ensure!(
+            shape.members.len() >= 2
+                && !shape.manual_bundle
+                && self
+                    .bundle_layout(presets)
+                    .get(&shape.id)
+                    .is_some_and(|m| m.len() == 1),
+            "横か縦に並ぶ論理線を選んでください。線の間隔は 1～2 セル、並ぶ長さは 4 セル以上が目安です。間に別の線や機器がないか確認してください"
+        );
+        Ok(())
     }
 
     // Use a real mark for operations that need one origin (movement, coordinates,
@@ -100,9 +115,17 @@ impl Sheet {
         width: i32,
         height: i32,
         taken: &[Rect],
+        trunk: bool,
     ) -> Option<Rect> {
-        // At most seven different lanes fit inside an eight-cell enclosure.
-        if members.len() > 7 || width > 8 || height > 8 {
+        // A VLAN trunk is drawn across individual logical lines. Its label
+        // lives outside the common span, so a long name cannot widen the box.
+        let (width, height) = if trunk { (2, 2) } else { (width, height) };
+        let max_span = if trunk {
+            (members.len() as i32).saturating_mul(2)
+        } else {
+            8
+        };
+        if !trunk && (members.len() > 7 || width > 8 || height > 8) {
             return None;
         }
         for (a, b) in runs(members[0]) {
@@ -128,7 +151,7 @@ impl Sheet {
                     let (end, d) = axes(pair[1]);
                     let first = lo.max(c.min(d) + 1);
                     let last = hi.min(c.max(d) - len - 1);
-                    if at == end && (origin - at).abs() <= 6 && first <= last {
+                    if at == end && (origin - at).abs() <= max_span - 2 && first <= last {
                         rails.push((at, first, last));
                         starts.extend(samples(first, last));
                     }
@@ -140,6 +163,11 @@ impl Sheet {
             }
             if paths.len() + 1 != members.len() {
                 continue;
+            }
+            if trunk {
+                // The common interval may start on a later leg of the route.
+                let mut seen = std::collections::HashSet::new();
+                starts.retain(|s| seen.insert(*s));
             }
             'position: for start in starts {
                 let mut lanes = vec![origin];
@@ -158,7 +186,7 @@ impl Sheet {
                     continue;
                 }
                 let span = lanes.last()? - lanes[0] + 2;
-                if span > 8 {
+                if span > max_span {
                     continue;
                 }
                 let area = if vertical {

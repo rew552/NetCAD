@@ -34,12 +34,41 @@ fn ranges(ids: &mut Vec<u16>, out: &mut Vec<String>) {
 
 /// Only checked definitions are members. A previous single VLAN remains
 /// stored on the link and must not silently become allowed or native.
-fn trunk(doc: &Document, l: &Link, inventory: bool) -> String {
+fn networks<'a>(
+    doc: &'a Document,
+    allowed: &[Id],
+    wires: impl Iterator<Item = &'a Link>,
+    inventory: bool,
+) -> String {
     let mut tags = Vec::new();
     let mut numbers = vec![];
     let mut names = vec![];
     let mut run = vec![];
-    for p in l.trunk.iter().filter_map(|id| doc.preset(*id).ok()) {
+    // Real logical wires supply their effective VLAN, including local
+    // overrides. Additional allowed definitions need no separate wire.
+    for l in wires {
+        let p = l.diagram_preset(doc).and_then(|id| doc.preset(id).ok());
+        let field = |k: &str| {
+            l.attrs
+                .get(k)
+                .or_else(|| p.and_then(|p| p.attrs.get(k)))
+                .map(|v| v.trim())
+                .filter(|v| !v.is_empty())
+        };
+        if let Some(v) = field("vlan") {
+            let key = p
+                .filter(|p| p.attrs.get("vlan").is_some_and(|n| n.trim() == v))
+                .and_then(|p| doc.network_key(p));
+            tags.push((v, key));
+        } else if let Some(value) =
+            field("subnet").or_else(|| inventory.then(|| field("network")).flatten())
+        {
+            names.push(value.into());
+        } else if let Some(p) = p.filter(|_| inventory) {
+            names.push(doc.preset_title(p));
+        }
+    }
+    for p in allowed.iter().filter_map(|id| doc.preset(*id).ok()) {
         let Some(v) = p
             .attrs
             .get("vlan")
@@ -55,7 +84,10 @@ fn trunk(doc: &Document, l: &Link, inventory: bool) -> String {
         };
         tags.push((v, doc.network_key(p)));
     }
-    tags.sort_by_key(|(v, key)| (v.parse::<u16>().unwrap_or(u16::MAX), *v, key.is_some()));
+    tags.sort_by(|a, b| {
+        let order = |v: &str| v.parse::<u16>().unwrap_or(u16::MAX);
+        order(a.0).cmp(&order(b.0)).then_with(|| a.cmp(b))
+    });
     tags.dedup();
     for (v, key) in tags {
         if key.is_none()
@@ -76,13 +108,23 @@ fn trunk(doc: &Document, l: &Link, inventory: bool) -> String {
 }
 
 pub fn trunk_members(doc: &Document, link: &Link) -> String {
-    trunk(doc, link, true)
+    networks(doc, link.allowed_networks(), std::iter::empty(), true)
+}
+
+pub fn trunk_group(doc: &Document, sheet: &Sheet, group: &Shape, inventory: bool) -> String {
+    networks(
+        doc,
+        &group.extra_networks,
+        group.members.iter().filter_map(|id| sheet.link(*id).ok()),
+        inventory,
+    )
 }
 
 #[derive(PartialEq)]
 enum Caption {
     Wire,
     SharedLan,
+    TrunkHeading,
     Inventory,
 }
 
@@ -103,7 +145,7 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
         }
     };
     let mut a = doc.attributes(l.preset, &l.attrs);
-    if !l.trunk.is_empty() {
+    if l.is_trunk() {
         a.retain(|k, _| !matches!(k.as_str(), "network" | "vlan" | "subnet"));
     }
     if context != Caption::Inventory {
@@ -145,7 +187,7 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
         } else {
             Some(NetworkLabel::Both)
         };
-        if context == Caption::Inventory && l.trunk.is_empty() {
+        if context == Caption::Inventory && !l.is_trunk() {
             for label in doc.network_labels(l.preset, &a) {
                 push(label);
             }
@@ -171,9 +213,16 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
         {
             push(subnet.to_owned());
         }
-        if !l.trunk.is_empty() {
-            let allowed = if context == Caption::Inventory || l.show_trunk_vlans {
-                trunk(doc, l, context == Caption::Inventory)
+        if l.is_trunk() {
+            let allowed = if context == Caption::Inventory
+                || context != Caption::TrunkHeading && l.show_trunk_vlans
+            {
+                networks(
+                    doc,
+                    l.allowed_networks(),
+                    std::iter::empty(),
+                    context == Caption::Inventory,
+                )
             } else {
                 String::new()
             };
@@ -334,6 +383,30 @@ impl Layout {
         }
         None
     }
+    fn beside_trunk(&self, spans: &[Span], dims: Frame) -> Option<Frame> {
+        for span in spans {
+            let along_x = span.a.1 == span.b.1;
+            if !along_x && span.a.0 != span.b.0 {
+                continue;
+            }
+            for t in [0.5, 0.33, 0.67] {
+                let (x, y) = span.at(t);
+                for sign in [1., -1.] {
+                    let at = if along_x {
+                        (x, y - sign * (dims.h / 2. + 7.))
+                    } else {
+                        (x + sign * (dims.w / 2. + 7.), y)
+                    };
+                    let r = dims.centered(at);
+                    if self.clear(r, None) {
+                        return Some(r);
+                    }
+                }
+            }
+        }
+        None
+    }
+
     fn beside(&self, spans: &[Span], dims: Frame) -> Option<Frame> {
         // On parallel vertical wires keep the text next to its wire. A
         // leader would obscure the route and resemble another connection.
@@ -556,6 +629,36 @@ fn measure(text: &str, size: u8) -> Frame {
     )
 }
 
+// Break at list separators, never within a VLAN number, range or
+// disambiguating key. Balance the rows so the last ID isn't stranded.
+fn trunk_caption(head: &str, ids: &str, size: u8) -> String {
+    if ids.is_empty() {
+        return head.to_owned();
+    }
+    let mut lines = vec![head.to_owned()];
+    let values: Vec<_> = ids.split(", ").collect();
+    let n = values.len();
+    let mut row = String::new();
+    let limit = if n <= 5 {
+        205.
+    } else {
+        (text_width(ids, size) / (text_width(ids, size) / 200.).ceil()).clamp(116., 200.) + 8.
+    };
+    for value in values {
+        if !row.is_empty() {
+            row.push(',');
+            if text_width(&row, size) + text_width(value, size) > limit {
+                lines.push(std::mem::take(&mut row));
+            } else {
+                row.push(' ');
+            }
+        }
+        row.push_str(value);
+    }
+    lines.push(row);
+    lines.join("\n")
+}
+
 fn wrap_caption(text: &str, size: u8) -> String {
     if text_width(text, size) <= 360. {
         return text.to_owned();
@@ -587,6 +690,63 @@ fn segments(l: &Link) -> Vec<Span> {
         .collect::<Vec<_>>();
     spans.sort_by(|a, b| b.length().total_cmp(&a.length()));
     spans
+}
+
+// Put a short VLAN ID on its own editable wire, only when each lane
+// has room. A crowded set needs a single, complete caption instead.
+fn lane_tags(
+    doc: &Document,
+    sheet: &Sheet,
+    g: &Shape,
+    area: Frame,
+) -> Option<Vec<(Id, Frame, String)>> {
+    if !g.extra_networks.is_empty() || g.members.len() > 3 {
+        return None;
+    }
+    let vertical = area.w > area.h;
+    let mut tags = Vec::<(Id, Frame, String)>::new();
+    for id in &g.members {
+        let l = sheet.link(*id).ok()?;
+        let attrs = doc.attributes(l.preset, &l.attrs);
+        let vlan = attrs.get("vlan")?.trim();
+        if vlan.parse::<u16>().is_err()
+            || vlan.len() > 4
+            || l.preset
+                .and_then(|id| doc.preset(id).ok())
+                .and_then(|p| doc.network_key(p))
+                .is_some()
+        {
+            return None;
+        }
+        let lanes = segments(l)
+            .into_iter()
+            .filter(|s| s.crosses(area.grow(-1.)))
+            .collect::<Vec<_>>();
+        let [span] = lanes.as_slice() else {
+            return None;
+        };
+        let (x, y) = area.mid();
+        let center = if vertical && span.a.0 == span.b.0 {
+            (span.a.0, y)
+        } else if !vertical && span.a.1 == span.b.1 {
+            (x, span.a.1)
+        } else {
+            return None;
+        };
+        let r = frame(0., 0., vlan.len() as f32 * 8. + 6., 18.).centered(center);
+        if r.x < area.x + 2.
+            || r.right() > area.right() - 2.
+            || r.y < area.y + 2.
+            || r.bottom() > area.bottom() - 2.
+            || tags
+                .iter()
+                .any(|(_, other, text)| text == vlan || r.grow(3.).overlaps(*other))
+        {
+            return None;
+        }
+        tags.push((*id, r, vlan.to_string()));
+    }
+    Some(tags)
 }
 
 pub(super) fn place(
@@ -659,10 +819,73 @@ pub(super) fn place(
             }
         }
     }
+    let mut grouped = HashSet::new();
+    for g in sheet.shapes.iter().filter(|s| s.kind == Kind::Trunk) {
+        // Hover and exported alternative text still identify each lane
+        // when only the trunk name is printed.
+        for l in g.members.iter().filter_map(|id| sheet.link(*id).ok()) {
+            let label = link_description(doc, l);
+            if !label.is_empty() {
+                items.get_mut(&l.id).unwrap().description =
+                    Some(format!("{}　{label}", g.name).trim().into());
+            }
+        }
+        let item = items.get_mut(&g.id).unwrap();
+        let all = trunk_group(doc, sheet, g, true);
+        item.description = Some(format!("{}　{}", g.name, all).trim().into());
+        if item.bundle_frames().count() != 1 {
+            // After a move there may be no shared span. In that case,
+            // let each separated run carry its normal label again.
+            continue;
+        }
+        grouped.extend(g.members.iter().copied());
+        let area = item.bundle_frames().next().unwrap();
+        let mut detail = String::new();
+        if g.show_details {
+            if let Some(tags) = lane_tags(doc, sheet, g, area) {
+                for (id, r, text) in tags {
+                    layout.note(
+                        items.get_mut(&id).unwrap(),
+                        r,
+                        "VLAN ID",
+                        &text,
+                        &label(12, true),
+                    );
+                }
+            } else {
+                detail = trunk_group(doc, sheet, g, false);
+            }
+        }
+        let item = items.get_mut(&g.id).unwrap();
+        let mut face = label(13, true).with(&g.display_style(doc));
+        face.wrap = Some(false);
+        let size = face.size.unwrap_or(13);
+        let title = trunk_caption(&g.name, &detail, size);
+        if title.is_empty() {
+            continue;
+        }
+        let dims = measure(&title, size);
+        let (x, y) = area.mid();
+        let dx = (area.w + dims.w) * 0.5 + 7.;
+        let dy = (area.h + dims.h) * 0.5 + 7.;
+        if let Some(r) = [(x, y - dy), (x + dx, y), (x, y + dy), (x - dx, y)]
+            .into_iter()
+            .map(|center| dims.centered(center))
+            .find(|r| layout.clear(*r, None))
+        {
+            layout.note(item, r, "トランク名", &title, &face);
+        } else {
+            layout.leader(item, (area.right(), y), "トランク名", &title, &face);
+        }
+    }
+
     let networks = NetworkLabels::new(sheet);
     for (i, l) in sheet.links.iter().enumerate() {
-        let already_labelled = l.network_label.is_none() && networks.shared(doc, l);
-        let title = if already_labelled {
+        let already_labelled =
+            grouped.contains(&l.id) || l.network_label.is_none() && networks.shared(doc, l);
+        let title = if l.is_trunk() {
+            caption(doc, l, Caption::TrunkHeading)
+        } else if already_labelled {
             caption(doc, l, Caption::SharedLan)
         } else {
             link_label(doc, l)
@@ -676,19 +899,21 @@ pub(super) fn place(
         face.wrap = Some(false);
         let size = face.size.unwrap_or(13);
         let dims = measure(&title, size);
-        if dims.w <= 372. || l.trunk.is_empty() {
-            // A vertical trunk reads like a column. Keep the conductor intact
-            // and give the VLAN list its own line when there is room beside it.
-            if !l.trunk.is_empty()
-                && (title == "トランク" || title.starts_with("トランク VLAN "))
-                && l.name.is_empty()
-            {
-                let stacked = title.replacen("トランク ", "トランク\n", 1);
-                if let Some(r) = layout.beside(&spans, measure(&stacked, size)) {
-                    layout.note(item, r, "配線ラベル", &stacked, &face);
-                    continue;
-                }
+        if l.is_trunk() && !l.hide_summary {
+            let allowed = if l.show_trunk_vlans {
+                self::networks(doc, l.allowed_networks(), std::iter::empty(), false)
+            } else {
+                String::new()
+            };
+            let stacked = trunk_caption(&title, &allowed, size);
+            if let Some(r) = layout.beside_trunk(&spans, measure(&stacked, size)) {
+                layout.note(item, r, "配線ラベル", &stacked, &face);
+                continue;
             }
+            layout.leader(item, spans[0].at(0.5), "配線ラベル", &stacked, &face);
+            continue;
+        }
+        if dims.w <= 372. || !l.is_trunk() {
             if let Some(r) = layout.on_line(&spans, dims) {
                 layout.note(item, r, "配線ラベル", &title, &face);
                 continue;

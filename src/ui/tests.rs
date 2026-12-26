@@ -397,7 +397,7 @@ fn modal_previews_show_and_cancel_without_committing() {
         Dialog::Preset(Box::new(doc.presets[0].clone()), false),
         Dialog::Legend(LegendDraft::new(None, doc.legend_candidates(s, &[]), false)),
         Dialog::Cable(CableConfig::default()),
-        Dialog::Trunk(s.links[0].id, vec![]),
+        Dialog::Trunk(s.links[0].id, vec![], false),
         Dialog::Bundle(
             Kind::Lag,
             vec![s.links[0].id, s.links[1].id],

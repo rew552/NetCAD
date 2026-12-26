@@ -853,6 +853,10 @@ impl App {
                             (false, false) => "離して移動   Ctrl でコピー   Shift で縦横に固定",
                         }
                     }
+                    Tool::Select if self.single().is_some_and(|id|s.shape(id).is_ok_and(|v|v.kind==Kind::Trunk)) =>
+                        "線をクリックして個別に編集   枠をドラッグしてまとめて移動   解除しても線は残ります",
+                    Tool::Select if self.can_bundle_trunk(self.selection.ids()) =>
+                        "並走する区間を右クリックして「トランクにまとめる」",
                     Tool::Select if self.single().is_some_and(|id| s.link(id).is_ok()) =>
                         "矢印キー・ドラッグで線を移動   端点で接続を変更   Ctrl+ドラッグでコピー",
                     Tool::Select if self.single().is_some_and(|id| s.cable(id).is_ok()) =>

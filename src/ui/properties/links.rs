@@ -217,39 +217,21 @@ fn physical_fields(ui: &mut Ui, doc: &Document, wire: &mut Link) {
 }
 
 fn wire_summary(ui: &mut Ui, doc: &Document, sheet: &Sheet, edit: &mut Link, attrs: &Attributes) {
+    if sheet.trunk_for(edit.id).is_some() {
+        return;
+    }
     let has = |k| attrs.get(k).is_some_and(|v| !v.trim().is_empty());
     let (vlan, subnet) = (has("vlan"), has("subnet"));
-    if !edit.trunk.is_empty() {
-        let summary = if edit.relation == Relation::Physical {
-            "速度・媒体とトランク"
+    if edit.is_trunk() {
+        let mut visible = !edit.hide_summary;
+        let label = if edit.relation == Relation::Physical {
+            "図に速度・媒体とトランクを表示"
         } else {
-            "トランクのみ"
+            "図に「トランク」と表示"
         };
-        let choices = [
-            (false, false, summary),
-            (false, true, "VLAN も表示"),
-            (true, false, "表示しない"),
-        ];
-        let selected = if edit.hide_summary {
-            2
-        } else {
-            usize::from(edit.show_trunk_vlans)
-        };
-        ui.horizontal(|ui| {
-            ui.label(subtle("線の表示"));
-            eg::ComboBox::from_id_salt("wire-summary")
-                .width(ui.available_width() - 4.)
-                .truncate()
-                .selected_text(choices[selected].2)
-                .show_ui(ui, |ui| {
-                    for (i, (hidden, detailed, title)) in choices.into_iter().enumerate() {
-                        if ui.selectable_label(i == selected, title).clicked() {
-                            edit.hide_summary = hidden;
-                            edit.show_trunk_vlans = detailed;
-                        }
-                    }
-                });
-        });
+        if ui.checkbox(&mut visible, label).changed() {
+            edit.hide_summary = !visible;
+        }
         return;
     }
     if edit.relation == Relation::Network {
@@ -320,7 +302,7 @@ pub(in crate::ui) fn rough_flow(mode: Mode, link: &Link) -> bool {
     mode == Mode::Rough
         && link.arrow
         && link.relation == Relation::Network
-        && link.trunk.is_empty()
+        && !link.is_trunk()
         && link.preset.is_none()
         && link.attrs.keys().all(|k| k == "role")
 }
@@ -328,7 +310,7 @@ pub(in crate::ui) fn rough_flow(mode: Mode, link: &Link) -> bool {
 // Keep the shortcut in sync across the context menu and inspector.
 // Other media can still be configured in the network section.
 pub(in crate::ui) fn trunk_shortcut(link: &Link, attributes: &Attributes) -> bool {
-    !link.trunk.is_empty()
+    link.is_trunk()
         || link.relation == Relation::Network
         || attributes.contains_key("vlan")
         || (link.relation == Relation::Physical
@@ -427,19 +409,39 @@ impl App {
         if !flow {
             let preset = l.diagram_preset(doc).and_then(|id| doc.preset(id).ok());
             ui.separator();
-            if focus && edit.trunk.is_empty() {
+            if focus && !edit.is_trunk() {
                 forms::focus_wire_field(ui);
             }
-            if !edit.trunk.is_empty() {
-                self.trunk_button(ui, l, focus);
-                let allowed = render::trunk_members(doc, l);
-                ui.add(eg::Label::new(allowed).wrap().selectable(true));
-                if edit.relation == Relation::Physical {
-                    ui.separator();
-                }
+            let attributes = doc.attributes(edit.preset, &edit.attrs);
+            if self.sheet().trunk_for(l.id).is_none() && trunk_shortcut(&edit, &attributes) {
+                ui.horizontal(|ui| {
+                    let mut on = edit.is_trunk();
+                    let checkbox = ui
+                        .checkbox(&mut on, "トランク")
+                        .on_hover_text("複数の VLAN を通す区間です。許可 VLAN の記録は任意です");
+                    if focus && edit.is_trunk() {
+                        checkbox.request_focus();
+                    }
+                    if checkbox.changed() {
+                        edit.set_trunk(on);
+                    }
+                    if on {
+                        if !edit.trunk.is_empty() {
+                            ui.label(subtle(&format!("{} 件", edit.trunk.len())))
+                                .on_hover_text(render::trunk_members(doc, &edit));
+                        }
+                        if ui
+                            .button("詳細…")
+                            .on_hover_text("許可 VLAN と図への表示を設定")
+                            .clicked()
+                        {
+                            self.modal(Dialog::Trunk(l.id, l.trunk.clone(), l.show_trunk_vlans));
+                        }
+                    }
+                });
             }
             match edit.relation {
-                Relation::Network if !edit.trunk.is_empty() => {}
+                Relation::Network if edit.is_trunk() => {}
                 Relation::Network => {
                     library::networks::fields(
                         ui,
@@ -516,10 +518,6 @@ impl App {
                     }
                 });
             }
-            let show_trunk = trunk_shortcut(&edit, &attributes);
-            if show_trunk && edit.trunk.is_empty() {
-                self.trunk_button(ui, l, false);
-            }
         }
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -546,22 +544,155 @@ impl App {
             self.exec(Command::UpdateLink { link: edit });
         }
     }
-    fn trunk_button(&mut self, ui: &mut Ui, l: &Link, focus: bool) {
+    fn trunk_fields(&mut self, ui: &mut Ui, s: &mut Shape) {
+        let mut details = false;
+        let mut remove = false;
+        let sheet = self.sheet();
+        let doc = self.edit().doc();
+        let title = |l: &Link| {
+            let mut names = doc.network_labels(l.preset, &doc.attributes(l.preset, &l.attrs));
+            names.sort_by_key(|n| !n.starts_with("VLAN "));
+            let mut name = names.join("  ");
+            let description = render::link_description(doc, l);
+            let ends = format!(
+                "{} ― {}",
+                endpoint_label(doc, sheet, &l.start),
+                endpoint_label(doc, sheet, &l.end)
+            );
+            if name.is_empty() {
+                name = if description.is_empty() {
+                    ends.clone()
+                } else {
+                    description.clone()
+                };
+            }
+            let hint = if description.is_empty() {
+                ends
+            } else {
+                format!("{description}\n{ends}")
+            };
+            (name, hint)
+        };
+        let summary = render::trunk_group(doc, sheet, s, true);
         ui.horizontal(|ui| {
-            if !l.trunk.is_empty() {
-                ui.label(emphasis("許可 VLAN"));
+            if ui
+                .button("詳細…")
+                .on_hover_text("許可 VLAN と図への表示を設定")
+                .clicked()
+            {
+                details = true;
             }
-            let settings = ui.button("トランクを設定…");
-            if focus {
-                settings.request_focus();
-            }
-            if settings.clicked() {
-                self.modal(Dialog::Trunk(l.id, l.trunk.clone()));
+            if !summary.is_empty() {
+                ui.add(eg::Label::new(&summary).truncate())
+                    .on_hover_text(&summary);
             }
         });
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(emphasis(&format!("論理配線  {} 本", s.members.len())));
+            let candidates: Vec<_> = sheet
+                .links
+                .iter()
+                .filter(|l| {
+                    l.relation == Relation::Network
+                        && !l.locked
+                        && !l.is_trunk()
+                        && sheet.trunk_for(l.id).is_none()
+                        && !rough_flow(self.prefs.mode, l)
+                })
+                .collect();
+            if !candidates.is_empty() {
+                structure::choice_menu(ui, "配線を追加", |ui| {
+                    let query =
+                        structure::menu_filter(ui, candidates.len(), "VLAN ID・接続先で検索");
+                    for l in candidates {
+                        let (name, ends) = title(l);
+                        let row = if name == ends {
+                            name
+                        } else {
+                            format!("{name}　{ends}")
+                        };
+                        if row.to_lowercase().contains(&query) && ui.button(row).clicked() {
+                            s.members.push(l.id);
+                            ui.close();
+                        }
+                    }
+                });
+            }
+        });
+        let mut detach = None;
+        for id in &s.members {
+            let Ok(l) = sheet.link(*id) else { continue };
+            let (name, ends) = title(l);
+            ui.push_id(*id, |ui| {
+                ui.horizontal(|ui| {
+                    let style = l.display_style(doc);
+                    let (r, _) = ui.allocate_exact_size(vec2(26., 10.), eg::Sense::hover());
+                    line(
+                        ui.painter(),
+                        r.left_center(),
+                        r.right_center(),
+                        eg::Stroke::new(2_f32, rgb(style.stroke.as_deref().unwrap_or("#305770"))),
+                        style.dashed.unwrap_or(false),
+                    );
+                    if s.members.len() > 2
+                        && ui
+                            .small_button("−")
+                            .on_hover_text("この線をトランクから外す")
+                            .clicked()
+                    {
+                        detach = Some(*id);
+                    }
+                    if ui
+                        .add(
+                            eg::Label::new(
+                                eg::RichText::new(name).color(ui.visuals().hyperlink_color),
+                            )
+                            .sense(eg::Sense::click())
+                            .truncate(),
+                        )
+                        .on_hover_text(ends)
+                        .on_hover_cursor(eg::CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        AfterEdit::inspect(ui, l.id, None, false);
+                    }
+                });
+            });
+        }
+        if let Some(id) = detach {
+            s.members.retain(|m| *m != id);
+        }
+        ui.separator();
+        if ui
+            .button("トランクを解除")
+            .on_hover_text(if s.extra_networks.is_empty() {
+                "配線と接続先はそのまま残します"
+            } else {
+                "配線と接続先は残り、枠に追加した許可 VLAN は外れます"
+            })
+            .clicked()
+        {
+            remove = true;
+        }
+        if details {
+            self.modal(Dialog::Trunk(
+                s.id,
+                s.extra_networks.clone(),
+                s.show_details,
+            ));
+        } else if remove {
+            self.exec(Command::Delete {
+                ids: vec![s.id],
+                confirm: false,
+            });
+        }
     }
-
     pub(super) fn members(&mut self, ui: &mut Ui, s: &mut Shape) {
+        if s.kind == Kind::Trunk {
+            self.trunk_fields(ui, s);
+            return;
+        }
         let mut remove = false;
         let count = self
             .scene()

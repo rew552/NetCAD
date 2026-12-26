@@ -84,7 +84,7 @@ impl Link {
     pub fn diagram_preset(&self, doc: &Document) -> Option<Id> {
         let id = self.preset?;
         match (self.relation, doc.preset(id).ok()?.category) {
-            (_, Category::Network) if !self.trunk.is_empty() => None,
+            (_, Category::Network) if self.is_trunk() => None,
             (Relation::Physical, Category::Network) | (Relation::Network, Category::Physical) => {
                 None
             }
@@ -93,7 +93,7 @@ impl Link {
     }
 
     pub(crate) fn diagram_field(&self, key: &str) -> bool {
-        if !self.trunk.is_empty() && matches!(key, "network" | "vlan" | "subnet") {
+        if self.is_trunk() && matches!(key, "network" | "vlan" | "subnet") {
             return false;
         }
         match self.relation {
@@ -131,7 +131,7 @@ impl<'a> NetworkLabels<'a> {
         let wires = sheet
             .links
             .iter()
-            .filter(|l| l.relation == Relation::Network && l.trunk.is_empty() && !l.hide_summary)
+            .filter(|l| l.relation == Relation::Network && !l.is_trunk() && !l.hide_summary)
             .map(|l| {
                 (
                     l.id,
@@ -149,7 +149,7 @@ impl<'a> NetworkLabels<'a> {
     /// explicitly cleared fields, distinct definitions or a LAN-to-LAN link.
     pub fn branch_network<'b>(&'b self, doc: &Document, link: &'b Link) -> &'b Attributes {
         let local = &link.attrs;
-        if link.relation != Relation::Network || !link.trunk.is_empty() {
+        if link.relation != Relation::Network || link.is_trunk() {
             return local;
         }
         let mut ends = [&link.start, &link.end]
@@ -480,12 +480,14 @@ impl Document {
         self.sheets
             .iter()
             .filter(|s| {
-                s.shapes
+                s.shapes.iter().any(|x| {
+                    x.preset == Some(id)
+                        || x.extra_networks.contains(&id)
+                        || x.entries.iter().any(|e| e.preset == Some(id))
+                }) || s
+                    .links
                     .iter()
-                    .any(|x| x.preset == Some(id) || x.entries.iter().any(|e| e.preset == Some(id)))
-                    || s.links
-                        .iter()
-                        .any(|x| x.preset == Some(id) || x.trunk.contains(&id))
+                    .any(|x| x.preset == Some(id) || x.trunk.contains(&id))
                     || s.breakouts.iter().any(|x| x.preset == Some(id))
             })
             .map(|s| s.name.clone())
@@ -592,7 +594,14 @@ impl Document {
             .enumerate()
             .map(|(i, e)| (key(e), i))
             .collect();
-        let include = |id: Id| selection.is_empty() || selection.contains(&id);
+        let bundled: HashSet<_> = sheet
+            .shapes
+            .iter()
+            .filter(|s| s.kind == Kind::Trunk && selection.contains(&s.id))
+            .flat_map(|s| s.members.iter().copied())
+            .collect();
+        let include =
+            |id: Id| selection.is_empty() || selection.contains(&id) || bundled.contains(&id);
         let mut add = |id: Option<Id>,
                        local: Style,
                        attrs: Attributes,
@@ -649,6 +658,15 @@ impl Document {
             .iter()
             .filter(|s| include(s.id) && s.kind != Kind::Legend)
         {
+            for &id in &s.extra_networks {
+                add(
+                    Some(id),
+                    Style::default(),
+                    Attributes::new(),
+                    String::new(),
+                    None,
+                );
+            }
             if s.preset.is_some() || matches!(s.kind, Kind::Region | Kind::Segment) {
                 add(
                     s.preset,
@@ -689,9 +707,10 @@ impl Document {
             }
             a.retain(|k, _| l.diagram_field(k));
             let preset = l.diagram_preset(self);
-            if preset.is_some() || !a.is_empty() || l.trunk.is_empty() {
-                let label = if let Some(role) = l.attrs.get("role").filter(|v| !v.trim().is_empty())
-                {
+            if preset.is_some() || !a.is_empty() || l.allowed_networks().is_empty() {
+                let label = if l.is_trunk() {
+                    "トランク".into()
+                } else if let Some(role) = l.attrs.get("role").filter(|v| !v.trim().is_empty()) {
                     role.clone()
                 } else if l.relation == Relation::Storage
                     || (l.relation == Relation::Network && preset.is_none() && a.is_empty())
@@ -705,9 +724,19 @@ impl Document {
                 let sample = Some(LegendSample::Link {
                     relation: l.relation,
                 });
-                add(preset, l.style.clone(), a, label, sample);
+                add(
+                    preset,
+                    if l.is_trunk() {
+                        l.display_style(self)
+                    } else {
+                        l.style.clone()
+                    },
+                    a,
+                    label,
+                    sample,
+                );
             }
-            for id in &l.trunk {
+            for id in l.allowed_networks() {
                 add(
                     Some(*id),
                     Style::default(),

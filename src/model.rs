@@ -148,7 +148,7 @@ values!(Align, Left, Center, Right);
 values!(Vertical, Middle, Top, Bottom);
 values!(
     Kind, Rectangle, RoundRect, Ellipse, Arrow, Line, Text, Region, Device, Icon, Segment, Lag,
-    Team, Legend, AutoShape
+    Team, Legend, AutoShape, Trunk
 );
 values!(LogicalRole, Interface, Vrf);
 values!(Category, Network, Physical, Format);
@@ -189,13 +189,19 @@ values!(
 );
 impl Kind {
     pub fn is_bundle(self) -> bool {
-        matches!(self, Self::Lag | Self::Team)
+        matches!(self, Self::Lag | Self::Team | Self::Trunk)
     }
     pub fn connectable(self) -> bool {
         // A decorative line has no grid-aligned face to attach a link to.
         !matches!(
             self,
-            Self::Lag | Self::Team | Self::Region | Self::Legend | Self::Line | Self::Arrow
+            Self::Lag
+                | Self::Team
+                | Self::Trunk
+                | Self::Region
+                | Self::Legend
+                | Self::Line
+                | Self::Arrow
         )
     }
 }
@@ -381,6 +387,9 @@ pub struct Shape {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_direction: Option<LineDirection>,
     pub members: Vec<Id>,
+    /// Optional allowed networks that have no separate wire on a logical trunk.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extra_networks: Vec<Id>,
     /// A moved or resized group uses its own enclosure instead of following its links.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub manual_bundle: bool,
@@ -528,6 +537,10 @@ pub struct Link {
     pub preset: Option<Id>,
     pub style: Style,
     pub attrs: Attributes,
+    /// A trunk may be drawn without enumerating VLANs, and its optional
+    /// list survives switching back to the original single-network line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trunk_enabled: Option<bool>,
     pub trunk: Vec<Id>,
     /// Detailed diagrams may opt into listing allowed networks on the wire.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -545,6 +558,18 @@ pub struct Link {
     pub show_details: bool,
 }
 impl Link {
+    pub fn is_trunk(&self) -> bool {
+        self.trunk_enabled.unwrap_or(!self.trunk.is_empty())
+    }
+
+    pub fn set_trunk(&mut self, enabled: bool) {
+        self.trunk_enabled = (enabled == self.trunk.is_empty()).then_some(enabled);
+    }
+
+    pub fn allowed_networks(&self) -> &[Id] {
+        if self.is_trunk() { &self.trunk } else { &[] }
+    }
+
     /// Local drawing annotations, independent of the shared network definition.
     pub const START_FIELDS: [&str; 2] = ["start_interface", "start_ip"];
     pub const END_FIELDS: [&str; 2] = ["end_interface", "end_ip"];
@@ -642,6 +667,12 @@ impl Sheet {
             .find(|s| s.id == id)
             .ok_or_else(|| Error::invalid("図形が見つかりません"))
     }
+    pub fn trunk_for(&self, link: Id) -> Option<&Shape> {
+        self.shapes
+            .iter()
+            .find(|s| s.kind == Kind::Trunk && s.members.contains(&link))
+    }
+
     pub fn link(&self, id: Id) -> Result<&Link> {
         self.links
             .iter()

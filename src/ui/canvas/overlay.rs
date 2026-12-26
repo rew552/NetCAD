@@ -314,6 +314,7 @@ impl App {
                             outline(p, r.expand(2.), color);
                             if selected.is_some()
                                 && !shape.locked
+                                && shape.kind != Kind::Trunk
                                 && area == Frame::from(shape.bounds)
                             {
                                 handle(p, r.max, color);
@@ -538,7 +539,13 @@ impl App {
         }
     }
 
-    pub(super) fn guide_command(&self, m: Map, scene: &Scene, pos: Pos2) -> Option<Command> {
+    pub(super) fn guide_command(
+        &self,
+        m: Map,
+        scene: &Scene,
+        pos: Pos2,
+        mods: eg::Modifiers,
+    ) -> Option<Command> {
         if self.dialog.is_some() || self.view.inline.is_some() {
             return None;
         }
@@ -551,6 +558,18 @@ impl App {
         };
         match &self.view.drag {
             Some(Gesture::Wire(start, mode)) => Some(wire(start, *mode)),
+            Some(Gesture::Move(at)) if !mods.ctrl && !mods.command => {
+                let id = self.single()?;
+                if self.sheet().link(id).is_err()
+                    && !self.sheet().shape(id).is_ok_and(|s| s.kind == Kind::Trunk)
+                {
+                    return None;
+                }
+                Some(Command::Move {
+                    ids: vec![id],
+                    delta: input::drag_delta(*at, m.snap(pos), mods),
+                })
+            }
             Some(Gesture::Handle(hit, at))
                 if hit.id().is_some_and(|id| self.sheet().shape(id).is_err()) =>
             {
@@ -726,7 +745,14 @@ impl App {
                             path(&leg.route);
                         }
                     } else if let Ok(shape) = s.shape(*id) {
-                        if shape.is_lan_line() {
+                        if shape.kind == Kind::Trunk {
+                            for lane in &shape.members {
+                                if let Ok(l) = s.link(*lane) {
+                                    path(&l.route);
+                                }
+                            }
+                            shadow(m.rect(shape.bounds.into()).translate(d));
+                        } else if shape.is_lan_line() {
                             let (a, b) = shape.line_points();
                             preview_line(shape.kind, m.point(a) + d, m.point(b) + d);
                         } else {

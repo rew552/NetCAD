@@ -45,7 +45,7 @@ pub(super) fn choice_menu(
 
 // A long port list or a large sheet should not require scrolling through
 // every candidate. Keep the filter local to a single opening of the menu.
-pub(super) fn menu_filter(ui: &mut Ui, count: usize, hint: &str) -> String {
+pub(in crate::ui) fn menu_filter(ui: &mut Ui, count: usize, hint: &str) -> String {
     if count <= 8 {
         return String::new();
     }

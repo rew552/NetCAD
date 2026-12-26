@@ -21,6 +21,7 @@ pub(super) fn kind_name(kind: Kind) -> &'static str {
         Kind::Icon => "アイコン",
         Kind::Segment => "LAN",
         Kind::Lag => "LAG",
+        Kind::Trunk => "トランク",
         Kind::Team => "チーミング",
         Kind::Legend => "凡例",
     }

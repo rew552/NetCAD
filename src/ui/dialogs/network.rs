@@ -160,99 +160,169 @@ impl App {
         ui: &mut Ui,
         id: Id,
         ids: &mut Vec<Id>,
+        show: &mut bool,
         action: &mut Answer,
     ) -> bool {
-        let Ok(link) = self.sheet().link(id) else {
-            return false;
-        };
+        let sheet = self.sheet();
         let doc = self.edit().doc();
-        if link.trunk.is_empty()
-            && !doc
-                .presets
-                .iter()
-                .any(|p| p.category == Category::Network && !p.hidden)
-        {
-            ui.label("トランクで通すネットワークを先に登録してください。");
-            if ui.button("定義の管理を開く").clicked() {
-                *action = Answer::ManageNetworks;
+        let link = sheet.link(id).ok();
+        let group = sheet.shape(id).ok().filter(|s| s.kind == Kind::Trunk);
+        let (saved, visible, locked) = match (link, group) {
+            (Some(l), _) => (&l.trunk, l.show_trunk_vlans, l.locked),
+            (_, Some(g)) => (&g.extra_networks, g.show_details, g.locked),
+            _ => return false,
+        };
+        let mut provided = std::collections::HashSet::new();
+        if let Some(g) = group {
+            let mut automatic = g.clone();
+            automatic.extra_networks.clear();
+            let summary = render::trunk_group(doc, sheet, &automatic, true);
+            ui.label(emphasis(&format!("配線から反映　{} 本", g.members.len())));
+            if !summary.is_empty() {
+                ui.add(eg::Label::new(&summary).truncate())
+                    .on_hover_text(&summary);
             }
-            return false;
-        }
-        ui.label("この線で通すネットワークにチェックを入れます。");
-        if link.relation == Relation::Network
+            for l in g.members.iter().filter_map(|id| sheet.link(*id).ok()) {
+                if let Some(p) = l.diagram_preset(doc).and_then(|id| doc.preset(id).ok())
+                    && l.attrs
+                        .get("vlan")
+                        .is_none_or(|v| Some(v) == p.attrs.get("vlan"))
+                {
+                    provided.insert(p.id);
+                }
+            }
+            ui.separator();
+        } else if let Some(link) = link
+            && link.relation == Relation::Network
             && let Some(v) = doc
                 .attributes(link.preset, &link.attrs)
                 .get("vlan")
                 .filter(|n| !n.trim().is_empty())
         {
             ui.label(subtle(&format!(
-                "元の VLAN {v} は自動で含めません。トランクを解除すると元に戻ります。"
+                "元の VLAN {v} は、選択した場合だけ許可リストに含めます。"
             )));
         }
-        let mut next = link.clone();
-        next.trunk = ids.clone();
-        for (key, l) in [("現在", link), ("変更後", &next)] {
-            let summary = if l.trunk.is_empty() {
-                "トランクなし".to_string()
-            } else {
-                format!("トランク {}", render::trunk_members(doc, l))
-            };
-            ui.horizontal_top(|ui| {
-                ui.add_sized([60., 22.], eg::Label::new(subtle(key)));
-                ui.add(
-                    eg::Label::new(if key == "変更後" {
-                        emphasis(&summary)
-                    } else {
-                        eg::RichText::new(summary)
-                    })
-                    .wrap(),
-                );
-            });
-        }
-        ui.separator();
+        let mut choices = doc
+            .presets
+            .iter()
+            .filter(|p| {
+                p.category == Category::Network
+                    && (saved.contains(&p.id) || (!p.hidden && !provided.contains(&p.id)))
+            })
+            .collect::<Vec<_>>();
+        choices.sort_by_key(|p| {
+            p.attrs
+                .get("vlan")
+                .and_then(|s| s.trim().parse::<u16>().ok())
+                .unwrap_or(u16::MAX)
+        });
         ui.horizontal(|ui| {
-            ui.label(emphasis(&format!("選択中  {} 件", ids.len())));
-            if ui
-                .add_enabled(!ids.is_empty(), eg::Button::new("選択をすべて解除"))
-                .clicked()
-            {
+            ui.label(emphasis(if group.is_some() {
+                "追加の許可 VLAN"
+            } else {
+                "許可 VLAN"
+            }));
+            let added = ids.iter().filter(|id| !saved.contains(id)).count();
+            let removed = saved.iter().filter(|id| !ids.contains(id)).count();
+            if added + removed == 0 {
+                ui.label(subtle(&format!("{} 件", ids.len())));
+            } else {
+                ui.label(subtle(&format!(
+                    "{} 件（+{added} / −{removed}）",
+                    ids.len()
+                )));
+            }
+            if !ids.is_empty() && ui.button("選択をすべて解除").clicked() {
                 ids.clear();
             }
         });
-        eg::ScrollArea::vertical()
-            .id_salt("trunk-presets")
-            .max_height((ui.ctx().content_rect().height() - 380.).clamp(155., 350.))
-            .show(ui, |ui| {
-                for p in &doc.presets {
-                    if p.category != Category::Network || (p.hidden && !link.trunk.contains(&p.id))
-                    {
-                        continue;
-                    }
-                    ui.push_id(p.id, |ui| {
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(vec2(28., 10.), eg::Sense::hover());
-                            ui.painter().rect_filled(r, 2., rgb(p.tag_color()));
-                            let mut active = ids.contains(&p.id);
-                            let mut name = library::preset_caption(doc, p);
-                            if p.hidden {
-                                name.push_str("  （非表示）");
-                            }
-                            if ui.checkbox(&mut active, name).changed() {
-                                if active {
-                                    ids.push(p.id);
-                                } else {
-                                    ids.retain(|id| *id != p.id);
-                                }
-                            }
-                        });
-                    });
-                }
+        if choices.is_empty() {
+            ui.label(if group.is_some() {
+                "追加できる定義がありません。"
+            } else {
+                "許可 VLAN は未指定のままでも作図できます。"
             });
-        if link.locked {
-            ui.colored_label(AMBER, "配線のロックを解除してください。");
+            if ui.button("定義の管理を開く").clicked() {
+                *action = Answer::ManageNetworks;
+            }
+        } else {
+            let query =
+                properties::structure::menu_filter(ui, choices.len(), "VLAN ID・用途で検索");
+            let height = (ui.ctx().content_rect().height() - 336.)
+                .clamp(145., 340.)
+                .min(choices.len() as f32 * 32.);
+            eg::ScrollArea::vertical()
+                .id_salt(("trunk-presets", &query))
+                .auto_shrink([false, false])
+                .max_height(height)
+                .show(ui, |ui| {
+                    let mut found = false;
+                    for p in choices {
+                        let mut name = library::preset_caption(doc, p);
+                        if p.hidden {
+                            name.push_str("  （非表示）");
+                        }
+                        if !name.to_lowercase().contains(&query) {
+                            continue;
+                        }
+                        found = true;
+                        ui.push_id(p.id, |ui| {
+                            ui.horizontal(|ui| {
+                                let mut active = ids.contains(&p.id);
+                                let (r, _) =
+                                    ui.allocate_exact_size(vec2(25., 10.), eg::Sense::hover());
+                                line(
+                                    ui.painter(),
+                                    r.left_center(),
+                                    r.right_center(),
+                                    eg::Stroke::new(2_f32, rgb(p.tag_color())),
+                                    p.preview_style().dashed.unwrap_or(false),
+                                );
+                                if ui.checkbox(&mut active, name).changed() {
+                                    if active {
+                                        ids.push(p.id);
+                                    } else {
+                                        ids.retain(|id| *id != p.id);
+                                    }
+                                }
+                            });
+                        });
+                    }
+                    if !found {
+                        ui.label(subtle("一致するネットワークがありません"));
+                    }
+                });
         }
-        !link.locked && *ids != link.trunk
+        ui.separator();
+        let summary = if let Some(g) = group {
+            let mut next = g.clone();
+            next.extra_networks.clone_from(ids);
+            render::trunk_group(doc, sheet, &next, true)
+        } else {
+            let mut next = link.unwrap().clone();
+            next.trunk.clone_from(ids);
+            next.set_trunk(true);
+            render::trunk_members(doc, &next)
+        };
+        if summary.is_empty() {
+            *show = false;
+            ui.label(subtle(
+                "許可 VLAN は未指定です。図には「トランク」と表示します。",
+            ));
+        } else {
+            if group.is_none() || !ids.is_empty() {
+                ui.add(eg::Label::new(emphasis(&summary)).truncate())
+                    .on_hover_text(&summary);
+            }
+            ui.checkbox(show, "図に許可 VLAN を表示");
+        }
+        if locked {
+            ui.colored_label(AMBER, "ロックを解除してください。");
+        }
+        !locked && (link.is_some_and(|l| !l.is_trunk()) || ids != saved || *show != visible)
     }
+
     pub(super) fn preset_dialog(
         &self,
         ui: &mut Ui,

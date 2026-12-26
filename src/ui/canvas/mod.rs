@@ -250,7 +250,7 @@ impl Map {
                         self.point(a).distance(pos) <= self.point(b).distance(pos),
                     ));
                 }
-            } else if near(s.resize_handle()) {
+            } else if s.kind != Kind::Trunk && near(s.resize_handle()) {
                 return Some(Hit::Resize(id));
             }
         }
@@ -322,7 +322,9 @@ impl Map {
             if matches!(hit, Hit::Segment(..))
                 && let Some(group) = scene.items.iter().rev().find(|item| {
                     self.rect(item.bounds).contains(pos)
-                        && sheet.shape(item.id).is_ok_and(|s| s.kind.is_bundle())
+                        && sheet
+                            .shape(item.id)
+                            .is_ok_and(|s| matches!(s.kind, Kind::Lag | Kind::Team))
                         && item.parts.iter().any(|p| {
                             matches!(p.geom, Geometry::Box) && self.rect(p.frame).contains(pos)
                         })
@@ -353,6 +355,30 @@ impl Map {
                     continue;
                 }
                 match s.kind {
+                    Kind::Trunk => {
+                        // A common span is transparent. Keep its individual
+                        // VLANs selectable even while the outline is selected.
+                        if item.bundle_frames().any(|f| self.rect(f).contains(pos)) {
+                            if let Some(lane) = scene.items.iter().find(|i| {
+                                s.members.contains(&i.id)
+                                    && i.parts.iter().any(|p| {
+                                        p.name == "VLAN ID" && self.rect(p.frame).contains(pos)
+                                    })
+                            }) {
+                                return Hit::Object(lane.id);
+                            }
+                            if let Some(id) = s.members.iter().find(|id| {
+                                sheet.link(**id).is_ok_and(|l| {
+                                    l.route.points.windows(2).any(|p| {
+                                        distance(pos, self.point(p[0]), self.point(p[1])) <= 5.
+                                    })
+                                })
+                            }) {
+                                return Hit::Object(*id);
+                            }
+                            return Hit::Object(s.id);
+                        }
+                    }
                     Kind::Lag | Kind::Team => {
                         if item.bundle_frames().any(|f| self.rect(f).contains(pos)) {
                             return Hit::Object(s.id);
@@ -594,7 +620,7 @@ impl App {
             zone.contains(*p) && (response.hovered() || self.view.drop.is_some())
                 || self.view.drag.is_some()
         });
-        let draft = pos.and_then(|p| self.guide_command(map, &scene, p));
+        let draft = pos.and_then(|p| self.guide_command(map, &scene, p, ui.input(|i| i.modifiers)));
         let changed = self.edit().wire_preview().map(|(op, _)| op) != draft.as_ref();
         let error = self.ws.editor.preview_wire(draft).err();
         // Hit-test against the committed scene. Paint the simulated scene once

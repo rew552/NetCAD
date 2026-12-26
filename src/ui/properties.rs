@@ -92,6 +92,11 @@ impl App {
                     }
                 }),
             Some(Target::Port(..)) => "ポートを編集".into(),
+            None if !selection.ids().is_empty()
+                && selection.ids().iter().all(|id| sheet.link(*id).is_ok()) =>
+            {
+                format!("配線 {} 本を選択", selection.ids().len())
+            }
             None => format!("{} 個を選択", selection.ids().len()),
         };
         ui.allocate_ui_with_layout(
@@ -137,6 +142,7 @@ impl App {
         ui.separator();
         if let Some(wire) = link
             && !links::rough_flow(self.prefs.mode, wire)
+            && sheet.trunk_for(wire.id).is_none()
         {
             ui.add_enabled_ui(!has_lock, |ui| links::wire_type(ui, wire));
         }
@@ -254,7 +260,10 @@ impl App {
                     }
                 }
                 if !cells {
-                    let mut patch = forms::line_fields(ui, &style, !stroke_only);
+                    let trunk = self
+                        .single()
+                        .is_some_and(|id| self.sheet().link(id).is_ok_and(Link::is_trunk));
+                    let mut patch = forms::line_options(ui, &style, !stroke_only, trunk);
                     if stroke_only
                         && self.selection.ids().iter().all(|id| {
                             self.sheet().link(*id).is_ok()
@@ -351,27 +360,29 @@ impl App {
             }
             self.device_contents(ui, s, sheet);
         }
-        group(
-            ui,
-            "位置・サイズ・重なり",
-            !matches!(s.kind, Kind::Device | Kind::Segment) && !s.kind.is_bundle(),
-            |ui| {
-                let mut r = s.bounds;
-                ui.label(subtle("セル単位"));
-                numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
-                numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
-                ui.menu_button("配置と重なり順", |ui| self.arrange_menu(ui));
-                if r != s.bounds {
-                    AfterEdit::apply(
-                        ui,
-                        Command::Resize {
-                            id: s.id,
-                            bounds: r,
-                        },
-                    );
-                }
-            },
-        );
+        if s.kind != Kind::Trunk {
+            group(
+                ui,
+                "位置・サイズ・重なり",
+                !matches!(s.kind, Kind::Device | Kind::Segment) && !s.kind.is_bundle(),
+                |ui| {
+                    let mut r = s.bounds;
+                    ui.label(subtle("セル単位"));
+                    numeric_pair(ui, "X", "Y", &mut r.x, &mut r.y, 0);
+                    numeric_pair(ui, "幅", "高さ", &mut r.w, &mut r.h, 1);
+                    ui.menu_button("配置と重なり順", |ui| self.arrange_menu(ui));
+                    if r != s.bounds {
+                        AfterEdit::apply(
+                            ui,
+                            Command::Resize {
+                                id: s.id,
+                                bounds: r,
+                            },
+                        );
+                    }
+                },
+            );
+        }
         match s.kind {
             Kind::Device if s.logical_role.is_none() => {
                 group(ui, "機器の詳細", false, |ui| {
@@ -432,7 +443,7 @@ impl App {
                     edit.set_line(b, a);
                 }
             }
-            Kind::Lag | Kind::Team => self.members(ui, &mut edit),
+            Kind::Lag | Kind::Team | Kind::Trunk => self.members(ui, &mut edit),
             Kind::Legend => {
                 if ui.button("項目と並び順を編集…").clicked() {
                     self.legend_dialog(Some(s.id), false);
@@ -519,22 +530,49 @@ impl App {
         }
     }
     fn multi_fields(&mut self, ui: &mut Ui, ids: &[Id]) {
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("グループ化").clicked() {
-                self.exec(Command::GroupObjects { ids: ids.to_vec() });
-            }
-            if ui.button("解除").clicked() {
-                self.exec(Command::Ungroup { ids: ids.to_vec() });
-            }
-        });
-        if ids.iter().all(|id| self.sheet().link(*id).is_ok()) {
-            if ui.button("LAG を作成…").clicked() {
-                self.bundle(Kind::Lag);
-            }
-            if ui.button("チーミングを作成…").clicked() {
-                self.bundle(Kind::Team);
-            }
+        let is_grouped = self
+            .sheet()
+            .groups
+            .iter()
+            .any(|g| g.members.iter().any(|id| ids.contains(id)));
+        if is_grouped && ui.button("グループ解除").clicked() {
+            self.exec(Command::Ungroup { ids: ids.to_vec() });
         }
-        ui.menu_button("整列と重なり順", |ui| self.arrange_menu(ui));
+        if self.can_bundle_trunk(ids) {
+            if primary(ui, "トランクにまとめる")
+                .on_hover_text("並走する区間を囲みます。各 VLAN の線は個別に編集できます")
+                .clicked()
+            {
+                self.bundle(Kind::Trunk);
+            }
+        } else if ids.iter().all(|id| {
+            self.sheet()
+                .link(*id)
+                .is_ok_and(|l| l.relation == Relation::Physical)
+        }) {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("LAG を作成…").clicked() {
+                    self.bundle(Kind::Lag);
+                }
+                if ui.button("チーミングを作成…").clicked() {
+                    self.bundle(Kind::Team);
+                }
+            });
+        }
+        // For wires the domain action takes precedence. Keep the generic
+        // group command together with other arrangement operations.
+        let wires = ids.iter().all(|id| self.sheet().link(*id).is_ok());
+        if !wires && !is_grouped && ui.button("グループ化").clicked() {
+            self.exec(Command::GroupObjects { ids: ids.to_vec() });
+        }
+        ui.menu_button("整列と重なり順", |ui| {
+            if wires && !is_grouped {
+                if menu(ui, "グループ化", "Ctrl+G") {
+                    self.exec(Command::GroupObjects { ids: ids.to_vec() });
+                }
+                ui.separator();
+            }
+            self.arrange_menu(ui);
+        });
     }
 }

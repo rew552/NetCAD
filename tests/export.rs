@@ -1631,3 +1631,88 @@ fn ten_allowed_vlans_stay_off_the_overview_and_travel_with_the_excel_wire() {
         ["トランク"]
     );
 }
+
+#[test]
+fn a_logical_trunk_keeps_two_independent_editable_excel_wires_and_their_actual_ports() {
+    let mut e = Editor::new();
+    let mut ends = Vec::new();
+    for (name, y, side) in [("SW-A", 2, Side::Bottom), ("SW-B", 17, Side::Top)] {
+        let shape = Shape::new(Kind::Device, name, rect(3, y, 4, 2));
+        let id = shape.id;
+        e.apply(&[
+            AddShape { shape },
+            AddPorts {
+                shape: id,
+                side,
+                prefix: "p".into(),
+                start: "1".into(),
+                count: 2,
+            },
+        ])
+        .unwrap();
+        let shape = e.sheet().shape(id).unwrap();
+        ends.push(
+            shape
+                .ports
+                .iter()
+                .map(|p| Endpoint::Port {
+                    shape: id,
+                    port: p.id,
+                })
+                .collect::<Vec<_>>(),
+        );
+    }
+    let mut members = vec![];
+    for (i, vlan) in ["100", "200"].into_iter().enumerate() {
+        let mut link = Link::new(ends[0][i].clone(), ends[1][i].clone());
+        link.relation = Relation::Network;
+        link.attrs.insert("vlan".into(), vlan.into());
+        members.push(link.id);
+        e.apply(&[AddLink { link }]).unwrap();
+    }
+    let original = e.sheet().links.clone();
+    let mut before = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let first = part(&mut before, "xl/drawings/drawing1.xml");
+    let mut shape = Shape::automatic_bundle(Kind::Trunk, "トランク 1", members);
+    shape.show_details = true;
+    e.apply(&[AddShape { shape }]).unwrap();
+    let source = svg(&render(e.sheet(), e.doc()), e.doc()).unwrap();
+    let xml = roxmltree::Document::parse(&source).unwrap();
+    assert!(
+        xml.descendants()
+            .any(|n| n.has_tag_name("title")
+                && n.text().is_some_and(|t| t.contains("VLAN 100, 200")))
+    );
+    let mut z = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+    let drawing = part(&mut z, "xl/drawings/drawing1.xml");
+    let x = roxmltree::Document::parse(&drawing).unwrap();
+    assert_eq!(e.sheet().links, original);
+    assert_eq!(
+        count(&x, "cxnSp"),
+        count(&roxmltree::Document::parse(&first).unwrap(), "cxnSp")
+    );
+    assert_eq!(count(&x, "stCxn"), 2);
+    assert_eq!(count(&x, "endCxn"), 2);
+    for label in ["トランク 1", "100", "200"] {
+        assert_eq!(
+            x.descendants()
+                .filter(|n| n.has_tag_name("t") && n.text() == Some(label))
+                .count(),
+            1,
+            "{label}"
+        );
+    }
+    for tag in ["stCxn", "endCxn"] {
+        let sites = x
+            .descendants()
+            .filter(|n| n.has_tag_name(tag))
+            .map(|n| n.attribute("id").unwrap())
+            .collect::<HashSet<_>>();
+        assert_eq!(sites.len(), 2);
+    }
+    assert!(x.descendants().any(|n| {
+        n.has_tag_name("cNvPr")
+            && n.attribute("descr")
+                .is_some_and(|s| s.contains("VLAN 100, 200"))
+    }));
+}

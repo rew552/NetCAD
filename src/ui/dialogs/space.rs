@@ -25,7 +25,7 @@ impl App {
             .shapes
             .iter()
             .zip(sim.sheet().shapes.iter())
-            .filter(|(a, _)| !matches!(a.kind, Kind::Region | Kind::Lag | Kind::Team))
+            .filter(|(a, _)| !matches!(a.kind, Kind::Region | Kind::Lag | Kind::Team | Kind::Trunk))
             .map(|(a, b)| (a.id, a.bounds, b.bounds))
             .collect::<Vec<_>>();
         shapes.sort_unstable_by_key(|s| s.2.x);

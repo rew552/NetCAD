@@ -126,7 +126,7 @@ pub(super) enum Dialog {
     Preset(Box<Preset>, bool),
     SheetNetwork(Box<library::networks::Usage>),
     Legend(LegendDraft),
-    Trunk(Id, Vec<Id>),
+    Trunk(Id, Vec<Id>, bool),
     Bundle(Kind, Vec<Id>, String),
     Cable(CableConfig),
     Paste(PasteKind),

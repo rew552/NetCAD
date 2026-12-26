@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 122;
+const CAMPUS: usize = 128;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -160,7 +160,7 @@ impl Capture {
         let all = app.catalog.all.clone();
         let part = |name| all.parts.iter().find(|p| p.name() == name).unwrap().id();
         let mut networks = vec![];
-        for (i, vlan) in [10, 20, 30, 50, 100, 120, 200, 300, 310, 910]
+        for (i, vlan) in [10, 20, 30, 50, 100, 200, 120, 300, 310, 910]
             .into_iter()
             .enumerate()
         {
@@ -168,10 +168,10 @@ impl Capture {
             let mut attrs = Attributes::from([("vlan".into(), vlan.to_string())]);
             let (name, ink) = match vlan {
                 100 => ("業務端末".into(), "#166DB9"),
-                120 => ("業務サーバー".into(), "#007968"),
+                200 => ("業務サーバー".into(), "#007968"),
                 _ => (format!("VLAN {vlan}"), "#486A89"),
             };
-            if vlan == 100 || vlan == 120 {
+            if vlan == 100 || vlan == 200 {
                 attrs.insert("network".into(), name.clone());
                 attrs.insert("subnet".into(), format!("10.{vlan}.0.0/24"));
             }
@@ -197,7 +197,7 @@ impl Capture {
         app.place_part(part("VRF"), pt(0, 0), Some(lower));
         let vrf = app.single().unwrap();
         assert!(app.set_text("VRF 業務".into()));
-        for (i, vlan) in [(4, "100"), (5, "120")] {
+        for (i, vlan) in [(4, "100"), (5, "200")] {
             app.place_part(part("VLAN インターフェース"), pt(0, 0), Some(vrf));
             let mut shape = app.sheet().shape(app.single().unwrap()).unwrap().clone();
             shape.attrs.insert("vlan".into(), vlan.into());
@@ -222,33 +222,78 @@ impl Capture {
             },
         );
         link.relation = Relation::Network;
-        link.trunk.clone_from(&networks);
-        link.style = Style {
-            dashed: Some(false),
-            ..render::stroke("#196BAB", 2)
-        };
         let id = link.id;
-        assert!(app.exec(Command::AddLink { link }));
-        assert!(!app.sheet().link(id).unwrap().route.unresolved);
+        let mut mark = None;
+        if self.step < 123 {
+            link.trunk.clone_from(&networks);
+            link.style = Style {
+                dashed: Some(false),
+                ..render::stroke("#196BAB", 2)
+            };
+            link.show_trunk_vlans = self.step == 122;
+            assert!(app.exec(Command::AddLink { link }));
+        } else {
+            let mut second = link.clone();
+            second.id = Id::new_v4();
+            let members = vec![id, second.id];
+            for (mut lane, offset, network) in [(link, 6, networks[4]), (second, 8, networks[5])] {
+                lane.preset = Some(network);
+                for end in [&mut lane.start, &mut lane.end] {
+                    if let Endpoint::Anchor { offset: i, .. } = end {
+                        *i = offset;
+                    }
+                }
+                assert!(app.exec(Command::AddLink { link: lane }));
+            }
+            if self.step == 127 {
+                app.objects(members, None);
+            } else {
+                let mut shape = Shape::automatic_bundle(Kind::Trunk, "トランク 1", members);
+                mark = Some(shape.id);
+                shape.show_details = true;
+                if self.step == 126 {
+                    shape.extra_networks = networks
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| !matches!(i, 4 | 5))
+                        .map(|(_, id)| *id)
+                        .collect();
+                }
+                assert!(app.exec(Command::AddShape { shape }));
+            }
+        }
+        assert!(app.sheet().links.iter().all(|l| !l.route.unresolved));
         app.prefs.zoom = 1.25;
         app.view.jump = None;
-        app.objects(
-            vec![match self.step {
-                115 => vrf,
-                116 => svi,
-                _ => id,
-            }],
-            None,
-        );
+        if self.step != 127 {
+            app.objects(
+                vec![match self.step {
+                    115 => vrf,
+                    116 => svi,
+                    123 | 125 | 126 => mark.unwrap(),
+                    _ => id,
+                }],
+                None,
+            );
+        }
         app.open_inspector();
-        if self.step == 114 {
+        if let Some(file) = match self.step {
+            114 => Some("trunk.ncad"),
+            122 => Some("trunk-detail.ncad"),
+            123 => Some("trunk-logical.ncad"),
+            126 => Some("trunk-extra.ncad"),
+            127 => Some("trunk-before.ncad"),
+            _ => None,
+        } {
             std::fs::write(
-                self.dir.join("trunk.ncad"),
+                self.dir.join(file),
                 storage::encode(app.edit().doc()).unwrap(),
             )
             .unwrap();
+        } else if self.step == 125 {
+            app.modal(Dialog::Trunk(mark.unwrap(), vec![], true));
         } else if self.step == 117 {
-            app.modal(Dialog::Trunk(id, networks));
+            app.modal(Dialog::Trunk(id, networks, false));
         } else if self.step == 118 {
             app.view.fit = true;
         } else if self.step == 119 {
@@ -827,7 +872,7 @@ impl eframe::App for Capture {
                 }
                 48 => {
                     let l = self.app.sheet().links.last().unwrap();
-                    self.app.modal(Dialog::Trunk(l.id, vec![l.trunk[0]]));
+                    self.app.modal(Dialog::Trunk(l.id, vec![l.trunk[0]], true));
                 }
                 49 => {
                     self.app = App::default();
@@ -1376,7 +1421,7 @@ impl eframe::App for Capture {
                         self.app.open_inspector();
                     }
                 }
-                114..=121 => {
+                114..=127 => {
                     self.pointer = None;
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 118 {
                         vec2(900., 600.)

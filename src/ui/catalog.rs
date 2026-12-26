@@ -394,7 +394,7 @@ impl App {
         let source = ids
             .iter()
             .filter_map(|id| self.sheet().shape(*id).ok())
-            .find(|s| s.parent.is_none_or(|id| !selected.contains(&id)));
+            .find(|s| !s.kind.is_bundle() && s.parent.is_none_or(|id| !selected.contains(&id)));
         let name = source
             .map(|s| s.name.as_str())
             .filter(|name| !name.trim().is_empty() && !name.contains(['\r', '\n']))

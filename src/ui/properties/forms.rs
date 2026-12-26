@@ -724,6 +724,9 @@ pub(in crate::ui) fn color_button(ui: &mut Ui, base: &str, transparent: bool) ->
     change
 }
 pub(in crate::ui) fn line_fields(ui: &mut Ui, current: &Style, fill: bool) -> Style {
+    line_options(ui, current, fill, false)
+}
+pub(super) fn line_options(ui: &mut Ui, current: &Style, fill: bool, trunk: bool) -> Style {
     let mut patch = Style::default();
     if fill {
         patch.fill = color_field(ui, "塗り", current.fill.as_deref().unwrap_or("none"), true);
@@ -741,13 +744,19 @@ pub(in crate::ui) fn line_fields(ui: &mut Ui, current: &Style, fill: bool) -> St
         );
         let mut w = current.width.unwrap_or(1);
         if ui
-            .add(eg::DragValue::new(&mut w).range(1..=16).suffix(" px"))
+            .add(
+                eg::DragValue::new(&mut w)
+                    .range((if trunk { 4 } else { 1 })..=16)
+                    .suffix(" px"),
+            )
             .changed()
         {
             patch.width = Some(w);
         }
         let mut dashed = current.dashed.unwrap_or(false);
-        if ui.checkbox(&mut dashed, "破線").changed() {
+        if trunk {
+            ui.label(subtle("実線"));
+        } else if ui.checkbox(&mut dashed, "破線").changed() {
             patch.dashed = Some(dashed);
         }
     });

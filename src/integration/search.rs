@@ -66,7 +66,12 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                 .then(|| shape.segment_label(shape.preset.and_then(|id| doc.preset(id).ok())));
             if matches(&shape.name, shape.id)
                 || lan.as_deref().is_some_and(found)
+                || shape.kind == Kind::Trunk && found(&render::trunk_group(doc, s, shape, true))
                 || uses(shape.preset, &shape.attrs)
+                || shape
+                    .extra_networks
+                    .iter()
+                    .any(|id| uses(Some(*id), &Attributes::new()))
                 || shape
                     .entries
                     .iter()
@@ -115,9 +120,15 @@ pub fn search(doc: &Document, query: &str, limit: usize) -> Vec<Hit> {
                 || found(&render::link_description(doc, link))
                 || found(link.relation.title())
                 || found(&format!("{:?}", link.relation))
-                || uses(link.preset, &link.attrs)
+                || if link.is_trunk() {
+                    let mut active = link.attrs.clone();
+                    active.retain(|key, _| !matches!(key.as_str(), "network" | "vlan" | "subnet"));
+                    uses(link.diagram_preset(doc), &active)
+                } else {
+                    uses(link.preset, &link.attrs)
+                }
                 || link
-                    .trunk
+                    .allowed_networks()
                     .iter()
                     .any(|id| uses(Some(*id), &Attributes::new()))
                 || endpoint(&link.start)

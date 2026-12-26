@@ -332,7 +332,7 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                 ));
             }
         }
-        Kind::Lag | Kind::Team => {
+        Kind::Lag | Kind::Team | Kind::Trunk => {
             let face = label(13, true).with(&style);
             for m in marks {
                 let r = Frame::from(m.area);
@@ -353,6 +353,11 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                         r,
                         outline.clone(),
                     ));
+                    // Logical wires remain visible and clickable through the
+                    // shared interval. Place the caption next to the outline.
+                    if s.kind == Kind::Trunk {
+                        continue;
+                    }
                     let w = (text_width(&name, face.size.unwrap_or(13)) + 10.).min(r.w - 4.);
                     let h = bundles::label_height(&name, face.size.unwrap_or(13)).min(r.h - 4.);
                     let tag = frame(r.mid().0 - w / 2., r.mid().1 - h / 2., w, h);
@@ -487,8 +492,22 @@ impl Relation {
 }
 impl Link {
     pub fn display_style(&self, doc: &Document) -> Style {
-        self.relation
-            .line_style(doc.style(self.diagram_preset(doc), &self.style))
+        let mut style = self
+            .relation
+            .line_style(doc.style(self.diagram_preset(doc), &self.style));
+        if self.is_trunk() {
+            if self.relation == Relation::Network
+                && self.style.stroke.is_none()
+                && let Some(p) = self.preset.and_then(|id| doc.preset(id).ok())
+                && p.category == Category::Network
+                && p.style.stroke.is_some()
+            {
+                style.stroke.clone_from(&p.style.stroke);
+            }
+            style.width = Some(style.width.unwrap_or(2).max(4));
+            style.dashed = Some(false);
+        }
+        style
     }
 }
 pub fn link(doc: &Document, l: &Link) -> Item {
@@ -501,11 +520,12 @@ pub fn link(doc: &Document, l: &Link) -> Item {
     );
     item.group = false;
     item.unresolved = l.route.unresolved;
-    if !l.trunk.is_empty() {
-        item.description = Some(format!(
-            "トランク　許可ネットワーク  {}",
-            trunk_members(doc, l)
-        ));
+    if l.is_trunk() {
+        item.description = Some(if l.trunk.is_empty() {
+            "トランク　許可 VLAN は未指定".into()
+        } else {
+            format!("トランク　許可ネットワーク  {}", trunk_members(doc, l))
+        });
     }
     let style = l.display_style(doc);
     item.polyline(p, &style);

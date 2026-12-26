@@ -11,7 +11,7 @@ impl Document {
             allowed.stroke.clone_from(&link.style.stroke);
             allowed.dashed = link.style.dashed;
         }
-        if !link.trunk.is_empty()
+        if link.is_trunk()
             || link.preset.is_some()
             || link.style != allowed
             || keys.iter().any(|key| link.attrs.contains_key(*key))
@@ -23,7 +23,7 @@ impl Document {
                 let other = sheet.link(id).ok()?;
                 if other.relation != Relation::Network
                     || link.relation != Relation::Network
-                    || !other.trunk.is_empty()
+                    || other.is_trunk()
                 {
                     return None;
                 }

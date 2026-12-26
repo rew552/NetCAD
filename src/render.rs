@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 mod icons;
 mod labels;
 use crate::palette::NetworkLabels;
-pub use labels::{link_description, link_label, trunk_members};
+pub use labels::{link_description, link_label, trunk_group, trunk_members};
 mod shapes;
 use crate::{
     geometry::{PITCH as U, text_width},

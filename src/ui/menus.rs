@@ -196,6 +196,17 @@ impl App {
         }
         self.modal(Dialog::Legend(draft));
     }
+    pub(super) fn can_bundle_trunk(&self, ids: &[Id]) -> bool {
+        let sheet = self.sheet();
+        ids.len() >= 2
+            && ids.iter().all(|id| {
+                sheet.link(*id).is_ok_and(|l| {
+                    l.relation == Relation::Network
+                        && !l.is_trunk()
+                        && !properties::links::rough_flow(self.prefs.mode, l)
+                }) && sheet.trunk_for(*id).is_none()
+            })
+    }
     pub fn bundle(&mut self, kind: Kind) {
         let members = self
             .selection
@@ -208,7 +219,15 @@ impl App {
             .map(|n| format!("{} {n}", actions::kind_name(kind)))
             .find(|name| !self.sheet().shapes.iter().any(|s| s.name == *name))
             .unwrap();
-        self.modal(Dialog::Bundle(kind, members, name));
+        if kind == Kind::Trunk {
+            let shape = Shape::automatic_bundle(kind, name, members);
+            let id = shape.id;
+            if self.exec(Command::AddShape { shape }) {
+                self.objects(vec![id], None);
+            }
+        } else {
+            self.modal(Dialog::Bundle(kind, members, name));
+        }
     }
     pub fn context_menu(&mut self, ui: &mut Ui) {
         ui.set_min_width(185.);
@@ -293,15 +312,25 @@ impl App {
                 if kind == Some(Kind::Legend) && menu(ui, "凡例を編集…", "") {
                     self.legend_dialog(Some(id), false);
                 }
+                if kind == Some(Kind::Trunk) && menu(ui, "トランクを解除", "") {
+                    self.exec(Command::Delete {
+                        ids: vec![id],
+                        confirm: false,
+                    });
+                }
                 if let Ok(link) = self.sheet().link(id).cloned() {
+                    let grouped = self.sheet().trunk_for(id).is_some();
                     let attrs = self.edit().doc().attributes(link.preset, &link.attrs);
-                    if !properties::links::rough_flow(self.prefs.mode, &link)
+                    if !grouped
+                        && !properties::links::rough_flow(self.prefs.mode, &link)
                         && properties::links::trunk_shortcut(&link, &attrs)
                         && menu(ui, "トランクを設定…", "")
                     {
-                        self.modal(Dialog::Trunk(id, link.trunk.clone()));
+                        self.modal(Dialog::Trunk(id, link.trunk.clone(), link.show_trunk_vlans));
                     }
-                    if link.relation != Relation::Storage && menu(ui, "ストレージ利用に変更", "")
+                    if !grouped
+                        && link.relation != Relation::Storage
+                        && menu(ui, "ストレージ利用に変更", "")
                     {
                         properties::forms::AfterEdit::Relation(id, Relation::Storage).queue(ui);
                     }
@@ -319,11 +348,16 @@ impl App {
                     }
                 }
             }
-            if ids
-                .iter()
-                .filter(|id| self.sheet().link(**id).is_ok())
-                .count()
-                >= 2
+            if self.can_bundle_trunk(&ids) {
+                if menu(ui, "トランクにまとめる", "") {
+                    self.bundle(Kind::Trunk);
+                }
+            } else if ids.len() >= 2
+                && ids.iter().all(|id| {
+                    self.sheet()
+                        .link(*id)
+                        .is_ok_and(|l| l.relation == Relation::Physical)
+                })
             {
                 if menu(ui, "LAG を作成…", "") {
                     self.bundle(Kind::Lag);
@@ -347,7 +381,11 @@ impl App {
                     }
                 }
             });
-            if menu(ui, "マイ部品に保存", "") {
+            if ids
+                .iter()
+                .any(|id| self.sheet().shape(*id).is_ok_and(|s| !s.kind.is_bundle()))
+                && menu(ui, "マイ部品に保存", "")
+            {
                 self.register_selection();
             }
             ui.menu_button("配置・重なり順", |ui| self.arrange_menu(ui));

@@ -38,7 +38,7 @@ impl Dialog {
             },
             Dialog::Legend(draft) if draft.id.is_some() => ("凡例を編集", "更新"),
             Dialog::Legend(_) => ("凡例を挿入", "配置場所を選ぶ"),
-            Dialog::Trunk(..) => ("トランクを設定", "適用"),
+            Dialog::Trunk(..) => ("トランクの詳細", "適用"),
             Dialog::Bundle(Kind::Lag, ..) => ("LAG を作成", "作成"),
             Dialog::Bundle(..) => ("チーミングを作成", "作成"),
             Dialog::Cable(..) => ("ブレークアウト", "配置へ"),
@@ -166,7 +166,7 @@ impl App {
                         valid = self.preset_dialog(ui, p, *new, first, &mut answer)
                     }
                     Dialog::Legend(draft) => valid = self.legend_editor(ui, draft),
-                    Dialog::Trunk(id, ids) => valid = self.trunk_dialog(ui, *id, ids, &mut answer),
+                    Dialog::Trunk(id, ids, show) => valid = self.trunk_dialog(ui, *id, ids, show, &mut answer),
                     Dialog::Cable(config) => self.cable_dialog(ui, config),
                     Dialog::Goto(address) => {
                         let r = field(ui, "参照先", address, first);
@@ -364,13 +364,21 @@ impl App {
                     return;
                 }
             }
-            Dialog::Trunk(id, trunk) => {
+            Dialog::Trunk(id, trunk, show) => {
+                if let Ok(mut shape) = self.sheet().shape(id).cloned() {
+                    shape.extra_networks = trunk;
+                    shape.show_details = show;
+                    self.exec(Command::UpdateShape { shape });
+                    return;
+                }
                 let Ok(mut link) = self.sheet().link(id).cloned() else {
                     return;
                 };
                 link.trunk = trunk;
-                if link.trunk.is_empty() {
-                    link.show_trunk_vlans = false;
+                link.set_trunk(true);
+                link.show_trunk_vlans = show && !link.trunk.is_empty();
+                if link.show_trunk_vlans {
+                    link.hide_summary = false;
                 }
                 Command::UpdateLink { link }
             }
@@ -470,11 +478,15 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "配線中の操作",
-                "線をドラッグして経路を調整。線上をクリックすると途中に接続",
+                "線をドラッグして位置を調整。線上をクリックすると途中に接続",
             ),
             (
                 "用途と VLAN",
-                "「線を引く」で必要な項目だけ入力。使用中の設定は各欄の右端から選択",
+                "「線を引く」で用途・VLAN・色・線種を選べます。「NWを定義」で登録",
+            ),
+            (
+                "トランク",
+                "並走する論理線を Shift+クリックで複数選択し「トランクにまとめる」。内訳は「詳細」から",
             ),
             (
                 "配線の編集",
@@ -501,8 +513,12 @@ fn help(ui: &mut Ui) {
                 "線を選び、右の「論理IF・IPアドレス」で IF 名や .254 などを入力",
             ),
             (
-                "経路の修正",
-                "端点・折れ点をドラッグ。右で接続先・ポートを変更",
+                "VRF と SVI",
+                "L3 スイッチの「部品を追加」で VRF を選び、枠の「SVI を追加」で配置",
+            ),
+            (
+                "線の形を変更",
+                "カギ線と直線を切り替え。端点・折れ点はドラッグで調整",
             ),
             ("ポートの移動", "Alt+ドラッグで別の面や位置へ移動"),
             ("共有先", "「接続する」で論理接続やストレージ利用を選択"),

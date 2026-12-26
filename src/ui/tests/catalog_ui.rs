@@ -2133,11 +2133,12 @@ fn trunk_editor_previews_the_label_then_updates_only_one_wire() {
     }));
     app.connect(c, d, PathMode::Orthogonal);
     app.connect(a, b, PathMode::Orthogonal);
+    click_label(&mut app, &ctx, "トランク", |p| p.x > 1080.);
     let before = app.edit().snapshot();
     for accept in [false, true] {
-        click_label(&mut app, &ctx, "トランクを設定…", |p| p.x > 1080.);
+        click_label(&mut app, &ctx, "詳細…", |p| p.x > 1080.);
         click_label(&mut app, &ctx, "業務系  VLAN 20", |p| p.x > 400.);
-        label_position(&mut app, &ctx, "トランク VLAN 20", |p| p.x > 400.);
+        label_position(&mut app, &ctx, "VLAN 20", |p| p.x > 400.);
         assert_eq!(app.edit().snapshot(), before);
         click_label(
             &mut app,
@@ -2153,7 +2154,7 @@ fn trunk_editor_previews_the_label_then_updates_only_one_wire() {
     assert_eq!(app.sheet().links[0], before.sheets[0].links[0]);
     assert_eq!(app.sheet().links[1].trunk, vec![id]);
     assert_eq!(app.sheet().links[1].route, before.sheets[0].links[1].route);
-    click_label(&mut app, &ctx, "トランクを設定…", |p| p.x > 1080.);
+    click_label(&mut app, &ctx, "詳細…", |p| p.x > 1080.);
     click_label(&mut app, &ctx, "選択をすべて解除", |_| true);
     click_label(&mut app, &ctx, "適用", |_| true);
     assert_eq!(app.edit().snapshot(), before);
@@ -5040,8 +5041,9 @@ fn trunk_setup_on_a_blank_document_explains_where_to_register_the_first_network(
     let (mut app, ctx, [a, b, ..]) = wire_fixture();
     app.switch_mode(&ctx, Mode::Logical);
     app.connect_as(a, b, PathMode::Orthogonal, Relation::Network);
+    click_label(&mut app, &ctx, "トランク", |p| p.x > 1090.);
     let before = app.edit().snapshot();
-    click_label(&mut app, &ctx, "トランクを設定…", |p| p.x > 1090.);
+    click_label(&mut app, &ctx, "詳細…", |p| p.x > 1090.);
     click_label(&mut app, &ctx, "定義の管理を開く", |p| p.x > 335.);
     assert!(app.dialog.is_none());
     assert_eq!(app.lib.panel, Panel::Definitions);
@@ -5320,7 +5322,7 @@ fn a_trunk_shows_only_configured_networks_and_returns_to_single_vlan_when_cleare
     app.objects(vec![id], None);
     let right = |p: Pos2| p.x > 1100.;
     let before = app.edit().snapshot();
-    label_position(&mut app, &ctx, "VLAN 210", right);
+    label_position(&mut app, &ctx, "詳細…", right);
     assert!(
         !labels_in(&mut app, &ctx, right)
             .iter()
@@ -5331,17 +5333,16 @@ fn a_trunk_shows_only_configured_networks_and_returns_to_single_vlan_when_cleare
         render::link_label(app.edit().doc(), app.sheet().link(id).unwrap()),
         "トランク"
     );
-    click_label(&mut app, &ctx, "トランクのみ", right);
-    click_label(&mut app, &ctx, "VLAN も表示", right);
+    click_label(&mut app, &ctx, "詳細…", right);
+    click_label(&mut app, &ctx, "図に許可 VLAN を表示", |_| true);
+    click_label(&mut app, &ctx, "適用", |_| true);
     assert_eq!(
         render::link_label(app.edit().doc(), app.sheet().link(id).unwrap()),
         "トランク VLAN 210"
     );
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);
-    click_label(&mut app, &ctx, "トランクを設定…", right);
-    click_label(&mut app, &ctx, "選択をすべて解除", |_| true);
-    click_label(&mut app, &ctx, "適用", |_| true);
+    click_label(&mut app, &ctx, "トランク", right);
     label_position(&mut app, &ctx, "VLAN ID", right);
     assert_eq!(
         render::link_label(app.edit().doc(), app.sheet().link(id).unwrap()),
@@ -5397,4 +5398,222 @@ fn vrf_adds_an_svi_in_one_click_and_exposes_just_address_and_membership() {
     assert_eq!(app.sheet().shape(svi).unwrap().attrs["ip"], ".254");
     app.history(false);
     assert_eq!(app.sheet().shape(svi).unwrap().parent, Some(vrf));
+}
+
+#[test]
+fn a_trunk_can_be_drawn_without_any_definitions_and_toggled_without_losing_the_original() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut link = Link::new(a, b);
+    link.attrs.insert("vlan".into(), "150".into());
+    link.style = Style {
+        stroke: Some("#007754".into()),
+        width: Some(2),
+        dashed: Some(true),
+        ..Style::default()
+    };
+    link.relation = Relation::Network;
+    let id = link.id;
+    assert!(app.exec(Command::AddLink { link }));
+    app.objects(vec![id], None);
+    let before = app.edit().snapshot();
+    let right = |p: Pos2| p.x > 1090.;
+    click_label(&mut app, &ctx, "トランク", right);
+    assert!(app.dialog.is_none());
+    let wire = app.sheet().link(id).unwrap();
+    assert!(
+        wire.trunk.is_empty()
+            && app
+                .edit()
+                .doc()
+                .presets
+                .iter()
+                .all(|p| p.category != Category::Network)
+    );
+    let style = wire.display_style(app.edit().doc());
+    assert!(style.width.unwrap() >= 4 && style.dashed != Some(true));
+    assert_eq!(style.stroke.as_deref(), Some("#007754"));
+    assert_eq!(render::link_label(app.edit().doc(), wire), "トランク");
+    assert!(!render::link_description(app.edit().doc(), wire).contains("150"));
+    let saved = storage::decode(&storage::encode(app.edit().doc()).unwrap()).unwrap();
+    assert_eq!(
+        render::link_label(&saved, saved.sheets[0].link(id).unwrap()),
+        "トランク"
+    );
+    click_label(&mut app, &ctx, "トランク", right);
+    assert_eq!(app.edit().snapshot(), before);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), std::sync::Arc::new(saved));
+}
+
+#[test]
+fn trunk_bundle_keeps_each_line_clickable_and_separates_without_deleting_connections() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut a = Link::new(Endpoint::free(5, 4), Endpoint::free(5, 13));
+    let mut b = Link::new(Endpoint::free(7, 4), Endpoint::free(7, 13));
+    for (l, vlan) in [(&mut a, "100"), (&mut b, "200")] {
+        l.relation = Relation::Network;
+        l.attrs.insert("vlan".into(), vlan.into());
+        assert!(app.exec(Command::AddLink { link: l.clone() }));
+    }
+    let before = app.edit().snapshot();
+    app.objects(vec![a.id, b.id], None);
+    let right = |p: Pos2| p.x > 1090.;
+    click_label(&mut app, &ctx, "トランクにまとめる", right);
+    let group = app.single().unwrap();
+    assert_eq!(app.sheet().shape(group).unwrap().members, [a.id, b.id]);
+    let center = app.sheet().shape(group).unwrap().bounds.center().y;
+    for (id, x) in [(a.id, 5), (b.id, 7)] {
+        draw_ui(&mut app, &ctx, vec![]);
+        let at = app.view.map.unwrap().point(pt(x, center));
+        click(&mut app, &ctx, at);
+        assert_eq!(app.single(), Some(id));
+        label_position(&mut app, &ctx, "VLAN ID", right);
+        click_label(&mut app, &ctx, "トランク 1", right);
+        assert_eq!(app.single(), Some(group));
+    }
+    click_label(&mut app, &ctx, "トランクを解除", right);
+    assert_eq!(app.sheet().links, before.sheets[0].links);
+    assert!(app.sheet().shapes.is_empty());
+}
+
+#[test]
+fn trunk_details_distinguish_active_wires_from_additional_permissions_and_undo_once() {
+    let tmp = tempdir().unwrap();
+    let (mut app, ctx) = isolated(tmp.path());
+    app.switch_mode(&ctx, Mode::Logical);
+    let mut defs = vec![];
+    let mut lanes = vec![];
+    for (i, vlan) in ["100", "200", "300"].into_iter().enumerate() {
+        let p = Preset {
+            id: Id::new_v4(),
+            name: format!("VLAN {vlan}"),
+            category: Category::Network,
+            attrs: [("vlan".into(), vlan.into())].into(),
+            ..Default::default()
+        };
+        defs.push(p.id);
+        assert!(app.exec(Command::AddPreset { preset: p }));
+        if i == 2 {
+            continue;
+        }
+        let x = 4 + 2 * i as i32;
+        let mut link = Link::new(Endpoint::free(x, 3), Endpoint::free(x, 12));
+        link.relation = Relation::Network;
+        link.preset = defs.last().copied();
+        lanes.push(link.id);
+        assert!(app.exec(Command::AddLink { link }));
+    }
+    let right = |p: Pos2| p.x > 1090.;
+    let modal = |p: Pos2| p.x > 440. && p.x < 1000.;
+    app.objects(lanes.clone(), None);
+    click_label(&mut app, &ctx, "トランクにまとめる", right);
+    let id = app.single().unwrap();
+    let before = app.edit().snapshot();
+    assert!(!app.sheet().shape(id).unwrap().show_details);
+    for accept in [false, true] {
+        click_label(&mut app, &ctx, "詳細…", right);
+        label_position(&mut app, &ctx, "VLAN 100, 200", modal);
+        click_label(&mut app, &ctx, "VLAN 300", modal);
+        click_label(&mut app, &ctx, "図に許可 VLAN を表示", modal);
+        assert_eq!(app.edit().snapshot(), before);
+        click_label(
+            &mut app,
+            &ctx,
+            if accept { "適用" } else { "キャンセル" },
+            modal,
+        );
+        if !accept {
+            assert_eq!(app.edit().snapshot(), before);
+        }
+    }
+    let group = app.sheet().shape(id).unwrap();
+    assert_eq!(group.extra_networks, [defs[2]]);
+    assert!(group.show_details);
+    assert_eq!(
+        render::trunk_group(app.edit().doc(), app.sheet(), group, true),
+        "VLAN 100, 200, 300"
+    );
+    assert_eq!(app.sheet().links, before.sheets[0].links);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+    app.objects(vec![id], None);
+    click_label(&mut app, &ctx, "VLAN 200", right);
+    assert_eq!(app.single(), Some(lanes[1]));
+}
+
+#[test]
+fn shift_select_and_drag_a_logical_trunk_previews_both_wires_without_moving_either_device() {
+    let tmp = tempdir().unwrap();
+    let (mut app, ctx) = isolated(tmp.path());
+    app.switch_mode(&ctx, Mode::Logical);
+    let a = Shape::new(Kind::Device, "SW-A", rect(2, 2, 14, 4));
+    let b = Shape::new(Kind::Device, "SW-B", rect(2, 15, 14, 4));
+    let mut cmds = vec![
+        Command::AddShape { shape: a.clone() },
+        Command::AddShape { shape: b.clone() },
+    ];
+    let mut ids = vec![];
+    for (x, vlan) in [(6, "100"), (8, "200")] {
+        let mut link = Link::new(a.anchor_at(pt(x, 6)), b.anchor_at(pt(x, 15)));
+        link.relation = Relation::Network;
+        link.attrs.insert("vlan".into(), vlan.into());
+        ids.push(link.id);
+        cmds.push(Command::AddLink { link });
+    }
+    assert!(app.batch(cmds));
+    draw_ui(&mut app, &ctx, vec![]);
+    let map = app.view.map.unwrap();
+    click(&mut app, &ctx, map.point(pt(6, 8)));
+    assert_eq!(app.single(), Some(ids[0]));
+    draw_ui(&mut app, &ctx, vec![]);
+    let pos = app.view.map.unwrap().point(pt(8, 8));
+    for pressed in [true, false] {
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                eg::Event::PointerMoved(pos),
+                eg::Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: eg::PointerButton::Primary,
+                    modifiers: eg::Modifiers::SHIFT,
+                },
+            ],
+        );
+    }
+    assert_eq!(app.selection.ids(), ids);
+    click_label(&mut app, &ctx, "トランクにまとめる", |p| {
+        p.x > 1090.
+    });
+    let mark = app.single().unwrap();
+    let center = app.sheet().shape(mark).unwrap().bounds.center();
+    draw_ui(&mut app, &ctx, vec![]);
+    let m = app.view.map.unwrap();
+    let from = m.point(center);
+    let to = m.point(center.shifted(pt(2, 0)));
+    let before = app.edit().snapshot();
+    wire_button(&mut app, &ctx, from, true);
+    draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(to)]);
+    let preview = app
+        .edit()
+        .wire_preview()
+        .expect("move both wires")
+        .1
+        .clone();
+    assert_eq!(app.edit().snapshot(), before);
+    wire_button(&mut app, &ctx, to, false);
+    assert_eq!(app.edit().doc(), &preview);
+    assert_eq!(&app.sheet().shapes[..2], &before.sheets[0].shapes[..2]);
+    for (id, x) in ids.iter().zip([8, 10]) {
+        let wire = app.sheet().link(*id).unwrap();
+        assert_eq!(wire.route.points, [pt(x, 6), pt(x, 15)]);
+        assert_eq!(wire.start.owner(), Some(a.id));
+        assert_eq!(wire.end.owner(), Some(b.id));
+    }
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
 }

@@ -162,7 +162,13 @@ fn obstacles(s: &Shape) -> impl Iterator<Item = Block> {
 fn main_obstacle(s: &Shape) -> Option<Block> {
     if matches!(
         s.kind,
-        Kind::Region | Kind::Segment | Kind::Team | Kind::Lag | Kind::Line | Kind::Arrow
+        Kind::Region
+            | Kind::Segment
+            | Kind::Team
+            | Kind::Lag
+            | Kind::Trunk
+            | Kind::Line
+            | Kind::Arrow
     ) {
         return None;
     }

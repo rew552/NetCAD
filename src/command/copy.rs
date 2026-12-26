@@ -127,7 +127,7 @@ impl Sheet {
             Selection::Cells { range } => *range,
             Selection::Objects { ids } => {
                 self.require_ids(ids, false)?;
-                self.with_contents(ids)
+                self.with_trunk_wires(ids)
                     .iter()
                     .filter_map(|id| self.object_rect(*id))
                     .reduce(Rect::union)
@@ -140,7 +140,7 @@ impl Sheet {
     pub fn copy(&self, selection: &Selection) -> Result<Fragment> {
         let area = self.selection_rect(selection)?;
         let with_cells = selection.range().is_some();
-        let selected = self.with_contents(selection.ids());
+        let selected = self.with_trunk_wires(selection.ids());
         let mut out = Sheet::new("複製");
         if with_cells {
             ensure!(

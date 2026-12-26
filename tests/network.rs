@@ -1570,11 +1570,24 @@ fn link_label_ranges_do_not_merge_duplicate_vlans_and_keep_system_names_in_the_l
     );
     let scene = render::render(e.sheet(), e.doc());
     let parts = &scene.items[0].parts;
-    assert!(parts.iter().any(|p| p.name == "引き出し線"));
-    assert!(parts.iter().any(|p| p.name == "対応記号"));
-    let printed = link_text(&scene, l.id).replace('\n', "");
-    assert!(printed.contains(&title), "{printed:?}");
-    assert_eq!(printed.matches("[1]").count(), 2);
+    // An unobstructed trunk has room for a folded caption alongside it.
+    // The old numbered leader would repeat the key and break the wire.
+    assert!(
+        !parts
+            .iter()
+            .any(|p| matches!(p.name.as_str(), "引き出し線" | "対応記号"))
+    );
+    let label = parts.iter().find(|p| p.name == "配線ラベル").unwrap();
+    let y = 6. * geometry::PITCH;
+    assert!(label.frame.bottom() < y || label.frame.y > y);
+    assert!(label.frame.w <= 240.);
+    let printed = link_text(&scene, l.id);
+    assert!(printed.contains('\n'));
+    assert_eq!(
+        printed.split_whitespace().collect::<Vec<_>>(),
+        title.split_whitespace().collect::<Vec<_>>()
+    );
+    assert!(!printed.contains("[1]"));
     assert_eq!(e.sheet().links[0].trunk, l.trunk);
     let snapshot = e.snapshot();
     l.hide_summary = true;
@@ -3022,4 +3035,310 @@ fn logical_palette_pattern_does_not_block_shared_lan_inheritance() {
     assert_eq!(placed.attrs["vlan"], "220");
     assert_eq!(placed.style.stroke, segment.style.stroke);
     assert_eq!(placed.style.dashed, Some(false));
+}
+
+#[test]
+fn trunk_bundle_tracks_independent_logical_lines_and_never_joins_a_crossing_wire() {
+    let mut e = Editor::new();
+    let mut a = Link::new(Endpoint::free(6, 3), Endpoint::free(6, 9));
+    a.relation = Relation::Network;
+    a.attrs.insert("vlan".into(), "100".into());
+    let mut b = Link::new(Endpoint::free(8, 3), Endpoint::free(8, 9));
+    b.relation = Relation::Network;
+    b.attrs.insert("vlan".into(), "200".into());
+    let mut far = Link::new(Endpoint::free(24, 6), Endpoint::free(30, 6));
+    far.relation = Relation::Network;
+    e.apply(&[link(&a), link(&b), link(&far)]).unwrap();
+    let before = e.snapshot();
+    let kind = Kind::Trunk;
+    let mut group = Shape::automatic_bundle(kind, "トランク 1", vec![a.id, far.id]);
+    assert!(e.apply(&[add(&group)]).is_err());
+    assert_eq!(e.snapshot(), before);
+    group.members = vec![a.id, b.id];
+    e.apply(&[add(&group)]).unwrap();
+    assert_eq!(e.sheet().links, before.sheets[0].links);
+    let saved = e.snapshot();
+    assert!(
+        e.apply(&[add(&Shape::automatic_bundle(
+            kind,
+            "重複",
+            group.members.clone()
+        ))])
+        .is_err()
+    );
+    assert_eq!(e.snapshot(), saved);
+    let mut real = e.sheet().link(a.id).unwrap().clone();
+    real.relation = Relation::Physical;
+    assert!(e.apply(&[UpdateLink { link: real.clone() }]).is_err());
+    real.relation = Relation::Network;
+    real.attrs.insert("vlan".into(), "310".into());
+    e.apply(&[
+        UpdateLink { link: real },
+        Move {
+            ids: vec![a.id],
+            delta: pt(1, 0),
+        },
+    ])
+    .unwrap();
+    assert_eq!(
+        e.sheet().link(b.id).unwrap(),
+        before.sheets[0].link(b.id).unwrap()
+    );
+    let mark = e.sheet().shape(group.id).unwrap().bounds;
+    assert!(mark.x < 7 && mark.right() > 8 && mark.y > 3 && mark.bottom() < 9);
+    let scene = render::render(e.sheet(), e.doc());
+    let item = scene.items.iter().find(|i| i.id == group.id).unwrap();
+    assert_eq!(item.bundle_frames().count(), 1);
+    assert!(
+        item.description
+            .as_ref()
+            .is_some_and(|s| s.contains("VLAN 200, 310") && !s.contains("100"))
+    );
+    assert_eq!(link_text(&scene, group.id), "トランク 1");
+    for (id, tag) in [(a.id, "310"), (b.id, "200")] {
+        let wire = scene.items.iter().find(|i| i.id == id).unwrap();
+        let hint = wire.description.as_deref().unwrap();
+        assert!(
+            hint.contains("トランク 1") && hint.contains(&format!("VLAN {tag}")),
+            "{hint}"
+        );
+    }
+    assert_eq!(
+        storage::decode(&storage::encode(e.doc()).unwrap()).unwrap(),
+        *e.doc()
+    );
+    let wires = e.sheet().links.clone();
+    e.apply(&[Delete {
+        ids: vec![group.id],
+        confirm: false,
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().links, wires);
+    assert!(e.undo());
+    assert!(e.sheet().shape(group.id).is_ok());
+}
+
+#[test]
+fn ten_trunk_members_use_one_common_interval_and_no_repeated_captions() {
+    let mut e = Editor::new();
+    let mut ids = vec![];
+    let mut ops = vec![];
+    for (i, vlan) in [10, 12, 15, 100, 101, 102, 103, 202, 400, 4094]
+        .into_iter()
+        .enumerate()
+    {
+        let y = 3 + i as i32 * 2;
+        let mut l = Link::new(Endpoint::free(4, y), Endpoint::free(15, y));
+        l.relation = Relation::Network;
+        l.attrs.insert("vlan".into(), vlan.to_string());
+        ids.push(l.id);
+        ops.push(link(&l));
+    }
+    let kind = Kind::Trunk;
+    let mut g = Shape::automatic_bundle(kind, "トランク 1", ids.clone());
+    g.show_details = true;
+    ops.push(add(&g));
+    e.apply(&ops).unwrap();
+    let scene = render::render(e.sheet(), e.doc());
+    let item = scene.items.iter().find(|item| item.id == g.id).unwrap();
+    assert_eq!(item.bundle_frames().count(), 1);
+    let text = link_text(&scene, g.id)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(text.contains("100–103") && text.contains("4094"), "{text}");
+    for id in ids {
+        assert_eq!(link_text(&scene, id), "");
+    }
+}
+
+#[test]
+fn trunk_tags_belong_to_each_vlan_in_either_orientation_and_collapse_if_crowded() {
+    for (vertical, gap) in [(true, 2), (false, 2), (true, 1)] {
+        let mut e = Editor::new();
+        let endpoints = |i| {
+            if vertical {
+                Endpoint::free(i, 2)
+            } else {
+                Endpoint::free(2, i)
+            }
+        };
+        let mut ids = vec![];
+        for (x, vlan) in [(4, "100"), (4 + gap, "200")] {
+            let mut l = Link::new(
+                endpoints(x),
+                if vertical {
+                    Endpoint::free(x, 6)
+                } else {
+                    Endpoint::free(6, x)
+                },
+            );
+            l.relation = Relation::Network;
+            l.attrs.insert("vlan".into(), vlan.into());
+            e.apply(&[link(&l)]).unwrap();
+            ids.push(l.id);
+        }
+        let mut group = Shape::automatic_bundle(Kind::Trunk, "トランク 1", ids.clone());
+        group.show_details = true;
+        e.apply(&[add(&group)]).unwrap();
+        let scene = render::render(e.sheet(), e.doc());
+        let group_label = link_text(&scene, group.id);
+        if gap == 2 {
+            assert_eq!(group_label, "トランク 1");
+            assert_eq!(link_text(&scene, ids[0]), "100");
+            assert_eq!(link_text(&scene, ids[1]), "200");
+        } else {
+            assert!(group_label.contains("VLAN 100, 200"), "{group_label}");
+            assert_eq!(link_text(&scene, ids[0]), "");
+        }
+        let before = e.snapshot();
+        let delta = pt(2, 2);
+        e.apply(&[Move {
+            ids: vec![group.id],
+            delta,
+        }])
+        .unwrap();
+        assert_eq!(
+            e.sheet().shape(group.id).unwrap().bounds,
+            before.sheets[0]
+                .shape(group.id)
+                .unwrap()
+                .bounds
+                .shifted(delta)
+        );
+        for id in &ids {
+            assert_eq!(
+                e.sheet().link(*id).unwrap().route.points[0],
+                before.sheets[0].link(*id).unwrap().route.points[0].shifted(delta)
+            );
+        }
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
+fn copying_a_trunk_or_one_member_preserves_only_the_intended_connections() {
+    let mut e = Editor::new();
+    let mut members = vec![];
+    let p = numbered_vlan(500);
+    e.apply(&[AddPreset { preset: p.clone() }]).unwrap();
+    for (x, v) in [(7, "100"), (9, "200"), (11, "300")] {
+        let mut l = Link::new(Endpoint::free(x, 3), Endpoint::free(x, 14));
+        l.relation = Relation::Network;
+        l.attrs.insert("vlan".into(), v.into());
+        e.apply(&[link(&l)]).unwrap();
+        members.push(l.id);
+    }
+    let mut trunk = Shape::automatic_bundle(Kind::Trunk, "トランク 1", members.clone());
+    trunk.extra_networks = vec![p.id];
+    e.apply(&[add(&trunk)]).unwrap();
+    assert!(e.doc().references(p.id).contains(&e.sheet().name));
+    assert_eq!(e.doc().legend_candidates(e.sheet(), &[trunk.id]).len(), 4);
+    let old = e.snapshot();
+    let lone = e
+        .sheet()
+        .copy(&Selection::objects(vec![members[0]]))
+        .unwrap();
+    assert!(lone.content.shapes.is_empty());
+    assert_eq!(lone.content.links.len(), 1);
+    e.apply(&[Copy {
+        selection: Selection::objects(vec![trunk.id]),
+        to: pt(21, 3),
+    }])
+    .unwrap();
+    assert_eq!(e.sheet().links.len(), 6);
+    let copied = &e.sheet().shapes[1];
+    assert_eq!(copied.extra_networks, [p.id]);
+    assert!(copied.members.iter().all(|id| !members.contains(id)));
+    assert_eq!(
+        render::trunk_group(e.doc(), e.sheet(), copied, true),
+        "VLAN 100, 200, 300, 500"
+    );
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), old);
+    e.apply(&[Delete {
+        ids: vec![members[1]],
+        confirm: false,
+    }])
+    .unwrap();
+    assert_eq!(
+        e.sheet().shape(trunk.id).unwrap().members,
+        [members[0], members[2]]
+    );
+    e.apply(&[Delete {
+        ids: vec![members[0]],
+        confirm: false,
+    }])
+    .unwrap();
+    assert!(e.sheet().shapes.is_empty());
+    assert_eq!(e.sheet().links.len(), 1);
+    assert!(e.doc().references(p.id).is_empty());
+}
+
+#[test]
+fn a_trunk_can_release_its_middle_wire_even_if_that_separates_the_remaining_lanes() {
+    let mut e = Editor::new();
+    let mut ids = vec![];
+    for (x, tag) in [(4, "10"), (6, "20"), (8, "30"), (18, "40")] {
+        let mut lane = Link::new(Endpoint::free(x, 3), Endpoint::free(x, 15));
+        lane.relation = Relation::Network;
+        lane.attrs.insert("vlan".into(), tag.into());
+        e.apply(&[link(&lane)]).unwrap();
+        ids.push(lane.id);
+    }
+    let g = Shape::automatic_bundle(Kind::Trunk, "Trunk", ids[0..3].to_vec());
+    e.apply(&[SetLocked {
+        ids: vec![ids[1]],
+        value: true,
+    }])
+    .unwrap();
+    let before = e.snapshot();
+    assert!(e.apply(&[add(&g)]).is_err());
+    assert_eq!(e.snapshot(), before);
+    e.apply(&[
+        SetLocked {
+            ids: vec![ids[1]],
+            value: false,
+        },
+        add(&g),
+    ])
+    .unwrap();
+    let before = e.snapshot();
+    let mut change = e.sheet().shape(g.id).unwrap().clone();
+    change.members.push(ids[3]);
+    assert!(
+        e.apply(&[UpdateShape {
+            shape: change.clone()
+        }])
+        .is_err()
+    );
+    assert_eq!(e.snapshot(), before);
+    change.members = vec![ids[0], ids[2]];
+    e.apply(&[UpdateShape { shape: change }]).unwrap();
+    assert_eq!(e.sheet().links, before.sheets[0].links);
+    assert!(e.sheet().trunk_for(ids[1]).is_none());
+    let scene = render::render(e.sheet(), e.doc());
+    let r = scene.items.iter().find(|item| item.id == g.id).unwrap();
+    assert_eq!(r.bundle_frames().count(), 2);
+    assert!(link_text(&scene, ids[2]).contains("VLAN 30"));
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn explicit_trunk_permissions_are_printed_once_with_physical_notes() {
+    let mut e = Editor::new();
+    let mut l = Link::new(Endpoint::free(9, 2), Endpoint::free(9, 9));
+    let p = numbered_vlan(200);
+    l.trunk = vec![p.id];
+    l.show_trunk_vlans = true;
+    l.show_details = true;
+    l.attrs.insert("speed".into(), "10GbE".into());
+    l.attrs.insert("notes".into(), "予備".into());
+    e.apply(&[AddPreset { preset: p }, link(&l)]).unwrap();
+    let scene = render::render(e.sheet(), e.doc());
+    let caption = link_text(&scene, l.id);
+    assert!(caption.contains("予備") && caption.contains("10 GbE"));
+    assert_eq!(caption.matches("VLAN 200").count(), 1, "{caption}");
 }

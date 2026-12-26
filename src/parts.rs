@@ -123,6 +123,7 @@ fn resources(s: &Sheet) -> (HashSet<Id>, HashSet<Id>) {
     let mut assets = HashSet::new();
     for shape in &s.shapes {
         presets.extend(shape.preset);
+        presets.extend(shape.extra_networks.iter().copied());
         presets.extend(shape.entries.iter().filter_map(|e| e.preset));
         assets.extend(shape.asset);
     }
@@ -206,13 +207,13 @@ impl Part {
         let source = &doc.sheets[doc.sheet_index(sheet)?];
         source.require_ids(ids, false)?;
         // A library entry only owns connections between captured shapes.
-        // Leave explicit wires out of the selection so copy's normal
-        // dependency walk includes only complete runs, branches and fans.
+        // A copied trunk explicitly includes its wires. Derive the marks
+        // from complete internal connections instead when saving a part.
         let selected: HashSet<_> = ids.iter().copied().collect();
         let shapes = source
             .shapes
             .iter()
-            .filter(|s| selected.contains(&s.id))
+            .filter(|s| !s.kind.is_bundle() && selected.contains(&s.id))
             .map(|s| s.id)
             .collect::<Vec<_>>();
         ensure!(!shapes.is_empty(), "部品にする機器や図形を選択してください");
@@ -425,6 +426,9 @@ impl Part {
             }
             s.asset = s.asset.map(|id| assets[&id]);
             s.preset = s.preset.map(remap);
+            for id in &mut s.extra_networks {
+                *id = remap(*id);
+            }
             for e in &mut s.entries {
                 e.preset = e.preset.map(remap);
             }
