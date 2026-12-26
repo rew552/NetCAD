@@ -155,12 +155,30 @@ impl App {
         field(ui, "接続方式", &mut c.medium, false);
         ui.label(subtle("配置後、分岐点や各端点をドラッグして接続できます。"));
     }
-    pub(super) fn trunk_dialog(&self, ui: &mut Ui, id: Id, ids: &mut Vec<Id>) -> bool {
+    pub(super) fn trunk_dialog(
+        &self,
+        ui: &mut Ui,
+        id: Id,
+        ids: &mut Vec<Id>,
+        action: &mut Answer,
+    ) -> bool {
         let Ok(link) = self.sheet().link(id) else {
             return false;
         };
         let doc = self.edit().doc();
-        ui.label("この 1 本が通す VLAN・ネットワークを選びます。");
+        if link.trunk.is_empty()
+            && !doc
+                .presets
+                .iter()
+                .any(|p| p.category == Category::Network && !p.hidden)
+        {
+            ui.label("トランクで通すネットワークを先に登録してください。");
+            if ui.button("定義の管理を開く").clicked() {
+                *action = Answer::ManageNetworks;
+            }
+            return false;
+        }
+        ui.label("この配線で通すネットワークを登録済みの一覧から選びます。");
         let mut next = link.clone();
         next.trunk = ids.clone();
         if link.hide_summary {
@@ -242,53 +260,23 @@ impl App {
         first: bool,
         action: &mut Answer,
     ) -> bool {
-        let previous = p.category;
-        ui.horizontal(|ui| {
-            for (cat, label) in [
-                (Category::Network, "VLAN・セグメント"),
-                (Category::Physical, "速度・媒体"),
-                (Category::Format, "共通書式"),
-            ] {
-                ui.add_enabled_ui(new, |ui| ui.selectable_value(&mut p.category, cat, label));
+        if new {
+            let previous = p.category;
+            ui.horizontal(|ui| {
+                for (cat, label) in [
+                    (Category::Network, "論理配線"),
+                    (Category::Physical, "速度・媒体"),
+                    (Category::Format, "共通書式"),
+                ] {
+                    ui.selectable_value(&mut p.category, cat, label);
+                }
+            });
+            if p.category != previous {
+                p.attrs.clear();
             }
-        });
-        if p.category != previous {
-            p.attrs.clear();
         }
         let network = p.category == Category::Network;
-        let name = if network { "用途名" } else { "定義名" };
-        field(ui, name, &mut p.name, first);
-        let keys = properties::definition_keys(p.category);
-        for &(k, title) in keys {
-            if k == "network" {
-                continue;
-            }
-            let mut value = p.attrs.get(k).cloned().unwrap_or_default();
-            if field(ui, title, &mut value, false).changed() {
-                let previous = p.clone();
-                if value.is_empty() {
-                    p.attrs.remove(k);
-                } else {
-                    p.attrs.insert(k.into(), value);
-                }
-                p.sync_vlan_title(&previous);
-            }
-        }
-        if network {
-            ui.label(subtle("VLAN ID は空欄で登録して、配線時に指定できます。"));
-            eg::CollapsingHeader::new("凡例と一覧で別の用途名を使う")
-                .default_open(p.attrs.contains_key("network"))
-                .show_unindented(ui, |ui| {
-                    let mut other = p.attrs.get("network").cloned().unwrap_or_default();
-                    if field(ui, "表示名", &mut other, false).changed() {
-                        if other.is_empty() {
-                            p.attrs.remove("network");
-                        } else {
-                            p.attrs.insert("network".into(), other);
-                        }
-                    }
-                });
-        }
+        let valid = definition_fields(ui, p, first);
         ui.separator();
         let sample = p.preview_style();
         ui.horizontal(|ui| {
@@ -314,12 +302,14 @@ impl App {
                     .on_hover_text(label);
             }
         });
-        let patch = forms::line_fields(ui, &sample, true);
-        p.style.patch(&patch);
-        eg::CollapsingHeader::new("文字の詳細").show(ui, |ui| {
-            let patch = forms::font_fields(ui, &p.style, false);
-            p.style.patch(&patch);
-        });
+        let format = p.category == Category::Format;
+        p.style.patch(&forms::line_fields(ui, &sample, format));
+        if format {
+            eg::CollapsingHeader::new("文字の詳細").show(ui, |ui| {
+                let patch = forms::font_fields(ui, &p.style, false);
+                p.style.patch(&patch);
+            });
+        }
         if !new {
             ui.separator();
             let refs = self.edit().doc().references(p.id);
@@ -342,6 +332,90 @@ impl App {
                 }
             });
         }
-        !p.name.trim().is_empty()
+        valid
     }
+
+    pub(super) fn sheet_network_dialog(
+        &self,
+        ui: &mut Ui,
+        usage: &mut library::networks::Usage,
+        first: bool,
+    ) -> bool {
+        let locked = usage.ids.iter().any(|id| self.sheet().locked(*id));
+        ui.label(emphasis(&format!(
+            "このシートの {} 件を変更します",
+            usage.ids.len()
+        )));
+        let draft = &mut usage.draft;
+        let valid = definition_fields(ui, draft, first);
+        let color = draft.style.stroke.as_deref().unwrap_or(render::EDGE);
+        if let Some(color) = forms::color_field(ui, "線の色", color, false) {
+            draft.style.stroke = Some(color);
+        }
+        ui.separator();
+        ui.checkbox(
+            &mut usage.register,
+            "この文書に登録して、他のシートでも使う",
+        );
+        if locked {
+            ui.colored_label(AMBER, "変更するには対象のロックを解除してください。");
+        }
+        !locked
+            && (valid
+                || !usage.register
+                    && draft
+                        .attrs
+                        .get("subnet")
+                        .is_some_and(|s| !s.trim().is_empty()))
+    }
+}
+
+fn definition_fields(ui: &mut Ui, p: &mut Preset, first: bool) -> bool {
+    let network = p.category == Category::Network;
+    let mut purpose = p.network_name().unwrap_or_default().to_owned();
+    let old_vlan = p.attrs.get("vlan").cloned();
+    let changed = if network {
+        field(ui, "用途", &mut purpose, first).changed()
+    } else {
+        field(ui, "定義名", &mut p.name, first);
+        false
+    };
+    for &(k, title) in properties::definition_keys(p.category) {
+        if k == "network" {
+            continue;
+        }
+        let mut value = p.attrs.get(k).cloned().unwrap_or_default();
+        if field(ui, title, &mut value, false).changed() {
+            if value.is_empty() {
+                p.attrs.remove(k);
+            } else {
+                p.attrs.insert(k.into(), value);
+            }
+        }
+    }
+    if !network {
+        return !p.name.trim().is_empty();
+    }
+    let vlan = p
+        .attrs
+        .get("vlan")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty());
+    let missing = purpose.trim().is_empty() && vlan.is_none();
+    if changed
+        || (old_vlan.as_ref() != p.attrs.get("vlan") && !p.attrs.contains_key("network"))
+        || p.name.is_empty()
+    {
+        p.name = if purpose.trim().is_empty() {
+            vlan.map(|v| format!("VLAN {v}")).unwrap_or_default()
+        } else {
+            purpose.clone()
+        };
+        p.attrs.remove("network");
+    }
+    if missing {
+        ui.label(subtle("用途または VLAN ID を入力してください。"));
+        return false;
+    }
+    true
 }

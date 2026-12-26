@@ -164,7 +164,10 @@ impl App {
                             && let Ok(s) = sheet.shape(id)
                         {
                             if std::mem::take(&mut self.show_format) {
-                                ui.scroll_to_cursor(Some(eg::Align::Min));
+                                ui.scroll_to_cursor_animation(
+                                    Some(eg::Align::Min),
+                                    eg::style::ScrollAnimation::none(),
+                                );
                             }
                             self.port_fields(ui, s, pid);
                             return;
@@ -225,7 +228,7 @@ impl App {
         let style = self.current_style();
         let show = std::mem::take(&mut self.show_format);
         if show {
-            ui.scroll_to_cursor(Some(eg::Align::Min));
+            ui.scroll_to_cursor_animation(Some(eg::Align::Min), eg::style::ScrollAnimation::none());
         }
         let table = cells && self.prefs.mode == Mode::Table;
         ui.separator();

@@ -190,25 +190,10 @@ fn physical_fields(ui: &mut Ui, doc: &Document, wire: &mut Link) {
                             let name = library::preset_caption(doc, p);
                             let active = wire.preset == Some(p.id)
                                 && PHYS_KEYS.iter().all(|(k, _)| !wire.attrs.contains_key(*k));
-                            let sample = ui.make_persistent_id(p.id);
-                            let row = eg::Button::selectable(active, &name)
-                                .truncate()
-                                .right_text(eg::Atom::custom(sample, vec2(24., 12.)))
-                                .atom_ui(ui);
-                            if let Some(r) = row.rect(sample) {
-                                let style = p.preview_style();
-                                line(
-                                    ui.painter(),
-                                    r.left_center(),
-                                    r.right_center(),
-                                    eg::Stroke::new(
-                                        style.width.unwrap_or(2).min(5) as f32,
-                                        rgb(style.stroke.as_deref().unwrap_or(render::EDGE)),
-                                    ),
-                                    style.dashed.unwrap_or(false),
-                                );
-                            }
-                            if row.response.on_hover_text(p.summary()).clicked() {
+                            if forms::wire_choice(ui, &name, "", &p.preview_style(), active)
+                                .on_hover_text(p.summary())
+                                .clicked()
+                            {
                                 selected = Some(p.id);
                                 ui.close();
                             }

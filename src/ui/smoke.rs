@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 108;
+const CAMPUS: usize = 114;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -203,7 +203,7 @@ impl eframe::App for Capture {
     // These inputs are local to the synthetic test window. Never move the OS
     // pointer or click other apps. Locate controls using the rendered labels.
     fn raw_input_hook(&mut self, _: &Context, input: &mut eg::RawInput) {
-        if matches!(self.step, 106 | 107) && self.frame == 1 {
+        if (106..CAMPUS).contains(&self.step) && self.frame == 1 {
             input.events.push(eg::Event::PointerGone);
         }
         if let Some(pos) = self.pointer {
@@ -253,13 +253,16 @@ impl eframe::App for Capture {
             }
         }
         self.app.show(ctx);
-        if (99..=105).contains(&self.step) && self.frame == 4 && self.step != 104 {
+        if matches!(self.step, 99..=103 | 105 | 108 | 109 | 111) && self.frame == 4 {
             let (label, offset) = match self.step {
                 99 => ("ファイル", 0.),
                 100 => ("オプション", 0.),
                 101 => ("罫線", 0.),
                 102 | 105 => ("凡例を挿入", 0.),
                 103 => ("線の色", 67.),
+                108 => ("VLAN ID", 174.),
+                109 => ("用途", 136.),
+                111 => ("VLAN 100", 0.),
                 _ => unreachable!(),
             };
 
@@ -271,7 +274,9 @@ impl eframe::App for Capture {
                             return None;
                         };
                         let at = t.pos + t.galley.size() * 0.5;
-                        (t.galley.text() == label && s.clip_rect.contains(at))
+                        (t.galley.text() == label
+                            && s.clip_rect.contains(at)
+                            && (self.step < 108 || at.x < 230.))
                             .then(|| at + vec2(offset, 0.))
                     })
             });
@@ -1234,6 +1239,31 @@ impl eframe::App for Capture {
                     });
                     self.app.open_inspector();
                     self.app.show_format = self.step == 107;
+                }
+                108..=113 => {
+                    self.pointer = None;
+                    let small = matches!(self.step, 109 | 112);
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if small {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    self.management_networks();
+                    if (110..=112).contains(&self.step) {
+                        self.app.manage_presets();
+                    }
+                    if self.step == 113 {
+                        self.app.use_tool(Tool::Select);
+                        let mut l = self.app.sheet().links[2].clone();
+                        let id = l.id;
+                        l.relation = Relation::Physical;
+                        l.attrs.insert("speed".into(), "25GbE".into());
+                        l.attrs.insert("medium".into(), "DAC".into());
+                        l.attrs.insert("standard".into(), "25GBASE-CR".into());
+                        assert!(self.app.exec(Command::UpdateLink { link: l }));
+                        self.app.objects(vec![id], None);
+                        self.app.open_inspector();
+                    }
                 }
                 COMPOSITE => {
                     self.app = App::default();

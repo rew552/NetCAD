@@ -69,7 +69,7 @@ impl App {
             .on_hover_text("定義の管理・マイ部品・作例など");
         let popup = eg::Popup::menu(&response).show(|ui| {
             ui.set_width(218.);
-            if icon_menu(ui, Mark::Edit, "定義を登録・編集", "") && !composing && self.commit_text()
+            if icon_menu(ui, Mark::Edit, "定義の管理", "") && !composing && self.commit_text()
             {
                 let close = self.prefs.left && self.lib.panel == Panel::Definitions;
                 self.prefs.left = true;

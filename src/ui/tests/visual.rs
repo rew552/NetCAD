@@ -781,7 +781,7 @@ fn palette_sections_collapse_as_units_and_header_tools_keep_the_current_diagram(
     click_label(&mut app, &ctx, "機器を置く", left);
     assert!(shown(&mut app, "スイッチ"));
     app.prefs.left = false;
-    option_action(&mut app, &ctx, "定義を登録・編集");
+    option_action(&mut app, &ctx, "定義の管理");
     assert!(app.prefs.left && app.lib.panel == Panel::Definitions);
     option_action(&mut app, &ctx, "マイ部品");
     assert!(app.lib.panel == Panel::Parts && app.lib.parts == Parts::Mine);
@@ -819,8 +819,21 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
             })
             .collect::<std::collections::HashMap<_, _>>()
     };
+    let mut used = Link::new(Endpoint::free(10, 12), Endpoint::free(20, 12));
+    used.relation = Relation::Network;
+    used.preset = Some(p);
+    used.attrs.insert("vlan".into(), "210".into());
+    assert!(app.exec(Command::AddLink { link: used }));
     let initial = labels(&mut app);
     assert!(initial.contains_key("管理系"));
+    assert!(
+        !initial.contains_key("VLAN 210"),
+        "do not repeat the picker below the field"
+    );
+    assert!(
+        initial.contains_key("L3 スイッチ"),
+        "leave room to choose equipment while wiring: {initial:?}"
+    );
     assert!(initial.contains_key("論理配線"));
     app.lib.wire.fields.insert("vlan".into(), "200".into());
     let after = labels(&mut app);
@@ -1325,6 +1338,8 @@ fn compact_network_rows_show_both_vlan_numbers_with_their_subnets() {
             PathMode::Orthogonal,
         );
     }
+    // With the tool idle, the same choices are one-click starts.
+    app.cancel();
     let draw = |app: &mut App| draw_ui_size(app, &ctx, vec2(900., 600.), vec![]);
     for _ in 0..8 {
         draw(&mut app);

@@ -9,9 +9,38 @@ const KEYS: [&str; 3] = ["network", "vlan", "subnet"];
 pub(in crate::ui) struct Network<'a> {
     pub preset: Option<&'a Preset>,
     pub values: WireSettings,
+    objects: Vec<Id>,
 }
 
 impl<'a> Network<'a> {
+    pub fn saved(&self) -> bool {
+        self.preset.is_some() && self.values == WireSettings::default()
+    }
+
+    pub fn usage(self) -> Usage {
+        let mut draft = Preset {
+            id: Id::new_v4(),
+            category: Category::Network,
+            name: self.get("network").to_owned(),
+            style: Style {
+                stroke: self.style().stroke,
+                ..Style::default()
+            },
+            ..Default::default()
+        };
+        for k in ["vlan", "subnet"] {
+            let value = self.get(k);
+            if !value.is_empty() {
+                draft.attrs.insert(k.into(), value.into());
+            }
+        }
+        Usage {
+            original: draft.clone(),
+            draft,
+            ids: self.objects,
+            register: false,
+        }
+    }
     pub fn id(&self) -> Option<Id> {
         self.preset.map(|p| p.id)
     }
@@ -68,8 +97,8 @@ impl<'a> Network<'a> {
 }
 
 pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Network<'a>> {
-    let mut choices = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut choices: Vec<Network<'_>> = Vec::new();
+    let mut seen = std::collections::HashMap::new();
     // Keep distinct explicitly saved IDs selectable, even when they currently
     // look identical. Repeated drawing objects do not get their own row.
     for preset in doc
@@ -80,8 +109,9 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
         let item = Network {
             preset: Some(preset),
             values: WireSettings::default(),
+            objects: Vec::new(),
         };
-        seen.insert(item.key());
+        seen.insert(item.key(), choices.len());
         choices.push(item);
     }
     let shared = palette::NetworkLabels::new(sheet);
@@ -89,15 +119,22 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
         .links
         .iter()
         .filter(|l| l.relation == Relation::Network)
-        .map(|l| (l.preset, shared.branch_network(doc, l), &l.style))
+        .map(|l| {
+            (
+                l.id,
+                l.diagram_preset(doc),
+                shared.branch_network(doc, l),
+                &l.style,
+            )
+        })
         .chain(
             sheet
                 .shapes
                 .iter()
                 .filter(|s| s.kind == Kind::Segment)
-                .map(|s| (s.preset, &s.attrs, &s.style)),
+                .map(|s| (s.id, s.preset, &s.attrs, &s.style)),
         );
-    for (id, attrs, style) in objects {
+    for (object, id, attrs, style) in objects {
         let preset = id
             .and_then(|id| doc.preset(id).ok())
             .filter(|p| p.category == Category::Network);
@@ -113,9 +150,19 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
             }
         }
         values.color = style.stroke.clone().filter(|c| c != "none");
-        let item = Network { preset, values };
-        if KEYS.iter().any(|k| !item.get(k).is_empty()) && seen.insert(item.key()) {
-            choices.push(item);
+        let item = Network {
+            preset,
+            values,
+            objects: Vec::new(),
+        };
+        if KEYS.iter().any(|k| !item.get(k).is_empty()) {
+            let index = *seen.entry(item.key()).or_insert_with(|| {
+                choices.push(item);
+                choices.len() - 1
+            });
+            if !choices[index].saved() {
+                choices[index].objects.push(object);
+            }
         }
     }
     choices
@@ -165,7 +212,7 @@ fn pick<'a>(
     if !purpose {
         options.sort_by_key(|n| n.get(key).parse::<u16>().unwrap_or(u16::MAX));
     }
-    ui.set_width(220.);
+    ui.set_width(239.);
     ui.spacing_mut().item_spacing.y = 2.;
     if ui
         .selectable_label(
@@ -190,32 +237,12 @@ fn pick<'a>(
         .max_height(224.)
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            for (index, n) in options.into_iter().enumerate() {
-                let sample = ui.make_persistent_id(("network-sample", index));
+            for n in options {
                 let label = n.label(doc, key);
                 let subnet = n.get("subnet");
-
                 let selected =
                     n.key() == active && (n.id() == current.id() || current.id().is_none());
-                let row = eg::Button::selectable(selected, &label)
-                    .truncate()
-                    .right_text(eg::Atom::custom(sample, vec2(24., 12.)))
-                    .atom_ui(ui);
-                if let Some(r) = row.rect(sample) {
-                    let style = n.style();
-                    line(
-                        ui.painter(),
-                        r.left_center(),
-                        r.right_center(),
-                        Stroke::new(
-                            style.width.unwrap_or(2).min(5) as f32,
-                            rgb(style.stroke.as_deref().unwrap_or(render::EDGE)),
-                        ),
-                        style.dashed.unwrap_or(false),
-                    );
-                }
-                if row
-                    .response
+                if properties::forms::wire_choice(ui, &label, subnet, &n.style(), selected)
                     .on_hover_text(format!("{label}  {subnet}"))
                     .clicked()
                 {
@@ -233,6 +260,67 @@ fn override_value(attrs: &mut Attributes, preset: Option<&Preset>, key: &str, va
         attrs.remove(key);
     } else {
         attrs.insert(key.into(), value);
+    }
+}
+
+/// This is a draft for a set of matching, unsaved uses on this sheet.
+/// Only an explicit registration creates a new persistent definition.
+pub(in crate::ui) struct Usage {
+    original: Preset,
+    pub draft: Preset,
+    pub ids: Vec<Id>,
+    pub register: bool,
+}
+
+impl Usage {
+    pub fn commands(&self, doc: &Document, sheet: &Sheet) -> Vec<Command> {
+        let mut changes = Vec::new();
+        if self.register {
+            changes.push(Command::AddPreset {
+                preset: self.draft.clone(),
+            });
+        }
+        let edit = |id: &mut Option<Id>, attrs: &mut Attributes, style: &mut Style| {
+            let old = id.and_then(|pid| doc.preset(pid).ok());
+            if self.register {
+                // Keep local formatting, routing and non-network attributes.
+                if let Some(p) = old {
+                    *style = p.style.clone().with(style);
+                    for (k, v) in &p.attrs {
+                        attrs.entry(k.clone()).or_insert_with(|| v.clone());
+                    }
+                }
+                attrs.retain(|k, _| !KEYS.contains(&k.as_str()));
+                style.stroke = None;
+                *id = Some(self.draft.id);
+            } else {
+                for key in KEYS {
+                    let value = self.draft.attribute(key).unwrap_or("");
+                    if value != self.original.attribute(key).unwrap_or("") {
+                        override_value(attrs, old, key, value.into());
+                    }
+                }
+                if self.draft.style.stroke != self.original.style.stroke {
+                    style.stroke.clone_from(&self.draft.style.stroke);
+                }
+            }
+        };
+        for &id in &self.ids {
+            if let Ok(l) = sheet.link(id) {
+                let mut link = l.clone();
+                edit(&mut link.preset, &mut link.attrs, &mut link.style);
+                if link != *l {
+                    changes.push(Command::UpdateLink { link });
+                }
+            } else if let Ok(s) = sheet.shape(id) {
+                let mut shape = s.clone();
+                edit(&mut shape.preset, &mut shape.attrs, &mut shape.style);
+                if shape != *s {
+                    changes.push(Command::UpdateShape { shape });
+                }
+            }
+        }
+        changes
     }
 }
 
@@ -261,6 +349,7 @@ pub(in crate::ui) fn fields(
                     &format!("{label}からネットワークを選ぶ"),
                     |ui| {
                         let current = Network {
+                            objects: Vec::new(),
                             preset,
                             values: WireSettings {
                                 fields: attrs.clone(),

@@ -15,6 +15,7 @@ enum Answer {
     Discard,
     Duplicate,
     Remove,
+    ManageNetworks,
     Recover(PathBuf),
 }
 impl Dialog {
@@ -28,6 +29,7 @@ impl Dialog {
             Dialog::Rename(..) => ("シート名を変更", "変更"),
             Dialog::Ports(..) => ("ポートを追加", "追加"),
             Dialog::EditRow(..) => ("ポート設定行を編集", "変更"),
+            Dialog::SheetNetwork(_) => ("使用中のネットワークを編集", "変更"),
             Dialog::Preset(_, new) => {
                 if *new {
                     ("定義を作成", "登録")
@@ -160,11 +162,12 @@ impl App {
                     Dialog::EditRow(id, row, spec, renumber) => {
                         valid = self.row_dialog(ui, *id, *row, spec, renumber)
                     }
+                    Dialog::SheetNetwork(usage) => valid=self.sheet_network_dialog(ui,usage,first),
                     Dialog::Preset(p, new) => {
                         valid = self.preset_dialog(ui, p, *new, first, &mut answer)
                     }
                     Dialog::Legend(draft) => valid = self.legend_editor(ui, draft),
-                    Dialog::Trunk(id, ids) => valid = self.trunk_dialog(ui, *id, ids),
+                    Dialog::Trunk(id, ids) => valid = self.trunk_dialog(ui, *id, ids, &mut answer),
                     Dialog::Cable(config) => self.cable_dialog(ui, config),
                     Dialog::Goto(address) => {
                         let r = field(ui, "参照先", address, first);
@@ -245,6 +248,11 @@ impl App {
                     self.exec(Command::DeletePreset { id: p.id });
                 }
             }
+            Answer::ManageNetworks => {
+                self.prefs.left = true;
+                self.manage_presets();
+                self.lib.category = Category::Network;
+            }
             Answer::Accept => self.accept(ctx, dialog),
         }
     }
@@ -306,6 +314,13 @@ impl App {
                     }
                 }
             }
+            Dialog::SheetNetwork(usage) => {
+                let commands = usage.commands(self.edit().doc(), self.sheet());
+                if !commands.is_empty() && self.batch(commands) {
+                    self.notify(format!("このシートの {} 件を変更しました", usage.ids.len()));
+                }
+                return;
+            }
             Dialog::Preset(p, new) => {
                 let id = p.id;
                 let name = p.name.clone();
@@ -315,7 +330,7 @@ impl App {
                         self.lib.panel = Panel::Parts;
                         self.lib.parts = Parts::All;
                         self.lib.query.clear();
-                        self.notify(format!("「{name}」をこの図面に登録しました"));
+                        self.notify(format!("「{name}」をこの文書に登録しました"));
                     }
                     return;
                 }
@@ -453,7 +468,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "定義とマイ部品",
-                "左上のメニューから「定義を登録・編集」または「マイ部品」を選択",
+                "「オプション」から「定義の管理」または「マイ部品」を選択",
             ),
             (
                 "凡例",

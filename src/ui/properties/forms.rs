@@ -561,6 +561,66 @@ pub(in crate::ui) fn picker(
     .inner
 }
 
+/// The same swatch, title and optional subnet in the speed and network menus.
+pub(in crate::ui) fn wire_choice(
+    ui: &mut Ui,
+    label: &str,
+    detail: &str,
+    style: &Style,
+    selected: bool,
+) -> eg::Response {
+    let height = if detail.is_empty() { 27. } else { 43. };
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width() - 5., height), eg::Sense::click());
+    response.widget_info(|| {
+        eg::WidgetInfo::selected(
+            eg::WidgetType::SelectableLabel,
+            ui.is_enabled(),
+            selected,
+            label,
+        )
+    });
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter_at(rect);
+        if let Some(fill) = control_fill(&response, selected) {
+            p.rect_filled(rect, 4., fill);
+        }
+        let at = rect.left_top() + vec2(8., 13.5);
+        line(
+            &p,
+            at,
+            at + vec2(23., 0.),
+            eg::Stroke::new(
+                style.width.unwrap_or(2).min(5) as f32,
+                rgb(style.stroke.as_deref().unwrap_or(render::EDGE)),
+            ),
+            style.dashed.unwrap_or(false),
+        );
+        let text = |value: &str, pos: Pos2, size, color| {
+            let mut job = eg::text::LayoutJob::simple_singleline(
+                value.into(),
+                eg::FontId::proportional(size),
+                color,
+            );
+            job.wrap.max_width = (rect.right() - pos.x - 5.).max(20.);
+            job.wrap.max_rows = 1;
+            let title = p.layout_job(job);
+            p.galley(pos - vec2(0., title.size().y * 0.5), title, color);
+        };
+        text(
+            label,
+            at + vec2(32., 0.),
+            13.,
+            if selected { ACCENT } else { INK },
+        );
+        if !detail.is_empty() {
+            text(detail, at + vec2(32., 17.), 11.5, MUTED);
+        }
+        focus_ring(&p, &response);
+    }
+    response.on_hover_cursor(eg::CursorIcon::PointingHand)
+}
+
 pub(in crate::ui) fn attributes(
     ui: &mut Ui,
     attrs: &mut Attributes,
