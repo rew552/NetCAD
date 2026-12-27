@@ -201,7 +201,9 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
                 .collect();
         }
         let common = &mut choice.values.style;
-        if common.width != item.values.style.width {
+        // Wires are collected first. A LAN bar's independent width must
+        // not erase the common wire width when reopening the editor.
+        if wire && common.width != item.values.style.width {
             common.width = None;
         }
         if common.dashed != item.values.style.dashed {

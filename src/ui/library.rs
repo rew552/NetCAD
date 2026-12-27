@@ -1511,15 +1511,19 @@ impl App {
         }
         false
     }
+    // The palette and the manager open the same table. Only the current
+    // drawing tool determines whether the new row belongs to a pending wire.
+    pub(super) fn drawing_network(&self) -> bool {
+        self.prefs.mode == Mode::Logical
+            && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment))
+    }
+
     pub fn new_networks(&mut self, ctx: &Context) {
         if properties::forms::composing(ctx) || !self.commit_text() {
             return;
         }
         let mut row = dialogs::network_table::blank();
-        if self.lib.panel == Panel::Parts
-            && self.prefs.mode == Mode::Logical
-            && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment))
-        {
+        if self.drawing_network() {
             let base = self.wire_definition();
             let style = self.lib.wire.preview(base, false);
             row.style = Style {

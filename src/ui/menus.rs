@@ -27,7 +27,40 @@ pub(super) const ARRANGE: &[(Layout, &str)] = &[
     (Layout::Backward, "背面へ"),
     (Layout::Back, "最背面へ"),
 ];
+pub(super) fn color_menu(button: &eg::Response) -> eg::Popup<'_> {
+    eg::Popup::menu(button).close_behavior(eg::PopupCloseBehavior::CloseOnClickOutside)
+}
+
+// Keep the picker in the same popup. Opening a second menu closes the palette.
+// A draft only survives consecutive passes of this popup, never a dismissal.
+fn color_draft(ui: &Ui) -> Option<Color> {
+    let id = ui.id().with("custom-color");
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.data(|d| d.get_temp::<(u64, Color)>(id))
+        .filter(|&(last, _)| last + 1 == pass)
+        .map(|(_, color)| color)
+}
+fn keep_color(ui: &Ui, color: Color) {
+    let id = ui.id().with("custom-color");
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|d| d.insert_temp(id, (pass, color)));
+}
+
 pub(super) fn colors(ui: &mut Ui, base: &str, transparent: bool) -> Option<String> {
+    if let Some(mut color) = color_draft(ui) {
+        ui.spacing_mut().slider_width = 220.;
+        eg::color_picker::color_picker_color32(ui, &mut color, eg::color_picker::Alpha::Opaque);
+        let (apply, back) = ui
+            .horizontal(|ui| {
+                ui.label(hex(color));
+                (primary(ui, "適用").clicked(), ui.button("戻る").clicked())
+            })
+            .inner;
+        if !back && !apply {
+            keep_color(ui, color);
+        }
+        return apply.then(|| hex(color));
+    }
     let mut choice = None;
     ui.spacing_mut().item_spacing = vec2(4., 4.);
     for row in [
@@ -60,16 +93,29 @@ pub(super) fn colors(ui: &mut Ui, base: &str, transparent: bool) -> Option<Strin
             }
         });
     }
-    ui.horizontal(|ui| {
-        if transparent && ui.button("なし").clicked() {
-            choice = Some("none".into());
-        }
-        let mut current = rgb(base);
-        if ui.color_edit_button_srgba(&mut current).changed() {
-            choice = Some(hex(current));
-        }
-        ui.label(subtle("その他の色"));
-    });
+    let color = if base == "none" {
+        Color::WHITE
+    } else {
+        rgb(base)
+    };
+    let open = ui
+        .horizontal(|ui| {
+            if transparent && ui.button("なし").clicked() {
+                choice = Some("none".into());
+            }
+            let swatch = ui.add(
+                eg::Button::new("")
+                    .min_size(vec2(28., 22.))
+                    .fill(color)
+                    .stroke((1., LINE)),
+            );
+            let other = ui.link("その他の色");
+            swatch.clicked() || other.clicked()
+        })
+        .inner;
+    if open {
+        keep_color(ui, color);
+    }
     choice
 }
 impl App {
@@ -91,70 +137,111 @@ impl App {
         let ids = self.selection.ids();
         !ids.is_empty() && ids.iter().all(|&id| !self.can_format_text(id))
     }
-    pub(super) fn frame_selected(&self) -> bool {
-        !self.selection.ids().is_empty()
-            && self
-                .selection
-                .ids()
-                .iter()
-                .all(|id| self.sheet().shape(*id).is_ok_and(|s| s.kind == Kind::Trunk))
+    pub(super) fn fill_target(&self, id: Id) -> Option<&Shape> {
+        self.sheet().shape(id).ok().filter(|shape| {
+            !shape.is_lan_line() && !matches!(shape.kind, Kind::Line | Kind::Arrow | Kind::Trunk)
+        })
     }
     pub fn paint_buttons(&mut self, ui: &mut Ui) {
         let style = self.current_style();
-        for (mark, name, base, fill) in [
-            (
-                Mark::Text,
-                "文字色",
-                style.color.as_deref().unwrap_or(render::INK),
-                false,
-            ),
-            (
-                Mark::Fill,
-                "塗りつぶし",
-                style.fill.as_deref().unwrap_or("none"),
-                true,
-            ),
-        ] {
-            if fill && (self.stroke_only() || self.frame_selected()) {
-                continue;
-            }
-            let r = button(ui, mark, "", name, false);
-            let sample = r.rect.shrink(6.);
-            let y = r.rect.bottom() - 3.;
-            if base == "none" {
-                ui.painter().hline(sample.x_range(), y, (2.5, LINE));
-                ui.painter().line_segment(
-                    [
-                        pos2(sample.center().x - 3., y + 1.),
-                        pos2(sample.center().x + 3., y - 2.),
-                    ],
-                    (1., DANGER),
-                );
-            } else {
-                ui.painter().hline(sample.x_range(), y, (2.5, rgb(base)));
-            }
-            eg::Popup::menu(&r).show(|ui| {
-                ui.label(emphasis(name));
-                if let Some(selected) = colors(ui, base, fill) {
-                    let mut patch = Style::default();
-                    if fill {
-                        patch.fill = Some(selected);
-                    } else {
-                        patch.color = Some(selected);
-                    }
-                    self.format(patch);
-                    ui.close();
+        let text = style.color.as_deref().unwrap_or(render::INK);
+        ui.add_enabled_ui(self.font_enabled(), |ui| {
+            self.paint_button(ui, Mark::Text, "文字色", text, false);
+        });
+        self.fill_button(ui);
+    }
+    fn fill_button(&mut self, ui: &mut Ui) {
+        // A group can start with a connector. Sample the first shape that can actually be filled.
+        let fill = if self.selection.range().is_some() {
+            self.current_style().fill
+        } else if let Some(shape) = self
+            .selection
+            .ids()
+            .iter()
+            .find_map(|&id| self.fill_target(id))
+        {
+            shape.display_style(self.edit().doc()).fill
+        } else {
+            return;
+        };
+        self.paint_button(
+            ui,
+            Mark::Fill,
+            "塗りつぶし",
+            fill.as_deref().unwrap_or("none"),
+            true,
+        );
+    }
+    fn paint_button(&mut self, ui: &mut Ui, mark: Mark, name: &str, base: &str, fill: bool) {
+        use eg::containers::menu::{MenuConfig, SubMenuButton, is_in_menu};
+        let mut palette = |ui: &mut Ui| {
+            if let Some(selected) = colors(ui, base, fill) {
+                let mut patch = Style::default();
+                if fill {
+                    patch.fill = Some(selected);
+                } else {
+                    patch.color = Some(selected);
                 }
-            });
+                self.format(patch);
+                ui.close();
+            }
+        };
+        if is_in_menu(ui) {
+            SubMenuButton::new(name)
+                .config(
+                    MenuConfig::default()
+                        .close_behavior(eg::PopupCloseBehavior::CloseOnClickOutside),
+                )
+                .ui(ui, palette);
+            return;
         }
+        let r = button(ui, mark, "", name, false);
+        let sample = r.rect.shrink(6.);
+        let y = r.rect.bottom() - 3.;
+        if base == "none" {
+            ui.painter().hline(sample.x_range(), y, (2.5, LINE));
+            ui.painter().line_segment(
+                [
+                    pos2(sample.center().x - 3., y + 1.),
+                    pos2(sample.center().x + 3., y - 2.),
+                ],
+                (1., DANGER),
+            );
+        } else {
+            ui.painter().hline(sample.x_range(), y, (2.5, rgb(base)));
+        }
+        color_menu(&r).show(|ui| {
+            ui.label(emphasis(name));
+            palette(ui);
+        });
     }
     pub(super) fn border_popup(&mut self, button: &eg::Response) {
-        eg::Popup::menu(button)
-            .close_behavior(eg::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| self.border_menu(ui));
+        color_menu(button).show(|ui| self.border_menu(ui));
     }
     fn border_menu(&mut self, ui: &mut Ui) {
         ui.set_width(212.);
+        let style = self.current_style();
+        let color = style
+            .stroke
+            .as_deref()
+            .filter(|c| *c != "none")
+            .unwrap_or(render::BORDER);
+        let custom = color_draft(ui).is_some();
+        if !custom {
+            self.border_modes(ui, color);
+        }
+        if let Some(stroke) = colors(ui, color, false) {
+            self.format(Style {
+                stroke: Some(stroke),
+                ..Default::default()
+            });
+        }
+        if custom {
+            return;
+        }
+        self.border_widths(ui, &style);
+    }
+    fn border_modes(&mut self, ui: &mut Ui, color: &str) {
         for &(mode, label) in BORDERS {
             if matches!(mode, Border::Top | Border::ClearOutline) {
                 ui.separator();
@@ -173,12 +260,6 @@ impl App {
             }
         }
         ui.separator();
-        let style = self.current_style();
-        let color = style
-            .stroke
-            .as_deref()
-            .filter(|c| *c != "none")
-            .unwrap_or(render::BORDER);
         ui.horizontal(|ui| {
             ui.label(subtle("罫線の色"));
             if ui
@@ -191,12 +272,8 @@ impl App {
                 });
             }
         });
-        if let Some(stroke) = colors(ui, color, false) {
-            self.format(Style {
-                stroke: Some(stroke),
-                ..Default::default()
-            });
-        }
+    }
+    fn border_widths(&mut self, ui: &mut Ui, style: &Style) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
             for (title, width, dashed) in
@@ -534,8 +611,10 @@ impl App {
                         self.font_toggle(k);
                     }
                 }
-                ui.horizontal(|ui| self.paint_buttons(ui));
+                self.paint_buttons(ui);
             });
+        } else if self.tool == Tool::Select && self.port.is_none() {
+            self.fill_button(ui);
         }
         if menu(
             ui,

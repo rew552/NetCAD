@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 150;
+const CAMPUS: usize = 152;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -408,10 +408,15 @@ impl eframe::App for Capture {
             input.events.push(eg::Event::PointerGone);
         }
         if let Some(pos) = self.pointer {
-            if self.frame == 5 {
+            let start = if self.step == 151 && self.frame > 12 {
+                13
+            } else {
+                5
+            };
+            if self.frame == start {
                 input.events.push(eg::Event::PointerMoved(pos));
             }
-            if !matches!(self.step, 102 | 105) && matches!(self.frame, 6 | 7) {
+            if !matches!(self.step, 102 | 105) && (start + 1..=start + 2).contains(&self.frame) {
                 input.events.push(eg::Event::PointerButton {
                     pos,
                     button: if self.step == 149 {
@@ -419,7 +424,7 @@ impl eframe::App for Capture {
                     } else {
                         eg::PointerButton::Primary
                     },
-                    pressed: self.frame == 6,
+                    pressed: self.frame == start + 1,
                     modifiers: Default::default(),
                 });
             }
@@ -458,19 +463,48 @@ impl eframe::App for Capture {
             }
         }
         self.app.show(ctx);
+        if self.step == 151 && matches!(self.frame, 12 | 24) {
+            let label = if self.frame == 12 {
+                "その他の色"
+            } else {
+                "適用"
+            };
+            let layers = ctx.memory(|m| m.layer_ids().collect::<Vec<_>>());
+            let at = ctx
+                .graphics(|g| {
+                    layers
+                        .into_iter()
+                        .filter_map(|id| g.get(id))
+                        .flat_map(|layer| layer.all_entries())
+                        .find_map(|s| {
+                            let eg::Shape::Text(t) = &s.shape else {
+                                return None;
+                            };
+                            let bounds = eg::Rect::from_min_size(t.pos, t.galley.size());
+                            (t.galley.text() == label && s.clip_rect.contains_rect(bounds))
+                                .then(|| bounds.center())
+                        })
+                })
+                .expect("custom fill controls should fit the smallest window");
+            assert!(ctx.content_rect().contains(at));
+            if self.frame == 12 {
+                self.pointer = Some(at);
+            }
+        }
         if self.step == 149 && self.frame == 4 {
             let map = self.app.view.map.unwrap();
             self.pointer = Some(map.point(pt(3, 4)) + vec2(9., 9.));
         }
         if matches!(
             self.step,
-            96..=103 | 105 | 108 | 109 | 111 | 128 | 130 | 131 | 132 | 145
+            96..=103 | 105 | 108 | 109 | 111 | 128 | 130 | 131 | 132 | 145 | 151
         ) && self.frame == 4
         {
             let (label, offset) = match self.step {
                 96..=98 => ("部品を追加", 0.),
                 // At 900px the border button is icon-only, following text and fill colors.
                 131 => ("U", 90.),
+                151 => ("U", 59.),
                 132 => (render::FONT, 0.),
                 145 => ("14", 25.),
                 128 => ("機器情報", 0.),
@@ -1631,6 +1665,20 @@ impl eframe::App for Capture {
                     self.app = App::default();
                     self.app.prefs.mode = Mode::Table;
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                }
+                150 | 151 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Table;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    if self.step == 150 {
+                        self.app.cell(pt(1, 1), false);
+                        self.app.set_text("管理IP".into());
+                        let shape = Shape::new(Kind::Device, "SV-01", rect(7, 6, 8, 3));
+                        let id = shape.id;
+                        assert!(self.app.exec(Command::AddShape { shape }));
+                        self.app.objects(vec![id], None);
+                        self.app.choose_paste(ctx, Some("VLAN 100".into()));
+                    }
                 }
                 COMPOSITE => {
                     self.app = App::default();

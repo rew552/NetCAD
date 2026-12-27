@@ -83,12 +83,32 @@ impl App {
         self.apply_paste(input, kind);
     }
 
+    // The preview and every paste shortcut must agree on the visible destination.
+    pub(super) fn paste_area(&self, input: &PasteInput) -> Result<Rect> {
+        let (w, h) = input.size.clone()?;
+        let at = if let Some(range) = self.selection.range() {
+            range.origin()
+        } else if self.clip.as_ref().is_some_and(|c| !c.data.with_cells) {
+            self.sheet()
+                .selection_rect(&self.selection)?
+                .origin()
+                .shifted(pt(1, 1))
+        } else {
+            return Err(Error::invalid("貼り付け先のセルを選んでください。"));
+        };
+        let area = rect(at.x, at.y, w, h);
+        if !area.valid() {
+            return Err(Error::invalid("貼り付け先がシート外です。"));
+        }
+        Ok(area)
+    }
+
     pub(super) fn apply_paste(&mut self, input: PasteInput, kind: PasteKind) {
-        let (w, h) = match input.size {
-            Ok(size) => size,
+        let area = match self.paste_area(&input) {
+            Ok(area) => area,
             Err(err) => return self.warn(err),
         };
-        let mut at = self.selection.range().map_or(self.cursor, Rect::origin);
+        let at = area.origin();
         let source = self.clip.as_ref();
         if kind == PasteKind::Text && source.is_some_and(|c| !c.data.with_cells) {
             self.warn("図形・配線は通常の貼り付けを使ってください");
@@ -107,21 +127,12 @@ impl App {
                 cells: clip.data.content.cells,
                 to: at,
             }) {
-                self.select_range(rect(at.x, at.y, from.w, from.h));
+                self.select_range(area);
                 self.notify("書式だけを貼り付けました");
             }
             return;
         }
-        let (area, op, objects, cut) = if let Some(clip) = clip {
-            if self.single().is_some() || !self.selection.ids().is_empty() {
-                at = self
-                    .sheet()
-                    .selection_rect(&self.selection)
-                    .unwrap_or(clip.data.area)
-                    .origin()
-                    .shifted(pt(1, 1));
-            }
-            let area = rect(at.x, at.y, clip.data.area.w, clip.data.area.h);
+        let (op, objects, cut) = if let Some(clip) = clip {
             let objects = !clip.data.with_cells;
             let op = if clip.cut {
                 let original = clip.doc.sheets.iter().find(|s| s.id == clip.source);
@@ -147,10 +158,9 @@ impl App {
                     to: at,
                 }
             };
-            (area, op, objects, clip.cut)
+            (op, objects, clip.cut)
         } else {
             (
-                rect(at.x, at.y, w, h),
                 Command::PasteTsv {
                     at,
                     text: input.text,

@@ -337,7 +337,7 @@ impl App {
             AfterEdit::AddSheet => self.add_sheet(),
             AfterEdit::ToggleInspector => self.toggle_inspector(),
             AfterEdit::ToggleDefinitions => {
-                if !self.commit_text() {
+                if composing(ctx) || !self.commit_text() {
                     return;
                 }
                 if self.prefs.left && self.lib.panel == Panel::Definitions {
@@ -734,7 +734,7 @@ pub(in crate::ui) fn color_button(ui: &mut Ui, base: &str, transparent: bool) ->
         );
     }
     glyph(p, Mark::Down, r.right_center() - vec2(13., 0.), 12., MUTED);
-    eg::Popup::menu(&response).show(|ui| {
+    menus::color_menu(&response).show(|ui| {
         change = menus::colors(ui, base, transparent);
         if change.is_some() {
             ui.close();

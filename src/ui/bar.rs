@@ -572,8 +572,8 @@ impl App {
                             self.font_toggle(key);
                         }
                     }
-                    self.paint_buttons(ui);
                 });
+                self.paint_buttons(ui);
             }
             if let Some(range) = self.selection.range() {
                 if !compact {

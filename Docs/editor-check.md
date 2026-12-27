@@ -59,8 +59,8 @@
 - [オプション](media/options.png)にはマイ部品、作例、ガイド、復旧、終了を残す。タブを切り替えても文字と凡例の位置は変わらない。
 - [論理構成図で線を引く](media/logical-tools.png)ときは、左に必要な値だけ入れる。[狭い画面で色を選ぶ](media/line-color.png)こともできる。
 - [「凡例を挿入」にマウスを重ねる](media/legend-hover.png)と、現在のシートにある用途・VLAN ID・サブネットの対応を確認できる。
-- 全タブ共通の[フォント](media/home-font.png)でセルや文字のある図形の書体を変える。[線を選ぶ](media/home-wire.png)と同じ位置の選択欄が無効になる。上の塗りで背景色を選び、線の色と種類は[罫線の見本](media/borders.png)で指定する。[小さい画面](media/borders-small.png)でも外枠・色・線種を選べる。
-- セルをコピーして、右クリックか Option+⌘V / Ctrl+Alt+V から[形式を選択](media/paste-special.png)する。「書式のみ」で貼り付け先の文字が残り、元に戻すと書式が復元される。外部の表は「文字のみ」と貼り付け先の範囲を表示する。
+- 全タブ共通の[フォント](media/home-font.png)でセルや文字のある図形の書体を変える。[線を選ぶ](media/home-wire.png)と同じ位置の選択欄が無効になる。上の塗りで背景色を選び、線の色と種類は[罫線の見本](media/borders.png)で指定する。[小さい画面](media/borders-small.png)でも外枠・色・線種を選べる。[その他の色](media/custom-color.png)では調整後に「適用」を選ぶ。
+- セルをコピーして、右クリックか Option+⌘V / Ctrl+Alt+V から[形式を選択](media/paste-special.png)する。「書式のみ」で貼り付け先の文字が残り、元に戻すと書式が復元される。外部の表は「文字のみ」と貼り付け先の範囲を表示する。機器が選ばれていたら[案内](media/paste-destination.png)を閉じ、貼り付け先のセルを選び直す。
 
 ### 部品とポート
 

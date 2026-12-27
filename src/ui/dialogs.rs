@@ -90,26 +90,18 @@ impl App {
             });
             return false;
         };
-        let (w, h) = match &input.size {
-            Ok(size) => *size,
+        let area = match self.paste_area(input) {
+            Ok(area) => area,
             Err(err) => {
                 ui.colored_label(DANGER, err.to_string());
                 return false;
             }
         };
-        let cells = self.selection.range();
-        if let Some(range) = cells {
-            let area = rect(range.x, range.y, w, h);
-            if !area.valid() {
-                ui.colored_label(DANGER, "貼り付け先がシート外です。");
-                return false;
-            }
-            let mut destination = cell_name(area.origin());
-            if w > 1 || h > 1 {
-                destination.push_str(&format!(":{}", cell_name(area.last())));
-            }
-            ui.label(subtle(&format!("貼り付け先　{destination}")));
+        let mut destination = cell_name(area.origin());
+        if area.w > 1 || area.h > 1 {
+            destination.push_str(&format!(":{}", cell_name(area.last())));
         }
+        ui.label(subtle(&format!("貼り付け先　{destination}")));
         let Some(source) = self.clip.as_ref() else {
             *kind = PasteKind::Text;
             ui.label(emphasis("文字のみ"));
@@ -159,7 +151,7 @@ impl App {
                 "文字を残して、色や罫線などを上書き",
             ),
         ] {
-            if choice == PasteKind::Formats && (source.cut || cells.is_none()) {
+            if choice == PasteKind::Formats && source.cut {
                 continue;
             }
             if shortcuts && ui.input(|i| i.key_pressed(key)) {
@@ -193,10 +185,6 @@ impl App {
         if source.cut {
             ui.label(subtle(
                 "書式だけを使う場合は、切り取り元をコピーしてください。",
-            ));
-        } else if cells.is_none() {
-            ui.label(subtle(
-                "書式だけを使う場合は、貼り付け先のセルを選んでください。",
             ));
         }
         true
@@ -462,6 +450,9 @@ impl App {
             Dialog::SheetNetwork(usage) => {
                 let commands = usage.commands(self.edit().doc(), self.sheet());
                 if !commands.is_empty() && self.batch(commands) {
+                    if usage.register {
+                        self.reveal_registration(usage.draft.id);
+                    }
                     self.notify(format!("このシートの {} 件を変更しました", usage.ids.len()));
                 }
                 return;

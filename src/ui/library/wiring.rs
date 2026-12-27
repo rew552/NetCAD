@@ -168,7 +168,7 @@ impl App {
                 eg::WidgetInfo::labeled(eg::WidgetType::Button, ui.is_enabled(), "線の色")
             });
             let base = base.to_owned();
-            eg::Popup::menu(&res).show(|ui| {
+            menus::color_menu(&res).show(|ui| {
                 if ui
                     .selectable_label(automatic, "自動")
                     .on_hover_text("用途や接続先の色を使います")

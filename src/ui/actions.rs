@@ -415,8 +415,15 @@ impl App {
                 style: style.clone(),
             }
         } else {
+            let mut ids = self.selection.ids().to_vec();
+            if style.fill.is_some() {
+                ids.retain(|&id| self.fill_target(id).is_some());
+                if ids.is_empty() || self.port.is_some() {
+                    return;
+                }
+            }
             Command::FormatObjects {
-                ids: self.selection.ids().to_vec(),
+                ids,
                 style: style.clone(),
             }
         };

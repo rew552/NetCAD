@@ -1231,3 +1231,251 @@ fn f6_edits_the_visible_wire_field_without_starting_a_label_or_writing_to_a_cell
         assert!(app.sheet().cells.is_empty());
     }
 }
+
+#[test]
+fn pasting_cells_while_a_device_is_selected_never_writes_to_a_stale_cell() {
+    for cut in [false, true] {
+        let (mut app, ctx) = blank();
+        let shape = Shape::new(Kind::Device, "SV-01", rect(7, 6, 8, 3));
+        let id = shape.id;
+        assert!(app.exec(Command::AddShape { shape }));
+        app.cell(pt(1, 1), false);
+        app.set_text("元の管理IP".into());
+        if cut {
+            app.cell(pt(0, 0), false);
+            app.set_text("新規VLAN".into());
+            app.copy(&ctx, true);
+            app.cell(pt(1, 1), false);
+        }
+        let before = app.edit().snapshot();
+        let at = app.view.map.unwrap().point(pt(9, 7));
+        click(&mut app, &ctx, at);
+        assert_eq!(app.single(), Some(id));
+        let paste = || Event::Paste("新規VLAN".into());
+        let hint = "貼り付け先のセルを選んでください。";
+        draw_ui(&mut app, &ctx, vec![paste()]);
+        assert_eq!(app.notice.as_ref().unwrap().message, hint);
+        assert_eq!(app.edit().snapshot(), before);
+        app.request_clipboard(&ctx, true);
+        draw_ui(&mut app, &ctx, vec![paste()]);
+        assert_eq!(app.edit().snapshot(), before);
+        press(&mut app, &ctx, V, M::CTRL | M::ALT);
+        draw_ui(&mut app, &ctx, vec![paste()]);
+        label_position(&mut app, &ctx, hint, |p| p.y > 150.);
+        press(&mut app, &ctx, Enter, M::NONE);
+        assert!(matches!(app.dialog, Some(Dialog::Paste(..))));
+        assert_eq!(app.edit().snapshot(), before);
+        press(&mut app, &ctx, Escape, M::NONE);
+        assert_eq!(app.single(), Some(id));
+        assert_eq!(app.clip.as_ref().is_some_and(|c| c.cut), cut);
+        app.cell(pt(2, 4), false);
+        draw_ui(&mut app, &ctx, vec![paste()]);
+        assert_eq!(app.sheet().cell(pt(2, 4)).unwrap().text, "新規VLAN");
+        assert_eq!(app.sheet().cell(pt(1, 1)).unwrap().text, "元の管理IP");
+        assert!(app.sheet().cell(pt(0, 0)).is_none());
+        press(&mut app, &ctx, Z, M::CTRL);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn object_paste_preview_matches_the_offset_copy_with_the_source_selected() {
+    let (mut app, ctx) = blank();
+    let shape = Shape::new(Kind::Device, "SV-01", rect(7, 6, 8, 3));
+    let id = shape.id;
+    assert!(app.exec(Command::AddShape { shape }));
+    app.objects(vec![id], None);
+    app.copy(&ctx, false);
+    let marker = app.clip.as_ref().unwrap().text.clone();
+    let before = app.edit().snapshot();
+    app.choose_paste(&ctx, Some(marker));
+    label_position(&mut app, &ctx, "貼り付け先　I8:P10", |_| true);
+    press(&mut app, &ctx, Enter, M::NONE);
+    let copy = app.single().unwrap();
+    assert_ne!(copy, id);
+    assert_eq!(app.sheet().shape(copy).unwrap().bounds, rect(8, 7, 8, 3));
+    press(&mut app, &ctx, Z, M::CTRL);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+fn fill_palette(app: &mut App, ctx: &Context) {
+    let u = label_position(app, ctx, "U", |p| p.y > 52. && p.y < 95.);
+    click(app, ctx, u + vec2(63., 0.));
+    label_position(app, ctx, "塗りつぶし", |p| p.y > 94.);
+}
+
+fn pick_red(app: &mut App, ctx: &Context) {
+    let out = draw_ui(app, ctx, vec![]);
+    let red = out
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            eg::Shape::Rect(r)
+                if r.fill == rgb("#CC3737")
+                    && (r.rect.width() - 22.).abs() < 1.
+                    && s.clip_rect.contains(r.rect.center()) =>
+            {
+                Some(r.rect.center())
+            }
+            _ => None,
+        })
+        .expect("standard red");
+    click(app, ctx, red);
+}
+
+#[test]
+fn grouped_fill_ignores_arrows_in_either_order_and_undo_restores_the_whole_group() {
+    for other in [Kind::Arrow, Kind::Rectangle] {
+        let (mut app, ctx) = blank();
+        app.switch_mode(&ctx, Mode::Rough);
+        let a = Shape::new(Kind::Rectangle, "", rect(2, 3, 8, 3));
+        let b = Shape::new(other, "", rect(13, 3, 8, 3));
+        let (first, second) = (a.id, b.id);
+        assert!(app.batch(vec![
+            Command::AddShape { shape: a },
+            Command::AddShape { shape: b }
+        ]));
+        app.objects(vec![first, second], None);
+        press(&mut app, &ctx, G, M::CTRL);
+        assert_eq!(app.sheet().groups.len(), 1);
+        let before = app.edit().snapshot();
+        for ids in [vec![first, second], vec![second, first]] {
+            app.objects(ids, None);
+            assert_eq!(app.font_enabled(), other == Kind::Rectangle);
+            fill_palette(&mut app, &ctx);
+            pick_red(&mut app, &ctx);
+            let fill = |id| app.sheet().shape(id).unwrap().style.fill.as_deref();
+            assert_eq!(fill(first), Some("#CC3737"));
+            assert_eq!(
+                fill(second),
+                (other == Kind::Rectangle).then_some("#CC3737")
+            );
+            press(&mut app, &ctx, Z, M::CTRL);
+            assert_eq!(app.edit().snapshot(), before);
+        }
+    }
+}
+
+fn adjust_custom_color(app: &mut App, ctx: &Context) {
+    let other = label_position(app, ctx, "その他の色", |_| true);
+    click(app, ctx, other);
+    label_position(app, ctx, "適用", |_| true);
+    let out = draw_ui(app, ctx, vec![]);
+    let sv = out
+        .shapes
+        .iter()
+        .find_map(|s| {
+            let eg::Shape::Mesh(m) = &s.shape else {
+                return None;
+            };
+            let r = m.calc_bounds();
+            (r.width() > 160.
+                && (r.width() - r.height()).abs() < 2.
+                && s.clip_rect.contains_rect(r))
+            .then_some(r)
+        })
+        .expect("visible saturation/value control");
+    for ratio in [0.3, 0.9] {
+        let pos = sv.left_top() + sv.size() * vec2(ratio, 0.1);
+        click(app, ctx, pos);
+    }
+}
+
+#[test]
+fn custom_fill_waits_for_apply_discards_cancelled_changes_and_undoes_once() {
+    let (mut app, ctx) = blank();
+    app.switch_mode(&ctx, Mode::Table);
+    let before = app.edit().snapshot();
+    fill_palette(&mut app, &ctx);
+    adjust_custom_color(&mut app, &ctx);
+    click_label(&mut app, &ctx, "戻る", |_| true);
+    adjust_custom_color(&mut app, &ctx);
+    press(&mut app, &ctx, Escape, M::NONE);
+    assert!(!eg::Popup::is_any_open(&ctx));
+    assert_eq!(app.edit().snapshot(), before);
+    fill_palette(&mut app, &ctx);
+    adjust_custom_color(&mut app, &ctx);
+    assert_eq!(app.edit().snapshot(), before);
+    click_label(&mut app, &ctx, "適用", |_| true);
+    let fill = app.current_style().fill.unwrap();
+    assert!(rgb(&fill).r() > 200 && rgb(&fill).g() < 110, "{fill}");
+    assert!(!eg::Popup::is_any_open(&ctx));
+    press(&mut app, &ctx, Z, M::CTRL);
+    assert_eq!(app.edit().snapshot(), before);
+    fill_palette(&mut app, &ctx);
+    pick_red(&mut app, &ctx);
+    assert_eq!(app.current_style().fill.as_deref(), Some("#CC3737"));
+    press(&mut app, &ctx, Z, M::CTRL);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn border_color_picker_keeps_the_border_controls_reachable_after_apply() {
+    let (mut app, ctx) = blank();
+    app.switch_mode(&ctx, Mode::Table);
+    let before = app.edit().snapshot();
+    click_label(&mut app, &ctx, "罫線", |p| p.y < 95.);
+    adjust_custom_color(&mut app, &ctx);
+    assert_eq!(app.edit().snapshot(), before);
+    click_label(&mut app, &ctx, "適用", |_| true);
+    label_position(&mut app, &ctx, "外枠", |_| true);
+    assert!(app.current_style().stroke.is_some());
+    press(&mut app, &ctx, Escape, M::NONE);
+    press(&mut app, &ctx, Z, M::CTRL);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn context_fill_survives_nested_menus() {
+    let (mut app, ctx) = blank();
+    app.switch_mode(&ctx, Mode::Table);
+    app.keyboard_menu = true;
+    let at = label_position(&mut app, &ctx, "文字の書式", |_| true);
+    draw_ui(&mut app, &ctx, vec![Event::PointerMoved(at)]);
+    let fill = label_position(&mut app, &ctx, "塗りつぶし", |_| true);
+    draw_ui(&mut app, &ctx, vec![Event::PointerMoved(fill)]);
+    adjust_custom_color(&mut app, &ctx);
+    click_label(&mut app, &ctx, "適用", |_| true);
+    assert!(app.current_style().fill.is_some());
+}
+
+#[test]
+fn a_custom_color_in_the_vlan_table_belongs_only_to_its_row_until_registration() {
+    let (mut app, ctx) = blank();
+    app.switch_mode(&ctx, Mode::Logical);
+    let before = app.edit().snapshot();
+    click_label(&mut app, &ctx, "VLANを追加", |p| p.x < 300.);
+    let modal = |p: Pos2| p.x > 300. && p.y > 130.;
+    let x = label_position(&mut app, &ctx, "線の色", modal).x;
+    let y = label_position(&mut app, &ctx, "破線", modal).y;
+    draw_ui(&mut app, &ctx, vec![Event::Text("200".into())]);
+    click(&mut app, &ctx, pos2(x, y));
+    adjust_custom_color(&mut app, &ctx);
+    press(&mut app, &ctx, Escape, M::NONE);
+    assert!(matches!(app.dialog, Some(Dialog::Networks(_))));
+    assert!(!eg::Popup::is_any_open(&ctx));
+    click(&mut app, &ctx, pos2(x, y));
+    adjust_custom_color(&mut app, &ctx);
+    let color = draw_ui(&mut app, &ctx, vec![])
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            eg::Shape::Text(t)
+                if t.galley.text().starts_with('#')
+                    && t.galley.text().len() == 7
+                    && s.clip_rect.contains(t.pos) =>
+            {
+                Some(t.galley.text().to_owned())
+            }
+            _ => None,
+        })
+        .unwrap();
+    click_label(&mut app, &ctx, "適用", |_| true);
+    assert_eq!(app.edit().snapshot(), before);
+    click_label(&mut app, &ctx, "登録", modal);
+    let row = app.edit().doc().presets.last().unwrap();
+    assert_eq!(row.style.stroke.as_ref(), Some(&color));
+    assert_eq!(row.attrs["vlan"], "200");
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+}
