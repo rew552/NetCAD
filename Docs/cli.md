@@ -103,10 +103,12 @@ print(work)
 | `search FILE TEXT` | 文書の名称、ID、セル、属性、所属先、または部品集の名前・分類・別名などの検索。最大1,000件と `truncated` |
 | `schema` | 編集コマンドの配列に対応したJSON Schema |
 | `apply FILE --revision SHA256 COMMANDS` | UTF-8のJSON配列を一括適用。`COMMANDS` はファイル名または標準入力を表す `-`。結果のリビジョン、シートID、件数、差分を返す |
-| `export FILE OUTPUT` | .xlsxは全シート。.svgと.pngは `--sheet 2` などで指定、既定は1。出力先は未使用の名前を指定 |
+| `export FILE OUTPUT` | 開発版では .xlsx は全シートが既定。`--sheet 2` で単独、`--sheets 1,3` で複数。.svg と .png は `--sheet 2` などで指定、既定は 1。出力先には未使用の名前を指定 |
 | `mcp --root DIR` | 既存の作業フォルダーをルートに標準入出力で待ち受ける |
 
 座標は左上が `{"x":0,"y":0}` の整数グリッドで、幅・高さもセル単位。1回のapplyは先頭シートから始まる。別シートを編集するときは `{"op":"select_sheet","id":"対象シートのUUID"}` を配列の先頭に置く。同じバッチ内で後続のコマンドが参照する機器やポートには、一意なUUIDを先に割り当てる。自動生成されたIDは `inspect` で確認できる。
+
+シート番号は 1 から始まる。XLSX は指定順に関係なく文書の順序で出力する。空の指定、重複、範囲外の番号はエラーになる。v0.5.0 で全シートを出力していた `--sheet 1` は開発版では先頭だけが対象になる。全シートが必要なら番号を省略する。配線ラベルを隠しても許可 VLAN は Excel の代替テキストと SVG のタイトルに残る。
 
 結果はJSONで標準出力に返す。異常時は終了コードが非ゼロとなり、`error.code` と `error.message` が理由を示す。`conflict` は再読込して差分を確認する。`locked` はGUIなど別プロセスが編集中。`confirmation_required` は値や接続が失われる可能性を示す。対象と影響を確認したコマンドだけ `"confirm":true` で再実行する。失敗時は全体を取り消す。保存後の履歴は次のプロセスに引き継がれない。
 
@@ -122,5 +124,7 @@ print(work)
 ```
 
 [初期化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)の後にツールを列挙する。ファイルはすべてルート内の相対パス。新規作成の `netcad_new`、調査の `netcad_inspect` と `netcad_search`、コマンド定義の `netcad_schema`、一括編集の `netcad_apply`、PNG取得の `netcad_render`、ファイル出力の `netcad_export` を使える。引数と呼出順は[公式Python SDKを使った例](../tests/mcp_client.py)を参照。
+
+開発版の `netcad_export` は上記の CLI と同じ既定値を使う。単独なら `"sheet":2`、XLSX の複数指定なら `"sheets":[1,3]` を付ける。両方の同時指定はできない。
 
 GUIが開いている文書は保存済みの状態だけを参照できる。ローカル接続でも、接続先のクライアントがデータを外部送信する場合がある。作業用フォルダーとクライアントの送信設定は、扱う図面に合わせて選ぶ。

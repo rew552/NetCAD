@@ -10,7 +10,7 @@ impl App {
             eg::Button::new("ファイル").frame_when_inactive(false),
         );
         eg::Popup::menu(&r).show(|ui| {
-            ui.set_width(224.);
+            ui.set_width(252.);
             let mac = cfg!(target_os = "macos");
             for (mark, label, shortcut, action) in [
                 (
@@ -49,10 +49,13 @@ impl App {
                     (Mark::Image, "PNG を出力…", "png"),
                     (Mark::Image, "SVG を出力…", "svg"),
                 ] {
-                    if icon_menu(ui, icon, label, "") {
+                    let scope = if ext == "xlsx" { "シートを選択" } else { "現在のシート" };
+                    if icon_menu(ui, icon, label, scope) {
                         AfterEdit::Export(ext).queue(ui);
                     }
                 }
+                ui.separator();
+                ui.label(subtle("配線ラベルを隠しても、許可 VLAN は\nExcel の代替テキストと SVG のタイトルに残ります。"));
             });
         });
     }

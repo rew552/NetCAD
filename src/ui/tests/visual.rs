@@ -326,6 +326,51 @@ fn mixed_script_labels_use_a_consistent_face() {
 }
 
 #[test]
+fn excel_dialog_lists_the_scope_and_cancel_preserves_the_view_and_document() {
+    let mut app = App {
+        ws: Workspace::example().unwrap(),
+        ..Default::default()
+    };
+    let ctx = Context::default();
+    install(&ctx);
+    app.sheet_step(1);
+    app.cell(pt(3, 4), false);
+    let id = app.sheet().id;
+    let snapshot = app.edit().snapshot();
+    let state = (app.ws.dirty(), app.edit().can_undo(), app.selection.clone());
+    draw_ui(&mut app, &ctx, vec![]);
+    click_label(&mut app, &ctx, "ファイル", |p| p.y < 54.);
+    label_position(&mut app, &ctx, "現在のシート", |p| p.y > 53.);
+    click_label(&mut app, &ctx, "Excel に出力…", |p| p.y > 54.);
+    let modal = |p: Pos2| p.x > 425. && p.y > 120.;
+    label_position(&mut app, &ctx, "出力対象　3 / 3 シート", modal);
+    click_label(&mut app, &ctx, "現在のシートのみ", modal);
+    label_position(&mut app, &ctx, "出力対象　1 / 3 シート", modal);
+    click_label(&mut app, &ctx, "論理構成", modal);
+    label_position(&mut app, &ctx, "出力するシートを選んでください。", modal);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Enter, Default::default())],
+    );
+    assert!(app.dialog.is_some() && app.job.is_none());
+    for label in ["論理構成", "物理構成"] {
+        click_label(&mut app, &ctx, label, modal);
+    }
+    label_position(&mut app, &ctx, "出力対象　2 / 3 シート", modal);
+    click_label(&mut app, &ctx, "全シート", modal);
+    label_position(&mut app, &ctx, "出力対象　3 / 3 シート", modal);
+    click_label(&mut app, &ctx, "キャンセル", modal);
+    assert!(app.dialog.is_none() && app.job.is_none());
+    assert_eq!(app.edit().snapshot(), snapshot);
+    assert_eq!(app.sheet().id, id);
+    assert_eq!(
+        (app.ws.dirty(), app.edit().can_undo(), app.selection),
+        state
+    );
+}
+
+#[test]
 fn legend_is_the_single_primary_action_and_exports_are_in_file() {
     let mut app = App::default();
     let ctx = Context::default();

@@ -58,8 +58,9 @@ fn list() -> Value {
     );
     add(
         "netcad_export",
-        "Export all sheets to a new XLSX, or one sheet to a new SVG or PNG. Sheet numbering starts at 1.",
-        json!({"path":path,"output":{"type":"string"},"sheet":sheet}),
+        "Export to a new XLSX (all sheets by default), SVG or PNG (first sheet by default). Use sheet or, for XLSX only, sheets in 1-based numbering. XLSX preserves document order. Allowed VLANs remain in XLSX alternative text and SVG titles even when labels are hidden.",
+        json!({"path":path,"output":{"type":"string"},"sheet":{"type":"integer","minimum":1},
+            "sheets":{"type":"array","items":{"type":"integer","minimum":1},"minItems":1,"maxItems":256,"uniqueItems":true}}),
         &["path", "output"],
         false,
     );
@@ -122,7 +123,10 @@ fn call(root: &Path, name: &str, args: Value) -> Result<Value> {
         );
     }
     let file = |key: &str| confined(root, args[key].as_str().unwrap_or_default());
-    let sheet = args["sheet"].as_u64().unwrap_or(1) as usize;
+    let sheet = args
+        .get("sheet")
+        .map(|v| serde_json::from_value::<usize>(v.clone()))
+        .transpose()?;
     let value = match name {
         "netcad_new" => create(&file("path")?, Document::default())?,
         "netcad_inspect" => inspect(&file("path")?, args["summary"].as_bool().unwrap_or(false))?,
@@ -136,9 +140,20 @@ fn call(root: &Path, name: &str, args: Value) -> Result<Value> {
                 &commands,
             )?
         }
-        "netcad_export" => export_file(&file("path")?, &file("output")?, sheet)?,
+        "netcad_export" => {
+            let sheets = args
+                .get("sheets")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()?;
+            export_file(&file("path")?, &file("output")?, sheet, sheets)?
+        }
         "netcad_render" => {
-            let (revision, image) = render_file(&file("path")?, sheet, "png")?;
+            let (revision, image) = render_file(
+                &file("path")?,
+                sheet.as_ref().map(std::slice::from_ref),
+                "png",
+            )?;
             ensure!(
                 image.bytes.len() <= 16 * 1024 * 1024,
                 "画像が大きすぎます。netcad_export で保存してください"

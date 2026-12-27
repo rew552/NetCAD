@@ -40,6 +40,7 @@ impl Dialog {
             Dialog::Cable(..) => ("ブレークアウト", "配置へ"),
             Dialog::Goto(_) => ("ジャンプ", "移動"),
             Dialog::Paste(..) => ("形式を選択して貼り付け", "貼り付け"),
+            Dialog::Excel(_) => ("Excel に出力", "保存先を選ぶ…"),
             Dialog::Space(_, _, n) => {
                 if *n > 0 {
                     ("行・列の挿入", "挿入")
@@ -69,6 +70,54 @@ pub(super) fn field(ui: &mut Ui, label: &str, value: &mut String, first: bool) -
     .inner
 }
 impl App {
+    fn excel_sheets(&self, ui: &mut Ui, selected: &mut Vec<Id>) -> bool {
+        let sheets = &self.edit().doc().sheets;
+        let current = self.sheet().id;
+        ui.horizontal(|ui| {
+            if ui.button("全シート").clicked() {
+                *selected = sheets.iter().map(|s| s.id).collect();
+            }
+            if ui.button("現在のシートのみ").clicked() {
+                *selected = vec![current];
+            }
+            if ui.button("すべて解除").clicked() {
+                selected.clear();
+            }
+        });
+        ui.add_space(4.);
+        eg::ScrollArea::vertical()
+            .id_salt("excel-sheets")
+            .max_height(206.)
+            .show(ui, |ui| {
+                for sheet in sheets {
+                    ui.horizontal(|ui| {
+                        let mut on = selected.contains(&sheet.id);
+                        if ui.checkbox(&mut on, &sheet.name).changed() {
+                            if on {
+                                selected.push(sheet.id);
+                            } else {
+                                selected.retain(|&id| id != sheet.id);
+                            }
+                        }
+                        if sheet.id == current {
+                            ui.label(subtle("表示中"));
+                        }
+                    });
+                }
+            });
+        ui.separator();
+        ui.label(emphasis(&format!(
+            "出力対象　{} / {} シート",
+            selected.len(),
+            sheets.len()
+        )));
+        if selected.is_empty() {
+            ui.colored_label(DANGER, "出力するシートを選んでください。");
+        }
+        ui.label(subtle("選んだシートだけを元の順序で出力します。配線ラベルを隠しても、トランクの許可 VLAN は図形の代替テキストに残ります。"));
+        !selected.is_empty()
+    }
+
     /// Show only operations the received clipboard payload can support.
     /// The source shown here is the one applied on confirmation.
     fn paste_options(
@@ -244,6 +293,7 @@ impl App {
                     .show(ui, |ui| match &mut dialog {
                         Dialog::Examples(preview) => self.examples_dialog(ui, preview),
                         Dialog::Library(action) => valid = self.library_dialog(ui, action, first),
+                        Dialog::Excel(selected) => valid = self.excel_sheets(ui, selected),
                         Dialog::Confirm { message, .. } => {
                             ui.label(&*message);
                         }
@@ -417,11 +467,15 @@ impl App {
                     wizard.return_to = Some(Box::new(dialog));
                 }
             }
-            Answer::Accept => self.accept(dialog),
+            Answer::Accept => self.accept(ctx, dialog),
         }
     }
-    fn accept(&mut self, dialog: Dialog) {
+    fn accept(&mut self, ctx: &Context, dialog: Dialog) {
         let command = match dialog {
+            Dialog::Excel(selected) => {
+                self.export_to_file(ctx, "xlsx", Some(selected));
+                return;
+            }
             Dialog::Examples(preview) => {
                 if let Err(e) = files::open_example_window(preview.key) {
                     self.warn(format!("作例を開けません。{e}"));
@@ -825,7 +879,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "Excel 出力",
-                "「ファイル」から全シートを出力。編集用の原本は .ncad 形式で保存",
+                "「ファイル」で全シート・現在のシート・複数のシートを選択。原本は .ncad 形式で保存",
             ),
         ],
     );

@@ -125,6 +125,7 @@ pub(super) enum Dialog {
     Bundle(Kind, Vec<Id>, String),
     Cable(CableConfig),
     Paste(PasteKind, Option<PasteInput>),
+    Excel(Vec<Id>),
     Goto(String),
     Space(Axis, i32, i32),
     Help,

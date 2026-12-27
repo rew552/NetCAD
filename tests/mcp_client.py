@@ -4,6 +4,8 @@ import asyncio
 import json
 import tempfile
 from pathlib import Path
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from jsonschema import Draft202012Validator
 from mcp import ClientSession, StdioServerParameters
@@ -75,6 +77,17 @@ async def check(executable):
             assert image.content[0].type == "image" and image.content[0].mimeType == "image/png"
             await invoke("export", path=name, output="検証.xlsx")
             assert (Path(tmp) / "検証.xlsx").read_bytes().startswith(b"PK")
+            await invoke("apply", path=name, revision=placed["revision"],
+                         commands=[{"op": "add_sheet", "name": "作業メモ"},
+                                   {"op": "add_sheet", "name": "共有用"}])
+            await invoke("export", path=name, output="選択.xlsx", sheets=[3, 1])
+            with ZipFile(Path(tmp) / "選択.xlsx") as book:
+                xml = ElementTree.fromstring(book.read("xl/workbook.xml"))
+                assert [s.get("name") for s in xml.findall(".//{*}sheet")] == [sheet["name"], "共有用"]
+            invalid = await client.call_tool("netcad_export", arguments={
+                "path": name, "output": "無効.xlsx", "sheets": [],
+            })
+            assert invalid.isError and not (Path(tmp) / "無効.xlsx").exists()
             print(info.serverInfo.name, info.protocolVersion, [t.name for t in tools])
 
 

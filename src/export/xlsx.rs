@@ -165,6 +165,27 @@ fn worksheet(
     Ok(out + "</worksheet>")
 }
 pub fn xlsx(doc: &Document) -> Result<Output> {
+    workbook(doc, &doc.sheets.iter().collect::<Vec<_>>())
+}
+
+/// Select before generating any XML, drawings, media, styles or warnings.
+/// Never silently broaden a stale or empty selection to the whole document.
+pub fn xlsx_sheets(doc: &Document, ids: &[Id]) -> Result<Output> {
+    ensure!(!ids.is_empty(), "出力するシートを選んでください。");
+    let selected: HashSet<_> = ids.iter().collect();
+    let sheets: Vec<_> = doc
+        .sheets
+        .iter()
+        .filter(|s| selected.contains(&s.id))
+        .collect();
+    ensure!(
+        sheets.len() == ids.len(),
+        "シートが存在しないか、重複しています"
+    );
+    workbook(doc, &sheets)
+}
+
+fn workbook(doc: &Document, sheets: &[&Sheet]) -> Result<Output> {
     doc.validate()?;
     let mut package = Package(ZipWriter::new(Cursor::new(Vec::new())));
     package.rels(
@@ -182,7 +203,7 @@ pub fn xlsx(doc: &Document) -> Result<Output> {
     let mut styles = styles::Table::default();
     let mut warnings = vec![];
     let mut parts = 0usize;
-    for (idx, sheet) in doc.sheets.iter().enumerate() {
+    for (idx, sheet) in sheets.iter().enumerate() {
         let n = idx + 1;
         let name = sheet_name(&sheet.name, &mut names);
         if name != sheet.name {
@@ -236,8 +257,7 @@ pub fn xlsx(doc: &Document) -> Result<Output> {
             warnings.push(format!("「{name}」には暫定経路があります"));
         }
     }
-    if doc
-        .sheets
+    if sheets
         .iter()
         .any(|s| s.links.iter().any(|l| l.route.points.len() > 2) || !s.breakouts.is_empty())
     {

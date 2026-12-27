@@ -209,6 +209,17 @@ impl App {
         if self.job.is_some() || !self.commit_text() {
             return;
         }
+        if ext == "xlsx" {
+            let ids = self.edit().doc().sheets.iter().map(|s| s.id).collect();
+            self.modal(Dialog::Excel(ids));
+        } else {
+            self.export_to_file(ctx, ext, None);
+        }
+    }
+    pub(super) fn export_to_file(&mut self, ctx: &Context, ext: &str, selected: Option<Vec<Id>>) {
+        if self.job.is_some() || selected.as_ref().is_some_and(Vec::is_empty) {
+            return;
+        }
         let Some(path) = choose_target(&self.ws, ext) else {
             return;
         };
@@ -225,7 +236,15 @@ impl App {
         self.job = Some(rx);
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let result = export::write(&path, &doc, sheet).map(|warnings| {
+            let result = if let Some(ids) = selected {
+                export::xlsx_sheets(&doc, &ids).and_then(|output| {
+                    storage::write_output(&path, &output.bytes)?;
+                    Ok(output.warnings)
+                })
+            } else {
+                export::write(&path, &doc, sheet)
+            };
+            let result = result.map(|warnings| {
                 let mut message = format!(
                     "{} を出力しました",
                     path.file_name().unwrap_or_default().to_string_lossy()

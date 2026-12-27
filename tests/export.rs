@@ -467,6 +467,45 @@ fn scene_is_shared_and_cells_overflow_only_to_unoccupied_neighbours() {
 }
 
 #[test]
+fn selected_excel_sheets_reject_stale_ids_and_leave_private_media_out() {
+    let mut e = Editor::new();
+    let asset = Asset {
+        id: Id::new_v4(),
+        name: "社内用".into(),
+        svg: r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>"#.into(),
+    };
+    let mut icon = Shape::new(Kind::Icon, "社内限定", rect(1, 1, 3, 3));
+    icon.asset = Some(asset.id);
+    let first = e.sheet().id;
+    e.apply(&[
+        AddAsset { asset },
+        AddShape { shape: icon },
+        AddSheet {
+            name: "共有用".into(),
+        },
+    ])
+    .unwrap();
+    let second = e.sheet().id;
+    for ids in [vec![], vec![second, second], vec![second, Id::new_v4()]] {
+        assert!(xlsx_sheets(e.doc(), &ids).is_err());
+    }
+    let all = xlsx(e.doc()).unwrap();
+    let both = xlsx_sheets(e.doc(), &[second, first]).unwrap();
+    assert_eq!(both.bytes, all.bytes);
+    assert_eq!(both.warnings, all.warnings);
+    let all = ZipArchive::new(Cursor::new(all.bytes)).unwrap();
+    assert!(all.file_names().any(|n| n.starts_with("xl/media/")));
+    let selected = xlsx_sheets(e.doc(), &[second]).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(selected.bytes)).unwrap();
+    assert!(part(&mut zip, "xl/workbook.xml").contains("共有用"));
+    assert!(
+        !zip.file_names()
+            .any(|n| n.starts_with("xl/media/") || n.starts_with("xl/drawings/"))
+    );
+    assert_eq!(e.sheet().id, second);
+}
+
+#[test]
 fn svg_asset_stays_inside_document_and_is_only_a_picture_in_excel() {
     let mut e = Editor::new();
     let asset=Asset{id:Id::new_v4(),name:"test".into(),svg:r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="navy"/></svg>"#.into()};
