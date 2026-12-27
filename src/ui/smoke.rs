@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 171;
+const CAMPUS: usize = 175;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -407,6 +407,26 @@ impl eframe::App for Capture {
     // These inputs are local to the synthetic test window. Never move the OS
     // pointer or click other apps. Locate controls using the rendered labels.
     fn raw_input_hook(&mut self, _: &Context, input: &mut eg::RawInput) {
+        let key = |key, modifiers| eg::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        if self.frame == 10 {
+            match self.step {
+                173 => input.events.extend([
+                    key(eg::Key::A, eg::Modifiers::COMMAND),
+                    eg::Event::Text("25GbE".into()),
+                    key(eg::Key::Enter, eg::Modifiers::NONE),
+                ]),
+                174 => input
+                    .events
+                    .push(key(eg::Key::Backspace, eg::Modifiers::NONE)),
+                _ => {}
+            }
+        }
         if (106..CAMPUS).contains(&self.step) && self.frame == 1 {
             input.events.push(eg::Event::PointerGone);
         }
@@ -471,6 +491,7 @@ impl eframe::App for Capture {
             (151, 24) => Some("適用"),
             (168, 4) => Some("論理配線"),
             (170, 4) => Some("2件を登録"),
+            (171, 4) => Some("現在のシートのみ"),
             _ => None,
         };
         if let Some(label) = foreground_action {
@@ -502,7 +523,7 @@ impl eframe::App for Capture {
         }
         if matches!(
             self.step,
-            96..=103 | 105 | 108 | 109 | 128 | 130 | 131 | 132 | 145 | 151..=153 | 157 | 159 | 162 | 163 | 164
+            96..=103 | 105 | 108 | 109 | 128 | 130 | 131 | 132 | 145 | 151..=153 | 157 | 159 | 162 | 163 | 164 | 173
         ) && self.frame == 4
         {
             let (label, offset) = match self.step {
@@ -515,6 +536,7 @@ impl eframe::App for Capture {
                 162 => ("速度・媒体を選択", 0.),
                 163 => ("用途・VLANを選択", 0.),
                 164 => ("線を引く", 0.),
+                173 => ("速度", 82.),
                 132 => (render::FONT, 0.),
                 145 => ("14", 25.),
                 128 => ("機器情報", 0.),
@@ -541,6 +563,7 @@ impl eframe::App for Capture {
                         (t.galley.text() == label
                             && s.clip_rect.contains(at)
                             && (!(108..=111).contains(&self.step) || at.x < 230.)
+                            && (self.step != 173 || at.x > 650.)
                             && (self.step != 145 || at.y < 95.))
                             .then(|| at + vec2(offset, 0.))
                     })
@@ -586,6 +609,22 @@ impl eframe::App for Capture {
             if self.step == 170 {
                 assert!(matches!(&self.app.dialog, Some(Dialog::Networks(t)) if t.review.len()==2));
                 assert!(!self.app.ws.dirty());
+            }
+            if self.step == 171 {
+                assert!(
+                    matches!(&self.app.dialog, Some(Dialog::Excel(ids)) if ids == &[self.app.sheet().id])
+                );
+            }
+            if self.step == 173 {
+                assert!(
+                    matches!(&self.app.dialog, Some(Dialog::Standard(link)) if link.attrs["speed"] == "25GbE")
+                );
+                assert_eq!(self.app.sheet().links[0].attrs["speed"], "10GbE");
+            }
+            if self.step == 174 {
+                assert!(self.app.view.wire.is_none());
+                assert_eq!(self.app.sheet().links.len(), 6);
+                assert_eq!(self.app.active_wiring().unwrap().name, "25GbE");
             }
             if matches!(self.step, 162 | 163) {
                 assert!(eg::Popup::is_any_open(ctx), "wiring picker");
@@ -1835,6 +1874,59 @@ impl eframe::App for Capture {
                     row.attrs.insert("vlan".into(), "100".into());
                     row.attrs.insert("subnet".into(), "192.0.2.0/24".into());
                     row.style.stroke = Some("#16803D".into());
+                }
+                171 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app = App::default();
+                    self.app.ws = Workspace::example().unwrap();
+                    self.app.sheet_step(1);
+                    self.app.export(ctx, "xlsx");
+                }
+                172..=174 => {
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example("network").unwrap();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.view.fit = true;
+                    if self.step == 172 {
+                        let core = self
+                            .app
+                            .sheet()
+                            .shapes
+                            .iter()
+                            .find(|s| s.name == "Core-B")
+                            .unwrap();
+                        let id = core.id;
+                        let mut ports = core.ports.clone();
+                        let row = ports.remove(6).row;
+                        assert!(self.app.exec(Command::SetPorts {
+                            shape: id,
+                            ports,
+                            confirm: false
+                        }));
+                        let mut spec =
+                            PortRow::from_shape(self.app.sheet().shape(id).unwrap(), row);
+                        spec.count = "8".into();
+                        self.app.modal(Dialog::EditRow(id, row, spec, false));
+                    } else if self.step == 173 {
+                        self.app.objects(vec![self.app.sheet().links[0].id], None);
+                    } else {
+                        let preset = self
+                            .app
+                            .edit()
+                            .doc()
+                            .presets
+                            .iter()
+                            .find(|p| p.name == "25GbE")
+                            .unwrap()
+                            .id;
+                        self.app.start_connection(preset);
+                        self.app.connect(
+                            Endpoint::free(13, 16),
+                            Endpoint::free(29, 16),
+                            PathMode::Orthogonal,
+                        );
+                        self.app.view.wire = Some(Endpoint::free(13, 20));
+                    }
                 }
                 COMPOSITE => {
                     self.app = App::default();
