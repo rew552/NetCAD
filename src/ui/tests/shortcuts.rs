@@ -2478,6 +2478,107 @@ fn normalized_clipboard_events_match_shortcuts_and_paste_values_only() {
 }
 
 #[test]
+fn sheet_tabs_list_and_keyboard_restore_each_view_without_editing() {
+    let (mut app, ctx) = blank();
+    let mut doc = sample::example().unwrap();
+    doc.sheets.push(Sheet::new("予備"));
+    doc.sheets[0].name = "物理".into();
+    doc.sheets[1].name = "論理".into();
+    app.ws.editor = Editor::from_document(doc).unwrap();
+    let before = app.edit().snapshot();
+    let device = &before.sheets[0].shapes[0];
+    let port = device.port_layout()[0].id;
+    let offset = vec2(1134.25, 2104.5);
+    app.view.offset = offset;
+    app.objects(vec![device.id], Some(port));
+    draw_ui(&mut app, &ctx, vec![]);
+    press(&mut app, &ctx, PageDown, M::CTRL);
+    assert_eq!(app.view.offset, Vec2::ZERO);
+    assert_eq!(app.active, pt(0, 0));
+    let other = vec2(238.5, 88.);
+    app.view.offset = other;
+    app.cell(pt(22, 23), false);
+    app.cell(pt(19, 20), true);
+    let range = app.selection.clone();
+    let tab = |p: Pos2| p.y > 830.;
+    for route in 0..3 {
+        for _ in 0..3 {
+            for (name, key) in [("物理", PageUp), ("論理", PageDown)] {
+                match route {
+                    0 => click_label(&mut app, &ctx, name, tab),
+                    1 => {
+                        click_label(&mut app, &ctx, "シート", tab);
+                        click_label(&mut app, &ctx, name, |p| p.y < 834.);
+                    }
+                    _ => press(&mut app, &ctx, key, M::CTRL),
+                }
+                draw_ui(&mut app, &ctx, vec![]);
+                assert_eq!(app.sheet().name, name);
+                if key == PageUp {
+                    assert_eq!(app.view.offset, offset);
+                    assert_eq!((app.single(), app.port), (Some(device.id), Some(port)));
+                } else {
+                    assert_eq!(app.view.offset, other);
+                    assert_eq!(app.selection, range);
+                    assert_eq!((app.pivot, app.cursor), (pt(22, 23), pt(19, 20)));
+                    assert_eq!(app.active, pt(22, 23));
+                }
+            }
+        }
+    }
+    assert_eq!(app.edit().snapshot(), before);
+    assert!(!app.ws.dirty() && !app.edit().can_undo() && !app.edit().can_redo());
+}
+
+#[test]
+fn sheet_views_follow_ids_discard_gestures_and_validate_deleted_objects() {
+    let (mut app, _) = blank();
+    let first = app.sheet().id;
+    app.place(Tool::Draw(Kind::Device), pt(40, 50), None);
+    let id = app.single().unwrap();
+    app.cell(pt(37, 44), false);
+    app.objects(vec![id], None);
+    app.view.offset = vec2(770., 850.);
+    app.tool = Tool::Link(PathMode::default());
+    app.view.wire = Some(Endpoint::Free { at: pt(3, 5) });
+    app.view.drag = Some(canvas::Gesture::Move(pt(4, 6)));
+    app.view.jump = Some(rect(55, 60, 1, 1));
+    app.add_sheet();
+    let second = app.sheet().id;
+    assert!(app.view.jump.is_none());
+    assert!(app.exec(Command::RenameSheet {
+        id: first,
+        name: "移動後".into()
+    }));
+    assert!(app.exec(Command::ReorderSheet {
+        id: first,
+        index: 1
+    }));
+    app.sheet_step(1);
+    assert_eq!(app.sheet().name, "移動後");
+    assert_eq!(app.single(), Some(id));
+    assert_eq!(app.view.offset, vec2(770., 850.));
+    assert_eq!(app.tool, Tool::Select);
+    assert!(app.view.wire.is_none() && app.view.drag.is_none());
+    app.sheet_step(-1);
+    assert!(app.batch(vec![
+        Command::SelectSheet { id: first },
+        Command::Delete {
+            ids: vec![id],
+            confirm: true
+        },
+        Command::SelectSheet { id: second },
+    ]));
+    app.sheet_step(1);
+    assert_eq!(app.selection, Selection::cells(rect(37, 44, 1, 1)));
+    app.history(false);
+    assert_eq!(app.sheet().id, second);
+    assert!(app.edit().can_redo());
+    app.sheet_step(1);
+    assert!(app.sheet().shape(id).is_ok() && app.edit().can_redo());
+}
+
+#[test]
 fn input_movement_and_sheet_changes_reset_transient_modes() {
     let (mut app, ctx) = blank();
     for (axis, modifiers) in [(Axis::Row, M::SHIFT), (Axis::Column, M::CTRL)] {

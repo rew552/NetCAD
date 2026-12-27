@@ -395,8 +395,21 @@ impl PrimaryDrag {
     }
 }
 
+// Only committed navigation belongs to an inactive sheet. A new document
+// replaces View, even if it happens to have the very same sheet IDs.
+pub(super) struct SheetPosition {
+    offset: Vec2,
+    selection: Selection,
+    pivot: Point,
+    cursor: Point,
+    active: Point,
+    header: Option<Axis>,
+    port: Option<Id>,
+}
+
 #[derive(Default)]
 pub(super) struct View {
+    pub positions: std::collections::HashMap<Id, SheetPosition>,
     pub offset: Vec2,
     pub inspect_cells: bool,
     pub inspector_open: bool,
@@ -640,8 +653,44 @@ impl App {
     }
     fn reconcile(&mut self, before: Id) {
         if self.sheet().id != before {
-            self.cell(pt(0, 0), false);
-            self.view.offset = Vec2::ZERO;
+            let sheet = self.sheet().id;
+            self.view.positions.insert(
+                before,
+                SheetPosition {
+                    offset: self.view.offset,
+                    selection: self.selection.clone(),
+                    pivot: self.pivot,
+                    cursor: self.cursor,
+                    active: self.active,
+                    header: self.header,
+                    port: self.port,
+                },
+            );
+            let doc = self.ws.editor.doc();
+            self.view
+                .positions
+                .retain(|id, _| doc.sheet_index(*id).is_ok());
+            self.cancel();
+            self.view.map = None;
+            self.view.hover = None;
+            self.view.jump = None;
+            self.view.fit = false;
+            self.view.fitted = None;
+            if let Some(pos) = self.view.positions.remove(&sheet) {
+                self.view.offset = pos.offset;
+                self.selection = pos.selection;
+                self.pivot = pos.pivot;
+                self.cursor = pos.cursor;
+                self.active = pos.active;
+                self.header = pos.header;
+                self.port = pos.port;
+                if self.view.hide_drawings && !self.selection.ids().is_empty() {
+                    self.cell(self.cursor, false);
+                }
+            } else {
+                self.cell(pt(0, 0), false);
+                self.view.offset = Vec2::ZERO;
+            }
             self.lib.find.clear();
             self.lib.expanded.clear();
             self.lib.revealed = None;
@@ -654,8 +703,8 @@ impl App {
             self.request_paste = false;
             self.show_format = false;
             self.view.inspect_cells = false;
-            self.cancel();
-        } else if let Selection::Objects { ids } = &mut self.selection {
+        }
+        if let Selection::Objects { ids } = &mut self.selection {
             let s = self.ws.editor.sheet();
             ids.retain(|id| s.order.contains(id));
             if ids.len() != 1
