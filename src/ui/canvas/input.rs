@@ -1,23 +1,6 @@
 use super::*;
 use eg::{CursorIcon, PointerButton};
 
-// A button release and a modifier key-up may arrive in one redraw.
-fn pointer_modifiers(i: &eg::InputState) -> eg::Modifiers {
-    i.events
-        .iter()
-        .rev()
-        .find_map(|event| match event {
-            eg::Event::PointerButton {
-                button: PointerButton::Primary,
-                pressed: false,
-                modifiers,
-                ..
-            } => Some(*modifiers),
-            _ => None,
-        })
-        .unwrap_or(i.modifiers)
-}
-
 pub(super) fn drag_delta(at: Point, to: Point, mods: eg::Modifiers) -> Point {
     let d = to.delta(at);
     if !mods.shift {
@@ -58,15 +41,23 @@ impl App {
         pos: Pos2,
     ) -> bool {
         let mut selected = false;
-        let release = self
-            .view
-            .primary
-            .release_from(r)
-            .filter(|(p, _)| m.zone.contains(*p));
+        // The canvas response also owns the row and column headers.
+        let release = self.view.primary.release_from(r);
         // A rapid drag can begin and end within the same redraw. Treat a
         // corner handle, a port, and the drawing tools consistently.
         let pos = release.map_or(pos, |(_, end)| end);
-        let mods = ui.input(pointer_modifiers);
+        // egui's any_click() may refer to a previous press in this frame.
+        let moved = release.is_some_and(|(start, end)| {
+            start.distance(end) > ui.ctx().options(|o| o.input_options.max_click_dist)
+        });
+        // A later hover can make egui report a click on the canvas even
+        // when the button was pressed and released in a different pane.
+        let clicked = release.is_some() && !moved && (r.clicked() || r.double_clicked());
+        let mods = self
+            .view
+            .primary
+            .end
+            .map_or_else(|| ui.input(|i| i.modifiers), |(_, mods)| mods);
         let copy = mods.ctrl || mods.command;
         let drag_start = if r.drag_started() && !r.drag_started_by(PointerButton::Secondary) {
             Some(release.map_or_else(
@@ -74,17 +65,22 @@ impl App {
                 |(start, _)| start,
             ))
         } else if self.view.drag.is_none()
-            && r.hovered()
-            && m.zone.contains(pos)
-            && !ui.input(|i| i.pointer.any_click() || i.modifiers.alt && self.tool != Tool::Select)
+            && !ui.input(|i| {
+                !moved && i.pointer.any_click() || i.modifiers.alt && self.tool != Tool::Select
+            })
         {
-            release
-                .map(|(start, _)| start)
-                .filter(|&start| start != pos)
+            // A marquee belongs to the canvas that received the press,
+            // even if the pointer is over a header or a pane by now.
+            release.map(|(start, _)| start).filter(|&start| {
+                start != pos
+                    && (r.hovered() && m.zone.contains(pos)
+                        || self.marquee_requested()
+                            && matches!(self.hit(m, scene, start), Hit::Cell))
+            })
         } else {
             None
         };
-        if r.clicked() || drag_start.is_some() || r.secondary_clicked() {
+        if clicked || drag_start.is_some() || r.secondary_clicked() {
             self.focus = Focus::Canvas;
             self.end_mode = false;
         }
@@ -175,7 +171,7 @@ impl App {
                 }
             }
         }
-        if r.clicked() || r.double_clicked() {
+        if clicked {
             if let Some((axis, n)) = self.header_at(m, pos) {
                 self.header(axis, n, n);
                 return true;
@@ -230,7 +226,26 @@ impl App {
             };
             self.view.drag = Some(drag);
         }
+        if self.view.drag.is_some() {
+            let done = ui.input(|i| {
+                !i.pointer.primary_down() && (r.drag_stopped() || i.pointer.any_released())
+            });
+            return self.update_drag(ui, m, scene, pos, mods, done);
+        }
+        selected
+    }
+    pub(super) fn update_drag(
+        &mut self,
+        ui: &Ui,
+        m: Map,
+        scene: &Scene,
+        pos: Pos2,
+        mods: eg::Modifiers,
+        done: bool,
+    ) -> bool {
+        let mut selected = false;
         if let Some(op) = self.view.drag.clone() {
+            let copy = mods.ctrl || mods.command;
             match op {
                 Gesture::Move(_) => {
                     ui.ctx().set_cursor_icon(if copy {
@@ -244,7 +259,7 @@ impl App {
                 }
                 Gesture::Range => self.cell(m.cell(pos), true),
                 Gesture::Marquee(start) => {
-                    let area = eg::Rect::from_two_pos(start, pos);
+                    let area = eg::Rect::from_two_pos(start, pos).intersect(m.zone);
                     let ids: Vec<_> = scene
                         .items
                         .iter()
@@ -268,7 +283,7 @@ impl App {
                 }
                 _ => {}
             }
-            if r.drag_stopped() || ui.input(|i| i.pointer.any_released()) {
+            if done {
                 self.view.drag = None;
                 selected = match op {
                     Gesture::Range | Gesture::Header(..) => true,
@@ -281,8 +296,11 @@ impl App {
         selected
     }
     fn start_drag(&mut self, m: Map, scene: &Scene, start: Pos2, mods: eg::Modifiers) -> Gesture {
+        // Choose the selection domain at mouse-down. Releasing Option
+        // before the first movement must not turn a marquee into a cell edit.
+        let marquee = self.marquee_requested();
         if self.tool == Tool::Select
-            && !mods.alt
+            && !marquee
             && let Some(r) = self.fill_at(m, start)
         {
             return Gesture::Fill(r);
@@ -311,9 +329,7 @@ impl App {
                 Gesture::Wire(end, mode)
             }
             Tool::Select => match hit {
-                Hit::Cell if !self.view.hide_drawings && (mods.alt || self.view.object_select) => {
-                    Gesture::Marquee(start)
-                }
+                Hit::Cell if marquee => Gesture::Marquee(start),
                 Hit::Cell => {
                     self.cell(m.cell(start), mods.shift);
                     Gesture::Range

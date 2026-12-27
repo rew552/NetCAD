@@ -241,14 +241,22 @@ pub(super) struct PartPreview {
 
 // Press and release can both arrive before egui reports drag_started.
 // Capture the actual button positions, including the originating popup layer.
+struct PrimaryPress {
+    pos: Pos2,
+    layer: eg::LayerId,
+    alt: bool,
+}
+
 #[derive(Default)]
 pub(super) struct PrimaryDrag {
-    start: Option<(Pos2, eg::LayerId)>,
-    pub end: Option<Pos2>,
+    start: Option<PrimaryPress>,
+    pub end: Option<(Pos2, eg::Modifiers)>,
+    pub previous_end: Option<(Pos2, eg::Modifiers)>,
 }
 
 impl PrimaryDrag {
     pub fn update(&mut self, ctx: &Context, selection_area: Option<eg::Rect>) {
+        self.previous_end = None;
         if self.end.take().is_some() {
             self.start = None;
         }
@@ -267,28 +275,32 @@ impl PrimaryDrag {
                 } = event
                 {
                     if *pressed {
+                        // Finish any drag from the preceding frame at its
+                        // own release before hit-testing the last click.
+                        self.previous_end = self.previous_end.or(self.end.take());
                         self.start = None;
                         // Option/Alt can start an object marquee on the canvas.
                         start = (!modifiers.alt
                             || selection_area.is_some_and(|r| r.contains(*pos)))
-                        .then_some(*pos);
+                        .then_some((*pos, modifiers.alt));
                     } else {
-                        self.end = Some(*pos);
-                        break;
+                        self.end = Some((*pos, *modifiers));
                     }
                 }
             }
             start
         });
-        if let Some(p) = pressed {
-            self.start = ctx.layer_id_at(p).map(|layer| (p, layer));
+        if let Some((pos, alt)) = pressed {
+            self.start = ctx
+                .layer_id_at(pos)
+                .map(|layer| PrimaryPress { pos, layer, alt });
         }
     }
     pub fn release_from(&self, r: &eg::Response) -> Option<(Pos2, Pos2)> {
-        let end = self.end?;
-        let (start, layer) = self.start?;
-        (r.layer_id == layer && r.enabled() && r.interact_rect.contains(start))
-            .then_some((start, end))
+        let (end, _) = self.end?;
+        let start = self.start.as_ref()?;
+        (r.layer_id == start.layer && r.enabled() && r.interact_rect.contains(start.pos))
+            .then_some((start.pos, end))
     }
     pub fn drag_started(&self, r: &eg::Response) -> bool {
         r.drag_started_by(eg::PointerButton::Primary)
@@ -669,6 +681,16 @@ impl App {
     pub fn no_selection(&self) -> bool {
         matches!(&self.selection, Selection::Objects { ids } if ids.is_empty())
     }
+    pub fn marquee_requested(&self) -> bool {
+        self.tool == Tool::Select
+            && (self.view.object_select
+                || self
+                    .view
+                    .primary
+                    .start
+                    .as_ref()
+                    .is_some_and(|press| press.alt))
+    }
     pub fn cell(&mut self, at: Point, extend: bool) {
         if !at.cell() {
             return;
@@ -696,7 +718,7 @@ impl App {
             self.cell(self.cursor, false);
             return;
         }
-        if self.view.hide_drawings {
+        if self.view.hide_drawings && !ids.is_empty() {
             self.view.hide_drawings = false;
             self.view.scene = None;
         }

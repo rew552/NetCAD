@@ -2501,6 +2501,33 @@ fn palette_search_finds_moved_tools_by_their_visible_names() {
 }
 
 #[test]
+fn rough_arrows_from_search_and_favorites_reset_physical_wiring_like_the_palette() {
+    for (query, parts) in [
+        ("", Parts::All),
+        ("矢印でつなぐ", Parts::All),
+        ("", Parts::Favorites),
+    ] {
+        let (mut app, ctx, [a, b, ..]) = wire_fixture();
+        app.switch_mode(&ctx, Mode::Rough);
+        app.lib.query = "10GbE".into();
+        click_label(&mut app, &ctx, "10GbE", left_diagram);
+        assert_eq!(app.active_wiring().unwrap().category, Category::Physical);
+        app.prefs.favorites.push("link/Orthogonal".into());
+        app.change_parts(parts);
+        app.lib.query = query.into();
+        click_label(&mut app, &ctx, "矢印でつなぐ", left_diagram);
+        let (from, to) = wire_points(&app, &a, &b);
+        click(&mut app, &ctx, from);
+        click(&mut app, &ctx, to);
+        let link = &app.sheet().links[0];
+        assert!(link.arrow);
+        assert_eq!(link.relation, Relation::Network);
+        assert_eq!(link.preset, None);
+        assert_eq!(app.tool, Tool::Select);
+    }
+}
+
+#[test]
 fn rough_palette_arrow_connects_icons_follows_moves_and_can_reverse() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());

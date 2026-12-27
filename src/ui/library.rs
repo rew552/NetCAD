@@ -692,7 +692,10 @@ impl App {
                 for &(tool, name) in row {
                     let (area, response) =
                         ui.allocate_exact_size(vec2(w, 58.), eg::Sense::click_and_drag());
-                    let active = self.tool == tool;
+                    // Search and favorites expose the same connector as
+                    // the tab palette, even when another preset is active.
+                    let connector = tool == Tool::Link(PathMode::Orthogonal);
+                    let active = self.tool == tool && (!connector || self.tab_wire_active());
                     let p = ui.painter();
                     let bg = if active {
                         ACTIVE
@@ -748,20 +751,21 @@ impl App {
                         color,
                     );
                     self.favorite_tool(p, &response, area, tool);
-                    if response.clicked() {
-                        if tool == Tool::Draw(Kind::Legend) {
-                            self.legend_dialog(None, false);
-                        } else if tool == Tool::Cable {
-                            self.modal(Dialog::Cable(self.lib.cable.clone()));
+                    let drag = tool != Tool::Draw(Kind::Legend)
+                        && self.view.primary.drag_started(&response);
+                    if tool == Tool::Draw(Kind::Legend) && response.clicked() {
+                        self.legend_dialog(None, false);
+                    } else if tool == Tool::Cable && response.clicked() {
+                        self.modal(Dialog::Cable(self.lib.cable.clone()));
+                    } else if response.clicked() || drag {
+                        if connector {
+                            self.select_tab_tool(tool);
                         } else {
                             self.select_drawing_tool(tool);
                         }
-                    }
-                    if self.view.primary.drag_started(&response)
-                        && !matches!(tool, Tool::Draw(Kind::Legend))
-                    {
-                        self.select_drawing_tool(tool);
-                        self.view.drop = Some(tool);
+                        if drag {
+                            self.view.drop = Some(tool);
+                        }
                     }
                     response.on_hover_text(format!(
                         "{name}  クリックして配置\n右クリックでお気に入りを変更"

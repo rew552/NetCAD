@@ -94,6 +94,11 @@ impl App {
         self.cursor = active;
     }
     pub fn select_all(&mut self) {
+        // A missed Option marquee stays unselected for Delete, but it
+        // doesn't change what Select All means in cell mode.
+        if self.no_selection() && !self.view.object_select {
+            self.cell(self.active, false);
+        }
         if let Some(selected) = self.selection.range() {
             let at = self.active;
             let r = current_region(self.sheet(), at)

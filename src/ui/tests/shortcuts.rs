@@ -439,6 +439,389 @@ fn marquee_ignores_delete_before_mouse_up_and_clears_the_mode_on_escape() {
     assert!(app.selection.range().is_some());
 }
 
+fn selection_pair() -> (App, Context, Id, Id) {
+    let (mut app, ctx) = blank();
+    app.switch_mode(&ctx, Mode::Table);
+    let a = Shape::new(Kind::Rectangle, "A", rect(4, 4, 6, 3));
+    let b = Shape::new(Kind::Rectangle, "B", rect(20, 4, 6, 3));
+    let ids = (a.id, b.id);
+    assert!(app.batch(vec![
+        Command::AddShape { shape: a },
+        Command::AddShape { shape: b },
+    ]));
+    app.cell(pt(0, 0), false);
+    draw_ui(&mut app, &ctx, vec![]);
+    (app, ctx, ids.0, ids.1)
+}
+
+#[test]
+fn fast_marquee_uses_the_release_even_at_a_header_or_before_leaving_the_canvas() {
+    for over_header in [false, true] {
+        let (mut app, ctx, a, b) = selection_pair();
+        choose_selection(&mut app, &ctx, "オブジェクト");
+        let map = app.view.map.unwrap();
+        click(&mut app, &ctx, map.point(pt(23, 5)));
+        assert_eq!(app.single(), Some(b));
+        let map = app.view.map.unwrap();
+        let start = map.point(pt(12, 10));
+        let mut end = map.point(pt(2, 2));
+        if over_header {
+            end.x = map.zone.left() - 5.;
+        }
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::PointerMoved(start), pointer(start, true)],
+        );
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                Event::PointerMoved(end),
+                pointer(end, false),
+                Event::PointerMoved(pos2(map.zone.left() - 75., end.y)),
+            ],
+        );
+        assert_eq!(app.single(), Some(a));
+        press(&mut app, &ctx, Delete, M::NONE);
+        assert!(app.sheet().shape(a).is_err());
+        assert!(app.sheet().shape(b).is_ok());
+    }
+}
+
+#[test]
+fn option_at_mouse_down_never_targets_the_cells_even_when_drawings_are_hidden() {
+    for (hidden, release) in [
+        (false, M::ALT),
+        (false, M::NONE),
+        (true, M::ALT),
+        (true, M::NONE),
+    ] {
+        let (mut app, ctx, a, _) = selection_pair();
+        let at = pt(5, 5);
+        assert!(app.exec(Command::SetCell {
+            at,
+            text: "keep".into()
+        }));
+        if hidden {
+            app.toggle_drawings();
+        }
+        draw_ui(&mut app, &ctx, vec![]);
+        let map = app.view.map.unwrap();
+        let (start, end) = (map.point(pt(2, 2)), map.point(pt(12, 10)));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::PointerMoved(start), mouse(start, true, M::ALT)],
+        );
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::PointerMoved(end), mouse(end, false, release)],
+        );
+        press(&mut app, &ctx, Delete, M::NONE);
+        assert_eq!(app.sheet().cell(at).unwrap().text, "keep");
+        assert_eq!(app.view.hide_drawings, hidden);
+        assert_eq!(app.sheet().shape(a).is_ok(), hidden);
+    }
+}
+
+#[test]
+fn a_missed_option_marquee_ignores_delete_then_selects_all_in_cell_mode() {
+    let (mut app, ctx, _, _) = selection_pair();
+    assert!(app.set_text("keep".into()));
+    sweep(&mut app, &ctx, pt(2, 10), pt(10, 16), M::ALT);
+    press(&mut app, &ctx, Backspace, M::NONE);
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "keep");
+    press(&mut app, &ctx, A, M::COMMAND);
+    assert!(app.selection.range().is_some());
+    press(&mut app, &ctx, Delete, M::NONE);
+    assert_eq!(app.sheet().shapes.len(), 2);
+}
+
+// Start a second click before the next redraw. The previous release may
+// finish a click, a range selection or a move.
+fn release_then_click(up: Pos2, next: Pos2) -> Vec<Event> {
+    vec![
+        pointer(up, false),
+        Event::PointerMoved(next),
+        pointer(next, true),
+        pointer(next, false),
+    ]
+}
+
+#[test]
+fn only_the_last_click_can_receive_the_following_delete() {
+    for marquee in [false, true] {
+        for on_b in [false, true] {
+            let (mut app, ctx, a, b) = selection_pair();
+            choose_selection(&mut app, &ctx, "オブジェクト");
+            let m = app.view.map.unwrap();
+            let up = if marquee {
+                let end = start_marquee(&mut app, &ctx, pt(2, 2), pt(12, 10));
+                assert_eq!(app.single(), Some(a));
+                end
+            } else {
+                let p = m.point(pt(7, 5));
+                draw_ui(
+                    &mut app,
+                    &ctx,
+                    vec![Event::PointerMoved(p), pointer(p, true)],
+                );
+                p
+            };
+            let last = m.point(if on_b { pt(23, 5) } else { pt(28, 17) });
+            let mut events = release_then_click(up, last);
+            events.push(pressed(Backspace, M::NONE));
+            draw_ui(&mut app, &ctx, events);
+            assert!(app.sheet().shape(a).is_ok());
+            assert_eq!(app.sheet().shape(b).is_err(), on_b);
+        }
+    }
+}
+
+#[test]
+fn a_delete_between_two_clicks_never_transfers_to_the_later_target() {
+    let (mut app, ctx, _, b) = selection_pair();
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    let map = app.view.map.unwrap();
+    let first = map.point(pt(7, 5));
+    let last = map.point(pt(23, 5));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::PointerMoved(first),
+            pointer(first, true),
+            pointer(first, false),
+            pressed(Delete, M::NONE),
+            Event::PointerMoved(last),
+            pointer(last, true),
+            pointer(last, false),
+        ],
+    );
+    assert!(app.sheet().shape(b).is_ok());
+    assert_eq!(app.single(), Some(b));
+}
+
+#[test]
+fn a_click_before_a_marquee_does_not_turn_its_endpoint_into_a_click() {
+    let (mut app, ctx, a, b) = selection_pair();
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    let map = app.view.map.unwrap();
+    let first = map.point(pt(7, 5));
+    let start = map.point(pt(28, 11));
+    let end = map.point(pt(7, 4));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::PointerMoved(first),
+            pointer(first, true),
+            pointer(first, false),
+            Event::PointerMoved(start),
+            pointer(start, true),
+            Event::PointerMoved(end),
+            pointer(end, false),
+            pressed(Delete, M::NONE),
+        ],
+    );
+    assert!(app.sheet().shape(a).is_ok(), "only B was enclosed");
+    assert!(app.sheet().shape(b).is_err());
+}
+
+#[test]
+fn clicking_an_object_after_a_range_drag_cannot_extend_and_clear_the_old_range() {
+    for header in [false, true] {
+        let (mut app, ctx, a, b) = selection_pair();
+        let at = pt(14, 4);
+        assert!(app.exec(Command::SetCell {
+            at,
+            text: "keep".into()
+        }));
+        let m = app.view.map.unwrap();
+        let start = if header {
+            pos2(m.zone.left() - 9., m.point(pt(4, 3)).y)
+        } else {
+            m.point(pt(2, 2))
+        };
+        let up = m.point(pt(12, 10));
+        let last = m.point(pt(23, 5));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::PointerMoved(start), pointer(start, true)],
+        );
+        draw_ui(&mut app, &ctx, vec![Event::PointerMoved(up)]);
+        let mut events = release_then_click(up, last);
+        events.push(pressed(Delete, M::NONE));
+        draw_ui(&mut app, &ctx, events);
+        assert_eq!(app.sheet().cell(at).unwrap().text, "keep");
+        assert!(app.sheet().shape(a).is_ok());
+        assert!(app.sheet().shape(b).is_err());
+    }
+}
+
+#[test]
+fn header_release_then_hovering_an_object_does_not_delete_the_object() {
+    for axis in [Axis::Row, Axis::Column] {
+        let (mut app, ctx, _, b) = selection_pair();
+        choose_selection(&mut app, &ctx, "オブジェクト");
+        let map = app.view.map.unwrap();
+        let p = map.point(pt(7, 12));
+        let head = if axis == Axis::Column {
+            pos2(p.x, map.zone.top() - 4.)
+        } else {
+            pos2(map.zone.left() - 12., p.y)
+        };
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::PointerMoved(head), pointer(head, true)],
+        );
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                pointer(head, false),
+                Event::PointerMoved(map.point(pt(23, 5))),
+                pressed(Delete, M::NONE),
+            ],
+        );
+        assert!(app.sheet().shape(b).is_ok());
+        assert_eq!(app.header, Some(axis));
+    }
+}
+
+#[test]
+fn moving_a_shape_and_immediately_clicking_another_uses_each_release() {
+    let (mut app, ctx, a, b) = selection_pair();
+    let map = app.view.map.unwrap();
+    let src = map.point(pt(7, 5));
+    let up = map.point(pt(9, 7));
+    let last = map.point(pt(23, 5));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::PointerMoved(src), pointer(src, true)],
+    );
+    draw_ui(&mut app, &ctx, vec![Event::PointerMoved(up)]);
+    draw_ui(&mut app, &ctx, release_then_click(up, last));
+    assert_eq!(app.sheet().shape(b).unwrap().bounds, rect(20, 4, 6, 3));
+    assert_eq!(app.sheet().shape(a).unwrap().bounds, rect(6, 6, 6, 3));
+    assert_eq!(app.single(), Some(b));
+}
+
+#[test]
+fn marquee_preview_cannot_be_renamed_or_cut() {
+    for event in [
+        Event::Text("X".into()),
+        Event::Ime(eg::ImeEvent::Commit("誤".into())),
+        Event::Cut,
+        Event::Copy,
+    ] {
+        let (mut app, ctx, a, _) = selection_pair();
+        choose_selection(&mut app, &ctx, "オブジェクト");
+        start_marquee(&mut app, &ctx, pt(2, 2), pt(12, 10));
+        assert_eq!(app.single(), Some(a));
+        let end = app.view.map.unwrap().point(pt(3, 3));
+        let mut release = vec![Event::PointerMoved(end), pointer(end, false)];
+        if matches!(event, Event::Cut | Event::Copy) {
+            draw_ui(&mut app, &ctx, vec![event]);
+        } else {
+            release.push(event);
+        }
+        draw_ui(&mut app, &ctx, release);
+        press(&mut app, &ctx, Enter, M::NONE);
+        assert_eq!(app.sheet().shape(a).unwrap().name, "A");
+        assert!(app.clip.is_none());
+        assert!(app.no_selection());
+    }
+}
+
+#[test]
+fn fast_marquee_and_ime_commit_do_not_rename_the_previous_object() {
+    let (mut app, ctx, _, b) = selection_pair();
+    app.objects(vec![b], None);
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    let map = app.view.map.unwrap();
+    let start = map.point(pt(2, 2));
+    let end = map.point(pt(3, 3));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::PointerMoved(start),
+            pointer(start, true),
+            Event::PointerMoved(end),
+            pointer(end, false),
+            Event::Ime(eg::ImeEvent::Commit("誤".into())),
+        ],
+    );
+    press(&mut app, &ctx, Enter, M::NONE);
+    assert_eq!(app.sheet().shape(b).unwrap().name, "B");
+    assert!(app.no_selection());
+}
+
+#[test]
+fn a_search_box_click_cannot_delete_a_shape_that_is_only_hovered_afterwards() {
+    for prior in [false, true] {
+        let (mut app, ctx, a, b) = selection_pair();
+        choose_selection(&mut app, &ctx, "オブジェクト");
+        let map = app.view.map.unwrap();
+        let field = pos2(82., 119.);
+        let mut events = Vec::new();
+        if prior {
+            let start = map.point(pt(7, 5));
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Event::PointerMoved(start), pointer(start, true)],
+            );
+            events.push(pointer(start, false));
+        }
+        events.extend([
+            Event::PointerMoved(field),
+            pointer(field, true),
+            pointer(field, false),
+            Event::PointerMoved(map.point(pt(23, 5))),
+            pressed(Delete, M::NONE),
+        ]);
+        draw_ui(&mut app, &ctx, events);
+        assert!(app.sheet().shape(a).is_ok());
+        assert!(app.sheet().shape(b).is_ok());
+    }
+}
+
+#[test]
+fn keyboard_context_menu_requires_an_actual_selection() {
+    let (mut app, ctx) = blank();
+    app.cell(pt(5, 9), false);
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    assert!(app.no_selection());
+    press(&mut app, &ctx, F10, M::SHIFT);
+    assert!(!eg::Popup::is_any_open(&ctx));
+    choose_selection(&mut app, &ctx, "セル");
+    press(&mut app, &ctx, F10, M::SHIFT);
+    assert!(eg::Popup::is_any_open(&ctx));
+}
+
+#[test]
+fn escape_closes_the_manager_before_leaving_object_selection() {
+    let (mut app, ctx, a, _) = selection_pair();
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    let map = app.view.map.unwrap();
+    click(&mut app, &ctx, map.point(pt(7, 5)));
+    click_label(&mut app, &ctx, "VLAN・配線の管理", |p| p.y < 52.);
+    assert!(app.lib.panel == Panel::Definitions);
+    press(&mut app, &ctx, Escape, M::NONE);
+    assert!(app.lib.panel == Panel::Parts);
+    assert_eq!(app.single(), Some(a));
+    assert!(app.view.object_select);
+    press(&mut app, &ctx, Escape, M::NONE);
+    assert!(app.selection.range().is_some());
+}
+
 #[test]
 fn control_drag_copies_shift_constrains_and_regular_drag_moves_only_the_target() {
     for (mods, delta, expected, copy) in [

@@ -31,13 +31,14 @@ impl App {
         if self.view.inline.is_some() {
             return None;
         }
-        let events = ctx.input(|i| i.events.clone());
+        let mut events = ctx.input(|i| i.events.clone());
         let ime = events.iter().any(|e| matches!(e, Event::Ime(_)));
         if (self.lib.panel != Panel::Parts
-            || self.lib.parts != Parts::All && self.tool == Tool::Select)
+            || self.lib.parts != Parts::All
+                && self.tool == Tool::Select
+                && !self.view.object_select)
             && self.prefs.left
             && self.view.drag.is_none()
-            && !self.view.object_select
             && !ime
             && !properties::forms::composing(ctx)
             && ctx.input(|i| i.key_pressed(Key::Escape))
@@ -65,6 +66,23 @@ impl App {
             }
             return None;
         }
+        let pointing = ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released());
+        // The live marquee is a preview. Text, IME and clipboard events
+        // bypass shortcut(), so guard them before dispatch as well.
+        if matches!(self.view.drag, Some(canvas::Gesture::Marquee(_)))
+            || pointing && self.marquee_requested()
+        {
+            events.retain(|e| {
+                matches!(
+                    e,
+                    Event::PointerButton { .. }
+                        | Event::Key {
+                            key: Key::Escape | Key::Backspace | Key::Delete,
+                            ..
+                        }
+                )
+            });
+        }
         if ime && events.iter().any(|e| matches!(e,Event::Ime(eg::ImeEvent::Preedit(t)|eg::ImeEvent::Commit(t)) if !t.is_empty())) {
             self.begin_text(Some(String::new()));
             return None;
@@ -72,7 +90,6 @@ impl App {
         let special = ctx.input(|i| i.modifiers.alt && (i.modifiers.ctrl || i.modifiers.command));
         // Keyboard shortcuts run before hit testing. A delete following a click
         // belongs to the clicked widget, never to the previous selection.
-        let pointing = ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released());
         let mut released = false;
         let mut after_click = None;
         for event in events {
@@ -84,7 +101,12 @@ impl App {
                     button: eg::PointerButton::Primary,
                     pressed,
                     ..
-                } => released = !pressed,
+                } => {
+                    released = !pressed;
+                    // A key belonging to an earlier click must never be
+                    // applied to the last selection in this frame.
+                    after_click = None;
+                }
                 Event::Key {
                     key: Key::Backspace | Key::Delete,
                     pressed: true,

@@ -541,7 +541,7 @@ impl App {
         if !zone.is_positive() {
             return;
         }
-        let scene = self.scene();
+        let mut scene = self.scene();
         let map = self.viewport(zone, &scene);
         let pointer = ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos()));
         self.view.hover = pointer
@@ -564,12 +564,22 @@ impl App {
             if self.view.inline.is_none()
                 && self.view.drop.is_none()
                 && !properties::forms::hold_editor(ui.ctx())
-                && self.pointer(ui, &response, map, &scene, pos)
-                && let Some(event) = after_click
             {
-                self.key_event(ui.ctx(), event);
+                if self.view.drag.is_some()
+                    && let Some((end, mods)) = self.view.primary.previous_end
+                {
+                    self.update_drag(ui, map, &scene, end, mods, true);
+                    scene = self.scene();
+                }
+                if self.dialog.is_none()
+                    && self.view.inline.is_none()
+                    && self.pointer(ui, &response, map, &scene, pos)
+                    && let Some(event) = after_click
+                {
+                    self.key_event(ui.ctx(), event);
+                }
             }
-            if let Some(pos) = self.view.primary.end
+            if let Some((pos, _)) = self.view.primary.previous_end.or(self.view.primary.end)
                 && let Some(tool) = self.view.drop.take()
                 && zone.contains(pos)
             {
@@ -582,7 +592,7 @@ impl App {
         if accept_input && self.dialog.is_none() {
             response.context_menu(|ui| self.context_menu(ui));
             let id = ui.id().with("keyboard-context");
-            if std::mem::take(&mut self.keyboard_menu) {
+            if std::mem::take(&mut self.keyboard_menu) && !self.no_selection() {
                 eg::Popup::open_id(ui.ctx(), id);
             }
             if eg::Popup::is_id_open(ui.ctx(), id) {

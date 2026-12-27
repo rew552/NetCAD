@@ -426,7 +426,7 @@ impl App {
             ui.spacing_mut().item_spacing.y = 2.;
         }
         let ids = self.selection.ids().to_vec();
-        let is_cells = ids.is_empty();
+        let is_cells = self.selection.range().is_some();
         if self.target().is_some() && menu(ui, "文字を編集", "F2") {
             self.begin_text(None);
         }
