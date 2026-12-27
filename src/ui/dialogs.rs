@@ -31,11 +31,11 @@ impl Dialog {
             Dialog::Ports(..) => ("ポートを追加", "追加"),
             Dialog::EditRow(..) => ("ポート設定行を編集", "変更"),
             Dialog::SheetNetwork(_) => ("使用中のネットワークを編集", "変更"),
-            Dialog::Networks(_) => ("ネットワークを定義", "登録"),
+            Dialog::Networks(_) => ("VLAN・用途を追加", "登録"),
             Dialog::Preset(p, new) => match (p.category == Category::Network, new) {
-                (true, true) => ("ネットワークを定義", "登録"),
+                (true, true) => ("VLAN・用途を追加", "登録"),
                 (true, false) => ("ネットワークを編集", "変更"),
-                (false, true) => ("物理配線を定義", "登録"),
+                (false, true) => ("速度・媒体を追加", "登録"),
                 (false, false) => ("物理配線を編集", "変更"),
             },
             Dialog::Legend(draft) if draft.id.is_some() => ("凡例を編集", "更新"),
@@ -45,7 +45,7 @@ impl Dialog {
             Dialog::Bundle(..) => ("チーミングを作成", "作成"),
             Dialog::Cable(..) => ("ブレークアウト", "配置へ"),
             Dialog::Goto(_) => ("ジャンプ", "移動"),
-            Dialog::Paste(_) => ("形式を選択して貼り付け", "貼り付け"),
+            Dialog::Paste(..) => ("形式を選択して貼り付け", "貼り付け"),
             Dialog::Space(_, _, n) => {
                 if *n > 0 {
                     ("行・列の挿入", "挿入")
@@ -73,6 +73,135 @@ pub(super) fn field(ui: &mut Ui, label: &str, value: &mut String, first: bool) -
     .inner
 }
 impl App {
+    /// Show only operations the received clipboard payload can support.
+    /// The source shown here is the one applied on confirmation.
+    fn paste_options(
+        &self,
+        ui: &mut Ui,
+        kind: &mut PasteKind,
+        input: Option<&PasteInput>,
+        first: bool,
+    ) -> bool {
+        let Some(input) = input else {
+            ui.label(if first {
+                "クリップボードを確認中…"
+            } else {
+                "セルや文字をコピーしてから開いてください。"
+            });
+            return false;
+        };
+        let (w, h) = match &input.size {
+            Ok(size) => *size,
+            Err(err) => {
+                ui.colored_label(DANGER, err.to_string());
+                return false;
+            }
+        };
+        let cells = self.selection.range();
+        if let Some(range) = cells {
+            let area = rect(range.x, range.y, w, h);
+            if !area.valid() {
+                ui.colored_label(DANGER, "貼り付け先がシート外です。");
+                return false;
+            }
+            let mut destination = cell_name(area.origin());
+            if w > 1 || h > 1 {
+                destination.push_str(&format!(":{}", cell_name(area.last())));
+            }
+            ui.label(subtle(&format!("貼り付け先　{destination}")));
+        }
+        let Some(source) = self.clip.as_ref() else {
+            *kind = PasteKind::Text;
+            ui.label(emphasis("文字のみ"));
+            ui.label("外部の文字や表は、貼り付け先の書式で取り込みます。");
+            return true;
+        };
+        if !source.data.with_cells {
+            *kind = PasteKind::All;
+            ui.label(emphasis("図形・配線"));
+            ui.label(if source.cut {
+                "書式を保ったまま移動します。"
+            } else {
+                "書式を保ったままコピーします。"
+            });
+            return true;
+        }
+
+        let shortcuts = !first
+            && ui.input(|i| {
+                i.modifiers.is_none() && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
+            });
+        for (choice, key, label, detail) in [
+            (
+                PasteKind::All,
+                eg::Key::A,
+                "すべて  (A)",
+                if source.cut {
+                    "書式や図形も含めて移動"
+                } else {
+                    "文字・書式・結合・図形をコピー"
+                },
+            ),
+            (
+                PasteKind::Text,
+                eg::Key::V,
+                "文字のみ  (V)",
+                if source.cut {
+                    "切り取り元を残し、文字だけをコピー"
+                } else {
+                    "貼り付け先の書式を残す"
+                },
+            ),
+            (
+                PasteKind::Formats,
+                eg::Key::T,
+                "書式のみ  (T)",
+                "文字を残して、色や罫線などを上書き",
+            ),
+        ] {
+            if choice == PasteKind::Formats && (source.cut || cells.is_none()) {
+                continue;
+            }
+            if shortcuts && ui.input(|i| i.key_pressed(key)) {
+                *kind = choice;
+            }
+            let row = eg::Frame::NONE
+                .fill(if *kind == choice {
+                    ACTIVE
+                } else {
+                    Color::TRANSPARENT
+                })
+                .corner_radius(5.)
+                .inner_margin(eg::Margin::symmetric(8, 3))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.allocate_ui(vec2(116., 28.), |ui| {
+                            ui.set_min_width(116.);
+                            ui.radio_value(kind, choice, label);
+                        });
+                        ui.label(subtle(detail));
+                    });
+                })
+                .response
+                .interact(eg::Sense::click())
+                .on_hover_cursor(eg::CursorIcon::PointingHand);
+            if row.clicked() {
+                *kind = choice;
+            }
+        }
+        if source.cut {
+            ui.label(subtle(
+                "書式だけを使う場合は、切り取り元をコピーしてください。",
+            ));
+        } else if cells.is_none() {
+            ui.label(subtle(
+                "書式だけを使う場合は、貼り付け先のセルを選んでください。",
+            ));
+        }
+        true
+    }
+
     pub fn dialogs(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.dialog.take() else {
             return;
@@ -90,144 +219,161 @@ impl App {
             });
         let id = eg::Id::new(("settings", label));
         let modal = eg::Modal::new(id)
-            .backdrop_color(Color::from_rgba_unmultiplied(18,38,57,78))
-            .frame(eg::Frame::window(&ctx.style()).inner_margin(eg::Margin::symmetric(18,14)))
+            .backdrop_color(Color::from_rgba_unmultiplied(18, 38, 57, 78))
+            .frame(eg::Frame::window(&ctx.style()).inner_margin(eg::Margin::symmetric(18, 14)))
             .show(ctx, |ui| {
-            ui.set_width(
-                if matches!(dialog, Dialog::Examples(_) | Dialog::Legend(_) | Dialog::Networks(_)) { (ctx.content_rect().width()-80.).clamp(340.,780.) } else if matches!(
-                    dialog,
-                    Dialog::Help | Dialog::Ports(..) | Dialog::EditRow(..) | Dialog::Library(_)
-                ) {
-                    570.
-                } else {
-                    440.
-                },
-            );
-            ui.add_space(4.);
-            ui.label(eg::RichText::new(label).font(bold(17.)).color(INK));
-            ui.add_space(4.);
-            ui.separator();
-            ui.add_space(4.);
-            eg::ScrollArea::vertical()
-                .max_height((ctx.content_rect().height() - 200.).max(220.))
-                .auto_shrink([false, true])
-                .show(ui, |ui| match &mut dialog {
-                    Dialog::Examples(preview) => self.examples_dialog(ui, preview),
-                    Dialog::Library(action) => valid = self.library_dialog(ui, action, first),
-                    Dialog::Confirm { message, .. } => {
-                        ui.label(&*message);
-                    }
-                    Dialog::Unsaved(_) => {
-                        ui.label(format!(
-                            "「{}」には未保存の変更があります。",
-                            self.ws.name()
-                        ));
-                    }
-                    Dialog::Recovery => {
-                        ui.label("復旧データは無題のコピーとして開きます。");
-                        for (i, path) in self.local.available.iter().enumerate() {
-                            let since = path
-                                .metadata()
-                                .and_then(|m| m.modified())
-                                .ok()
-                                .and_then(|t| t.elapsed().ok())
-                                .map(|t| format!("{} 分前", t.as_secs() / 60))
-                                .unwrap_or_default();
-                            ui.horizontal(|ui| {
-                                ui.label(format!("復旧データ {}   {since}", i + 1));
-                                if ui.button("開く").clicked() {
-                                    answer = Answer::Recover(path.clone());
-                                }
-                            });
+                ui.set_width(
+                    if matches!(
+                        dialog,
+                        Dialog::Examples(_) | Dialog::Legend(_) | Dialog::Networks(_)
+                    ) {
+                        (ctx.content_rect().width() - 80.).clamp(340., 780.)
+                    } else if matches!(
+                        dialog,
+                        Dialog::Help | Dialog::Ports(..) | Dialog::EditRow(..) | Dialog::Library(_)
+                    ) {
+                        570.
+                    } else {
+                        440.
+                    },
+                );
+                ui.add_space(4.);
+                ui.label(eg::RichText::new(label).font(bold(17.)).color(INK));
+                ui.add_space(4.);
+                ui.separator();
+                ui.add_space(4.);
+                eg::ScrollArea::vertical()
+                    .max_height((ctx.content_rect().height() - 200.).max(220.))
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| match &mut dialog {
+                        Dialog::Examples(preview) => self.examples_dialog(ui, preview),
+                        Dialog::Library(action) => valid = self.library_dialog(ui, action, first),
+                        Dialog::Confirm { message, .. } => {
+                            ui.label(&*message);
                         }
-                    }
-                    Dialog::Bundle(_, members, name) => {
-                        ui.label(format!("選択したリンク  {} 本", members.len()));
-                        let r = field(ui, "グループ名", name, first);
-                        enter = r.lost_focus() && ui.input(|i| i.key_pressed(eg::Key::Enter));
-                        valid = !name.trim().is_empty() && members.len() >= 2;
-                        ui.label(subtle("並走する部分を囲みます。離れたリンクには同じ名前を表示します。"));
-                        ui.label(subtle("元の経路や VLAN 設定は変わりません。"));
-                    }
-                    Dialog::Rename(_, name) => {
-                        let r = field(ui, "名前", name, first);
-                        enter = r.lost_focus() && ui.input(|i| i.key_pressed(eg::Key::Enter));
-                        valid = !name.trim().is_empty();
-                    }
-                    Dialog::Ports(id, rows) => valid = self.ports_dialog(ui, *id, rows),
-                    Dialog::EditRow(id, row, spec, renumber) => {
-                        valid = self.row_dialog(ui, *id, *row, spec, renumber)
-                    }
-                    Dialog::Networks(rows) => valid = network_table::editor(ui, self.edit().doc(), rows, first),
-                    Dialog::SheetNetwork(usage) => valid=self.sheet_network_dialog(ui,usage,first),
-                    Dialog::Preset(p, new) => {
-                        valid = self.preset_dialog(ui, p, *new, first, &mut answer)
-                    }
-                    Dialog::Legend(draft) => valid = self.legend_editor(ui, draft),
-                    Dialog::Trunk(id, ids, show) => valid = self.trunk_dialog(ui, *id, ids, show, &mut answer),
-                    Dialog::Cable(config) => self.cable_dialog(ui, config),
-                    Dialog::Goto(address) => {
-                        let r = field(ui, "参照先", address, first);
-                        valid = keys::parse_range(address).is_some();
-                        enter = r.lost_focus()
-                            && ui.input(|i| {
-                                i.key_pressed(eg::Key::Enter)
-                                    && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
-                            });
-                        ui.label(subtle("A1、D20、B3:F9 のように入力してください。"));
-                    }
-                    Dialog::Paste(kind) => {
-                        let formats = self.selection.range().is_some() && self.clip.as_ref()
-                            .is_some_and(|c| c.data.with_cells && !c.cut);
-                        if !first && ui.input(|i| i.modifiers.is_none() && !i.events.iter().any(|e|matches!(e,eg::Event::Ime(_)))) {
-                            ui.input(|i| {
-                                if i.key_pressed(eg::Key::A) { *kind=PasteKind::All; }
-                                if i.key_pressed(eg::Key::V) { *kind=PasteKind::Text; }
-                                if i.key_pressed(eg::Key::T) && formats { *kind=PasteKind::Formats; }
-                                enter=i.key_pressed(eg::Key::Enter);
-                            });
+                        Dialog::Unsaved(_) => {
+                            ui.label(format!(
+                                "「{}」には未保存の変更があります。",
+                                self.ws.name()
+                            ));
                         }
-                        ui.radio_value(kind, PasteKind::All, "すべて  (A)");
-                        ui.radio_value(kind, PasteKind::Text, "文字のみ  (V)");
-                        ui.add_enabled_ui(formats,|ui| {
-                            ui.radio_value(kind,PasteKind::Formats, "書式のみ  (T)")
-                                .on_disabled_hover_text("同じ図面のセルをコピーしてから選択できます");
-                        });
-                        ui.label(subtle("同じ図面のコピーでは書式と図形を保持します。外部からは TSV の文字を取り込みます。"));
-                    }
-                    Dialog::Space(axis, at, n) => valid = self.space_dialog(ui, axis, at, n),
-                    Dialog::Help => help(ui),
-                });
-            ui.add_space(6.);
-            ui.separator();
-            // The footer must shrink with the modal after a window resize.
-            ui.allocate_ui_with_layout(vec2(ui.available_width(), 32.), eg::Layout::right_to_left(eg::Align::Center), |ui| {
-                let count_label;
-                let ok = match &dialog {
-                    Dialog::Networks(rows) if rows.len() > 1 => {
-                        count_label = format!("{}件を登録",rows.len());
-                        &count_label
-                    }
-                    _ => ok,
-                };
-                if ui
-                    .add_enabled_ui(valid, |ui| primary(ui, ok))
-                    .inner
-                    .clicked()
-                    || valid && enter
-                {
-                    answer = Answer::Accept;
-                }
-                if matches!(dialog, Dialog::Unsaved(_)) && ui.button("破棄").clicked() {
-                    answer = Answer::Discard;
-                }
-                if !matches!(dialog, Dialog::Help | Dialog::Recovery)
-                    && ui.button("キャンセル").clicked()
-                {
-                    answer = Answer::Cancel;
-                }
+                        Dialog::Recovery => {
+                            ui.label("復旧データは無題のコピーとして開きます。");
+                            for (i, path) in self.local.available.iter().enumerate() {
+                                let since = path
+                                    .metadata()
+                                    .and_then(|m| m.modified())
+                                    .ok()
+                                    .and_then(|t| t.elapsed().ok())
+                                    .map(|t| format!("{} 分前", t.as_secs() / 60))
+                                    .unwrap_or_default();
+                                ui.horizontal(|ui| {
+                                    ui.label(format!("復旧データ {}   {since}", i + 1));
+                                    if ui.button("開く").clicked() {
+                                        answer = Answer::Recover(path.clone());
+                                    }
+                                });
+                            }
+                        }
+                        Dialog::Bundle(_, members, name) => {
+                            ui.label(format!("選択したリンク  {} 本", members.len()));
+                            let r = field(ui, "グループ名", name, first);
+                            enter = r.lost_focus() && ui.input(|i| i.key_pressed(eg::Key::Enter));
+                            valid = !name.trim().is_empty() && members.len() >= 2;
+                            ui.label(subtle(
+                                "並走する部分を囲みます。離れたリンクには同じ名前を表示します。",
+                            ));
+                            ui.label(subtle("元の経路や VLAN 設定は変わりません。"));
+                        }
+                        Dialog::Rename(_, name) => {
+                            let r = field(ui, "名前", name, first);
+                            enter = r.lost_focus() && ui.input(|i| i.key_pressed(eg::Key::Enter));
+                            valid = !name.trim().is_empty();
+                        }
+                        Dialog::Ports(id, rows) => valid = self.ports_dialog(ui, *id, rows),
+                        Dialog::EditRow(id, row, spec, renumber) => {
+                            valid = self.row_dialog(ui, *id, *row, spec, renumber)
+                        }
+                        Dialog::Networks(rows) => {
+                            valid = network_table::editor(ui, self.edit().doc(), rows, first)
+                        }
+                        Dialog::SheetNetwork(usage) => {
+                            valid = self.sheet_network_dialog(ui, usage, first)
+                        }
+                        Dialog::Preset(p, new) => {
+                            valid = self.preset_dialog(ui, p, *new, first, &mut answer)
+                        }
+                        Dialog::Legend(draft) => valid = self.legend_editor(ui, draft),
+                        Dialog::Trunk(id, ids, show) => {
+                            valid = self.trunk_dialog(ui, *id, ids, show, &mut answer)
+                        }
+                        Dialog::Cable(config) => self.cable_dialog(ui, config),
+                        Dialog::Goto(address) => {
+                            let r = field(ui, "参照先", address, first);
+                            valid = keys::parse_range(address).is_some();
+                            enter = r.lost_focus()
+                                && ui.input(|i| {
+                                    i.key_pressed(eg::Key::Enter)
+                                        && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
+                                });
+                            ui.label(subtle("A1、D20、B3:F9 のように入力してください。"));
+                        }
+                        Dialog::Paste(kind, input) => {
+                            if input.is_none() {
+                                *input = ui
+                                    .input(|i| {
+                                        i.events.iter().find_map(|event| match event {
+                                            eg::Event::Paste(text) => Some(text.clone()),
+                                            _ => None,
+                                        })
+                                    })
+                                    .map(|text| self.paste_input(text));
+                            }
+                            valid = self.paste_options(ui, kind, input.as_ref(), first);
+                            enter = !first
+                                && ui.input(|i| {
+                                    i.modifiers.is_none()
+                                        && i.key_pressed(eg::Key::Enter)
+                                        && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
+                                });
+                        }
+                        Dialog::Space(axis, at, n) => valid = self.space_dialog(ui, axis, at, n),
+                        Dialog::Help => help(ui),
+                    });
+                ui.add_space(6.);
+                ui.separator();
+                // The footer must shrink with the modal after a window resize.
+                ui.allocate_ui_with_layout(
+                    vec2(ui.available_width(), 32.),
+                    eg::Layout::right_to_left(eg::Align::Center),
+                    |ui| {
+                        let count_label;
+                        let ok = match &dialog {
+                            Dialog::Networks(rows) if rows.len() > 1 => {
+                                count_label = format!("{}件を登録", rows.len());
+                                &count_label
+                            }
+                            _ => ok,
+                        };
+                        if ui
+                            .add_enabled_ui(valid, |ui| primary(ui, ok))
+                            .inner
+                            .clicked()
+                            || valid && enter
+                        {
+                            answer = Answer::Accept;
+                        }
+                        if matches!(dialog, Dialog::Unsaved(_)) && ui.button("破棄").clicked() {
+                            answer = Answer::Discard;
+                        }
+                        if !matches!(dialog, Dialog::Help | Dialog::Recovery)
+                            && ui.button("キャンセル").clicked()
+                        {
+                            answer = Answer::Cancel;
+                        }
+                    },
+                );
             });
-        });
         if modal.should_close() || esc && !modal.any_popup_open {
             answer = Answer::Cancel;
         }
@@ -254,14 +400,13 @@ impl App {
                 }
             }
             Answer::ManageNetworks => {
-                self.prefs.left = true;
                 self.manage_presets();
                 self.lib.category = Category::Network;
             }
-            Answer::Accept => self.accept(ctx, dialog),
+            Answer::Accept => self.accept(dialog),
         }
     }
-    fn accept(&mut self, ctx: &Context, dialog: Dialog) {
+    fn accept(&mut self, dialog: Dialog) {
         let command = match dialog {
             Dialog::Examples(preview) => {
                 if let Err(e) = files::open_example_window(preview.key) {
@@ -385,9 +530,10 @@ impl App {
                 }
                 return;
             }
-            Dialog::Paste(kind) => {
-                self.request_clipboard(ctx, kind == PasteKind::Text);
-                self.paste_formats = kind == PasteKind::Formats;
+            Dialog::Paste(kind, input) => {
+                if let Some(input) = input {
+                    self.apply_paste(input, kind);
+                }
                 return;
             }
             Dialog::Space(axis, at, count) => Command::Space {
@@ -465,7 +611,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "用途と VLAN",
-                "「線を引く」で用途・VLAN・色・線種を選べます。「NWを定義」で登録",
+                "「線を引く」で用途・VLAN・色・線種を選べます。「VLANを追加」で登録",
             ),
             (
                 "トランク",
@@ -477,12 +623,9 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "一括変更",
-                "選んだ線だけなら右で編集。同じ設定の配線をまとめて変えるときは「定義の管理」",
+                "選択した線は右で編集。同じ設定の配線をまとめて変えるときは右上の「VLAN・配線の管理」",
             ),
-            (
-                "定義とマイ部品",
-                "「オプション」から「定義の管理」または「マイ部品」を選択",
-            ),
+            ("マイ部品", "「オプション」から「マイ部品」を選択"),
             (
                 "凡例",
                 "「凡例を挿入」にマウスを重ねて見本を確認。クリックして項目を選択",
@@ -529,10 +672,21 @@ fn help(ui: &mut Ui) {
                 "消去",
                 "Backspace は 1 セルの編集、Delete は選択範囲の内容消去",
             ),
-            ("貼り付け", "Ctrl+C / X / V。Ctrl+Shift+V は文字のみ"),
+            (
+                "貼り付け",
+                if cfg!(target_os = "macos") {
+                    "⌘C / X / V。Shift+⌘V は文字のみ"
+                } else {
+                    "Ctrl+C / X / V。Ctrl+Shift+V は文字のみ"
+                },
+            ),
             (
                 "形式を選択",
-                "Ctrl+Alt+V の後に A 全部、V 文字、T 書式 → Enter",
+                if cfg!(target_os = "macos") {
+                    "右クリックまたは Option+⌘V。A すべて、V 文字のみ、T 書式のみ → Enter"
+                } else {
+                    "右クリックまたは Ctrl+Alt+V。A すべて、V 文字のみ、T 書式のみ → Enter"
+                },
             ),
             (
                 "下 / 右へコピー",

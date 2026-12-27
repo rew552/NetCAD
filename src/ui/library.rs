@@ -351,15 +351,23 @@ impl App {
             .then_some(Category::Network)
     }
     pub(super) fn manage_presets(&mut self) {
-        self.use_tool(Tool::Select);
-        self.change_parts(Parts::All);
-        self.lib.category =
+        // A look at the list must not cancel a wire, drop its first endpoint
+        // or change the palette the user will return to.
+        let drawing = matches!(self.tool, Tool::Link(_) | Tool::Draw(Kind::Segment));
+        let category = if drawing {
+            self.active_wiring().map(|p| p.category).or_else(|| {
+                (self.manual_network() || self.tool == Tool::Draw(Kind::Segment))
+                    .then_some(Category::Network)
+            })
+        } else {
             self.selected_category()
-                .unwrap_or(if self.prefs.mode == Mode::Physical {
-                    Category::Physical
-                } else {
-                    Category::Network
-                });
+        };
+        self.lib.category = category.unwrap_or(if self.prefs.mode == Mode::Physical {
+            Category::Physical
+        } else {
+            Category::Network
+        });
+        self.prefs.left = true;
         self.lib.panel = Panel::Definitions;
         self.lib.definitions.clear();
     }
@@ -374,7 +382,7 @@ impl App {
                 ui.label(emphasis(if panel == Panel::Objects {
                     "コンポーネント一覧"
                 } else {
-                    "定義の管理"
+                    "VLAN・配線の管理"
                 }));
                 ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                     if ui.button("×").on_hover_text("作図に戻る  Esc").clicked() {
@@ -388,7 +396,12 @@ impl App {
             }
         }
         let search = if panel == Panel::Definitions {
-            search_box(ui, &mut self.lib.definitions, "定義名・値で検索")
+            let hint = if self.lib.category == Category::Network {
+                "VLAN・用途を検索"
+            } else {
+                "速度・媒体を検索"
+            };
+            search_box(ui, &mut self.lib.definitions, hint)
         } else {
             let w = ui.available_width();
             ui.horizontal(|ui| {
@@ -570,9 +583,9 @@ impl App {
                     if ui
                         .add_sized(
                             [74., 29.],
-                            eg::Link::new(eg::RichText::new("NWを定義").size(12.5)),
+                            eg::Link::new(eg::RichText::new("VLANを追加").size(12.5)),
                         )
-                        .on_hover_text("この文書で使うネットワークを登録")
+                        .on_hover_text("VLAN ID または用途を登録。複数行をまとめて追加できます")
                         .clicked()
                     {
                         self.new_networks(ui.ctx());
@@ -982,7 +995,7 @@ impl App {
         let open = ui
             .horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.;
-                let compact = ui.available_width() < 194. && mode == Mode::Logical;
+                let compact = ui.available_width() < 194.;
                 let w = if compact { 44. } else { 68. };
                 let open = ui
                     .allocate_ui_with_layout(
@@ -1066,7 +1079,10 @@ impl App {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
             let w = (ui.available_width() - 2.) / 2.;
-            for (cat, label) in [(Category::Network, "論理"), (Category::Physical, "物理")] {
+            for (cat, label) in [
+                (Category::Network, "用途・VLAN"),
+                (Category::Physical, "速度・媒体"),
+            ] {
                 if toggle(ui, label, self.lib.category == cat, w) {
                     self.lib.category = cat;
                     self.lib.definitions.clear();
@@ -1136,7 +1152,7 @@ impl App {
             ui.label(subtle(if !query.is_empty() {
                 "一致する定義がありません"
             } else if cat == Category::Network {
-                "作図したネットワークを表示"
+                "VLAN ID や用途を登録すると、\n全シートで使えます。"
             } else {
                 "登録された定義はありません。"
             }));
@@ -1330,6 +1346,17 @@ impl App {
         let height = if subnet.is_empty() { 28. } else { 42. };
         let (r, res) =
             ui.allocate_exact_size(vec2(ui.available_width(), height), eg::Sense::click());
+        if manage && values.is_none() && id.is_some() && self.lib.registered == id {
+            let key = ui.id().with("revealed-registration");
+            let changed = ui.data_mut(|d| {
+                let old = d.get_temp::<Option<Id>>(key);
+                d.insert_temp(key, id);
+                old != Some(id)
+            });
+            if changed {
+                res.scroll_to_me_animation(None, eg::style::ScrollAnimation::none());
+            }
+        }
         // Reveal a newly drawn combination once, without fighting scrolling.
         if active && self.lib.query.is_empty() {
             let key = ui.id().with("active-wire");
@@ -1373,7 +1400,12 @@ impl App {
             FontId::proportional(13.),
             if active { ACCENT } else { INK },
         );
-        let right = r.right() - 6.;
+        let right = if manage {
+            glyph(&p, Mark::Edit, r.right_center() - vec2(10., 0.), 13., MUTED);
+            r.right() - 22.
+        } else {
+            r.right() - 6.
+        };
         let info = p.layout_no_wrap(detail.clone(), FontId::proportional(11.), MUTED);
         let tag = if detail.is_empty() {
             0.
@@ -1440,6 +1472,16 @@ impl App {
         }
         let segment = self.tool == Tool::Draw(Kind::Segment)
             && preset.is_none_or(|p| p.category == Category::Network);
+        res.widget_info(|| {
+            eg::WidgetInfo::labeled(
+                eg::WidgetType::Button,
+                ui.is_enabled(),
+                format!(
+                    "{} {name} {detail} {subnet}",
+                    if manage { "編集" } else { "配線" }
+                ),
+            )
+        });
         let help = if manage {
             "定義を編集"
         } else if segment {

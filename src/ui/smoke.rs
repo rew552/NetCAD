@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 141;
+const CAMPUS: usize = 150;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -414,7 +414,11 @@ impl eframe::App for Capture {
             if !matches!(self.step, 102 | 105) && matches!(self.frame, 6 | 7) {
                 input.events.push(eg::Event::PointerButton {
                     pos,
-                    button: eg::PointerButton::Primary,
+                    button: if self.step == 149 {
+                        eg::PointerButton::Secondary
+                    } else {
+                        eg::PointerButton::Primary
+                    },
                     pressed: self.frame == 6,
                     modifiers: Default::default(),
                 });
@@ -454,15 +458,21 @@ impl eframe::App for Capture {
             }
         }
         self.app.show(ctx);
+        if self.step == 149 && self.frame == 4 {
+            let map = self.app.view.map.unwrap();
+            self.pointer = Some(map.point(pt(3, 4)) + vec2(9., 9.));
+        }
         if matches!(
             self.step,
-            96..=103 | 105 | 108 | 109 | 111 | 128 | 130 | 131 | 132
+            96..=103 | 105 | 108 | 109 | 111 | 128 | 130 | 131 | 132 | 145
         ) && self.frame == 4
         {
             let (label, offset) = match self.step {
                 96..=98 => ("部品を追加", 0.),
-                131 => ("罫線", 0.),
+                // At 900px the border button is icon-only, following text and fill colors.
+                131 => ("U", 90.),
                 132 => (render::FONT, 0.),
+                145 => ("14", 25.),
                 128 => ("機器情報", 0.),
                 130 => ("部品を追加", 0.),
                 99 => ("ファイル", 0.),
@@ -487,7 +497,8 @@ impl eframe::App for Capture {
                         let at = t.pos + t.galley.size() * 0.5;
                         (t.galley.text() == label
                             && s.clip_rect.contains(at)
-                            && (!(108..=111).contains(&self.step) || at.x < 230.))
+                            && (!(108..=111).contains(&self.step) || at.x < 230.)
+                            && (self.step != 145 || at.y < 95.))
                             .then(|| at + vec2(offset, 0.))
                     })
             });
@@ -1572,6 +1583,54 @@ impl eframe::App for Capture {
                             rows.push(row);
                         }
                     }
+                }
+                141..=148 => {
+                    let small = matches!(self.step, 142 | 144..=148);
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if small {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    if matches!(self.step, 141 | 142 | 145..=147) {
+                        self.app = App::default();
+                        self.app.prefs.mode = Mode::Table;
+                        self.app.cell(pt(1, 1), false);
+                        self.app.set_text("管理ネットワーク".into());
+                        self.app.cell(pt(6, 1), true);
+                        self.app.format(Style {
+                            bold: Some(true),
+                            fill: Some("#D5F3F0".into()),
+                            ..Default::default()
+                        });
+                        // Keep the synthetic copy out of the native clipboard.
+                        self.app.copy(&Context::default(), false);
+                        if self.step != 146 {
+                            self.app.notice = None;
+                            self.app.cell(pt(1, 4), false);
+                        }
+                        if self.step == 147 {
+                            self.app.choose_paste(ctx, Some("SW-01\tVLAN 10".into()));
+                        } else if self.step < 143 {
+                            let source = self.app.clip.as_ref().unwrap().text.clone();
+                            let input = self.app.paste_input(source);
+                            self.app
+                                .modal(Dialog::Paste(PasteKind::Formats, Some(input)));
+                        }
+                    } else if self.step == 148 {
+                        self.app = App::default();
+                        self.app.prefs.mode = Mode::Physical;
+                        self.app.manage_presets();
+                    } else {
+                        self.management_networks();
+                        self.app.cancel();
+                        self.app.cell(pt(0, 0), false);
+                        self.app.manage_presets();
+                    }
+                }
+                149 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Table;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
                 }
                 COMPOSITE => {
                     self.app = App::default();

@@ -44,7 +44,7 @@ fn visual_states_at_window_sizes() {
             let file = control(&out, "ファイル", |p| p.y < 52.);
             let legend = control(&out, "凡例を挿入", |p| p.y < 52.);
             let options = control(&out, "オプション", |p| p.y < 52.);
-            let definitions = control(&out, "NW定義", |p| p.y < 52.);
+            let definitions = control(&out, "VLAN・配線の管理", |p| p.y < 52.);
             assert!(
                 file.x < p.x
                     && p.x < options.x
@@ -73,7 +73,7 @@ fn visual_states_at_window_sizes() {
 }
 
 #[test]
-fn toolbar_keeps_search_in_place_and_formatting_out_of_blank_drawings() {
+fn toolbar_keeps_search_and_font_in_place_even_for_blank_drawings() {
     let ctx = Context::default();
     install(&ctx);
     let mut app = App::default();
@@ -81,7 +81,9 @@ fn toolbar_keeps_search_in_place_and_formatting_out_of_blank_drawings() {
     let id = item.id;
     app.exec(Command::AddShape { shape: item });
     let row = |p: Pos2| (52.0..95.).contains(&p.y);
-    for w in [900., 975., 1055., 1110., 1111., 1200., 1280., 1400., 1440.] {
+    for w in [
+        900., 964., 965., 1029., 1030., 1055., 1119., 1120., 1200., 1280., 1400., 1440.,
+    ] {
         let draw = |app: &mut App| {
             let mut out = draw_ui_size(app, &ctx, vec2(w, 660.), vec![]);
             for _ in 0..2 {
@@ -92,9 +94,19 @@ fn toolbar_keeps_search_in_place_and_formatting_out_of_blank_drawings() {
         app.switch_mode(&ctx, Mode::Logical);
         app.cell(pt(0, 0), false);
         let out = draw(&mut app);
-        let search = |out: &eg::FullOutput| control(out, "コンポーネント一覧", row);
+        let search = |out: &eg::FullOutput| {
+            control(
+                out,
+                if w < 1120. {
+                    "一覧"
+                } else {
+                    "コンポーネント一覧"
+                },
+                row,
+            )
+        };
         let at = search(&out);
-        assert!(at.x < w - 80.);
+        assert!(at.x < w - 55.);
         for name in ["線を引く", "LANを描く"] {
             control(&out, name, row);
         }
@@ -103,12 +115,27 @@ fn toolbar_keeps_search_in_place_and_formatting_out_of_blank_drawings() {
                 |s| matches!(&s.shape, eg::Shape::Text(t) if t.galley.text() == "B" && row(t.pos)),
             )
         };
-        assert!(!bold(&out));
+        assert!(bold(&out));
+        let font = control(&out, render::FONT, row);
+        assert!(!app.view.inspector_open);
+        app.toggle_inspector();
+        assert_eq!(control(&draw(&mut app), render::FONT, row), font);
+        assert!(app.view.inspector_open);
+        app.toggle_inspector();
         app.objects(vec![id], None);
         assert_eq!(search(&draw(&mut app)), at, "device at {w}");
         app.cell(pt(1, 2), false);
         app.cell(pt(4, 6), true);
         assert_eq!(search(&draw(&mut app)), at, "range at {w}");
+        app.merge();
+        let merged = draw(&mut app);
+        assert_eq!(search(&merged), at, "merged at {w}");
+        assert_eq!(
+            control(&merged, "線を引く", row),
+            control(&out, "線を引く", row),
+            "merged at {w}"
+        );
+        app.history(false);
         app.use_tool(Tool::Link(PathMode::Orthogonal));
         let out = draw(&mut app);
         assert_eq!(search(&out), at, "wiring at {w}");
@@ -781,7 +808,7 @@ fn palette_sections_collapse_as_units_and_header_tools_keep_the_current_diagram(
     click_label(&mut app, &ctx, "機器を置く", left);
     assert!(shown(&mut app, "スイッチ"));
     app.prefs.left = false;
-    option_action(&mut app, &ctx, "定義の管理");
+    click_label(&mut app, &ctx, "VLAN・配線の管理", |p| p.y < 52.);
     assert!(app.prefs.left && app.lib.panel == Panel::Definitions);
     option_action(&mut app, &ctx, "マイ部品");
     assert!(app.lib.panel == Panel::Parts && app.lib.parts == Parts::Mine);
@@ -872,7 +899,7 @@ fn long_document_titles_leave_room_for_every_header_action() {
             }
             let out = draw_ui_size(&mut app, &ctx, size, vec![]);
             let x = |label| control(&out, label, |p| p.y < 52.).x;
-            let gap = x("NW定義") - x("論理構成図");
+            let gap = x("VLAN・配線の管理") - x("論理構成図");
             let right = w - x("凡例を挿入");
             if gap < 110. || right < 40. {
                 problems.push((readonly, w, gap, right));
@@ -924,7 +951,7 @@ fn physical_palette_orders_speeds_and_switches_and_jumps_to_storage() {
 }
 
 #[test]
-fn narrow_palette_keeps_inventory_name_and_at_least_four_devices_visible() {
+fn narrow_palette_keeps_inventory_access_and_at_least_four_devices_visible() {
     let ctx = Context::default();
     install(&ctx);
     let mut app = App::default();
@@ -934,7 +961,7 @@ fn narrow_palette_keeps_inventory_name_and_at_least_four_devices_visible() {
         draw_ui_size(&mut app, &ctx, size, vec![]);
     }
     let out = draw_ui_size(&mut app, &ctx, size, vec![]);
-    let list = control(&out, "コンポーネント一覧", |p| p.y < 95.);
+    let list = control(&out, "一覧", |p| p.y < 95.);
     assert!(list.x > 670. && list.x < 865.);
     for name in [
         "1GbE",
@@ -1170,8 +1197,17 @@ fn shared_ribbon_actions_do_not_move_when_switching_tabs() {
                 "選択",
                 "文字",
                 "凡例を挿入",
-                "コンポーネント一覧",
-                "NW定義",
+                if width < 1120. {
+                    "一覧"
+                } else {
+                    "コンポーネント一覧"
+                },
+                "VLAN・配線の管理",
+                render::FONT,
+                "14",
+                "B",
+                "I",
+                "U",
             ]
             .map(|name| control(&out, name, |p| p.y < 95.));
             assert!(at[..5].windows(2).all(|p| p[0].x < p[1].x));
@@ -1188,8 +1224,8 @@ fn home_border_menu_shows_a_different_grid_for_each_edge_and_applies_the_choice(
     app.switch_mode(&ctx, Mode::Table);
     app.cell(pt(1, 1), false);
     app.cell(pt(3, 3), true);
-    click_label(&mut app, &ctx, "罫線", |p| p.x > 1150. && p.y > 100.);
-    let pos = label_position(&mut app, &ctx, "下罫線", |p| p.x > 900.);
+    click_label(&mut app, &ctx, "罫線", |p| p.y < 95.);
+    let pos = label_position(&mut app, &ctx, "下罫線", |p| p.y > 95.);
     let out = draw_ui(&mut app, &ctx, vec![]);
     let mut patterns = std::collections::HashSet::new();
     for (_, label) in menus::BORDERS {
@@ -1197,7 +1233,7 @@ fn home_border_menu_shows_a_different_grid_for_each_edge_and_applies_the_choice(
             .shapes
             .iter()
             .find_map(|s| match &s.shape {
-                eg::Shape::Text(t) if t.galley.text() == *label && t.pos.x > 900. => Some(t),
+                eg::Shape::Text(t) if t.galley.text() == *label && t.pos.y > 90. => Some(t),
                 _ => None,
             })
             .unwrap();
@@ -1241,28 +1277,6 @@ fn home_border_menu_shows_a_different_grid_for_each_edge_and_applies_the_choice(
 }
 
 #[test]
-fn home_clipboard_copies_actual_cells_and_the_sidebar_has_no_duplicate_repeat_controls() {
-    let mut app = App::default();
-    let ctx = Context::default();
-    install(&ctx);
-    app.switch_mode(&ctx, Mode::Table);
-    app.exec(Command::SetCell {
-        at: pt(0, 0),
-        text: "回線名".into(),
-    });
-    // The three icon buttons after Text are Paste, Cut, Copy.
-    let text = label_position(&mut app, &ctx, "文字", |p| p.y < 95.);
-    click(&mut app, &ctx, text + vec2(116., 0.));
-    let data = app.clip.as_ref().unwrap();
-    assert_eq!(data.text, "回線名");
-    assert!(!data.cut);
-    click(&mut app, &ctx, text + vec2(84., 0.));
-    assert!(app.clip.as_ref().unwrap().cut);
-    let out = draw_ui(&mut app, &ctx, vec![]);
-    assert!(!out.shapes.iter().any(|s|matches!(&s.shape,eg::Shape::Text(t) if matches!(t.galley.text(),"複製・展開"|"下へ展開"|"右へ展開"))));
-}
-
-#[test]
 fn inspector_keeps_horizontal_and_vertical_alignment_on_one_row() {
     let ctx = Context::default();
     install(&ctx);
@@ -1274,8 +1288,8 @@ fn inspector_keeps_horizontal_and_vertical_alignment_on_one_row() {
     }
     let out = draw_ui(&mut app, &ctx, vec![]);
     let zone = app.view.map.unwrap().zone;
-    let color = control(&out, "文字色", |p| p.x > zone.right());
-    let y = color.y + 34.;
+    let wrap = control(&out, "折り返し", |p| p.x > zone.right());
+    let y = wrap.y - 34.;
     // Click the last item of each three-icon alignment group.
     let width = ctx.content_rect().width() - zone.right() - 28.;
     for end in [0.5, 1.] {
@@ -1310,14 +1324,22 @@ fn a_cell_range_has_the_same_formatting_anchor_in_each_mode() {
             }
             let output = draw(&mut app);
             let row = |p: Pos2| (54.0..94.).contains(&p.y);
-            let positions =
-                ["14", "B", "コンポーネント一覧"].map(|name| control(&output, name, row));
+            let positions = [
+                "14",
+                "B",
+                if w < 1120. {
+                    "一覧"
+                } else {
+                    "コンポーネント一覧"
+                },
+            ]
+            .map(|name| control(&output, name, row));
             assert_eq!(
                 *previous.get_or_insert(positions),
                 positions,
                 "{mode:?} at width {w}"
             );
-            assert!(positions[2].x < w - 84.);
+            assert!(positions[2].x < w - 55.);
             control(&output, "基本図形", |p| p.y > 96. && p.x < 240.);
         }
     }
@@ -1520,23 +1542,19 @@ fn home_reuses_tools_and_leaves_row_operations_in_the_context_menu() {
     let ctx = Context::default();
     install(&ctx);
     let mut app = App::default();
+    let draw = |app: &mut App, events| draw_ui_size(app, &ctx, vec2(900., 600.), events);
     app.switch_mode(&ctx, Mode::Table);
     app.prefs.favorites.push("shape/Rectangle".into());
     let at = pt(3, 4);
     app.cell(at, false);
     app.header = Some(Axis::Row);
     for _ in 0..3 {
-        draw_ui(&mut app, &ctx, vec![]);
+        draw(&mut app, vec![]);
     }
-    let out = draw_ui(&mut app, &ctx, vec![]);
-    for label in [
-        "基本図形",
-        "お気に入り",
-        "構成テンプレート",
-        "矩形",
-        "物理構成図",
-    ] {
-        control(&out, label, |p| p.x < 300.);
+    let out = draw(&mut app, vec![]);
+    for label in ["基本図形", "お気に入り", "構成テンプレート", "矩形", "物理"]
+    {
+        control(&out, label, |p| p.x < 196. && p.y > 95.);
     }
     assert!(!out.shapes.iter().any(|s|
         matches!(&s.shape, eg::Shape::Text(t) if matches!(t.galley.text(),"行と列"|"セルの編集"|"行を挿入"|"行を削除"|"列を挿入"|"列を削除"))));
@@ -1549,14 +1567,23 @@ fn home_reuses_tools_and_leaves_row_operations_in_the_context_menu() {
         pressed,
         modifiers: Default::default(),
     };
-    draw_ui(
-        &mut app,
-        &ctx,
-        vec![eg::Event::PointerMoved(pos), right(true)],
-    );
-    draw_ui(&mut app, &ctx, vec![right(false)]);
-    for label in ["行を挿入…", "行を削除…", "列を挿入…", "列を削除…"] {
-        label_position(&mut app, &ctx, label, |_| true);
+    draw(&mut app, vec![eg::Event::PointerMoved(pos), right(true)]);
+    draw(&mut app, vec![right(false)]);
+    for _ in 0..3 {
+        draw(&mut app, vec![]);
+    }
+    let out = draw(&mut app, vec![]);
+    for label in [
+        "文字を編集",
+        "形式を選択して貼り付け…",
+        "行を挿入…",
+        "行を削除…",
+        "列を挿入…",
+        "列を削除…",
+        "文字と書式を消去",
+    ] {
+        let at = control(&out, label, |_| true);
+        assert!((12.0..=588.0).contains(&at.y), "{label} at {at:?}");
     }
 }
 

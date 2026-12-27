@@ -66,19 +66,9 @@ impl App {
                 [82., 30.],
                 eg::Button::new("オプション").frame_when_inactive(false),
             )
-            .on_hover_text("定義の管理・マイ部品・作例など");
+            .on_hover_text("マイ部品・作例・操作ガイドなど");
         let popup = eg::Popup::menu(&response).show(|ui| {
             ui.set_width(218.);
-            if icon_menu(ui, Mark::Edit, "定義の管理", "") && !composing && self.commit_text()
-            {
-                let close = self.prefs.left && self.lib.panel == Panel::Definitions;
-                self.prefs.left = true;
-                if close {
-                    self.close_left_view(ui.ctx());
-                } else {
-                    self.manage_presets();
-                }
-            }
             if icon_menu(ui, Mark::Library, "マイ部品", "") && !composing {
                 self.open_parts(ui.ctx(), Parts::Mine);
             }
@@ -208,11 +198,23 @@ impl App {
                 ui.add_space(9.);
                 self.legend_button(ui);
                 ui.add_space(6.);
-                let r = Self::header_action(ui, Mark::Segment, "NW定義", 98., false);
-                if r.on_hover_text("用途・VLAN ID・サブネットと線の見本を登録")
-                    .clicked()
+                let managing = self.prefs.left && self.lib.panel == Panel::Definitions;
+                let r = Self::header_action(
+                    ui,
+                    Mark::Segment,
+                    "VLAN・配線の管理",
+                    166.,
+                    false,
+                    managing,
+                );
+                if r.on_hover_text(if managing {
+                    "作図に戻る  Esc"
+                } else {
+                    "用途・VLAN・サブネットや、物理配線の速度・媒体を登録、編集"
+                })
+                .clicked()
                 {
-                    self.new_networks(ui.ctx());
+                    AfterEdit::ToggleDefinitions.queue(ui);
                 }
                 ui.add_space(5.);
                 self.options_menu(ui);
@@ -228,10 +230,11 @@ impl App {
         label: &str,
         width: f32,
         solid: bool,
+        active: bool,
     ) -> eg::Response {
         let (area, res) = ui.allocate_exact_size(vec2(width, 30.), eg::Sense::click());
         let fill = if !solid {
-            if res.hovered() {
+            if active || res.hovered() {
                 ACTIVE
             } else {
                 Color::from_rgb(239, 250, 249)
@@ -246,7 +249,7 @@ impl App {
         let ink = if solid { Color::WHITE } else { ACCENT };
         let outline = if solid {
             fill
-        } else if res.hovered() {
+        } else if active || res.hovered() {
             ACCENT
         } else {
             Color::from_rgb(136, 199, 196)
@@ -273,7 +276,7 @@ impl App {
     }
 
     fn legend_button(&self, ui: &mut Ui) {
-        let res = Self::header_action(ui, Mark::Legend, "凡例を挿入", 112., true);
+        let res = Self::header_action(ui, Mark::Legend, "凡例を挿入", 112., true, false);
         if res.on_hover_ui(|ui| self.legend_hint(ui)).clicked() {
             AfterEdit::Legend.queue(ui);
         }
@@ -285,7 +288,14 @@ impl App {
         } else {
             self.tool == tool
         };
-        if button(ui, mark, name, hint, active).clicked() && !properties::forms::composing(ui.ctx())
+        let compact = ui.ctx().content_rect().width()
+            < if matches!(tool, Tool::Select | Tool::Draw(Kind::Text)) {
+                965.
+            } else {
+                1030.
+            };
+        if Self::tool_action(ui, mark, name, hint, active, compact)
+            && !properties::forms::composing(ui.ctx())
         {
             self.select_tab_tool(tool);
             if self.prefs.mode == Mode::Logical
@@ -296,6 +306,33 @@ impl App {
                 self.reveal_network_controls(ui.ctx());
             }
         }
+    }
+
+    // At minimum width keep the labels on the drawing tools. They are
+    // easier to distinguish than three similar arrow/line icons.
+    fn tool_action(
+        ui: &mut Ui,
+        mark: Mark,
+        label: &str,
+        hint: &str,
+        active: bool,
+        compact: bool,
+    ) -> bool {
+        if compact && !label.is_empty() {
+            return ui
+                .scope(|ui| {
+                    ui.spacing_mut().button_padding.x = 4.;
+                    ui.add(
+                        eg::Button::selectable(active, label)
+                            .min_size(vec2(30., 30.))
+                            .frame_when_inactive(active),
+                    )
+                    .on_hover_text(hint)
+                    .clicked()
+                })
+                .inner;
+        }
+        button(ui, mark, label, hint, active).clicked()
     }
 
     pub fn tool_bar(&mut self, ui: &mut Ui) {
@@ -324,38 +361,27 @@ impl App {
             }
             divider(ui);
             let mode = self.prefs.mode;
-            let wide = width > 1110.;
+            let wide = width >= 1120.;
             self.drawing_button(ui, Tool::Select, Mark::Pointer, "選択", "選択・移動  Esc");
             self.drawing_button(ui, Tool::Pan, Mark::Pan, "", "ドラッグで表示位置を移動");
             self.drawing_button(ui, Tool::Draw(Kind::Text), Mark::Text, "文字", "文字を配置");
             divider(ui);
-            // Reserve one slot for the current tab. Formatting and routing
-            // keep their positions even when device actions appear.
-            let slot = if wide { 300. } else { 226. };
+            // Keep a single row at 900 px. Reserve the widest set of drawing
+            // tools even when no object is selected or the inspector is shut.
+            let trailing = if wide { 204. } else { 110. };
+            let drawing = if width < 1030. { 162. } else { 231. };
+            let room = (ui.available_width() - trailing - drawing).min(533.);
             ui.allocate_ui_with_layout(
-                vec2(slot, 30.),
+                vec2(room, 30.),
                 eg::Layout::left_to_right(eg::Align::Center),
                 |ui| {
-                    ui.set_min_width(slot);
-                    self.tab_tools(ui, mode, wide);
+                    ui.set_min_width(room);
+                    self.format_bar(ui, room);
                 },
             );
-            // Blank drawing cells have no content to format. A real range,
-            // text, a selected object or the table workspace restores the tools.
-            let format = mode == Mode::Table
-                || self.view.inline.is_some()
-                || self.view.inspect_cells
-                || self
-                    .selection
-                    .range()
-                    .is_none_or(|r| r.w > 1 || r.h > 1 || self.sheet().cell(r.origin()).is_some());
-            if let Tool::Link(path) = self.tool {
+            if mode != Mode::Table {
                 divider(ui);
-                if let Some(next) = ui.horizontal(|ui| connector_shape(ui, path, false)).inner {
-                    self.select_drawing_tool(Tool::Link(next));
-                }
-            } else if format && self.tool == Tool::Select {
-                self.format_bar(ui);
+                self.tab_tools(ui, mode, wide);
             }
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                 ui.add_space(9.);
@@ -374,8 +400,12 @@ impl App {
                 if button(
                     ui,
                     Mark::Search,
-                    "コンポーネント一覧",
-                    "このシートの機器・配線・ポートを一覧表示して検索  ⌘F / Ctrl+F",
+                    if wide {
+                        "コンポーネント一覧"
+                    } else {
+                        "一覧"
+                    },
+                    "コンポーネント一覧　機器・配線・ポートを検索  ⌘F / Ctrl+F",
                     searching,
                 )
                 .clicked()
@@ -391,32 +421,7 @@ impl App {
     }
     fn tab_tools(&mut self, ui: &mut Ui, mode: Mode, wide: bool) {
         match mode {
-            Mode::Table => {
-                for (mark, hint, action) in [
-                    (Mark::Paste, "貼り付け   ⌘V / Ctrl+V", AfterEdit::Paste),
-                    (Mark::Cut, "切り取り   ⌘X / Ctrl+X", AfterEdit::Copy(true)),
-                    (Mark::Copy, "コピー   ⌘C / Ctrl+C", AfterEdit::Copy(false)),
-                ] {
-                    if button(ui, mark, "", hint, false).clicked() {
-                        action.queue(ui);
-                    }
-                }
-                divider(ui);
-                let enabled = self.font_enabled();
-                let style = self.current_style();
-                let width = ui.available_width().max(96.);
-                if let Some(font) = ui
-                    .add_enabled_ui(enabled, |ui| {
-                        properties::forms::font_family(ui, &style, width)
-                    })
-                    .inner
-                {
-                    self.format(Style {
-                        font: Some(font),
-                        ..Default::default()
-                    });
-                }
-            }
+            Mode::Table => {}
             Mode::Rough => {
                 self.drawing_button(
                     ui,
@@ -463,7 +468,7 @@ impl App {
                         .is_ok_and(|s| self.catalog.offers_ports(s))
                     && self.port.is_none()
                     && self.tool == Tool::Select
-                    && button(
+                    && Self::tool_action(
                         ui,
                         Mark::Ports,
                         if wide {
@@ -473,127 +478,143 @@ impl App {
                         },
                         "選択した機器にポートを追加",
                         false,
+                        ui.ctx().content_rect().width() < 1030.,
                     )
-                    .clicked()
                 {
                     AfterEdit::AddPorts(id).queue(ui);
                 }
             }
         }
     }
-    fn format_bar(&mut self, ui: &mut Ui) {
-        // Reserve the right-aligned inspector and search buttons.
-        let space = ui.available_width() - 207.;
-        let range = self.selection.range();
-        if space < 134. {
-            return;
-        }
-        divider(ui);
-        if self.stroke_only() {
-            if button(
-                ui,
-                Mark::Stroke,
-                if space < 156. { "" } else { "線の書式" },
-                "線の色・太さや始点・終点を編集  Ctrl+1",
-                false,
-            )
-            .clicked()
-            {
-                self.open_inspector();
-                self.show_format = true;
-            }
-            ui.menu_button("配置", |ui| self.arrange_menu(ui));
-            return;
-        }
+    fn format_bar(&mut self, ui: &mut Ui, room: f32) {
         let style = self.current_style();
-        let size = style.size.unwrap_or(14);
-        eg::ComboBox::from_id_salt("size")
-            .width(53.)
-            .selected_text(size.to_string())
-            .show_ui(ui, |ui| {
-                for n in [
-                    8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64,
-                ] {
-                    if ui.selectable_label(size == n, n.to_string()).clicked() {
-                        self.format(Style {
-                            size: Some(n),
-                            ..Default::default()
-                        });
-                    }
-                }
-            });
-        for (text, key, enabled, hint) in [
-            (
-                eg::RichText::new("B").strong(),
-                eg::Key::B,
-                style.bold,
-                "太字  Ctrl+B",
-            ),
-            (
-                eg::RichText::new("I").italics(),
-                eg::Key::I,
-                style.italic,
-                "斜体  Ctrl+I",
-            ),
-            (
-                eg::RichText::new("U").underline(),
-                eg::Key::U,
-                style.underline,
-                "下線  Ctrl+U",
-            ),
-        ] {
-            if space < 224. && key != eg::Key::B {
-                continue;
-            }
-            if ui
-                .add_sized(
-                    [27., 28.],
-                    eg::Button::new(text)
-                        .selected(enabled.unwrap_or(false))
-                        .frame_when_inactive(false),
-                )
-                .on_hover_text(hint)
-                .clicked()
-            {
-                self.font_toggle(key);
-            }
+        let compact = room < 405.;
+        let labelled = room >= 510.;
+        if compact {
+            ui.spacing_mut().item_spacing.x = 1.;
         }
-        if space >= 356. {
-            self.paint_buttons(ui);
-        }
-        if let Some(range) = range {
-            if space >= 180. {
-                divider(ui);
+        let font_width = if compact {
+            92.
+        } else if labelled {
+            150.
+        } else {
+            120.
+        };
+        let text = self.font_enabled();
+        ui.add_enabled_ui(text, |ui| {
+            if let Some(font) = properties::forms::font_family(ui, &style, font_width) {
+                self.format(Style {
+                    font: Some(font),
+                    ..Default::default()
+                });
             }
-            let r = button(ui, Mark::Grid, "", "罫線", false);
-            self.border_popup(&r);
-            let merged = self.sheet().merges.contains(&range);
-            ui.add_enabled_ui(range.w > 1 || range.h > 1, |ui| {
+            if let Some(size) = properties::forms::font_size(ui, style.size.unwrap_or(14)) {
+                self.format(Style {
+                    size: Some(size),
+                    ..Default::default()
+                });
+            }
+        });
+
+        if let Tool::Link(path) = self.tool {
+            divider(ui);
+            if let Some(next) = ui.horizontal(|ui| connector_shape(ui, path, false)).inner {
+                self.select_drawing_tool(Tool::Link(next));
+            }
+            return;
+        }
+        ui.add_enabled_ui(self.tool == Tool::Select && self.port.is_none(), |ui| {
+            if self.stroke_only() {
                 if button(
                     ui,
-                    Mark::Merge,
-                    if space < 390. {
-                        ""
-                    } else if merged {
-                        "結合解除"
-                    } else {
-                        "結合"
-                    },
-                    if merged {
-                        "結合を解除"
-                    } else {
-                        "セルを結合"
-                    },
-                    merged,
+                    Mark::Stroke,
+                    "線の書式",
+                    "線の色・太さや始点・終点を編集  Ctrl+1",
+                    false,
                 )
                 .clicked()
                 {
-                    self.merge();
+                    self.open_inspector();
+                    self.show_format = true;
                 }
-            });
-        } else {
-            ui.menu_button("配置", |ui| self.arrange_menu(ui));
-        }
+            } else {
+                ui.add_enabled_ui(text, |ui| {
+                    for (label, key, enabled, hint) in [
+                        (
+                            eg::RichText::new("B").strong(),
+                            eg::Key::B,
+                            style.bold,
+                            "太字  Ctrl+B",
+                        ),
+                        (
+                            eg::RichText::new("I").italics(),
+                            eg::Key::I,
+                            style.italic,
+                            "斜体  Ctrl+I",
+                        ),
+                        (
+                            eg::RichText::new("U").underline(),
+                            eg::Key::U,
+                            style.underline,
+                            "下線  Ctrl+U",
+                        ),
+                    ] {
+                        if ui
+                            .add_sized(
+                                [if compact { 25. } else { 27. }, 28.],
+                                eg::Button::new(label)
+                                    .selected(enabled.unwrap_or(false))
+                                    .frame_when_inactive(enabled.unwrap_or(false)),
+                            )
+                            .on_hover_text(hint)
+                            .clicked()
+                        {
+                            self.font_toggle(key);
+                        }
+                    }
+                    self.paint_buttons(ui);
+                });
+            }
+            if let Some(range) = self.selection.range() {
+                if !compact {
+                    divider(ui);
+                }
+                let r = button(
+                    ui,
+                    Mark::Grid,
+                    if labelled { "罫線" } else { "" },
+                    "罫線",
+                    false,
+                );
+                self.border_popup(&r);
+                let merged = self.sheet().merges.contains(&range);
+                ui.add_enabled_ui(range.w > 1 || range.h > 1, |ui| {
+                    if button(
+                        ui,
+                        Mark::Merge,
+                        if !labelled {
+                            ""
+                        } else if merged {
+                            "結合解除"
+                        } else {
+                            "結合"
+                        },
+                        if merged {
+                            "結合を解除"
+                        } else {
+                            "セルを結合"
+                        },
+                        merged,
+                    )
+                    .clicked()
+                    {
+                        self.merge();
+                    }
+                });
+            } else {
+                ui.menu_button("配置", |ui| self.arrange_menu(ui));
+            }
+        });
     }
     pub fn footer(&mut self, ui: &mut Ui) {
         ui.horizontal_centered(|ui| {

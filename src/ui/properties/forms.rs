@@ -30,13 +30,12 @@ pub(in crate::ui) enum AfterEdit {
     },
     AddSheet,
     ToggleInspector,
+    ToggleDefinitions,
     Relation(Id, Relation),
     Preset(Id),
     ToggleDrawings,
     Mode(Mode),
     History(bool),
-    Copy(bool),
-    Paste,
     AddPorts(Id),
     Legend,
 }
@@ -337,18 +336,18 @@ impl App {
             AfterEdit::ToggleDrawings => self.toggle_drawings(),
             AfterEdit::AddSheet => self.add_sheet(),
             AfterEdit::ToggleInspector => self.toggle_inspector(),
+            AfterEdit::ToggleDefinitions => {
+                if !self.commit_text() {
+                    return;
+                }
+                if self.prefs.left && self.lib.panel == Panel::Definitions {
+                    self.close_left_view(ctx);
+                } else {
+                    self.manage_presets();
+                }
+            }
             AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
             AfterEdit::History(redo) => self.history(redo),
-            AfterEdit::Copy(cut) => {
-                if self.commit_text() {
-                    self.copy(ctx, cut);
-                }
-            }
-            AfterEdit::Paste => {
-                if self.commit_text() {
-                    self.request_clipboard(ctx, false);
-                }
-            }
             AfterEdit::AddPorts(id) => {
                 if self.commit_text() {
                     self.modal(Dialog::Ports(id, vec![PortRow::default()]));
@@ -869,6 +868,13 @@ pub(super) fn marker_fields(
 pub(in crate::ui) fn font_family(ui: &mut Ui, current: &Style, width: f32) -> Option<String> {
     let font = current.font.as_deref().unwrap_or(render::FONT);
     let mut next = None;
+    let open = ui
+        .data_mut(|d| d.remove_temp::<bool>(eg::Id::new("open-font-list")))
+        .unwrap_or(false);
+    if open && ui.is_enabled() {
+        let id = ui.make_persistent_id(eg::Id::new("font-family"));
+        eg::Popup::open_id(ui.ctx(), id.with("popup"));
+    }
     eg::ComboBox::from_id_salt("font-family")
         .width(width)
         .height(260.)
@@ -882,71 +888,82 @@ pub(in crate::ui) fn font_family(ui: &mut Ui, current: &Style, width: f32) -> Op
             }
         })
         .response
-        .on_hover_text("フォント")
+        .on_hover_text("フォント  Ctrl+Shift+F")
         .on_disabled_hover_text("文字のある図形またはセルを選択してください");
     next
 }
 
-pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> Style {
-    let mut patch = Style::default();
-    ui.horizontal(|ui| {
-        let w = (ui.available_width() - 67.).max(90.);
-        patch.font = font_family(ui, current, w);
-        let mut size = current.size.unwrap_or(14);
-        if ui
-            .add_sized(
-                [58., 26.],
-                eg::DragValue::new(&mut size).range(6..=96).suffix(" px"),
-            )
-            .changed()
-        {
-            patch.size = Some(size);
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.;
-        for (name, attr) in [
-            ("B", current.bold),
-            ("I", current.italic),
-            ("U", current.underline),
-            ("S", current.strike),
-        ] {
-            let text = match name {
-                "B" => eg::RichText::new(name).strong(),
-                "I" => eg::RichText::new(name).italics(),
-                "U" => eg::RichText::new(name).underline(),
-                _ => eg::RichText::new(name).strikethrough(),
-            };
-            let on = attr.unwrap_or(false);
-            if ui
-                .add_sized([28., 26.], eg::Button::new(text).selected(on))
-                .on_hover_text(match name {
-                    "B" => "太字  Ctrl+B / Ctrl+2",
-                    "I" => "斜体  Ctrl+I / Ctrl+3",
-                    "U" => "下線  Ctrl+U / Ctrl+4",
-                    _ => "取り消し線  Ctrl+5",
-                })
-                .clicked()
-            {
-                match name {
-                    "B" => patch.bold = Some(!on),
-                    "I" => patch.italic = Some(!on),
-                    "U" => patch.underline = Some(!on),
-                    _ => patch.strike = Some(!on),
+/// Keep the inspector's numeric entry and the ribbon's common sizes together.
+pub(in crate::ui) fn font_size(ui: &mut Ui, current: u8) -> Option<u8> {
+    let mut size = current;
+    let field = eg::Frame::NONE
+        .stroke((1., LINE))
+        .corner_radius(5.)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.;
+                ui.spacing_mut().button_padding.x = 3.;
+                ui.spacing_mut().interact_size.x = 29.;
+                ui.style_mut().drag_value_text_style = eg::TextStyle::Body;
+                ui.visuals_mut().widgets.inactive.bg_stroke = eg::Stroke::NONE;
+                ui.add(
+                    eg::DragValue::new(&mut size)
+                        .range(6..=96)
+                        .custom_parser(|s| {
+                            geometry::halfwidth_digits(s)
+                                .trim()
+                                .parse::<u8>()
+                                .ok()
+                                .map(f64::from)
+                        })
+                        .update_while_editing(false),
+                )
+                .on_hover_text("フォントサイズ（6～96 px）　クリックで入力");
+                let (r, arrow) = ui.allocate_exact_size(vec2(21., 26.), eg::Sense::click());
+                if let Some(fill) = control_fill(&arrow, false) {
+                    ui.painter().rect_filled(r, 4., fill);
                 }
-            }
-        }
-        let mut wrap = current.wrap.unwrap_or(false);
-        if ui.checkbox(&mut wrap, "折り返し").changed() {
-            patch.wrap = Some(wrap);
-        }
-    });
-    patch.color = color_field(
-        ui,
-        "文字色",
-        current.color.as_deref().unwrap_or(render::INK),
-        false,
-    );
+                glyph(ui.painter(), Mark::Down, r.center(), 16., INK);
+                focus_ring(ui.painter(), &arrow);
+                arrow.widget_info(|| {
+                    eg::WidgetInfo::labeled(
+                        eg::WidgetType::ComboBox,
+                        ui.is_enabled(),
+                        "フォントサイズを選択",
+                    )
+                });
+                arrow.on_hover_text("フォントサイズを選択")
+            })
+            .inner
+        });
+    eg::Popup::menu(&field.inner)
+        .anchor(field.response.rect)
+        .show(|ui| {
+            ui.set_min_width(42.);
+            eg::ScrollArea::vertical().max_height(300.).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.;
+                for n in [
+                    6, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64,
+                    72, 96,
+                ] {
+                    let option = ui.selectable_value(&mut size, n, n.to_string());
+                    if n == current && (field.inner.clicked() || ui.is_sizing_pass()) {
+                        option.scroll_to_me_animation(
+                            Some(eg::Align::Center),
+                            eg::style::ScrollAnimation::none(),
+                        );
+                    }
+                    if option.clicked() {
+                        ui.close();
+                    }
+                }
+            });
+        });
+    (size != current).then_some(size)
+}
+
+pub(super) fn text_layout(ui: &mut Ui, current: &Style, cell: bool) -> Style {
+    let mut patch = Style::default();
     let align = current
         .align
         .unwrap_or(if cell { Align::Left } else { Align::Center });
@@ -977,6 +994,20 @@ pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> St
             ) {
                 patch.vertical = Some(v);
             }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        let mut wrap = current.wrap.unwrap_or(false);
+        if ui.checkbox(&mut wrap, "折り返し").changed() {
+            patch.wrap = Some(wrap);
+        }
+        let mut strike = current.strike.unwrap_or(false);
+        if ui
+            .checkbox(&mut strike, "取り消し線")
+            .on_hover_text("取り消し線  Ctrl+5")
+            .changed()
+        {
+            patch.strike = Some(strike);
         }
     });
     patch

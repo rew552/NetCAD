@@ -80,6 +80,7 @@ impl App {
     }
     pub(super) fn font_enabled(&self) -> bool {
         self.tool == Tool::Select
+            && self.port.is_none()
             && self
                 .selection
                 .ids()
@@ -99,52 +100,53 @@ impl App {
                 .all(|id| self.sheet().shape(*id).is_ok_and(|s| s.kind == Kind::Trunk))
     }
     pub fn paint_buttons(&mut self, ui: &mut Ui) {
-        self.paint_button(ui, 0);
-        if !self.stroke_only() && !self.frame_selected() {
-            self.paint_button(ui, 1);
-        }
-        if self.selection.range().is_none() {
-            self.paint_button(ui, 2);
-        }
-    }
-    fn paint_button(&mut self, ui: &mut Ui, n: u8) {
         let style = self.current_style();
-        let (mark, name, base) = match n {
-            0 => (
+        for (mark, name, base, fill) in [
+            (
                 Mark::Text,
                 "文字色",
                 style.color.as_deref().unwrap_or(render::INK),
+                false,
             ),
-            1 => (
+            (
                 Mark::Fill,
                 "塗りつぶし",
-                style.fill.as_deref().unwrap_or("#FFFFFF"),
+                style.fill.as_deref().unwrap_or("none"),
+                true,
             ),
-            _ => (
-                Mark::Stroke,
-                "線の色",
-                style.stroke.as_deref().unwrap_or(render::EDGE),
-            ),
-        };
-        let r = button(ui, mark, "", name, false);
-        ui.painter().hline(
-            r.rect.shrink(6.).x_range(),
-            r.rect.bottom() - 3.,
-            (2.5, rgb(base)),
-        );
-        eg::Popup::menu(&r).show(|ui| {
-            ui.label(emphasis(name));
-            if let Some(selected) = colors(ui, base, n != 0) {
-                let mut patch = Style::default();
-                match n {
-                    0 => patch.color = Some(selected),
-                    1 => patch.fill = Some(selected),
-                    _ => patch.stroke = Some(selected),
-                }
-                self.format(patch);
-                ui.close();
+        ] {
+            if fill && (self.stroke_only() || self.frame_selected()) {
+                continue;
             }
-        });
+            let r = button(ui, mark, "", name, false);
+            let sample = r.rect.shrink(6.);
+            let y = r.rect.bottom() - 3.;
+            if base == "none" {
+                ui.painter().hline(sample.x_range(), y, (2.5, LINE));
+                ui.painter().line_segment(
+                    [
+                        pos2(sample.center().x - 3., y + 1.),
+                        pos2(sample.center().x + 3., y - 2.),
+                    ],
+                    (1., DANGER),
+                );
+            } else {
+                ui.painter().hline(sample.x_range(), y, (2.5, rgb(base)));
+            }
+            eg::Popup::menu(&r).show(|ui| {
+                ui.label(emphasis(name));
+                if let Some(selected) = colors(ui, base, fill) {
+                    let mut patch = Style::default();
+                    if fill {
+                        patch.fill = Some(selected);
+                    } else {
+                        patch.color = Some(selected);
+                    }
+                    self.format(patch);
+                    ui.close();
+                }
+            });
+        }
     }
     pub(super) fn border_popup(&mut self, button: &eg::Response) {
         eg::Popup::menu(button)
@@ -340,25 +342,38 @@ impl App {
     }
     pub fn context_menu(&mut self, ui: &mut Ui) {
         ui.set_min_width(185.);
+        // Cell commands include both row and column actions. Preserve the
+        // button targets and reduce only the gaps on shorter screens.
+        if ui.ctx().content_rect().height() < 680. {
+            ui.spacing_mut().item_spacing.y = 2.;
+        }
         let ids = self.selection.ids().to_vec();
         let is_cells = ids.is_empty();
         if self.target().is_some() && menu(ui, "文字を編集", "F2") {
             self.begin_text(None);
         }
-        if menu(ui, "切り取り", "Ctrl+X") {
+        let mac = cfg!(target_os = "macos");
+        if menu(ui, "切り取り", if mac { "⌘X" } else { "Ctrl+X" }) {
             self.copy(ui.ctx(), true);
         }
-        if menu(ui, "コピー", "Ctrl+C") {
+        if menu(ui, "コピー", if mac { "⌘C" } else { "Ctrl+C" }) {
             self.copy(ui.ctx(), false);
         }
-        if menu(ui, "貼り付け", "Ctrl+V") {
+        if menu(ui, "貼り付け", if mac { "⌘V" } else { "Ctrl+V" }) {
             self.request_clipboard(ui.ctx(), false);
         }
-        if is_cells && menu(ui, "文字のみ貼り付け", "Ctrl+Shift+V") {
+        if is_cells
+            && menu(
+                ui,
+                "文字のみ貼り付け",
+                if mac { "Shift+⌘V" } else { "Ctrl+Shift+V" },
+            )
+        {
             self.request_clipboard(ui.ctx(), true);
         }
-        if menu(ui, "形式を選択して貼り付け…", "Ctrl+Alt+V") {
-            self.modal(Dialog::Paste(PasteKind::All));
+        let shortcut = if mac { "Option+⌘V" } else { "Ctrl+Alt+V" };
+        if menu(ui, "形式を選択して貼り付け…", shortcut) {
+            self.choose_paste(ui.ctx(), None);
         }
         ui.separator();
         if is_cells {
@@ -508,7 +523,7 @@ impl App {
                 self.open_inspector();
                 self.show_format = true;
             }
-        } else {
+        } else if self.font_enabled() {
             ui.menu_button("文字の書式", |ui| {
                 for (k, v) in [
                     (eg::Key::B, "太字"),
@@ -540,6 +555,14 @@ impl App {
             "Delete",
         ) {
             self.remove();
+        }
+        if let Some(range) = self.selection.range()
+            && menu(ui, "文字と書式を消去", "")
+        {
+            self.exec(Command::ClearCells {
+                range,
+                formats: true,
+            });
         }
     }
 }

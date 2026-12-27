@@ -127,7 +127,7 @@ pub(super) enum Dialog {
     Trunk(Id, Vec<Id>, bool),
     Bundle(Kind, Vec<Id>, String),
     Cable(CableConfig),
-    Paste(PasteKind),
+    Paste(PasteKind, Option<PasteInput>),
     Goto(String),
     Space(Axis, i32, i32),
     Help,
@@ -143,6 +143,10 @@ pub(super) struct Inline {
     pub text: String,
     pub initial: bool,
     pub composing: bool,
+}
+pub(super) struct PasteInput {
+    pub text: String,
+    pub size: Result<(i32, i32)>,
 }
 #[derive(Clone)]
 pub(super) struct Clip {
@@ -345,7 +349,6 @@ pub(super) struct App {
     pub focus_next: bool,
     pub show_format: bool,
     pub keyboard_menu: bool,
-    pub paste_formats: bool,
     pub header: Option<Axis>,
     pub port: Option<Id>,
     pub clip: Option<Clip>,
@@ -378,7 +381,6 @@ impl Default for App {
             focus_next: false,
             show_format: false,
             keyboard_menu: false,
-            paste_formats: false,
             header: None,
             port: None,
             clip: None,
@@ -542,7 +544,6 @@ impl App {
                 self.lib.panel = Panel::Parts;
             }
             self.request_paste = false;
-            self.paste_formats = false;
             self.show_format = false;
             self.view.inspect_cells = false;
             self.cancel();

@@ -10,6 +10,7 @@ pub(in crate::ui) struct Network<'a> {
     pub preset: Option<&'a Preset>,
     pub values: WireSettings,
     objects: Vec<Id>,
+    has_wires: bool,
 }
 
 impl<'a> Network<'a> {
@@ -48,6 +49,7 @@ impl<'a> Network<'a> {
             original: draft.clone(),
             draft,
             ids: self.objects,
+            has_wires: self.has_wires,
             register: false,
         }
     }
@@ -113,6 +115,7 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
             preset: Some(preset),
             values: WireSettings::default(),
             objects: Vec::new(),
+            has_wires: false,
         };
         seen.insert(item.key(), choices.len());
         choices.push(item);
@@ -169,6 +172,7 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
             preset,
             values,
             objects: Vec::new(),
+            has_wires: wire,
         };
         if KEYS.iter().all(|k| item.get(k).is_empty()) {
             continue;
@@ -204,6 +208,7 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
             common.dashed = None;
         }
         choice.objects.push(object);
+        choice.has_wires |= wire;
     }
     // A group with a single shared definition keeps inheriting its defaults
     // when the palette is used to draw the next wire.
@@ -323,6 +328,7 @@ pub(in crate::ui) struct Usage {
     original: Preset,
     pub draft: Preset,
     pub ids: Vec<Id>,
+    pub has_wires: bool,
     pub register: bool,
 }
 
@@ -380,6 +386,15 @@ impl Usage {
             if let Ok(l) = sheet.link(id) {
                 let mut link = l.clone();
                 edit(&mut link.preset, &mut link.attrs, &mut link.style);
+                // LAN bars keep their own width. An explicit width change
+                // applies to wires only, even in a combined selection.
+                if self.draft.style.width != self.original.style.width {
+                    link.style.width = if self.register {
+                        None
+                    } else {
+                        self.draft.style.width
+                    };
+                }
                 if link != *l {
                     changes.push(Command::UpdateLink { link });
                 }
@@ -421,6 +436,7 @@ pub(in crate::ui) fn fields(
                     |ui| {
                         let current = Network {
                             objects: Vec::new(),
+                            has_wires: false,
                             preset,
                             values: WireSettings {
                                 fields: attrs.clone(),

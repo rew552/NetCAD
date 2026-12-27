@@ -3,6 +3,14 @@ use eg::{Event, Key, Modifiers};
 
 impl App {
     pub fn keys(&mut self, ctx: &Context) {
+        // The native backend returns RequestPaste on the next input pass.
+        // An empty clipboard must not turn a later normal paste into text-only.
+        if self.request_paste
+            && ctx.current_pass_index() == 0
+            && !ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Paste(_))))
+        {
+            self.request_paste = false;
+        }
         if self.dialog.is_some() || eg::Popup::is_any_open(ctx) {
             return;
         }
@@ -79,15 +87,14 @@ impl App {
                     break;
                 }
                 Event::Copy | Event::Cut if special => {}
-                Event::Paste(_) if special => self.modal(Dialog::Paste(PasteKind::All)),
+                Event::Paste(text) if special => self.choose_paste(ctx, Some(text.clone())),
                 Event::Paste(text)
                     if ctx.input(|i| {
                         i.modifiers.shift && (i.modifiers.ctrl || i.modifiers.command)
                     }) =>
                 {
-                    self.paste_formats = false;
                     self.request_paste = false;
-                    self.paste(text.clone(), true);
+                    self.paste(text.clone(), PasteKind::Text);
                 }
                 _ => self.key_event(ctx, event),
             }
@@ -102,7 +109,14 @@ impl App {
             Event::Cut => self.copy(ctx, true),
             Event::Paste(text) => {
                 let plain = std::mem::take(&mut self.request_paste);
-                self.paste(text, plain)
+                self.paste(
+                    text,
+                    if plain {
+                        PasteKind::Text
+                    } else {
+                        PasteKind::All
+                    },
+                )
             }
             Event::Key {
                 key,
@@ -137,7 +151,7 @@ impl App {
         // command. In particular, zoom must never fall through to row insertion.
         if m.alt {
             match (cmd, m.shift, key) {
-                (true, false, V) => self.modal(Dialog::Paste(PasteKind::All)),
+                (true, false, V) => self.choose_paste(ctx, None),
                 (true, false, Num5) => self.cycle_object(false, true),
                 (true, _, Plus | Equals | Minus) => {
                     let n = if key == Minus { -1. } else { 1. };
@@ -195,7 +209,10 @@ impl App {
                 }
                 (_, Semicolon | Colon) if cells => self.begin_text(Some(String::new())),
                 (true, Num8) if cells => self.select_region(),
-                (false, Num1) | (true, F) => {
+                (true, F) if self.font_enabled() => {
+                    ctx.data_mut(|d| d.insert_temp(eg::Id::new("open-font-list"), true));
+                }
+                (false, Num1) => {
                     self.open_inspector();
                     self.show_format = true;
                 }
@@ -314,6 +331,9 @@ impl App {
         self.lib.focus_search = true;
     }
     pub fn font_toggle(&mut self, key: Key) {
+        if !self.font_enabled() {
+            return;
+        }
         let prev = self.current_style();
         let mut style = Style::default();
         match key {

@@ -241,7 +241,7 @@ impl App {
             self.lib.wire = WireSettings::default();
         }
         if self.lib.panel == Panel::Definitions {
-            self.change_parts(Parts::All);
+            self.lib.definitions.clear();
         }
         self.lib.registered = Some(id);
         self.notify(format!("{description}をこの文書に登録しました"));

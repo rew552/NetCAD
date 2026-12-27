@@ -253,9 +253,6 @@ impl App {
                         self.multi_fields(ui, selection.ids());
                     }
                     self.appearance(ui, cells, self.stroke_only());
-                    if let Some(range) = selection.range() {
-                        self.cell_fields(ui, range);
-                    }
                     ui.add_space(16.);
                 })
             });
@@ -266,27 +263,23 @@ impl App {
         if show {
             ui.scroll_to_cursor_animation(Some(eg::Align::Min), eg::style::ScrollAnimation::none());
         }
-        let table = cells && self.prefs.mode == Mode::Table;
         ui.separator();
-        let frame = self.frame_selected();
-        let title = if frame {
-            "文字・枠線"
-        } else if cells {
-            "文字"
+        let title = if cells {
+            "文字の配置"
         } else if stroke_only {
             "線の書式"
         } else {
-            "文字・塗り・線"
+            "文字の配置・枠線"
         };
         eg::CollapsingHeader::new(emphasis(title))
-            .id_salt(("font", cells, table, stroke_only))
-            .default_open(table || stroke_only)
+            .id_salt(("layout", cells, stroke_only))
+            .default_open(cells || stroke_only)
             .open(show.then_some(true))
             .show_unindented(ui, |ui| {
                 if !stroke_only {
                     let patch = ui
                         .add_enabled_ui(self.font_enabled(), |ui| {
-                            forms::font_fields(ui, &style, cells)
+                            forms::text_layout(ui, &style, cells)
                         })
                         .inner;
                     if patch != Style::default() {
@@ -300,7 +293,7 @@ impl App {
                     let trunk = self
                         .single()
                         .is_some_and(|id| self.sheet().link(id).is_ok_and(Link::is_trunk));
-                    let mut patch = forms::line_options(ui, &style, !stroke_only && !frame, trunk);
+                    let mut patch = forms::line_options(ui, &style, false, trunk);
                     if stroke_only
                         && self.selection.ids().iter().all(|id| {
                             self.sheet().link(*id).is_ok()
@@ -322,46 +315,6 @@ impl App {
                     }
                 }
             });
-    }
-    fn cell_fields(&mut self, ui: &mut Ui, range: Rect) {
-        group(
-            ui,
-            "セル",
-            self.prefs.mode == Mode::Table || range.w > 1 || range.h > 1,
-            |ui| {
-                let style = self.current_style();
-                if let Some(fill) =
-                    forms::color_field(ui, "背景色", style.fill.as_deref().unwrap_or("none"), true)
-                {
-                    self.format(Style {
-                        fill: Some(fill),
-                        ..Default::default()
-                    });
-                }
-                ui.horizontal(|ui| {
-                    let merged = self.sheet().merges.contains(&range);
-                    ui.spacing_mut().item_spacing.x = 4.;
-                    ui.add_enabled_ui(range.w > 1 || range.h > 1, |ui| {
-                        let action = if merged {
-                            "結合を解除"
-                        } else {
-                            "セルを結合"
-                        };
-                        if button(ui, Mark::Merge, action, action, merged).clicked() {
-                            self.merge();
-                        }
-                    });
-                    let r = button(ui, Mark::Grid, "罫線", "選択範囲の罫線を設定", false);
-                    self.border_popup(&r);
-                });
-                if ui.button("文字と書式を消去").clicked() {
-                    self.exec(Command::ClearCells {
-                        range,
-                        formats: true,
-                    });
-                }
-            },
-        );
     }
     fn shape_fields(&mut self, ui: &mut Ui, s: &Shape, doc: &Document) {
         let mut edit = s.clone();
