@@ -14,6 +14,13 @@ impl App {
         if self.dialog.is_some() || eg::Popup::is_any_open(ctx) {
             return;
         }
+        // egui may already have blurred the size field on Escape. It
+        // still owns this key, including a cancelled IME conversion.
+        if ctx.input(|i| i.key_pressed(Key::Escape))
+            && ctx.memory(|m| m.had_focus_last_frame(properties::forms::font_size_id()))
+        {
+            return;
+        }
         // Tab belongs to the sheet (or its inline editor). Prevent egui's
         // default focus traversal from also activating the toolbar.
         if (self.view.inline.is_some() || !ctx.wants_keyboard_input())

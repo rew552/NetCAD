@@ -752,6 +752,12 @@ fn paste_special_uses_the_actual_clipboard_and_does_not_insert_a_shape_id() {
     press(&mut app, &ctx, Escape, M::NONE);
     assert_eq!(app.edit().snapshot(), before);
     assert!(app.dialog.is_none());
+    app.set_text("既存".into());
+    press(&mut app, &ctx, F2, M::NONE);
+    draw_ui(&mut app, &ctx, vec![Event::Paste(marker)]);
+    draw_ui(&mut app, &ctx, vec![Event::Paste("の文字".into())]);
+    press(&mut app, &ctx, Enter, M::NONE);
+    assert_eq!(app.sheet().cell(pt(5, 18)).unwrap().text, "既存の文字");
 }
 
 #[test]
@@ -1478,4 +1484,218 @@ fn a_custom_color_in_the_vlan_table_belongs_only_to_its_row_until_registration()
     assert_eq!(row.attrs["vlan"], "200");
     app.history(false);
     assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn paste_cannot_write_outside_a_selection_starting_inside_a_merge() {
+    let (mut app, ctx) = blank();
+    app.switch_mode(&ctx, Mode::Table);
+    assert!(app.exec(Command::Merge {
+        range: rect(1, 1, 3, 3),
+        confirm: false
+    }));
+    app.cell(pt(1, 1), false);
+    app.set_text("見出し".into());
+    let before = app.edit().snapshot();
+    draw_ui(&mut app, &ctx, vec![]);
+    let pos = app.view.map.unwrap();
+    // Neither end of C6 -> F3 is merged, but C3 belongs to B2:D4.
+    let from = pos.point(pt(2, 5)) + vec2(6., 6.);
+    let to = pos.point(pt(5, 2)) + vec2(6., 6.);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::PointerMoved(from), pointer(from, true)],
+    );
+    draw_ui(&mut app, &ctx, vec![Event::PointerMoved(to)]);
+    draw_ui(&mut app, &ctx, vec![pointer(to, false)]);
+    assert_eq!(app.selection.range(), Some(rect(2, 2, 4, 4)));
+    draw_ui(&mut app, &ctx, vec![Event::Paste("外部データ".into())]);
+    assert_eq!(app.edit().snapshot(), before);
+    app.choose_paste(&ctx, Some("外部データ".into()));
+    label_position(
+        &mut app,
+        &ctx,
+        "結合セル全体を選んでから貼り付けてください。",
+        |p| p.x > 400. && p.y > 150.,
+    );
+    press(&mut app, &ctx, Enter, M::NONE);
+    assert!(matches!(app.dialog, Some(Dialog::Paste(..))));
+    press(&mut app, &ctx, Escape, M::NONE);
+    assert_eq!(app.edit().snapshot(), before);
+    app.cell(pt(2, 2), false);
+    draw_ui(&mut app, &ctx, vec![Event::Paste("変更後".into())]);
+    assert_eq!(app.sheet().cell(pt(1, 1)).unwrap().text, "変更後");
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn the_ribbon_waits_for_the_last_input_before_toggling_text_style() {
+    for last in [Event::Paste("東京".into()), Event::Text("東京".into())] {
+        let (mut app, ctx) = blank();
+        app.switch_mode(&ctx, Mode::Logical);
+        app.prefs.right = false;
+        let at = label_position(&mut app, &ctx, "B", |p| (52.0..95.).contains(&p.y));
+        draw_ui(&mut app, &ctx, vec![Event::Text("支店".into())]);
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                Event::PointerMoved(at),
+                last,
+                pointer(at, true),
+                pointer(at, false),
+            ],
+        );
+        let c = app.sheet().cell(pt(0, 0)).unwrap();
+        assert_eq!((c.text.as_str(), c.style.bold), ("支店東京", Some(true)));
+    }
+}
+
+fn edit_size(app: &mut App, ctx: &Context, current: &str) {
+    click_label(app, ctx, current, |p| (52.0..95.).contains(&p.y));
+    draw_ui(app, ctx, vec![]);
+}
+
+#[test]
+fn escape_in_font_size_preserves_the_range_or_device_and_pending_clipboard() {
+    for device in [true, false] {
+        let (mut app, ctx) = blank();
+        app.switch_mode(&ctx, Mode::Logical);
+        if device {
+            app.place(Tool::Draw(Kind::Device), pt(7, 6), None);
+        } else {
+            app.cell(pt(2, 3), false);
+            app.cell(pt(6, 9), true);
+        }
+        app.copy(&ctx, device);
+        let selected = app.selection.clone();
+        let serial = app.edit().serial();
+        edit_size(&mut app, &ctx, "14");
+        draw_ui(&mut app, &ctx, vec![Event::Text("１７".into())]);
+        press(&mut app, &ctx, Escape, M::NONE);
+        assert_eq!(app.edit().serial(), serial);
+        assert_eq!(app.selection, selected);
+        assert_eq!(app.clip.as_ref().map(|c| c.cut), Some(device));
+        press(&mut app, &ctx, Escape, M::NONE);
+        assert!(app.clip.is_none());
+    }
+}
+
+#[test]
+fn font_size_keeps_ime_confirmation_and_cancellation_out_of_the_cell() {
+    use eg::ImeEvent::*;
+    for (delayed, cancel) in [(false, false), (true, false), (true, true)] {
+        let (mut app, ctx) = blank();
+        app.switch_mode(&ctx, Mode::Table);
+        app.set_text("業務NW".into());
+        let before = app.edit().snapshot();
+        edit_size(&mut app, &ctx, "14");
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::Ime(Enabled), Event::Ime(Preedit("１７".into()))],
+        );
+        let mut events = vec![pressed(if cancel { Escape } else { Enter }, M::NONE)];
+        if delayed {
+            draw_ui(&mut app, &ctx, std::mem::take(&mut events));
+            draw_ui(&mut app, &ctx, vec![]);
+        }
+        events.push(Event::Ime(Disabled));
+        if !cancel {
+            events.extend([Event::Ime(Commit("１８".into())), Event::Ime(Disabled)]);
+        }
+        draw_ui(&mut app, &ctx, events);
+        assert_eq!(app.edit().snapshot(), before);
+        assert!(app.view.inline.is_none());
+        press(&mut app, &ctx, Enter, M::NONE);
+        let c = app.sheet().cell(pt(0, 0)).unwrap();
+        assert_eq!(c.text, "業務NW");
+        assert_eq!(c.style.size, (!cancel).then_some(18));
+        if !cancel {
+            app.history(false);
+            assert_eq!(app.edit().snapshot(), before);
+        }
+    }
+}
+
+#[test]
+fn font_size_blur_applies_only_to_the_original_cell_and_waits_for_conversion() {
+    use eg::ImeEvent::*;
+    for ime in [false, true] {
+        let (mut app, ctx) = blank();
+        app.switch_mode(&ctx, Mode::Table);
+        app.set_text("業務NW".into());
+        let before = app.edit().snapshot();
+        edit_size(&mut app, &ctx, "14");
+        let target = pt(13, 13);
+        let dest = app.view.map.unwrap().point(target) + vec2(6., 6.);
+        if ime {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Event::Ime(Enabled), Event::Ime(Preedit("１７".into()))],
+            );
+            click(&mut app, &ctx, dest);
+            assert_eq!(app.edit().snapshot(), before);
+            assert_eq!(app.active, pt(0, 0));
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Event::Ime(Commit("１８".into())), Event::Ime(Disabled)],
+            );
+            press(&mut app, &ctx, Enter, M::NONE);
+        } else {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![
+                    Event::PointerMoved(dest),
+                    Event::Text("１８".into()),
+                    pointer(dest, true),
+                    pointer(dest, false),
+                ],
+            );
+            assert_eq!(app.active, target);
+        }
+        assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().style.size, Some(18));
+        assert!(app.sheet().cell(target).is_none());
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn picking_the_displayed_size_unifies_mixed_cells_only_on_confirmation() {
+    for typed in [false, true] {
+        let (mut app, ctx) = blank();
+        app.switch_mode(&ctx, Mode::Table);
+        app.prefs.right = false;
+        for (col, size) in [(0, 12), (1, 24)] {
+            app.cell(pt(col, 0), false);
+            app.format(Style {
+                size: Some(size),
+                ..Default::default()
+            });
+        }
+        app.cell(pt(0, 0), false);
+        app.cell(pt(1, 0), true);
+        let before = app.edit().snapshot();
+        let num = label_position(&mut app, &ctx, "12", |p| (52.0..95.).contains(&p.y));
+        edit_size(&mut app, &ctx, "12");
+        if typed {
+            draw_ui(&mut app, &ctx, vec![Event::Text("12".into())]);
+            press(&mut app, &ctx, Enter, M::NONE);
+        } else {
+            click(&mut app, &ctx, num + vec2(25., 0.));
+            assert_eq!(app.edit().snapshot(), before);
+            click_label(&mut app, &ctx, "12", |p| {
+                p.y > 90. && (p.x - num.x).abs() < 50.
+            });
+        }
+        assert_eq!(app.sheet().cell(pt(1, 0)).unwrap().style.size, Some(12));
+        press(&mut app, &ctx, Z, M::CTRL);
+        assert_eq!(app.edit().snapshot(), before);
+    }
 }

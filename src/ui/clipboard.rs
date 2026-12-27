@@ -86,9 +86,18 @@ impl App {
     // The preview and every paste shortcut must agree on the visible destination.
     pub(super) fn paste_area(&self, input: &PasteInput) -> Result<Rect> {
         let (w, h) = input.size.clone()?;
+        let objects = self.clip.as_ref().is_some_and(|c| !c.data.with_cells);
         let at = if let Some(range) = self.selection.range() {
-            range.origin()
-        } else if self.clip.as_ref().is_some_and(|c| !c.data.with_cells) {
+            let at = range.origin();
+            // Dragging from bottom-left to top-right can put this corner
+            // inside a merge whose actual text lies outside the selection.
+            if !objects && self.sheet().cell_rect(at).origin() != at {
+                return Err(Error::invalid(
+                    "結合セル全体を選んでから貼り付けてください。",
+                ));
+            }
+            at
+        } else if objects {
             self.sheet()
                 .selection_rect(&self.selection)?
                 .origin()
@@ -234,7 +243,7 @@ impl App {
     }
 }
 
-fn is_object_marker(text: &str) -> bool {
+pub(super) fn is_object_marker(text: &str) -> bool {
     text.strip_prefix("NetCAD 図形 ")
         .and_then(|s| s.split_once(" 点  "))
         .is_some_and(|(count, id)| count.parse::<usize>().is_ok() && Id::parse_str(id).is_ok())

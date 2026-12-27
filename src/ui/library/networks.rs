@@ -50,6 +50,7 @@ impl<'a> Network<'a> {
             draft,
             ids: self.objects,
             has_wires: self.has_wires,
+            pattern_chosen: false,
             register: false,
         }
     }
@@ -331,6 +332,9 @@ pub(in crate::ui) struct Usage {
     pub draft: Preset,
     pub ids: Vec<Id>,
     pub has_wires: bool,
+    // A mixed group can show the same fallback before and after a click.
+    // Only an explicit choice should replace the individual patterns.
+    pub pattern_chosen: bool,
     pub register: bool,
 }
 
@@ -342,6 +346,8 @@ impl Usage {
                 preset: self.draft.clone(),
             });
         }
+        let set_dash = self.pattern_chosen || self.draft.style.dashed != self.original.style.dashed;
+        let set_width = self.pattern_chosen || self.draft.style.width != self.original.style.width;
         let edit = |id: &mut Option<Id>, attrs: &mut Attributes, style: &mut Style| {
             let old = id.and_then(|pid| doc.preset(pid).ok());
             if self.register {
@@ -363,9 +369,7 @@ impl Usage {
                 }
                 attrs.retain(|k, _| !KEYS.contains(&k.as_str()));
                 style.stroke = None;
-                if self.draft.style.dashed != self.original.style.dashed
-                    || style.dashed == self.draft.style.dashed
-                {
+                if set_dash || style.dashed == self.draft.style.dashed {
                     style.dashed = None;
                 }
                 *id = Some(self.draft.id);
@@ -376,7 +380,7 @@ impl Usage {
                         override_value(attrs, old, key, value.into());
                     }
                 }
-                if self.draft.style.dashed != self.original.style.dashed {
+                if set_dash {
                     style.dashed = self.draft.style.dashed;
                 }
                 if self.draft.style.stroke != self.original.style.stroke {
@@ -390,7 +394,7 @@ impl Usage {
                 edit(&mut link.preset, &mut link.attrs, &mut link.style);
                 // LAN bars keep their own width. An explicit width change
                 // applies to wires only, even in a combined selection.
-                if self.draft.style.width != self.original.style.width {
+                if set_width {
                     link.style.width = if self.register {
                         None
                     } else {
@@ -403,6 +407,17 @@ impl Usage {
             } else if let Ok(s) = sheet.shape(id) {
                 let mut shape = s.clone();
                 edit(&mut shape.preset, &mut shape.attrs, &mut shape.style);
+                if self.register && s.style.width.is_none() {
+                    // The new definition stores the wire width. A LAN bar
+                    // or box must keep its own previously rendered width.
+                    let old = s.display_style(doc).width.unwrap_or(1);
+                    let inherited = if s.is_lan_line() {
+                        Style::lan_line(Some(&self.draft)).width
+                    } else {
+                        self.draft.style.width
+                    };
+                    shape.style.width = (inherited.unwrap_or(1) != old).then_some(old);
+                }
                 if shape != *s {
                     changes.push(Command::UpdateShape { shape });
                 }

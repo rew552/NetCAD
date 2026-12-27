@@ -31,6 +31,8 @@ pub(in crate::ui) enum AfterEdit {
     AddSheet,
     ToggleInspector,
     ToggleDefinitions,
+    NewNetworks,
+    FontToggle(Key),
     Relation(Id, Relation),
     Preset(Id),
     ToggleDrawings,
@@ -71,18 +73,33 @@ pub(in crate::ui) fn composing(ctx: &Context) -> bool {
 pub(in crate::ui) fn ime_input(ctx: &Context, id: eg::Id, composing: &mut bool) -> bool {
     let mut guard = *composing;
     ctx.input_mut(|i| {
-        for event in &i.events {
+        let mut cancelled = None;
+        for (index, event) in i.events.iter().enumerate() {
             match event {
                 eg::Event::Ime(eg::ImeEvent::Preedit(text)) => {
                     guard = true;
                     *composing = !text.is_empty();
                 }
-                eg::Event::Ime(eg::ImeEvent::Commit(_) | eg::ImeEvent::Disabled) => {
+                eg::Event::Ime(eg::ImeEvent::Disabled) => {
+                    if *composing {
+                        cancelled = Some(index);
+                    }
+                    guard = true;
+                    *composing = false;
+                }
+                eg::Event::Ime(eg::ImeEvent::Commit(_)) => {
+                    cancelled = None;
                     guard = true;
                     *composing = false;
                 }
                 _ => {}
             }
+        }
+        // winit can end a conversion with Disabled alone. TextEdit needs
+        // the empty preedit to remove the still-selected phonetic reading.
+        if let Some(index) = cancelled {
+            i.events
+                .insert(index, eg::Event::Ime(eg::ImeEvent::Preedit(String::new())));
         }
         if guard {
             i.events.retain(|ev| {
@@ -155,6 +172,14 @@ pub(in crate::ui) fn text_input(
     id: eg::Id,
     add: impl FnOnce(&mut Ui) -> eg::Response,
 ) -> eg::Response {
+    // Native text editors must never insert the internal drawing token.
+    if ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id)) {
+        ui.input_mut(|i| {
+            i.events.retain(
+                |ev| !matches!(ev, eg::Event::Paste(text) if clipboard::is_object_marker(text)),
+            );
+        });
+    }
     let split = ui.input(|i| {
         if !i.pointer.any_click() {
             return None;
@@ -336,6 +361,8 @@ impl App {
             AfterEdit::ToggleDrawings => self.toggle_drawings(),
             AfterEdit::AddSheet => self.add_sheet(),
             AfterEdit::ToggleInspector => self.toggle_inspector(),
+            AfterEdit::FontToggle(key) => self.font_toggle(key),
+            AfterEdit::NewNetworks => self.new_networks(ctx),
             AfterEdit::ToggleDefinitions => {
                 if composing(ctx) || !self.commit_text() {
                     return;
@@ -893,9 +920,78 @@ pub(in crate::ui) fn font_family(ui: &mut Ui, current: &Style, width: f32) -> Op
     next
 }
 
+pub(in crate::ui) fn font_size_id() -> eg::Id {
+    eg::Id::new("ribbon-font-size")
+}
+
+// Keep drag adjustment, but handle typing like the other text fields. A
+// DragValue on its own treats the IME's Enter as a completed numeric edit.
+fn size_entry(ui: &mut Ui, current: u8) -> Option<u8> {
+    let id = font_size_id();
+    let Some(mut draft) = ui.data_mut(|d| d.remove_temp::<Draft>(id)) else {
+        let mut size = current;
+        let response = ui
+            .add(eg::DragValue::new(&mut size).range(6..=96))
+            .on_hover_text("フォントサイズ（6～96 px）　クリックで入力");
+        if response.has_focus() {
+            let value = size.to_string();
+            let mut state = eg::text_edit::TextEditState::default();
+            state
+                .cursor
+                .set_char_range(Some(eg::text::CCursorRange::two(
+                    eg::text::CCursor::default(),
+                    eg::text::CCursor::new(value.len()),
+                )));
+            state.store(ui.ctx(), id);
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    id,
+                    Draft {
+                        value,
+                        composing: false,
+                    },
+                )
+            });
+            ui.memory_mut(|m| m.request_focus(id));
+        }
+        return (size != current).then_some(size);
+    };
+    ime_input(ui.ctx(), id, &mut draft.composing);
+    let preedit = if draft.composing {
+        eg::text_edit::TextEditState::load(ui.ctx(), id)
+    } else {
+        None
+    };
+    let response = text_input(ui, id, |ui| {
+        ui.add_sized(
+            [29., 26.],
+            eg::TextEdit::singleline(&mut draft.value)
+                .id(id)
+                .margin(eg::Margin::symmetric(3, 5)),
+        )
+    });
+    if draft.composing {
+        hold_ime_focus(&response, preedit);
+    } else if ui.input(|i| i.key_pressed(Key::Escape)) {
+        response.surrender_focus();
+        return None;
+    } else if !response.has_focus() {
+        let size = geometry::halfwidth_digits(&draft.value)
+            .trim()
+            .parse::<u8>()
+            .ok()?
+            .clamp(6, 96);
+        // Enter explicitly applies even the first cell's current value
+        // to a mixed range. Leaving an untouched field changes nothing.
+        return (size != current || ui.input(|i| i.key_pressed(Key::Enter))).then_some(size);
+    }
+    ui.data_mut(|d| d.insert_temp(id, draft));
+    None
+}
+
 /// Keep the inspector's numeric entry and the ribbon's common sizes together.
 pub(in crate::ui) fn font_size(ui: &mut Ui, current: u8) -> Option<u8> {
-    let mut size = current;
+    let mut chosen = None;
     let field = eg::Frame::NONE
         .stroke((1., LINE))
         .corner_radius(5.)
@@ -906,19 +1002,7 @@ pub(in crate::ui) fn font_size(ui: &mut Ui, current: u8) -> Option<u8> {
                 ui.spacing_mut().interact_size.x = 29.;
                 ui.style_mut().drag_value_text_style = eg::TextStyle::Body;
                 ui.visuals_mut().widgets.inactive.bg_stroke = eg::Stroke::NONE;
-                ui.add(
-                    eg::DragValue::new(&mut size)
-                        .range(6..=96)
-                        .custom_parser(|s| {
-                            geometry::halfwidth_digits(s)
-                                .trim()
-                                .parse::<u8>()
-                                .ok()
-                                .map(f64::from)
-                        })
-                        .update_while_editing(false),
-                )
-                .on_hover_text("フォントサイズ（6～96 px）　クリックで入力");
+                chosen = size_entry(ui, current);
                 let (r, arrow) = ui.allocate_exact_size(vec2(21., 26.), eg::Sense::click());
                 if let Some(fill) = control_fill(&arrow, false) {
                     ui.painter().rect_filled(r, 4., fill);
@@ -946,7 +1030,7 @@ pub(in crate::ui) fn font_size(ui: &mut Ui, current: u8) -> Option<u8> {
                     6, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64,
                     72, 96,
                 ] {
-                    let option = ui.selectable_value(&mut size, n, n.to_string());
+                    let option = ui.selectable_label(current == n, n.to_string());
                     if n == current && (field.inner.clicked() || ui.is_sizing_pass()) {
                         option.scroll_to_me_animation(
                             Some(eg::Align::Center),
@@ -954,12 +1038,13 @@ pub(in crate::ui) fn font_size(ui: &mut Ui, current: u8) -> Option<u8> {
                         );
                     }
                     if option.clicked() {
+                        chosen = Some(n);
                         ui.close();
                     }
                 }
             });
         });
-    (size != current).then_some(size)
+    chosen
 }
 
 pub(super) fn text_layout(ui: &mut Ui, current: &Style, cell: bool) -> Style {

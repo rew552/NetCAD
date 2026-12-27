@@ -350,15 +350,24 @@ impl App {
             .is_ok_and(|s| s.kind == Kind::Segment)
             .then_some(Category::Network)
     }
+    // Search can start a logical wire on a physical tab (or vice versa).
+    // The live tool takes precedence over both the selection and tab.
+    pub(super) fn drawing_network(&self) -> bool {
+        match self.tool {
+            Tool::Draw(Kind::Segment) => true,
+            Tool::Link(_) => self.active_wiring().map_or_else(
+                || self.manual_network() || self.prefs.mode == Mode::Logical,
+                |p| p.category == Category::Network,
+            ),
+            _ => false,
+        }
+    }
+
     pub(super) fn manage_presets(&mut self) {
-        // A look at the list must not cancel a wire, drop its first endpoint
-        // or change the palette the user will return to.
-        let drawing = matches!(self.tool, Tool::Link(_) | Tool::Draw(Kind::Segment));
-        let category = if drawing {
-            self.active_wiring().map(|p| p.category).or_else(|| {
-                (self.manual_network() || self.tool == Tool::Draw(Kind::Segment))
-                    .then_some(Category::Network)
-            })
+        let category = if self.drawing_network() {
+            Some(Category::Network)
+        } else if matches!(self.tool, Tool::Link(_)) {
+            self.active_wiring().map(|p| p.category)
         } else {
             self.selected_category()
         };
@@ -588,7 +597,7 @@ impl App {
                         .on_hover_text("VLAN ID または用途を登録。複数行をまとめて追加できます")
                         .clicked()
                     {
-                        self.new_networks(ui.ctx());
+                        properties::forms::AfterEdit::NewNetworks.queue(ui);
                     }
                     open
                 })
@@ -1093,7 +1102,7 @@ impl App {
             ui.spacing_mut().button_padding.x = 5.;
             if ui.button("＋ 新規登録").clicked() {
                 if self.lib.category == Category::Network {
-                    self.new_networks(ui.ctx());
+                    properties::forms::AfterEdit::NewNetworks.queue(ui);
                 } else {
                     self.new_preset(false);
                 }
@@ -1510,12 +1519,6 @@ impl App {
             }
         }
         false
-    }
-    // The palette and the manager open the same table. Only the current
-    // drawing tool determines whether the new row belongs to a pending wire.
-    pub(super) fn drawing_network(&self) -> bool {
-        self.prefs.mode == Mode::Logical
-            && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment))
     }
 
     pub fn new_networks(&mut self, ctx: &Context) {

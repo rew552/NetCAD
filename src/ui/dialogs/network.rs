@@ -546,7 +546,12 @@ impl App {
         )));
         let draft = &mut usage.draft;
         let valid = definition_fields(ui, draft, first);
-        definition_style(ui, draft, false, usage.has_wires);
+        if definition_style(ui, draft, false, usage.has_wires) {
+            usage.pattern_chosen = true;
+            if usage.has_wires {
+                draft.style.width.get_or_insert(2);
+            }
+        }
         ui.separator();
         ui.checkbox(
             &mut usage.register,
@@ -561,7 +566,7 @@ impl App {
     }
 }
 
-fn definition_style(ui: &mut Ui, preset: &mut Preset, show_width: bool, allow_thick: bool) {
+fn definition_style(ui: &mut Ui, preset: &mut Preset, show_width: bool, allow_thick: bool) -> bool {
     let sample = preset.preview_style();
     ui.horizontal(|ui| {
         ui.add_sized([100., 27.], eg::Label::new("線の色"));
@@ -584,8 +589,9 @@ fn definition_style(ui: &mut Ui, preset: &mut Preset, show_width: bool, allow_th
     });
     ui.horizontal(|ui| {
         ui.add_sized([100., 27.], eg::Label::new("線種"));
-        line_pattern(ui, &sample, &mut preset.style, allow_thick);
-    });
+        line_pattern(ui, &sample, &mut preset.style, allow_thick)
+    })
+    .inner
 }
 
 fn definition_fields(ui: &mut Ui, p: &mut Preset, first: bool) -> bool {

@@ -530,7 +530,13 @@ pub(super) fn connector_shape(ui: &mut Ui, current: PathMode, focus: bool) -> Op
 
 /// A thick network wire is a solid stroke, independent of trunk membership.
 /// LAN buses and custom per-object widths keep their own sizing rules.
-pub(super) fn line_pattern(ui: &mut Ui, sample: &Style, target: &mut Style, allow_thick: bool) {
+pub(super) fn line_pattern(
+    ui: &mut Ui,
+    sample: &Style,
+    target: &mut Style,
+    allow_thick: bool,
+) -> bool {
+    let mut picked = false;
     const THICK: u8 = 4;
     ui.spacing_mut().item_spacing.x = 3.;
     let choices = ["実線", "破線", "太線"];
@@ -602,6 +608,7 @@ pub(super) fn line_pattern(ui: &mut Ui, sample: &Style, target: &mut Style, allo
             )
         });
         if res.on_hover_cursor(eg::CursorIcon::PointingHand).clicked() {
+            picked = true;
             target.dashed = Some(dashed);
             if i == 2 {
                 target.width = Some(THICK);
@@ -610,6 +617,7 @@ pub(super) fn line_pattern(ui: &mut Ui, sample: &Style, target: &mut Style, allo
             }
         }
     }
+    picked
 }
 
 pub(super) fn icon_toggle(ui: &mut Ui, mark: Mark, hint: &str, active: bool, width: f32) -> bool {

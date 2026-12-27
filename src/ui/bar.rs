@@ -569,7 +569,7 @@ impl App {
                             .on_hover_text(hint)
                             .clicked()
                         {
-                            self.font_toggle(key);
+                            AfterEdit::FontToggle(key).queue(ui);
                         }
                     }
                 });
