@@ -30,13 +30,14 @@ pub(in crate::ui) enum AfterEdit {
     },
     AddSheet,
     ToggleInspector,
+    ToggleDefinitions,
+    NewNetworks,
+    FontToggle(Key),
     Relation(Id, Relation),
     Preset(Id),
     ToggleDrawings,
     Mode(Mode),
     History(bool),
-    Copy(bool),
-    Paste,
     AddPorts(Id),
     Legend,
 }
@@ -69,20 +70,66 @@ pub(in crate::ui) fn composing(ctx: &Context) -> bool {
 
 /// The key that accepts an IME candidate can precede its Commit by
 /// several frames. Do not move focus, insert a newline or edit the sheet.
-pub(in crate::ui) fn ime_input(ctx: &Context, id: eg::Id, composing: &mut bool) -> bool {
+pub(in crate::ui) fn ime_input(
+    ctx: &Context,
+    id: eg::Id,
+    value: &str,
+    composing: &mut bool,
+) -> bool {
+    use eg::{
+        Event::Ime,
+        ImeEvent::{Commit, Disabled, Preedit},
+    };
+    // TextEdit replaces the selection as soon as a reading appears.
+    // Keep only the displaced text for the duration of this conversion.
+    let key = id.with("ime-selection");
+    let mut selected = if *composing {
+        ctx.data_mut(|d| d.remove_temp::<String>(key))
+    } else if ctx.input(|i| {
+        i.events
+            .iter()
+            .any(|e| matches!(e, Ime(Preedit(s)) if !s.is_empty()))
+    }) {
+        eg::text_edit::TextEditState::load(ctx, id)
+            .and_then(|s| s.cursor.char_range())
+            .map(|r| r.as_sorted_char_range())
+            .filter(|r| !r.is_empty())
+            .map(|r| eg::TextBuffer::char_range(&value, r).to_owned())
+    } else {
+        None
+    };
     let mut guard = *composing;
     ctx.input_mut(|i| {
-        for event in &i.events {
+        let mut cancelled = None;
+        for (index, event) in i.events.iter().enumerate() {
             match event {
-                eg::Event::Ime(eg::ImeEvent::Preedit(text)) => {
+                Ime(Preedit(s)) if !s.is_empty() => {
                     guard = true;
-                    *composing = !text.is_empty();
+                    *composing = true;
                 }
-                eg::Event::Ime(eg::ImeEvent::Commit(_) | eg::ImeEvent::Disabled) => {
+                Ime(Disabled | Preedit(_)) => {
+                    if *composing {
+                        cancelled = Some(index);
+                    }
+                    guard = true;
+                    *composing = false;
+                }
+                Ime(Commit(_)) => {
+                    cancelled = None;
                     guard = true;
                     *composing = false;
                 }
                 _ => {}
+            }
+        }
+        // Some native IMEs send only Disabled. Leave the restored text
+        // selected so a delayed Commit still replaces it once.
+        if let Some(index) = cancelled {
+            let original = selected.take().unwrap_or_default();
+            if let Ime(Preedit(text)) = &mut i.events[index] {
+                *text = original;
+            } else {
+                i.events.insert(index, Ime(Preedit(original)));
             }
         }
         if guard {
@@ -105,6 +152,9 @@ pub(in crate::ui) fn ime_input(ctx: &Context, id: eg::Id, composing: &mut bool) 
             });
         }
     });
+    if *composing && let Some(text) = selected {
+        ctx.data_mut(|d| d.insert_temp(key, text));
+    }
     if guard {
         ctx.memory_mut(|m| {
             m.move_focus(eg::FocusDirection::None);
@@ -156,6 +206,14 @@ pub(in crate::ui) fn text_input(
     id: eg::Id,
     add: impl FnOnce(&mut Ui) -> eg::Response,
 ) -> eg::Response {
+    // Native text editors must never insert the internal drawing token.
+    if ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id)) {
+        ui.input_mut(|i| {
+            i.events.retain(
+                |ev| !matches!(ev, eg::Event::Paste(text) if clipboard::is_object_marker(text)),
+            );
+        });
+    }
     let split = ui.input(|i| {
         if !i.pointer.any_click() {
             return None;
@@ -241,7 +299,7 @@ pub(in crate::ui) fn live_field(
             composing: false,
         });
     if focused {
-        ime_input(ui.ctx(), id, &mut draft.composing);
+        ime_input(ui.ctx(), id, &draft.value, &mut draft.composing);
     }
     let preedit = if draft.composing {
         eg::text_edit::TextEditState::load(ui.ctx(), id)
@@ -337,18 +395,20 @@ impl App {
             AfterEdit::ToggleDrawings => self.toggle_drawings(),
             AfterEdit::AddSheet => self.add_sheet(),
             AfterEdit::ToggleInspector => self.toggle_inspector(),
+            AfterEdit::FontToggle(key) => self.font_toggle(key),
+            AfterEdit::NewNetworks => self.new_networks(ctx),
+            AfterEdit::ToggleDefinitions => {
+                if composing(ctx) || !self.commit_text() {
+                    return;
+                }
+                if self.prefs.left && self.lib.panel == Panel::Definitions {
+                    self.close_left_view(ctx);
+                } else {
+                    self.manage_presets();
+                }
+            }
             AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
             AfterEdit::History(redo) => self.history(redo),
-            AfterEdit::Copy(cut) => {
-                if self.commit_text() {
-                    self.copy(ctx, cut);
-                }
-            }
-            AfterEdit::Paste => {
-                if self.commit_text() {
-                    self.request_clipboard(ctx, false);
-                }
-            }
             AfterEdit::AddPorts(id) => {
                 if self.commit_text() {
                     self.modal(Dialog::Ports(id, vec![PortRow::default()]));
@@ -410,7 +470,7 @@ fn choice_field(
     }
     let focused = ui.memory(|m| m.has_focus(id) || composing && m.had_focus_last_frame(id));
     if focused {
-        ime_input(ui.ctx(), id, &mut composing);
+        ime_input(ui.ctx(), id, &value, &mut composing);
     }
     let mut save = None;
     ui.input(|i| {
@@ -735,7 +795,7 @@ pub(in crate::ui) fn color_button(ui: &mut Ui, base: &str, transparent: bool) ->
         );
     }
     glyph(p, Mark::Down, r.right_center() - vec2(13., 0.), 12., MUTED);
-    eg::Popup::menu(&response).show(|ui| {
+    menus::color_menu(&response).show(|ui| {
         change = menus::colors(ui, base, transparent);
         if change.is_some() {
             ui.close();
@@ -869,6 +929,13 @@ pub(super) fn marker_fields(
 pub(in crate::ui) fn font_family(ui: &mut Ui, current: &Style, width: f32) -> Option<String> {
     let font = current.font.as_deref().unwrap_or(render::FONT);
     let mut next = None;
+    let open = ui
+        .data_mut(|d| d.remove_temp::<bool>(eg::Id::new("open-font-list")))
+        .unwrap_or(false);
+    if open && ui.is_enabled() {
+        let id = ui.make_persistent_id(eg::Id::new("font-family"));
+        eg::Popup::open_id(ui.ctx(), id.with("popup"));
+    }
     eg::ComboBox::from_id_salt("font-family")
         .width(width)
         .height(260.)
@@ -882,71 +949,155 @@ pub(in crate::ui) fn font_family(ui: &mut Ui, current: &Style, width: f32) -> Op
             }
         })
         .response
-        .on_hover_text("フォント")
+        .on_hover_text("フォント  Ctrl+Shift+F")
         .on_disabled_hover_text("文字のある図形またはセルを選択してください");
     next
 }
 
-pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> Style {
-    let mut patch = Style::default();
-    ui.horizontal(|ui| {
-        let w = (ui.available_width() - 67.).max(90.);
-        patch.font = font_family(ui, current, w);
-        let mut size = current.size.unwrap_or(14);
-        if ui
-            .add_sized(
-                [58., 26.],
-                eg::DragValue::new(&mut size).range(6..=96).suffix(" px"),
-            )
-            .changed()
-        {
-            patch.size = Some(size);
+pub(in crate::ui) fn font_size_id() -> eg::Id {
+    eg::Id::new("ribbon-font-size")
+}
+
+// Keep drag adjustment, but handle typing like the other text fields. A
+// DragValue on its own treats the IME's Enter as a completed numeric edit.
+fn size_entry(ui: &mut Ui, current: u8) -> Option<u8> {
+    let id = font_size_id();
+    let Some(mut draft) = ui.data_mut(|d| d.remove_temp::<Draft>(id)) else {
+        let mut size = current;
+        let response = ui
+            .add(eg::DragValue::new(&mut size).range(6..=96))
+            .on_hover_text("フォントサイズ（6～96 px）　クリックで入力");
+        if response.has_focus() {
+            let value = size.to_string();
+            let mut state = eg::text_edit::TextEditState::default();
+            state
+                .cursor
+                .set_char_range(Some(eg::text::CCursorRange::two(
+                    eg::text::CCursor::default(),
+                    eg::text::CCursor::new(value.len()),
+                )));
+            state.store(ui.ctx(), id);
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    id,
+                    Draft {
+                        value,
+                        composing: false,
+                    },
+                )
+            });
+            ui.memory_mut(|m| m.request_focus(id));
         }
+        return (size != current).then_some(size);
+    };
+    let ime = ime_input(ui.ctx(), id, &draft.value, &mut draft.composing);
+    let preedit = if draft.composing {
+        eg::text_edit::TextEditState::load(ui.ctx(), id)
+    } else {
+        None
+    };
+    let response = text_input(ui, id, |ui| {
+        ui.add_sized(
+            [29., 26.],
+            eg::TextEdit::singleline(&mut draft.value)
+                .id(id)
+                .margin(eg::Margin::symmetric(3, 5)),
+        )
     });
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.;
-        for (name, attr) in [
-            ("B", current.bold),
-            ("I", current.italic),
-            ("U", current.underline),
-            ("S", current.strike),
-        ] {
-            let text = match name {
-                "B" => eg::RichText::new(name).strong(),
-                "I" => eg::RichText::new(name).italics(),
-                "U" => eg::RichText::new(name).underline(),
-                _ => eg::RichText::new(name).strikethrough(),
-            };
-            let on = attr.unwrap_or(false);
-            if ui
-                .add_sized([28., 26.], eg::Button::new(text).selected(on))
-                .on_hover_text(match name {
-                    "B" => "太字  Ctrl+B / Ctrl+2",
-                    "I" => "斜体  Ctrl+I / Ctrl+3",
-                    "U" => "下線  Ctrl+U / Ctrl+4",
-                    _ => "取り消し線  Ctrl+5",
-                })
-                .clicked()
-            {
-                match name {
-                    "B" => patch.bold = Some(!on),
-                    "I" => patch.italic = Some(!on),
-                    "U" => patch.underline = Some(!on),
-                    _ => patch.strike = Some(!on),
+    // Same-value edits still matter for a mixed selection. Focusing
+    // the field or cancelling an IME candidate is not an edit.
+    let typed = id.with("typed");
+    let mut entered = ui
+        .data_mut(|d| d.remove_temp::<bool>(typed))
+        .unwrap_or(false);
+    if response.changed() {
+        entered |= !ime
+            || ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, eg::Event::Ime(eg::ImeEvent::Commit(t)) if !t.is_empty()))
+            });
+    }
+    if draft.composing {
+        hold_ime_focus(&response, preedit);
+    } else if ui.input(|i| i.key_pressed(Key::Escape)) {
+        response.surrender_focus();
+        return None;
+    } else if !response.has_focus() {
+        let size = geometry::halfwidth_digits(&draft.value)
+            .trim()
+            .parse::<u8>()
+            .ok()?
+            .clamp(6, 96);
+        return (size != current || entered).then_some(size);
+    }
+    ui.data_mut(|d| {
+        d.insert_temp(id, draft);
+        d.insert_temp(typed, entered);
+    });
+    None
+}
+
+/// Keep the inspector's numeric entry and the ribbon's common sizes together.
+pub(in crate::ui) fn font_size(ui: &mut Ui, current: u8) -> Option<u8> {
+    let mut chosen = None;
+    let field = eg::Frame::NONE
+        .stroke((1., LINE))
+        .corner_radius(5.)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.;
+                ui.spacing_mut().button_padding.x = 3.;
+                ui.spacing_mut().interact_size.x = 29.;
+                ui.style_mut().drag_value_text_style = eg::TextStyle::Body;
+                ui.visuals_mut().widgets.inactive.bg_stroke = eg::Stroke::NONE;
+                chosen = size_entry(ui, current);
+                let (r, arrow) = ui.allocate_exact_size(vec2(21., 26.), eg::Sense::click());
+                if let Some(fill) = control_fill(&arrow, false) {
+                    ui.painter().rect_filled(r, 4., fill);
                 }
-            }
-        }
-        let mut wrap = current.wrap.unwrap_or(false);
-        if ui.checkbox(&mut wrap, "折り返し").changed() {
-            patch.wrap = Some(wrap);
-        }
-    });
-    patch.color = color_field(
-        ui,
-        "文字色",
-        current.color.as_deref().unwrap_or(render::INK),
-        false,
-    );
+                glyph(ui.painter(), Mark::Down, r.center(), 16., INK);
+                focus_ring(ui.painter(), &arrow);
+                arrow.widget_info(|| {
+                    eg::WidgetInfo::labeled(
+                        eg::WidgetType::ComboBox,
+                        ui.is_enabled(),
+                        "フォントサイズを選択",
+                    )
+                });
+                arrow.on_hover_text("フォントサイズを選択")
+            })
+            .inner
+        });
+    eg::Popup::menu(&field.inner)
+        .anchor(field.response.rect)
+        .show(|ui| {
+            ui.set_min_width(42.);
+            eg::ScrollArea::vertical().max_height(300.).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.;
+                for n in [
+                    6, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64,
+                    72, 96,
+                ] {
+                    let option = ui.selectable_label(current == n, n.to_string());
+                    if n == current && (field.inner.clicked() || ui.is_sizing_pass()) {
+                        option.scroll_to_me_animation(
+                            Some(eg::Align::Center),
+                            eg::style::ScrollAnimation::none(),
+                        );
+                    }
+                    if option.clicked() {
+                        chosen = Some(n);
+                        ui.close();
+                    }
+                }
+            });
+        });
+    chosen
+}
+
+pub(super) fn text_layout(ui: &mut Ui, current: &Style, cell: bool) -> Style {
+    let mut patch = Style::default();
     let align = current
         .align
         .unwrap_or(if cell { Align::Left } else { Align::Center });
@@ -977,6 +1128,20 @@ pub(in crate::ui) fn font_fields(ui: &mut Ui, current: &Style, cell: bool) -> St
             ) {
                 patch.vertical = Some(v);
             }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        let mut wrap = current.wrap.unwrap_or(false);
+        if ui.checkbox(&mut wrap, "折り返し").changed() {
+            patch.wrap = Some(wrap);
+        }
+        let mut strike = current.strike.unwrap_or(false);
+        if ui
+            .checkbox(&mut strike, "取り消し線")
+            .on_hover_text("取り消し線  Ctrl+5")
+            .changed()
+        {
+            patch.strike = Some(strike);
         }
     });
     patch

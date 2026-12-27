@@ -24,29 +24,108 @@ impl App {
                 data.content.id
             )
         };
-        ctx.copy_text(text.clone());
+        // The native clipboard normalizes Windows newlines on paste.
+        let normalized = text.replace("\r\n", "\n");
+        ctx.copy_text(text);
         self.clip = Some(Clip {
             source: s.id,
             sel: self.selection.clone(),
             data,
-            text,
+            text: normalized,
             cut,
             doc: self.edit().snapshot(),
         });
+        self.request_paste = false;
         self.notify(if cut {
             "切り取りを準備しました。貼り付け先を選択してください"
-        } else {
+        } else if !self.clip.as_ref().is_some_and(|c| c.data.with_cells) {
             "コピーしました"
+        } else if cfg!(target_os = "macos") {
+            "コピーしました　Option+⌘V で貼り付け形式を選択"
+        } else {
+            "コピーしました　Ctrl+Alt+V で貼り付け形式を選択"
         });
     }
-    pub fn paste(&mut self, text: String, plain: bool) {
-        let mut at = self.selection.range().map_or(self.cursor, Rect::origin);
-        let clip = self
-            .clip
-            .as_ref()
-            .filter(|c| !plain && c.text.replace("\r\n", "\n") == text.replace("\r\n", "\n"))
-            .cloned();
-        if std::mem::take(&mut self.paste_formats) {
+    pub fn choose_paste(&mut self, ctx: &Context, text: Option<String>) {
+        self.request_paste = false;
+        self.notice = None;
+        if text.is_none() {
+            ctx.send_viewport_cmd(eg::ViewportCommand::RequestPaste);
+        }
+        let input = text.map(|s| self.paste_input(s));
+        self.modal(Dialog::Paste(PasteKind::All, input));
+    }
+
+    /// Resolve the clipboard once, before offering any choices. A different
+    /// payload invalidates the old selection and pending cut even on cancel.
+    pub(super) fn paste_input(&mut self, text: String) -> PasteInput {
+        self.clip.take_if(|c| c.text != text);
+        let size = if let Some(source) = &self.clip {
+            let area = source.data.area;
+            Ok((area.w, area.h))
+        } else if is_object_marker(&text) {
+            Err(Error::invalid(
+                "図形・配線は同じ文書内でコピーし直してください。",
+            ))
+        } else {
+            tsv::parse(&text).map(|rows| {
+                (
+                    rows.iter().map(Vec::len).max().unwrap_or(1) as i32,
+                    rows.len() as i32,
+                )
+            })
+        };
+        PasteInput { text, size }
+    }
+
+    pub fn paste(&mut self, text: String, kind: PasteKind) {
+        let input = self.paste_input(text);
+        self.apply_paste(input, kind);
+    }
+
+    // The preview and every paste shortcut must agree on the visible destination.
+    pub(super) fn paste_area(&self, input: &PasteInput) -> Result<Rect> {
+        let (w, h) = input.size.clone()?;
+        let objects = self.clip.as_ref().is_some_and(|c| !c.data.with_cells);
+        let at = if let Some(range) = self.selection.range() {
+            let at = range.origin();
+            // Dragging from bottom-left to top-right can put this corner
+            // inside a merge whose actual text lies outside the selection.
+            if !objects && self.sheet().cell_rect(at).origin() != at {
+                return Err(Error::invalid(
+                    "結合セル全体を選んでから貼り付けてください。",
+                ));
+            }
+            at
+        } else if objects {
+            self.sheet()
+                .selection_rect(&self.selection)?
+                .origin()
+                .shifted(pt(1, 1))
+        } else {
+            return Err(Error::invalid("貼り付け先のセルを選んでください。"));
+        };
+        let area = rect(at.x, at.y, w, h);
+        if !area.valid() {
+            return Err(Error::invalid("貼り付け先がシート外です。"));
+        }
+        Ok(area)
+    }
+
+    pub(super) fn apply_paste(&mut self, input: PasteInput, kind: PasteKind) {
+        let area = match self.paste_area(&input) {
+            Ok(area) => area,
+            Err(err) => return self.warn(err),
+        };
+        let at = area.origin();
+        let source = self.clip.as_ref();
+        if kind == PasteKind::Text && source.is_some_and(|c| !c.data.with_cells) {
+            self.warn("図形・配線は通常の貼り付けを使ってください");
+            return;
+        }
+        let text_from_cut = kind == PasteKind::Text && source.is_some_and(|c| c.cut);
+        let clip = source.filter(|_| kind != PasteKind::Text).cloned();
+        if kind == PasteKind::Formats {
             let Some(clip) = clip.filter(|c| c.data.with_cells && !c.cut) else {
                 self.warn("コピー元が変わりました。セルをコピーし直してください");
                 return;
@@ -57,20 +136,12 @@ impl App {
                 cells: clip.data.content.cells,
                 to: at,
             }) {
-                self.select_range(rect(at.x, at.y, from.w, from.h));
+                self.select_range(area);
+                self.notify("書式だけを貼り付けました");
             }
             return;
         }
-        let (area, op, objects, cut) = if let Some(clip) = clip {
-            if self.single().is_some() || !self.selection.ids().is_empty() {
-                at = self
-                    .sheet()
-                    .selection_rect(&self.selection)
-                    .unwrap_or(clip.data.area)
-                    .origin()
-                    .shifted(pt(1, 1));
-            }
-            let area = rect(at.x, at.y, clip.data.area.w, clip.data.area.h);
+        let (op, objects, cut) = if let Some(clip) = clip {
             let objects = !clip.data.with_cells;
             let op = if clip.cut {
                 let original = clip.doc.sheets.iter().find(|s| s.id == clip.source);
@@ -96,26 +167,16 @@ impl App {
                     to: at,
                 }
             };
-            (area, op, objects, clip.cut)
+            (op, objects, clip.cut)
         } else {
-            if text.starts_with("NetCAD 図形 ") && !plain {
-                self.warn("図形は同じ文書内で貼り付けてください");
-                return;
-            }
-            let rows = match tsv::parse(&text) {
-                Ok(v) => v,
-                Err(e) => {
-                    self.warn(e);
-                    return;
-                }
-            };
-            let r = rect(
-                at.x,
-                at.y,
-                rows.iter().map(Vec::len).max().unwrap_or(1) as i32,
-                rows.len() as i32,
-            );
-            (r, Command::PasteTsv { at, text }, false, false)
+            (
+                Command::PasteTsv {
+                    at,
+                    text: input.text,
+                },
+                false,
+                false,
+            )
         };
         let before = self.sheet().order.len();
         if self.exec(op) {
@@ -125,7 +186,9 @@ impl App {
                 self.cell(area.origin(), false);
                 self.cell(area.last(), true);
             }
-            if cut {
+            // Text-only paste is a copy. Never let a later Cmd+V silently
+            // finish an earlier cut after leaving the source in place.
+            if cut || text_from_cut {
                 self.clip = None;
             }
             self.notify(format!(
@@ -176,9 +239,14 @@ impl App {
 
     pub fn request_clipboard(&mut self, ctx: &Context, plain: bool) {
         self.request_paste = plain;
-        self.paste_formats = false;
         ctx.send_viewport_cmd(eg::ViewportCommand::RequestPaste);
     }
+}
+
+pub(super) fn is_object_marker(text: &str) -> bool {
+    text.strip_prefix("NetCAD 図形 ")
+        .and_then(|s| s.split_once(" 点  "))
+        .is_some_and(|(count, id)| count.parse::<usize>().is_ok() && Id::parse_str(id).is_ok())
 }
 
 fn pasted_ids(sel: &Selection, source: &[Id], pasted: &[Id]) -> Vec<Id> {

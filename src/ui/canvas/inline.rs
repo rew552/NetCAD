@@ -131,7 +131,7 @@ impl App {
             state.store(&ctx, id);
             edit.initial = false;
         }
-        let composing = properties::forms::ime_input(&ctx, id, &mut edit.composing);
+        let composing = properties::forms::ime_input(&ctx, id, &edit.text, &mut edit.composing);
         if cell && !composing {
             ctx.input_mut(|input| {
                 for event in &mut input.events {

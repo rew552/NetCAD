@@ -30,9 +30,6 @@ pub(super) enum Mark {
     Region,
     Rectangle,
     Ports,
-    Paste,
-    Copy,
-    Cut,
     Border(Border),
     Align(Align),
     Vertical(Vertical),
@@ -161,29 +158,6 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
             frame(1., 5., 18., 10.);
             for x in [5., 10., 15.] {
                 wire(x, 9., x, 12.);
-            }
-        }
-        Mark::Paste => {
-            path(&[
-                (6., 4.),
-                (3., 4.),
-                (3., 19.),
-                (17., 19.),
-                (17., 4.),
-                (14., 4.),
-            ]);
-            frame(6., 1., 8., 5.);
-            wire(6., 10., 14., 10.);
-            wire(6., 14., 12., 14.);
-        }
-        Mark::Copy => {
-            frame(7., 6., 11., 13.);
-            path(&[(4., 14.), (2., 14.), (2., 1.), (13., 1.), (13., 3.)]);
-        }
-        Mark::Cut => {
-            for x in [5., 15.] {
-                p.circle_stroke(q(x, 15.), 3. * unit, stroke);
-                wire(if x < 10. { 7. } else { 13. }, 13., 20. - x, 1.);
             }
         }
         Mark::Templates => {
@@ -556,7 +530,13 @@ pub(super) fn connector_shape(ui: &mut Ui, current: PathMode, focus: bool) -> Op
 
 /// A thick network wire is a solid stroke, independent of trunk membership.
 /// LAN buses and custom per-object widths keep their own sizing rules.
-pub(super) fn line_pattern(ui: &mut Ui, sample: &Style, target: &mut Style, allow_thick: bool) {
+pub(super) fn line_pattern(
+    ui: &mut Ui,
+    sample: &Style,
+    target: &mut Style,
+    allow_thick: bool,
+) -> bool {
+    let mut picked = false;
     const THICK: u8 = 4;
     ui.spacing_mut().item_spacing.x = 3.;
     let choices = ["実線", "破線", "太線"];
@@ -628,6 +608,7 @@ pub(super) fn line_pattern(ui: &mut Ui, sample: &Style, target: &mut Style, allo
             )
         });
         if res.on_hover_cursor(eg::CursorIcon::PointingHand).clicked() {
+            picked = true;
             target.dashed = Some(dashed);
             if i == 2 {
                 target.width = Some(THICK);
@@ -636,6 +617,7 @@ pub(super) fn line_pattern(ui: &mut Ui, sample: &Style, target: &mut Style, allo
             }
         }
     }
+    picked
 }
 
 pub(super) fn icon_toggle(ui: &mut Ui, mark: Mark, hint: &str, active: bool, width: f32) -> bool {

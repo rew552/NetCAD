@@ -160,7 +160,6 @@ impl App {
         self.focus_next = false;
         self.show_format = false;
         self.request_paste = false;
-        self.paste_formats = false;
         self.clip = None;
         self.last = None;
         self.cell(pt(0, 0), false);

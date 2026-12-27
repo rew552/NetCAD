@@ -174,14 +174,14 @@ fn clipboard_handles_external_tsv_internal_cut_and_conflict() {
     let mut app = App::default();
     let ctx = Context::default();
     app.cell(pt(1, 2), false);
-    app.paste("日本語\t=1+1\r\n\"改行\nあり\"\t20".into(), false);
+    app.paste("日本語\t=1+1\r\n\"改行\nあり\"\t20".into(), PasteKind::All);
     assert_eq!(app.selection.range(), Some(rect(1, 2, 2, 2)));
     assert_eq!(app.sheet().cell(pt(1, 3)).unwrap().text, "改行\nあり");
     app.copy(&ctx, true);
     assert!(app.sheet().cell(pt(1, 2)).is_some());
     app.add_sheet();
     app.cell(pt(11, 3), false);
-    app.paste(app.clip.as_ref().unwrap().text.clone(), false);
+    app.paste(app.clip.as_ref().unwrap().text.clone(), PasteKind::All);
     assert!(app.edit().doc().sheets[0].cells.is_empty());
     assert_eq!(app.sheet().cell(pt(11, 3)).unwrap().text, "日本語");
     app.history(false);
@@ -191,7 +191,7 @@ fn clipboard_handles_external_tsv_internal_cut_and_conflict() {
     app.copy(&ctx, true);
     app.set_text("更新".into());
     app.cell(pt(8, 8), false);
-    app.paste(app.clip.as_ref().unwrap().text.clone(), false);
+    app.paste(app.clip.as_ref().unwrap().text.clone(), PasteKind::All);
     assert!(app.sheet().cell(pt(8, 8)).is_none());
     assert_eq!(app.sheet().cell(pt(1, 2)).unwrap().text, "更新");
 }
@@ -406,7 +406,7 @@ fn modal_previews_show_and_cancel_without_committing() {
         Dialog::Space(Axis::Column, 5, -2),
         Dialog::Unsaved(Next::Blank),
         Dialog::Help,
-        Dialog::Paste(PasteKind::All),
+        Dialog::Paste(PasteKind::All, Some(app.paste_input("管理".into()))),
     ] {
         app.modal(dialog);
         for _ in 0..2 {

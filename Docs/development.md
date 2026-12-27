@@ -17,13 +17,13 @@ cargo build --locked --offline --release --bins
 cargo run --locked --offline --release --bin netcad
 ```
 
-`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 140 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
+`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 156 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
 
 ```sh
 NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
 ```
 
-画面 114～121 ではトランクと VRF・SVI、配線の待機中と入力中、定義の登録を確認する。122 は許可 VLAN 10 件、123～127 は 5 マス間隔の SVI と独立した枠、128～130 はスイッチと LUN の情報、部品の候補。131～133 は小画面の罫線メニューとホームのフォント選択を確認する。134～135 は同じポートを下面と右面に追加する前の外形と警告を比較する。比較用の `trunk*.ncad` も出力する。
+画面 114～121 ではトランクと VRF・SVI、配線の待機中と入力中、定義の登録を確認する。122 は許可 VLAN 10 件、123～127 は 5 マス間隔の SVI と独立した枠、128～130 はスイッチと LUN の情報、部品の候補。131～133 は小画面の罫線メニューとホームのフォント選択を確認する。134～135 は同じポートを下面と右面に追加する前の外形と警告を比較する。136～140 はホームのテンプレートと VLAN の複数登録、141～148 は貼り付け形式、VLAN と速度の管理、サイズ選択、コピー通知、外部の表を確認する。149～151 は最小画面のセル右クリックメニュー、機器選択時の貼り付け案内、塗りつぶしの「その他の色」を確認する。152～155 は大規模な図の更新を測る。比較用の `trunk*.ncad` も出力する。
 
 [画面試験](../src/ui/smoke.rs)は白紙と合成例だけを使用し、実図面や他アプリの画面を読み取らない。図種ごとの初期表示と編集時の画面は [4 モードの画面](editor-check.md#4-モードの画面)で確認できる。`NETCAD_TEST_OUTPUT` を設定していないと通常起動になる。配布物にこの試験機能は含まれない。
 
@@ -95,7 +95,7 @@ python3 scripts/package.py --target x86_64-pc-windows-gnullvm
 [第三者通知](../scripts/notices.py)はターゲットごとの実行時依存、使用素材、Rust標準ライブラリ、該当する場合はMinGWランタイムの帰属・文面を収集する。[ZIP検査](../tests/verify_package.py)はチェックサム、アーキテクチャ、GUI・コンソール種別、アイコン、試料、ライセンス、ローカルパスの混入を確認する。Pythonはアサーションを有効にして使う。
 
 ```sh
-python3 tests/verify_package.py dist/NetCAD-0.3.0-windows-x64.zip dist/NetCAD-0.3.0-macos-arm64.zip
+python3 tests/verify_package.py dist/NetCAD-0.4.0-windows-x64.zip dist/NetCAD-0.4.0-macos-arm64.zip
 ```
 
 ## Mac用の読み取り専用DMG
@@ -106,14 +106,14 @@ macOS 27.3では検査済みのMac用ZIPから次の手順で作成した。作�
 (
   set -e
   work=$(mktemp -d /private/tmp/netcad-dmg.XXXXXXXX)
-  base=NetCAD-0.3.0-macos-arm64
+  base=NetCAD-0.4.0-macos-arm64
   image="$PWD/dist/$base.dmg"
   test ! -e "$image"
   (cd dist && shasum -a 256 -c "$base.zip.sha256")
   unzip -q "dist/$base.zip" -d "$work"
   codesign --verify --strict "$work/NetCAD/NetCAD.app"
   codesign --verify --strict "$work/NetCAD/netcad-cli"
-  diskutil image create from --format UDZO --volumeName 'NetCAD 0.3.0' "$work/NetCAD" "$image"
+  diskutil image create from --format UDZO --volumeName 'NetCAD 0.4.0' "$work/NetCAD" "$image"
   mkdir "$work/mounted"
   diskutil image attach --readOnly --nobrowse --mountPoint "$work/mounted" "$image"
   trap 'diskutil eject "$work/mounted"' EXIT

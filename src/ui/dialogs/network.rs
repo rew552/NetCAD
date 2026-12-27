@@ -408,7 +408,7 @@ impl App {
         });
         if choices.is_empty() {
             ui.label("許可 VLAN は未指定のままでも作図できます。");
-            if ui.button("定義の管理を開く").clicked() {
+            if ui.button("VLAN・配線の管理を開く").clicked() {
                 *action = Answer::ManageNetworks;
             }
         } else {
@@ -487,7 +487,7 @@ impl App {
     ) -> bool {
         let network = p.category == Category::Network;
         let valid = definition_fields(ui, p, first);
-        definition_style(ui, p, true);
+        definition_style(ui, p, true, p.category == Category::Network);
         ui.separator();
         let sample = p.preview_style();
         ui.horizontal(|ui| {
@@ -546,7 +546,12 @@ impl App {
         )));
         let draft = &mut usage.draft;
         let valid = definition_fields(ui, draft, first);
-        definition_style(ui, draft, false);
+        if definition_style(ui, draft, false, usage.has_wires) {
+            usage.pattern_chosen = true;
+            if usage.has_wires {
+                draft.style.width.get_or_insert(2);
+            }
+        }
         ui.separator();
         ui.checkbox(
             &mut usage.register,
@@ -561,7 +566,7 @@ impl App {
     }
 }
 
-fn definition_style(ui: &mut Ui, preset: &mut Preset, width: bool) {
+fn definition_style(ui: &mut Ui, preset: &mut Preset, show_width: bool, allow_thick: bool) -> bool {
     let sample = preset.preview_style();
     ui.horizontal(|ui| {
         ui.add_sized([100., 27.], eg::Label::new("線の色"));
@@ -570,7 +575,7 @@ fn definition_style(ui: &mut Ui, preset: &mut Preset, width: bool) {
         {
             preset.style.stroke = Some(color);
         }
-        if width {
+        if show_width {
             ui.add_space(8.);
             ui.label("線幅");
             let mut value = sample.width.unwrap_or(2);
@@ -584,13 +589,9 @@ fn definition_style(ui: &mut Ui, preset: &mut Preset, width: bool) {
     });
     ui.horizontal(|ui| {
         ui.add_sized([100., 27.], eg::Label::new("線種"));
-        line_pattern(
-            ui,
-            &sample,
-            &mut preset.style,
-            width && preset.category == Category::Network,
-        );
-    });
+        line_pattern(ui, &sample, &mut preset.style, allow_thick)
+    })
+    .inner
 }
 
 fn definition_fields(ui: &mut Ui, p: &mut Preset, first: bool) -> bool {

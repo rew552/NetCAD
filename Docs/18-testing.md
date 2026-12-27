@@ -3,6 +3,10 @@
 ## 責務
 実装前に技術上のリスクを検証し、製品原則に照らして受け入れ可否を判断するための基準を定める。実測は末尾の「開発時の検証記録」に記す。
 
+## 0.4.0 の確認状況
+
+[PR #8 の検証結果](https://github.com/rew552/NetCAD/pull/8)と[編集操作の検証記録](verification-editor.md)に、VLAN と配線の管理、共通ツールバー、形式を選択して貼り付ける操作の確認結果をまとめた。配布物の検証範囲と未確認事項は[リリース記録](https://github.com/rew552/NetCAD/releases/tag/v0.4.0)を参照する。
+
 ## 0.3.0 の確認状況
 
 [PR #5 の検証結果](https://github.com/rew552/NetCAD/pull/5)に、テンプレートの配置、NW定義の一括登録、配線の継承とサイズ変更の確認結果をまとめた。配布物の検証範囲と未確認事項は[リリース記録](https://github.com/rew552/NetCAD/releases/tag/v0.3.0)を参照する。

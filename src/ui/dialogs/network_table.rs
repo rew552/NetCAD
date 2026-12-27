@@ -209,8 +209,17 @@ impl App {
                 }
             }
         }
+        // Only a single new network from this table changes the drawing
+        // tool. Duplicating a preset or saving a selection must not do so.
+        let next = match ready.as_slice() {
+            [row] if self.drawing_network() => Some(row.id),
+            _ => None,
+        };
         if !self.register_definitions(ready) {
             self.modal(Dialog::Networks(rows));
+        } else if let Some(id) = next {
+            self.lib.style = Some(id);
+            self.lib.wire = WireSettings::default();
         }
     }
 
@@ -219,11 +228,6 @@ impl App {
             return false;
         };
         let id = first.id;
-        let next = rows.len() == 1
-            && self.lib.panel == Panel::Parts
-            && first.category == Category::Network
-            && self.prefs.mode == Mode::Logical
-            && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment));
         let description = if rows.len() == 1 {
             format!("「{}」", first.name)
         } else {
@@ -236,15 +240,15 @@ impl App {
         ) {
             return false;
         }
-        if next {
-            self.lib.style = Some(id);
-            self.lib.wire = WireSettings::default();
-        }
-        if self.lib.panel == Panel::Definitions {
-            self.change_parts(Parts::All);
-        }
-        self.lib.registered = Some(id);
+        self.reveal_registration(id);
         self.notify(format!("{description}をこの文書に登録しました"));
         true
+    }
+
+    pub(super) fn reveal_registration(&mut self, id: Id) {
+        if self.lib.panel == Panel::Definitions {
+            self.lib.definitions.clear();
+        }
+        self.lib.registered = Some(id);
     }
 }
