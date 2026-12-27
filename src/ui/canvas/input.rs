@@ -87,7 +87,6 @@ impl App {
         }
         if r.hovered() && m.zone.contains(pos) {
             let icon = match self.tool {
-                Tool::Pan => CursorIcon::Grab,
                 Tool::Link(_)
                     if self.view.wire.is_none()
                         && m.wire_handle(self.sheet(), scene, pos, self.single())
@@ -182,7 +181,6 @@ impl App {
             }
             let hit = self.hit(m, scene, pos);
             match self.tool {
-                Tool::Pan => {}
                 Tool::Select => {
                     let before = self.target();
                     if let Some(id) = hit.id() {
@@ -215,7 +213,7 @@ impl App {
             }
         }
         if let Some(start) = drag_start {
-            let drag = if self.tool == Tool::Pan || r.drag_started_by(PointerButton::Middle) {
+            let drag = if r.drag_started_by(PointerButton::Middle) {
                 Gesture::Pan {
                     offset: self.view.offset,
                     origin: start,

@@ -663,6 +663,9 @@ pub struct Asset {
 pub struct Sheet {
     pub id: Id,
     pub name: String,
+    /// Suppress generated speed/media and VLAN/subnet text without editing links.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_link_labels: bool,
     pub cells: Vec<Cell>,
     pub merges: Vec<Rect>,
     pub shapes: Vec<Shape>,

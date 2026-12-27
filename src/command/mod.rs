@@ -181,6 +181,10 @@ pub enum Command {
     SelectSheet {
         id: Id,
     },
+    /// Show or hide speed/media and VLAN/subnet labels on the active sheet.
+    SetLinkLabels {
+        visible: bool,
+    },
     DuplicateSheet {
         id: Id,
     },
@@ -447,6 +451,7 @@ impl State {
             }
 
             SelectSheet { .. } => unreachable!(),
+            SetLinkLabels { visible } => doc.sheets[i].hide_link_labels = !visible,
             AddSheet { name } => {
                 let sheet = Sheet::new(name);
                 self.active = sheet.id;

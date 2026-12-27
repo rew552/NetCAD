@@ -1404,6 +1404,66 @@ fn compare_drawing(scene: &Scene, doc: &Document, zip: &mut ZipArchive<Cursor<Ve
 }
 
 #[test]
+fn sheet_link_labels_round_trip_without_changing_individual_wires_or_exports_on_other_sheets() {
+    let mut e = Editor::new();
+    let mut physical = Link::new(Endpoint::free(2, 4), Endpoint::free(38, 4));
+    physical.name = "Uplink".into();
+    physical.attrs = [
+        ("speed".into(), "25GbE".into()),
+        ("medium".into(), "DAC".into()),
+    ]
+    .into();
+    let mut logical = Link::new(Endpoint::free(2, 9), Endpoint::free(38, 9));
+    logical.relation = Relation::Network;
+    logical.network_label = Some(NetworkLabel::Both);
+    logical.attrs = [
+        ("vlan".into(), "215".into()),
+        ("subnet".into(), "192.0.2.0/24".into()),
+        ("start_ip".into(), ".254".into()),
+    ]
+    .into();
+    let mut quiet = Link::new(Endpoint::free(2, 14), Endpoint::free(38, 14));
+    quiet.attrs.insert("speed".into(), "40GbE".into());
+    quiet.hide_summary = true;
+    e.apply(&[
+        AddLink { link: physical },
+        AddLink { link: logical },
+        AddLink { link: quiet },
+    ])
+    .unwrap();
+    let original = e.sheet().clone();
+    let hide = serde_json::from_str(r#"{"op":"set_link_labels","visible":false}"#).unwrap();
+    e.apply(&[hide]).unwrap();
+    assert_eq!(e.sheet().links, original.links);
+    assert!(e.undo());
+    assert_eq!(e.sheet(), &original);
+    assert!(e.redo());
+    e.apply(&[DuplicateSheet { id: original.id }]).unwrap();
+    let picture = |e: &Editor| png(&render(e.sheet(), e.doc()), e.doc()).unwrap();
+    let hidden = picture(&e);
+    e.apply(&[SetLinkLabels { visible: true }]).unwrap();
+    assert_ne!(picture(&e), hidden);
+    let doc = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    for (i, sheet) in doc.sheets.iter().enumerate() {
+        let scene = render(sheet, &doc);
+        compare_drawing(&scene, &doc, &mut zip, i + 1);
+        let image = svg(&scene, &doc).unwrap();
+        for text in ["25 GbE", "DAC", "VLAN 215", "192.0.2.0/24"] {
+            assert_eq!(image.contains(text), i == 1, "{text} on sheet {i}");
+        }
+        assert!(image.contains("Uplink") && image.contains(".254"));
+        assert!(!image.contains("40 GbE"));
+        assert_eq!(png(&scene, &doc).unwrap() == hidden, i == 0);
+    }
+    let mut reference = original;
+    for link in &mut reference.links {
+        link.hide_summary = true;
+    }
+    assert_eq!(png(&render(&reference, &doc), &doc).unwrap(), hidden);
+}
+
+#[test]
 fn logical_endpoints_and_the_legend_stay_editable_in_excel_and_match_the_svg() {
     let mut e = Editor::new();
     let a = Shape::new(Kind::Device, "L3 SW-01", rect(2, 2, 12, 4));

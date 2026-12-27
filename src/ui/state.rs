@@ -6,7 +6,6 @@ use std::time::Instant;
 pub(super) enum Tool {
     #[default]
     Select,
-    Pan,
     Draw(Kind),
     AutoShape(AutoShape),
     Part(Id),
@@ -18,7 +17,6 @@ pub(super) enum Tool {
 pub(super) enum Panel {
     #[default]
     Parts,
-    Definitions,
     Objects,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -120,9 +118,7 @@ pub(super) enum Dialog {
     Rename(Id, String),
     Ports(Id, Vec<PortRow>),
     EditRow(Id, u32, PortRow, bool),
-    Preset(Box<Preset>, bool),
-    Networks(Vec<Preset>),
-    SheetNetwork(Box<library::networks::Usage>),
+    Networks(Box<dialogs::network_table::Wizard>),
     Legend(LegendDraft),
     Trunk(Id, Vec<Id>, bool),
     Bundle(Kind, Vec<Id>, String),
@@ -174,6 +170,7 @@ pub(super) enum ObjectFilter {
 /// carry across consecutive wires. Endpoints and markers stay local.
 #[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub(super) struct WireSettings {
+    pub physical: bool,
     pub fields: Attributes,
     pub style: Style,
 }
@@ -191,7 +188,14 @@ impl WireSettings {
         } else {
             preset
                 .map_or_else(
-                    || Relation::Network.line_style(Style::default()),
+                    || {
+                        if self.physical {
+                            Relation::Physical
+                        } else {
+                            Relation::Network
+                        }
+                        .line_style(Style::default())
+                    },
                     Preset::preview_style,
                 )
                 .with(&self.style)
@@ -224,10 +228,9 @@ pub(super) struct Library {
     pub replacing: bool,
     pub focus_search: bool,
     pub registered: Option<Id>,
-    pub definitions: String,
-    pub category: Category,
     pub style: Option<Id>,
     pub wire: WireSettings,
+    pub wire_options: bool,
     pub cable: CableConfig,
     pub legend: Vec<Entry>,
     pub horizontal: bool,
@@ -639,7 +642,7 @@ impl App {
             return;
         }
         // Preserve the active selection or wiring tool, not a half-finished drag.
-        if self.view.object_select || self.active_wiring().is_some() || self.manual_network() {
+        if self.view.object_select || self.active_wiring().is_some() || self.manual_wire() {
             self.reset_pointer();
         } else {
             self.cancel();
@@ -671,6 +674,7 @@ impl App {
         self.view.inline = None;
         self.lib.style = None;
         self.lib.wire = WireSettings::default();
+        self.lib.wire_options = false;
         self.extending = false;
         self.end_mode = false;
         self.view.drop = None;
@@ -708,7 +712,7 @@ impl App {
             return;
         }
         self.cancel();
-        if self.view.hide_drawings && !matches!(t, Tool::Pan | Tool::Select) {
+        if self.view.hide_drawings && t != Tool::Select {
             self.toggle_drawings();
         }
         self.tool = t;

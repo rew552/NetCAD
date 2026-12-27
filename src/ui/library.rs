@@ -180,7 +180,7 @@ pub(super) fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> 
     }
     frame.inner
 }
-fn is_standard_name(name: &str) -> bool {
+pub(super) fn is_standard_name(name: &str) -> bool {
     static NAMES: std::sync::LazyLock<std::collections::HashSet<String>> =
         std::sync::LazyLock::new(|| {
             netcad::palette::defaults()
@@ -191,7 +191,7 @@ fn is_standard_name(name: &str) -> bool {
     NAMES.contains(name)
 }
 
-fn preset_match(doc: &Document, p: &Preset, q: &str) -> bool {
+pub(super) fn preset_match(doc: &Document, p: &Preset, q: &str) -> bool {
     if q.is_empty() {
         return true;
     }
@@ -213,6 +213,16 @@ pub(super) fn category_name(cat: Category) -> &'static str {
         Category::Network => "VLAN・セグメント",
         Category::Format => "共通書式",
     }
+}
+
+pub(super) fn physical_name(p: &Preset) -> String {
+    properties::PHYS_KEYS
+        .iter()
+        .filter_map(|(key, _)| p.attribute(key))
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(super) fn preset_detail(preset: &Preset) -> String {
@@ -370,8 +380,10 @@ impl App {
             Tool::Draw(Kind::Segment) => true,
             Tool::Link(_) => self.active_wiring().map_or_else(
                 || {
-                    self.manual_network()
-                        || self.prefs.mode == Mode::Logical
+                    if self.manual_wire() {
+                        return self.manual_network();
+                    }
+                    self.prefs.mode == Mode::Logical
                         || self
                             .view
                             .wire
@@ -384,55 +396,38 @@ impl App {
         }
     }
 
-    pub(super) fn manage_presets(&mut self) {
+    pub(super) fn definition_category(&self) -> Category {
         let category = if self.drawing_network() {
             Some(Category::Network)
-        } else if matches!(self.tool, Tool::Link(_)) {
-            self.active_wiring().map(|p| p.category)
+        } else if matches!(self.tool, Tool::Link(_) | Tool::Cable) {
+            Some(Category::Physical)
         } else {
             self.selected_category()
         };
-        self.lib.category = category.unwrap_or(if self.prefs.mode == Mode::Physical {
+        category.unwrap_or(if self.prefs.mode == Mode::Physical {
             Category::Physical
         } else {
             Category::Network
-        });
-        self.prefs.left = true;
-        self.lib.panel = Panel::Definitions;
-        self.lib.definitions.clear();
+        })
     }
     pub fn library(&mut self, ui: &mut Ui) {
         // Reserve a constant gutter: animated scroll bars must not move
         // the sheet by a fraction of a pixel while editing a label.
         ui.set_width(ui.available_width().floor() - 1.);
         ui.spacing_mut().scroll.floating_allocated_width = 0.;
-        let panel = self.lib.panel;
-        if panel != Panel::Parts {
+        if self.lib.panel == Panel::Objects {
             ui.horizontal(|ui| {
-                ui.label(emphasis(if panel == Panel::Objects {
-                    "コンポーネント一覧"
-                } else {
-                    "VLAN・配線の管理"
-                }));
+                ui.label(emphasis("コンポーネント一覧"));
                 ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                     if ui.button("×").on_hover_text("作図に戻る  Esc").clicked() {
                         self.close_left_view(ui.ctx());
                     }
                 });
             });
-            if panel == Panel::Objects {
-                self.object_list(ui);
-                return;
-            }
+            self.object_list(ui);
+            return;
         }
-        let search = if panel == Panel::Definitions {
-            let hint = if self.lib.category == Category::Network {
-                "VLAN・用途を検索"
-            } else {
-                "速度・媒体を検索"
-            };
-            search_box(ui, &mut self.lib.definitions, hint)
-        } else {
+        let search = {
             let w = ui.available_width();
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.;
@@ -473,10 +468,10 @@ impl App {
         if search.has_focus() {
             self.focus = Focus::Left;
         }
-        if search.changed() && panel == Panel::Parts {
+        if search.changed() {
             self.lib.parts = Parts::All;
         }
-        let normal = panel == Panel::Parts && self.lib.query.trim().is_empty();
+        let normal = self.lib.query.trim().is_empty();
         if normal && self.lib.parts != Parts::All {
             ui.horizontal(|ui| {
                 if ui.link("戻る").on_hover_text("作図に戻る  Esc").clicked() {
@@ -492,32 +487,16 @@ impl App {
             ui.push_id(("parts", self.prefs.mode as u8), |ui| self.palettes(ui));
             return;
         }
-        if panel == Panel::Definitions {
-            self.definition_header(ui);
-        }
         eg::ScrollArea::vertical()
             .scroll_source(eg::scroll_area::ScrollSource {
                 drag: false,
                 ..Default::default()
             })
-            .id_salt((
-                "library",
-                panel as u8,
-                self.prefs.mode as u8,
-                self.lib.parts,
-                normal,
-                (panel == Panel::Definitions).then_some(self.lib.category),
-            ))
+            .id_salt(("library", self.prefs.mode as u8, self.lib.parts, normal))
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.;
-                if panel == Panel::Definitions {
-                    self.presets(ui);
-                } else {
-                    // Collapsing headers are persisted independently of the scroll offset.
-                    // Returning to a view restores only that diagram's expanded sections.
-                    ui.push_id(("parts", self.prefs.mode as u8), |ui| self.parts(ui));
-                }
+                ui.push_id(("parts", self.prefs.mode as u8), |ui| self.parts(ui));
             });
     }
 
@@ -580,11 +559,6 @@ impl App {
             Mode::Rough => "アイコンを置く",
             _ => "機器を置く",
         };
-        let wiring = if mode == Mode::Logical {
-            "論理配線"
-        } else {
-            "物理配線"
-        };
         ui.add_space(3.);
         self.basic_shapes(ui);
         if mode == Mode::Table {
@@ -595,86 +569,18 @@ impl App {
             self.connection_tools(ui);
         } else {
             ui.separator();
-            let key = ui.id().with(("expanded", wiring));
-            let open = ui
-                .horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 3.;
-                    let width = ui.available_width() - 77.;
-                    let open = ui
-                        .allocate_ui_with_layout(
-                            vec2(width, 29.),
-                            eg::Layout::top_down(eg::Align::Min),
-                            |ui| palette_toggle(ui, wiring, key),
-                        )
-                        .inner;
-                    if ui
-                        .add_sized(
-                            [74., 29.],
-                            eg::Link::new(eg::RichText::new("VLANを追加").size(12.5)),
-                        )
-                        .on_hover_text("VLAN ID または用途を登録。複数行をまとめて追加できます")
-                        .clicked()
-                    {
-                        properties::forms::AfterEdit::NewNetworks.queue(ui);
-                    }
-                    open
-                })
-                .inner;
-            if open {
+            let (cat, wiring) = if mode == Mode::Logical {
+                (Category::Network, "論理配線")
+            } else {
+                (Category::Physical, "物理配線")
+            };
+            if palette_header(ui, wiring) {
                 self.connection_tools(ui);
-                let cat = if mode == Mode::Logical {
-                    Category::Network
-                } else {
-                    Category::Physical
-                };
-                // Keep the quick choices under the pointer when a tool starts.
-                self.wiring_choices(ui, cat, equipment, wiring);
-                if cat == Category::Network
-                    && (self.tab_wire_active() || self.tool == Tool::Draw(Kind::Segment))
-                {
-                    self.network_controls(ui);
-                }
+                self.wiring_picker(ui, cat);
             }
         }
         ui.separator();
         self.equipment(ui, equipment);
-    }
-
-    fn wiring_choices(&mut self, ui: &mut Ui, cat: Category, equipment: &str, wiring: &str) {
-        let reserve = if cat == Category::Network {
-            if ui.ctx().content_rect().height() < 690. {
-                93.
-            } else {
-                122.
-            }
-        } else {
-            0.
-        };
-        let room = ui.available_height() - 43. - reserve;
-        let height = if palette_open(ui, ui.id().with(("expanded", equipment))) {
-            (room * 0.34).min(if cat == Category::Physical {
-                150.
-            } else {
-                180.
-            })
-        } else {
-            room
-        };
-        // Keep two complete rows visible, including the subnet under
-        // each VLAN. Do not inherit a partial scroll from another sheet.
-        let min_rows = if cat == Category::Network { 3. } else { 2. };
-        eg::ScrollArea::vertical()
-            .scroll_source(eg::scroll_area::ScrollSource {
-                drag: false,
-                ..Default::default()
-            })
-            .id_salt(("wiring", wiring, self.sheet().id))
-            .auto_shrink([false, true])
-            .max_height(((height + 2.) / 30.).round().max(min_rows) * 30. - 2.)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width() - 6.);
-                self.preset_choices(ui, cat, "", false);
-            });
     }
 
     fn tiles(&mut self, ui: &mut Ui, label: &str, tools: &[(Tool, &str)]) {
@@ -834,7 +740,9 @@ impl App {
             let mut hits = self.catalog.search(&all, &query);
             let mut count = 0;
             for cat in [Category::Network, Category::Physical] {
-                count += self.preset_choices(ui, cat, &query, true);
+                let doc = self.edit().snapshot();
+                let items = networks::palette(&doc, self.sheet(), cat);
+                count += self.preset_choices(ui, cat, &query, items, true);
             }
             let needle = query.to_lowercase();
             hits.sort_by_key(|(p, _)| {
@@ -1111,108 +1019,6 @@ impl App {
         }
     }
 
-    fn definition_header(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.;
-            let w = (ui.available_width() - 2.) / 2.;
-            for (cat, label) in [
-                (Category::Network, "用途・VLAN"),
-                (Category::Physical, "速度・媒体"),
-            ] {
-                if toggle(ui, label, self.lib.category == cat, w) {
-                    self.lib.category = cat;
-                    self.lib.definitions.clear();
-                }
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().button_padding.x = 5.;
-            if ui.button("＋ 新規登録").clicked() {
-                if self.lib.category == Category::Network {
-                    properties::forms::AfterEdit::NewNetworks.queue(ui);
-                } else {
-                    self.new_preset(false);
-                }
-            }
-            if self.selected_category() == Some(self.lib.category)
-                && ui
-                    .link("選択から登録")
-                    .on_hover_text("選択した配線や LAN の設定で登録します")
-                    .clicked()
-            {
-                self.new_preset(true);
-            }
-        });
-        ui.separator();
-    }
-    fn presets(&mut self, ui: &mut Ui) {
-        let doc = self.edit().snapshot();
-        let cat = self.lib.category;
-        let query = self.lib.definitions.trim().to_lowercase();
-        let mut any = false;
-        if cat == Category::Network {
-            for n in networks::choices(&doc, self.sheet())
-                .into_iter()
-                .filter(|n| !n.saved() && n.matches(&doc, &query))
-            {
-                if !any {
-                    ui.label(subtle("このシートで使用中")).on_hover_text(
-                        "使っている間だけ表示します。クリックでまとめて変更、または登録できます。",
-                    );
-                    any = true;
-                }
-                if self.preset_row(ui, n.preset, Some(&n.values)) {
-                    self.modal(Dialog::SheetNetwork(Box::new(n.usage())));
-                }
-            }
-        }
-        let mut registered = false;
-        for p in doc
-            .presets
-            .iter()
-            .filter(|p| p.category == cat && !p.hidden && preset_match(&doc, p, &query))
-        {
-            if !registered {
-                if any {
-                    ui.separator();
-                }
-                ui.label(subtle("登録済み"))
-                    .on_hover_text("この文書の全シートで使えます");
-                registered = true;
-            }
-            if self.preset_row(ui, Some(p), None) {
-                self.modal(Dialog::Preset(Box::new(p.clone()), false));
-            }
-        }
-        if !any && !registered {
-            ui.label(subtle(if !query.is_empty() {
-                "一致する定義がありません"
-            } else if cat == Category::Network {
-                "VLAN ID や用途を登録すると、\n全シートで使えます。"
-            } else {
-                "登録された定義はありません。"
-            }));
-        }
-        let hidden = |p: &&Preset| p.category == cat && p.hidden && preset_match(&doc, p, &query);
-        if doc.presets.iter().any(|p| hidden(&p)) {
-            section(ui, "非表示", false, |ui| {
-                for p in doc.presets.iter().filter(hidden) {
-                    ui.horizontal(|ui| {
-                        if ui.small_button("再表示").clicked() {
-                            let mut preset = p.clone();
-                            preset.hidden = false;
-                            self.exec(Command::UpdatePreset {
-                                preset,
-                                confirm: false,
-                            });
-                        }
-                        ui.add(eg::Label::new(doc.preset_title(p)).truncate());
-                    });
-                }
-            });
-        }
-    }
-
     fn applicable(&self, cat: Category) -> bool {
         let ids = self.selection.ids();
         let sheet = self.sheet();
@@ -1234,24 +1040,21 @@ impl App {
             })
     }
 
-    fn preset_choices(&mut self, ui: &mut Ui, cat: Category, query: &str, all: bool) -> usize {
-        let doc = self.edit().snapshot();
-        let mut items: Vec<_> = if cat == Category::Network {
-            networks::palette(&doc, self.sheet(), query)
-                .into_iter()
-                .map(|n| (n.preset, n.values))
-                .collect()
-        } else {
-            doc.presets
-                .iter()
-                .filter(|p| p.category == cat && !p.hidden && preset_match(&doc, p, query))
-                .map(|p| (Some(p), WireSettings::default()))
-                .collect()
-        };
+    fn preset_choices(
+        &mut self,
+        ui: &mut Ui,
+        cat: Category,
+        query: &str,
+        mut items: Vec<networks::Network<'_>>,
+        search: bool,
+    ) -> usize {
+        let doc = self.edit().doc();
+        items.retain(|item| item.matches(doc, query));
         if items.is_empty() {
             return 0;
         }
-        items.sort_by_key(|(p, _)| {
+        items.sort_by_key(|item| {
+            let p = item.preset;
             if p.is_some_and(|p| Some(p.id) == self.lib.registered) {
                 0
             } else if cat == Category::Physical && p.is_some_and(|p| is_standard_name(&p.name)) {
@@ -1260,55 +1063,23 @@ impl App {
                 1
             }
         });
-        if all {
+        if search {
             ui.add_space(4.);
             ui.label(emphasis(if cat == Category::Physical {
                 "物理配線"
             } else {
                 "論理配線"
             }));
-            if cat == Category::Network
-                && (self.tool == Tool::Draw(Kind::Segment)
-                    || matches!(self.tool, Tool::Link(_))
-                        && (self.manual_network()
-                            || self
-                                .active_wiring()
-                                .is_some_and(|p| p.category == Category::Network)
-                            || self.prefs.mode == Mode::Logical && self.lib.style.is_none()))
+            if self.lib.wire_options
+                && self.definition_category() == cat
+                && matches!(self.tool, Tool::Link(_) | Tool::Draw(Kind::Segment))
             {
-                self.network_controls(ui);
+                self.wiring_controls(ui, cat);
             }
         }
-        // Bare speeds fit side by side. A medium, custom label, or VLAN
-        // always gets the full width, so its meaning is not truncated.
-        let tile = |p: Option<&Preset>| {
-            !all && cat == Category::Physical
-                && p.is_some_and(|p| {
-                    is_standard_name(&p.name)
-                        && p.attrs.get("speed") == Some(&p.name)
-                        && preset_labels(&doc, p).1.is_empty()
-                })
-        };
-        let mut choices = items.iter().peekable();
-        while let Some((p, fields)) = choices.next() {
-            if tile(*p)
-                && let Some((q, other)) = choices.next_if(|(q, _)| tile(*q))
-            {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.;
-                    let width = (ui.available_width() - 4.) / 2.;
-                    for (item, attrs) in [(*p, fields), (*q, other)] {
-                        ui.allocate_ui_with_layout(
-                            vec2(width, 28.),
-                            eg::Layout::top_down(eg::Align::Min),
-                            |ui| {
-                                self.preset_row(ui, item, Some(attrs));
-                            },
-                        );
-                    }
-                });
-            } else {
-                self.preset_row(ui, *p, Some(fields));
+        for item in &items {
+            if self.preset_row(ui, cat, item.preset, &item.values) && !search {
+                ui.close();
             }
         }
         items.len()
@@ -1317,54 +1088,79 @@ impl App {
         if !matches!(self.tool, Tool::Link(_)) {
             return None;
         }
-        let doc = self.edit().doc();
-        if !self.lib.wire.fields.is_empty() {
-            let attrs = doc.attributes(self.lib.style, &self.lib.wire.fields);
-            let label = doc.network_labels(self.lib.style, &attrs).join("  ");
-            return Some(format!(
-                "論理線  {}",
-                if label.is_empty() {
-                    attrs
-                        .get("subnet")
-                        .map(String::as_str)
-                        .filter(|s| !s.trim().is_empty())
-                        .unwrap_or("VLAN 未指定")
-                } else {
-                    &label
-                }
-            ));
+        let preset = self.active_wiring();
+        if preset.is_none() && !self.manual_wire() {
+            return None;
         }
-        if self.manual_network() {
-            return Some("論理配線".into());
-        }
-        let preset = self.active_wiring()?;
-        let kind = if preset.category == Category::Physical {
-            "物理配線"
+        let kind = if self.drawing_network() {
+            "論理配線"
         } else {
-            "論理線"
+            "物理配線"
         };
-        Some(format!("{kind}  {}", preset_caption(doc, preset)))
+        if preset.is_none() && self.lib.wire.fields.is_empty() {
+            return Some(kind.into());
+        }
+        let fallback = if self.lib.wire.fields.contains_key("vlan") {
+            "VLAN 未指定"
+        } else {
+            "個別設定"
+        };
+        Some(format!(
+            "{kind}  {}",
+            self.wire_caption(preset, &self.lib.wire, fallback)
+        ))
     }
+
     fn preset_row(
         &mut self,
         ui: &mut Ui,
+        cat: Category,
         preset: Option<&Preset>,
-        values: Option<&WireSettings>,
+        settings: &WireSettings,
     ) -> bool {
         let id = preset.map(|p| p.id);
-        let manage = self.lib.panel == Panel::Definitions;
-        let empty = WireSettings::default();
-        let settings = values.unwrap_or(&empty);
         let fields = &settings.fields;
-        let active = !manage && self.lib.style == id && self.lib.wire == *settings;
+        let active = self.lib.style == id && self.lib.wire == *settings;
         let mut subnet = palette::network_value(preset, fields, "subnet")
             .unwrap_or("")
             .trim();
+        let has_label =
+            |key| palette::network_value(preset, fields, key).is_some_and(|s| !s.trim().is_empty());
+        let height = if subnet.is_empty() || !(has_label("network") || has_label("vlan")) {
+            28.
+        } else {
+            42.
+        };
+        let (r, res) =
+            ui.allocate_exact_size(vec2(ui.available_width(), height), eg::Sense::click());
+        // Reveal a newly drawn combination once, without fighting scrolling.
+        if active && self.lib.query.is_empty() {
+            let key = ui.id().with("active-wire");
+            let current = eg::Id::new((id, settings, ui.clip_rect().height().round() as i32));
+            let changed = ui.data_mut(|d| {
+                let previous = d.get_temp::<eg::Id>(key);
+                d.insert_temp(key, current);
+                previous != Some(current)
+            });
+            if changed && !ui.clip_rect().contains_rect(r) {
+                res.scroll_to_me_animation(None, eg::style::ScrollAnimation::none());
+            }
+        }
+        // Qualifying duplicate VLAN names can require scanning the document.
+        // Only resolve and lay out the rows visible in this scroll area.
+        if !ui.is_rect_visible(r) {
+            return false;
+        }
         let doc = self.edit().doc();
         let (name, detail) = if let Some(preset) = preset
             && fields.is_empty()
         {
             preset_labels(doc, preset)
+        } else if cat == Category::Physical {
+            (
+                self.wire_caption(preset, settings, "個別設定"),
+                String::new(),
+            )
         } else {
             let attrs = doc.attributes(id, fields);
             let mut parts = doc.network_labels(id, &attrs);
@@ -1379,49 +1175,15 @@ impl App {
                 (parts.join("  "), detail)
             }
         };
-        let height = if subnet.is_empty() { 28. } else { 42. };
-        let (r, res) =
-            ui.allocate_exact_size(vec2(ui.available_width(), height), eg::Sense::click());
-        if manage && values.is_none() && id.is_some() && self.lib.registered == id {
-            let key = ui.id().with("revealed-registration");
-            let changed = ui.data_mut(|d| {
-                let old = d.get_temp::<Option<Id>>(key);
-                d.insert_temp(key, id);
-                old != Some(id)
-            });
-            if changed {
-                res.scroll_to_me_animation(None, eg::style::ScrollAnimation::none());
-            }
-        }
-        // Reveal a newly drawn combination once, without fighting scrolling.
-        if active && self.lib.query.is_empty() {
-            let key = ui.id().with("active-wire");
-            let current = eg::Id::new((id, settings, ui.clip_rect().height().round() as i32));
-            let changed = ui.data_mut(|d| {
-                let previous = d.get_temp::<eg::Id>(key);
-                d.insert_temp(key, current);
-                previous != Some(current)
-            });
-            if changed && !ui.clip_rect().contains_rect(r) {
-                res.scroll_to_me_animation(None, eg::style::ScrollAnimation::none());
-            }
-        }
         let p = ui.painter_at(r);
         if let Some(fill) = control_fill(&res, active) {
             p.rect_filled(r, 4., fill);
         }
         focus_ring(&p, &res);
-        let compact = r.width() < 135.;
-        let sample = if compact {
-            if r.width() < 90. { 14. } else { 20. }
-        } else {
-            26.
-        };
-        let gap = if compact { 6. } else { 10. };
+        let sample = 26.;
+        let gap = 10.;
         let a = r.left_top() + vec2(6., 14.);
-        let lan = !manage
-            && self.tool == Tool::Draw(Kind::Segment)
-            && preset.is_none_or(|p| p.category == Category::Network);
+        let lan = self.tool == Tool::Draw(Kind::Segment) && cat == Category::Network;
         let style = settings.preview(preset, lan);
         let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
         line(
@@ -1436,12 +1198,7 @@ impl App {
             FontId::proportional(13.),
             if active { ACCENT } else { INK },
         );
-        let right = if manage {
-            glyph(&p, Mark::Edit, r.right_center() - vec2(10., 0.), 13., MUTED);
-            r.right() - 22.
-        } else {
-            r.right() - 6.
-        };
+        let right = r.right() - 6.;
         let info = p.layout_no_wrap(detail.clone(), FontId::proportional(11.), MUTED);
         let tag = if detail.is_empty() {
             0.
@@ -1473,87 +1230,111 @@ impl App {
                 p.galley(pos2(x, a.y - info.size().y * 0.5), info, MUTED);
             }
         }
-        if manage
-            && values.is_none()
-            && let Some(p) = preset
-            && self.applicable(p.category)
-        {
-            res.context_menu(|ui| {
-                if menu(ui, "選択に適用", "F4 で繰り返し") {
-                    properties::forms::AfterEdit::Preset(p.id).queue(ui);
-                }
-                if menu(ui, "定義を編集…", "") {
-                    self.modal(Dialog::Preset(Box::new(p.clone()), false));
-                }
-            });
-        }
-        if !manage && preset.is_none_or(|p| p.category == Category::Network) {
-            res.context_menu(|ui| {
-                if menu(
-                    ui,
-                    if preset.is_some() {
-                        "この定義でLANを横線で描く"
-                    } else {
-                        "この設定でLANを横線で描く"
-                    },
-                    "",
-                ) {
-                    self.use_tool(Tool::Draw(Kind::Segment));
-                    if self.tool == Tool::Draw(Kind::Segment) && self.view.inline.is_none() {
-                        self.lib.style = id;
-                        self.lib.wire.clone_from(settings);
+        let saved = preset.filter(|_| *settings == WireSettings::default());
+        if saved.is_some() || cat == Category::Network {
+            let in_picker = self.lib.query.trim().is_empty();
+            let actions = |ui: &mut Ui| {
+                if let Some(p) = saved {
+                    if self.applicable(cat) && menu(ui, "選択に適用", "F4 で繰り返し") {
+                        properties::forms::AfterEdit::Preset(p.id).queue(ui);
+                    }
+                    if menu(ui, "定義を編集…", "") {
+                        self.edit_definition(cat, p.id);
                     }
                 }
-            });
+                if cat == Category::Network
+                    && menu(
+                        ui,
+                        if saved.is_some() {
+                            "この定義でLANを横線で描く"
+                        } else {
+                            "この設定でLANを横線で描く"
+                        },
+                        "",
+                    )
+                {
+                    self.use_tool(Tool::Draw(Kind::Segment));
+                    self.pick_wire(cat, id, settings);
+                }
+            };
+            if in_picker {
+                // A second memory-backed popup would close its parent immediately.
+                let key = res.id.with("wire-context");
+                let frame = ui.ctx().cumulative_frame_nr();
+                let mut open = res.secondary_clicked()
+                    || ui.data(|d| {
+                        d.get_temp::<u64>(key)
+                            .is_some_and(|last| frame.saturating_sub(last) <= 1)
+                    });
+                if open {
+                    eg::Popup::menu(&res)
+                        .open_bool(&mut open)
+                        .align(eg::RectAlign::RIGHT_START)
+                        .show(actions);
+                    if open {
+                        ui.data_mut(|d| d.insert_temp(key, frame));
+                    } else {
+                        ui.data_mut(|d| d.remove::<u64>(key));
+                    }
+                }
+            } else {
+                res.context_menu(actions);
+            }
         }
-        let segment = self.tool == Tool::Draw(Kind::Segment)
-            && preset.is_none_or(|p| p.category == Category::Network);
         res.widget_info(|| {
-            eg::WidgetInfo::labeled(
-                eg::WidgetType::Button,
+            eg::WidgetInfo::selected(
+                eg::WidgetType::SelectableLabel,
                 ui.is_enabled(),
-                format!(
-                    "{} {name} {detail} {subnet}",
-                    if manage { "編集" } else { "配線" }
-                ),
+                active,
+                format!("配線 {name} {detail} {subnet}"),
             )
         });
-        let help = if manage {
-            "定義を編集"
-        } else if segment {
+        let help = if lan {
             "このネットワークの LAN を横線で描きます"
         } else {
             "始点と終点を順に選んで連続配線。Esc で終了"
         };
         if res
-            .on_hover_text(format!("{}　{} {}\n{help}", name, detail, subnet))
+            .on_hover_cursor(eg::CursorIcon::PointingHand)
+            .on_hover_text(format!("{name}　{detail} {subnet}\n{help}"))
             .clicked()
+            && !properties::forms::composing(ui.ctx())
         {
-            if manage {
-                return true;
-            }
-            if segment
-                || (self.prefs.mode == Mode::Logical
-                    && self.tab_wire_active()
-                    && preset.is_none_or(|p| p.category == Category::Network))
-            {
-                self.lib.style = id;
-            } else {
-                self.start_connection(id);
-            }
-            if self.view.inline.is_none() && self.lib.style == id {
-                self.lib.wire.clone_from(settings);
-            }
+            self.pick_wire(cat, id, settings);
+            return true;
         }
         false
     }
 
-    pub fn new_networks(&mut self, ctx: &Context) {
+    pub fn new_definition(&mut self, ctx: &Context, category: Category) {
         if properties::forms::composing(ctx) || !self.commit_text() {
             return;
         }
-        let mut row = dialogs::network_table::blank();
-        if self.drawing_network() {
+        let mut row = dialogs::network_table::blank(category);
+        if category == Category::Physical
+            && matches!(self.tool, Tool::Link(_))
+            && !self.drawing_network()
+        {
+            let base = self.wire_definition();
+            let style = self.lib.wire.preview(base, false);
+            if !self.lib.wire.fields.is_empty() || self.lib.wire.style != Style::default() {
+                row.style = Style {
+                    stroke: style.stroke,
+                    width: style.width,
+                    dashed: style.dashed,
+                    ..Default::default()
+                };
+            }
+            if !self.lib.wire.fields.is_empty() {
+                row.attrs = self
+                    .edit()
+                    .doc()
+                    .attributes(self.lib.style, &self.lib.wire.fields);
+                row.attrs.retain(|k, v| {
+                    matches!(k.as_str(), "speed" | "medium" | "standard") && !v.trim().is_empty()
+                });
+            }
+        } else if category == Category::Network && self.drawing_network() {
             let base = self.wire_definition();
             let style = self.lib.wire.preview(base, false);
             row.style = Style {
@@ -1573,55 +1354,23 @@ impl App {
                     .retain(|k, v| matches!(k.as_str(), "vlan" | "subnet") && !v.trim().is_empty());
             }
         }
-        self.modal(Dialog::Networks(vec![row]));
+        self.show_definitions(row, true);
     }
-    pub fn new_preset(&mut self, selection: bool) {
-        let mut p = Preset {
-            id: Id::new_v4(),
-            category: if self.lib.panel == Panel::Definitions {
-                self.lib.category
-            } else if self.prefs.mode == Mode::Physical {
-                Category::Physical
-            } else {
-                Category::Network
-            },
-            name: String::new(),
-            style: Style {
-                dashed: Some(false),
-                ..render::stroke("#1771AB", 2)
-            },
-            ..Default::default()
-        };
-        if selection {
-            let Some(category) = self.selected_category() else {
-                return;
-            };
-            p.category = category;
-            p.style = self.current_style().without_markers();
-            if let Some(id) = self.single() {
-                let sheet = self.sheet();
-                let doc = self.edit().doc();
-                if let Ok(x) = sheet.shape(id) {
-                    p.attrs = doc.attributes(x.preset, &x.attrs);
-                    p.name = x.name.clone();
-                    if p.name.is_empty() {
-                        let definition = x.preset.and_then(|id| doc.preset(id).ok());
-                        p.name = network_preset_name(definition, &mut p.attrs);
-                    }
-                } else if let Ok(x) = sheet.link(id) {
-                    p.attrs = doc.attributes(x.preset, &x.attrs);
-                    p.name = if p.category == Category::Network {
-                        let definition = x.preset.and_then(|id| doc.preset(id).ok());
-                        network_preset_name(definition, &mut p.attrs)
-                    } else {
-                        x.name.clone()
-                    };
-                }
-            }
-            let keys = properties::definition_keys(p.category);
-            p.attrs.retain(|k, _| keys.iter().any(|(key, _)| key == k));
-        }
-        self.modal(Dialog::Preset(Box::new(p), true));
+    pub fn show_definitions(&mut self, row: Preset, pick: bool) {
+        self.modal(Dialog::Networks(dialogs::network_table::Wizard::new(
+            self.edit().doc(),
+            self.sheet(),
+            row,
+            pick,
+        )));
+    }
+    pub fn edit_definition(&mut self, category: Category, id: Id) {
+        self.modal(Dialog::Networks(dialogs::network_table::Wizard::edit(
+            self.edit().doc(),
+            self.sheet(),
+            category,
+            id,
+        )));
     }
 }
 

@@ -5,12 +5,24 @@ use super::*;
 
 const KEYS: [&str; 3] = ["network", "vlan", "subnet"];
 
-#[derive(Clone)]
+#[derive(Clone, Copy, Default)]
+pub(in crate::ui) struct Mixed {
+    pub width: bool,
+    pub dashed: bool,
+}
+impl Mixed {
+    pub fn any(self) -> bool {
+        self.width || self.dashed
+    }
+}
+
+#[derive(Clone, Default)]
 pub(in crate::ui) struct Network<'a> {
     pub preset: Option<&'a Preset>,
     pub values: WireSettings,
     objects: Vec<Id>,
     has_wires: bool,
+    mixed: Mixed,
 }
 
 impl<'a> Network<'a> {
@@ -50,6 +62,7 @@ impl<'a> Network<'a> {
             draft,
             ids: self.objects,
             has_wires: self.has_wires,
+            mixed: self.mixed,
             pattern_chosen: false,
             register: false,
         }
@@ -87,6 +100,18 @@ impl<'a> Network<'a> {
         {
             return preset_match(doc, p, query);
         }
+        if self.values.physical {
+            let text = format!(
+                "{} {}",
+                category_name(Category::Physical),
+                PHYSICAL_KEYS.map(|key| self.get(key)).join(" ")
+            )
+            .to_lowercase();
+            return query
+                .to_lowercase()
+                .split_whitespace()
+                .all(|q| text.contains(q));
+        }
         let label = self.label(doc, "network");
         let search = format!(
             "{} {label} {} {}",
@@ -103,6 +128,23 @@ impl<'a> Network<'a> {
 }
 
 pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Network<'a>> {
+    collect_networks(doc, sheet, true)
+}
+
+// The drawing palette de-duplicates lookalikes for quick selection. Editing
+// needs both scopes: an unrelated local line must stay independently editable
+// even when its values happen to match a saved definition.
+pub(in crate::ui) fn sheet_uses(doc: &Document, sheet: &Sheet, category: Category) -> Vec<Usage> {
+    if category == Category::Physical {
+        return physical_uses(doc, sheet);
+    }
+    collect_networks(doc, sheet, false)
+        .into_iter()
+        .map(Network::usage)
+        .collect()
+}
+
+fn collect_networks<'a>(doc: &'a Document, sheet: &Sheet, include_saved: bool) -> Vec<Network<'a>> {
     let mut choices: Vec<Network<'_>> = Vec::new();
     let mut seen = std::collections::HashMap::new();
     // Keep distinct explicitly saved IDs selectable, even when they currently
@@ -110,13 +152,14 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
     for preset in doc
         .presets
         .iter()
-        .filter(|p| p.category == Category::Network && !p.hidden)
+        .filter(|p| include_saved && p.category == Category::Network && !p.hidden)
     {
         let item = Network {
             preset: Some(preset),
             values: WireSettings::default(),
             objects: Vec::new(),
             has_wires: false,
+            mixed: Mixed::default(),
         };
         seen.insert(item.key(), choices.len());
         choices.push(item);
@@ -174,11 +217,25 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
             values,
             objects: Vec::new(),
             has_wires: wire,
+            mixed: Mixed::default(),
         };
         if KEYS.iter().all(|k| item.get(k).is_empty()) {
             continue;
         }
         let key = item.key();
+        if !include_saved
+            && let Some(p) = preset
+            && item.values.fields.is_empty()
+        {
+            let local = item.style();
+            let base = p.preview_style();
+            if local.stroke == base.stroke
+                && local.dashed == base.dashed
+                && (!wire || local.width == base.width)
+            {
+                continue;
+            }
+        }
         let Some(&index) = seen.get(&key) else {
             seen.insert(key, choices.len());
             item.objects.push(object);
@@ -186,7 +243,7 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
             continue;
         };
         let choice = &mut choices[index];
-        if choice.saved() {
+        if include_saved && choice.saved() {
             continue;
         }
         // The same VLAN can be derived from several definitions. A shared
@@ -205,9 +262,12 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
         // Wires are collected first. A LAN bar's independent width must
         // not erase the common wire width when reopening the editor.
         if wire && common.width != item.values.style.width {
+            choice.mixed.width |= common.width.unwrap_or(2) != item.values.style.width.unwrap_or(2);
             common.width = None;
         }
         if common.dashed != item.values.style.dashed {
+            choice.mixed.dashed |=
+                common.dashed.unwrap_or(false) != item.values.style.dashed.unwrap_or(false);
             common.dashed = None;
         }
         choice.objects.push(object);
@@ -229,7 +289,10 @@ pub(in crate::ui) fn choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Networ
     choices
 }
 
-pub(super) fn palette<'a>(doc: &'a Document, sheet: &Sheet, query: &str) -> Vec<Network<'a>> {
+pub(super) fn palette<'a>(doc: &'a Document, sheet: &Sheet, cat: Category) -> Vec<Network<'a>> {
+    if cat == Category::Physical {
+        return physical_choices(doc, sheet);
+    }
     let mut items = choices(doc, sheet);
     // Avoid an extra unnumbered quick action beside the VLANs using that
     // purpose. The purpose itself is always available in the drop-down.
@@ -240,10 +303,7 @@ pub(super) fn palette<'a>(doc: &'a Document, sheet: &Sheet, query: &str) -> Vec<
         .map(family)
         .collect::<std::collections::HashSet<_>>();
     items.retain(|n| {
-        n.matches(doc, query)
-            && (!n.get("vlan").is_empty()
-                || !n.get("subnet").is_empty()
-                || !numbered.contains(&family(n)))
+        !n.get("vlan").is_empty() || !n.get("subnet").is_empty() || !numbered.contains(&family(n))
     });
     items.sort_by_cached_key(|n| {
         (
@@ -317,6 +377,143 @@ fn pick<'a>(
         .inner
 }
 
+const PHYSICAL_KEYS: [&str; 3] = ["speed", "medium", "standard"];
+
+// Use only the visible wire values. A display name, a note or an endpoint
+// marker never makes another speed/VLAN choice.
+pub(in crate::ui) fn drawing_key(p: &Preset) -> ([String; 3], Style) {
+    let keys = if p.category == Category::Physical {
+        PHYSICAL_KEYS
+    } else {
+        KEYS
+    };
+    let sample = p.preview_style();
+    (
+        keys.map(|key| p.attribute(key).unwrap_or("").trim().to_owned()),
+        Style {
+            stroke: sample.stroke.map(|s| s.to_ascii_uppercase()),
+            width: sample.width,
+            dashed: Some(sample.dashed.unwrap_or(false)),
+            ..Default::default()
+        },
+    )
+}
+
+fn physical_choices<'a>(doc: &'a Document, sheet: &Sheet) -> Vec<Network<'a>> {
+    let mut picked = std::collections::HashSet::new();
+    let mut choices = vec![];
+    for p in doc
+        .presets
+        .iter()
+        .filter(|p| p.category == Category::Physical && !p.hidden)
+    {
+        picked.insert(drawing_key(p));
+        choices.push(Network {
+            preset: Some(p),
+            ..Default::default()
+        });
+    }
+    for usage in physical_uses(doc, sheet) {
+        let p = usage.draft;
+        if picked.insert(drawing_key(&p)) {
+            choices.push(Network {
+                values: WireSettings {
+                    physical: true,
+                    fields: p.attrs,
+                    style: p.style,
+                },
+                ..Default::default()
+            });
+        }
+    }
+    choices
+}
+
+fn physical_uses(doc: &Document, sheet: &Sheet) -> Vec<Usage> {
+    let mut groups: Vec<Usage> = Vec::new();
+    let mut seen = std::collections::HashMap::new();
+    let wires = sheet
+        .links
+        .iter()
+        .filter(|l| l.relation == Relation::Physical)
+        .map(|l| (l.id, l.diagram_preset(doc), &l.attrs, &l.style))
+        .chain(
+            sheet
+                .breakouts
+                .iter()
+                .map(|b| (b.id, b.preset, &b.attrs, &b.style)),
+        );
+    for (id, pid, local, style) in wires {
+        let base = pid
+            .and_then(|id| doc.preset(id).ok())
+            .filter(|p| p.category == Category::Physical);
+        if base.is_some_and(|p| p.hidden) {
+            continue;
+        }
+        let values = PHYSICAL_KEYS.map(|k| {
+            local
+                .get(k)
+                .map(String::as_str)
+                .or_else(|| base?.attribute(k))
+                .unwrap_or("")
+                .trim()
+                .to_owned()
+        });
+        if values.iter().all(String::is_empty) {
+            continue;
+        }
+        // The trunk accent and end markers are not part of a cable type.
+        let effective = Relation::Physical.line_style(doc.style(base.map(|p| p.id), style));
+        if let Some(p) = base {
+            let standard = p.preview_style();
+            if PHYSICAL_KEYS
+                .iter()
+                .zip(&values)
+                .all(|(k, v)| p.attribute(k).unwrap_or("").trim() == v)
+                && effective.stroke == standard.stroke
+                && effective.width == standard.width
+                && effective.dashed.unwrap_or(false) == standard.dashed.unwrap_or(false)
+            {
+                continue;
+            }
+        }
+        let style = Style {
+            stroke: effective.stroke.map(|s| s.to_ascii_uppercase()),
+            width: effective.width,
+            dashed: Some(effective.dashed.unwrap_or(false)),
+            ..Default::default()
+        };
+        let index = *seen
+            .entry((values.clone(), style.clone()))
+            .or_insert_with(|| {
+                let draft = Preset {
+                    id: Id::new_v4(),
+                    category: Category::Physical,
+                    attrs: PHYSICAL_KEYS
+                        .into_iter()
+                        .zip(values)
+                        .filter(|(_, v)| !v.is_empty())
+                        .map(|(k, v)| (k.into(), v))
+                        .collect(),
+                    style,
+                    ..Default::default()
+                };
+                groups.push(Usage {
+                    original: draft.clone(),
+                    draft,
+                    ids: Vec::new(),
+                    has_wires: true,
+                    mixed: Mixed::default(),
+                    pattern_chosen: false,
+                    register: false,
+                });
+                groups.len() - 1
+            });
+        groups[index].ids.push(id);
+    }
+    groups
+}
+
 fn override_value(attrs: &mut Attributes, preset: Option<&Preset>, key: &str, value: String) {
     if value == preset.and_then(|p| p.attribute(key)).unwrap_or("") {
         attrs.remove(key);
@@ -327,11 +524,13 @@ fn override_value(attrs: &mut Attributes, preset: Option<&Preset>, key: &str, va
 
 /// This is a draft for a set of matching, unsaved uses on this sheet.
 /// Only an explicit registration creates a new persistent definition.
+#[derive(Clone)]
 pub(in crate::ui) struct Usage {
-    original: Preset,
+    pub original: Preset,
     pub draft: Preset,
     pub ids: Vec<Id>,
     pub has_wires: bool,
+    pub mixed: Mixed,
     // A mixed group can show the same fallback before and after a click.
     // Only an explicit choice should replace the individual patterns.
     pub pattern_chosen: bool,
@@ -339,8 +538,19 @@ pub(in crate::ui) struct Usage {
 }
 
 impl Usage {
-    pub fn commands(&self, doc: &Document, sheet: &Sheet) -> Vec<Command> {
+    pub fn changed(&self) -> bool {
+        self.register || self.pattern_chosen || self.draft != self.original
+    }
+
+    pub fn commands(
+        &self,
+        doc: &Document,
+        sheet: &Sheet,
+        revised: &std::collections::HashMap<Id, &Preset>,
+    ) -> Vec<Command> {
         let mut changes = Vec::new();
+        let physical = self.draft.category == Category::Physical;
+        let keys = if physical { PHYSICAL_KEYS } else { KEYS };
         if self.register {
             changes.push(Command::AddPreset {
                 preset: self.draft.clone(),
@@ -354,7 +564,7 @@ impl Usage {
                 // Keep the inactive physical attributes for a later switch
                 // back, but never apply that layer's style to a logical wire.
                 if let Some(p) = old {
-                    if p.category != Category::Physical {
+                    if p.category == self.draft.category {
                         let mut inherited = p.style.clone();
                         // A common width belongs to the new definition. Only
                         // differing widths and explicit overrides stay local.
@@ -367,17 +577,20 @@ impl Usage {
                         attrs.entry(k.clone()).or_insert_with(|| v.clone());
                     }
                 }
-                attrs.retain(|k, _| !KEYS.contains(&k.as_str()));
+                attrs.retain(|k, _| !keys.contains(&k.as_str()));
                 style.stroke = None;
                 if set_dash || style.dashed == self.draft.style.dashed {
                     style.dashed = None;
                 }
                 *id = Some(self.draft.id);
             } else {
-                for key in KEYS {
+                // Restoring the old default still needs an override if that
+                // default is also changing in this batch.
+                let base = id.and_then(|key| revised.get(&key).copied()).or(old);
+                for key in keys {
                     let value = self.draft.attribute(key).unwrap_or("");
                     if value != self.original.attribute(key).unwrap_or("") {
-                        override_value(attrs, old, key, value.into());
+                        override_value(attrs, base, key, value.into());
                     }
                 }
                 if set_dash {
@@ -403,6 +616,22 @@ impl Usage {
                 }
                 if link != *l {
                     changes.push(Command::UpdateLink { link });
+                }
+            } else if physical && let Ok(b) = sheet.cable(id) {
+                let mut cable = b.clone();
+                edit(&mut cable.preset, &mut cable.attrs, &mut cable.style);
+                if set_width {
+                    cable.style.width = if self.register {
+                        None
+                    } else {
+                        self.draft.style.width
+                    };
+                }
+                if cable != *b {
+                    changes.push(Command::UpdateBreakout {
+                        cable,
+                        confirm: false,
+                    });
                 }
             } else if let Ok(s) = sheet.shape(id) {
                 let mut shape = s.clone();
@@ -454,8 +683,10 @@ pub(in crate::ui) fn fields(
                         let current = Network {
                             objects: Vec::new(),
                             has_wires: false,
+                            mixed: Mixed::default(),
                             preset,
                             values: WireSettings {
+                                physical: false,
                                 fields: attrs.clone(),
                                 style: style.clone(),
                             },

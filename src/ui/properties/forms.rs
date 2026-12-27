@@ -30,8 +30,7 @@ pub(in crate::ui) enum AfterEdit {
     },
     AddSheet,
     ToggleInspector,
-    ToggleDefinitions,
-    NewNetworks,
+    Definitions(Option<Category>),
     FontToggle(Key),
     Relation(Id, Relation),
     Preset(Id),
@@ -396,16 +395,8 @@ impl App {
             AfterEdit::AddSheet => self.add_sheet(),
             AfterEdit::ToggleInspector => self.toggle_inspector(),
             AfterEdit::FontToggle(key) => self.font_toggle(key),
-            AfterEdit::NewNetworks => self.new_networks(ctx),
-            AfterEdit::ToggleDefinitions => {
-                if composing(ctx) || !self.commit_text() {
-                    return;
-                }
-                if self.prefs.left && self.lib.panel == Panel::Definitions {
-                    self.close_left_view(ctx);
-                } else {
-                    self.manage_presets();
-                }
+            AfterEdit::Definitions(category) => {
+                self.new_definition(ctx, category.unwrap_or_else(|| self.definition_category()));
             }
             AfterEdit::SelectObjects(objects) => self.selection_tool(objects),
             AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
@@ -773,7 +764,11 @@ pub(in crate::ui) fn color_button(ui: &mut Ui, base: &str, transparent: bool) ->
         vec2(ui.available_width().min(154.), 27.),
         eg::Sense::click(),
     );
-    let border = if response.hovered() { ACCENT } else { LINE };
+    let border = if response.hovered() {
+        ACCENT
+    } else {
+        ui.visuals().widgets.inactive.bg_stroke.color
+    };
     let p = ui.painter();
     p.rect_stroke(r, 5., (1., border), eg::StrokeKind::Inside);
     let swatch = eg::Rect::from_center_size(r.left_center() + vec2(16., 0.), Vec2::splat(15.));
