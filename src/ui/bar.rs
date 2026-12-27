@@ -741,6 +741,7 @@ impl App {
         let mac = cfg!(target_os = "macos");
         let s = self.sheet();
         let mut toggle = false;
+        let (unresolved, route_label) = self.route_status();
         let wiring = self.wiring_title().filter(|_| self.view.inline.is_none());
         let current = if wiring.is_some() {
             "連続配線中".into()
@@ -766,6 +767,8 @@ impl App {
                     r.w
                 )
             }
+        } else if let Some(label) = route_label {
+            label
         } else if let Some(id) = self.single() {
             if self.port.is_some() {
                 "ポート".into()
@@ -875,7 +878,7 @@ impl App {
                     _ => "クリックで配置、ドラッグで大きさを指定   Esc で中止",
                 }
             };
-            let space=(ui.available_width()-225.).max(70.);
+            let space=(ui.available_width()-if unresolved > 0 { 285. } else { 225. }).max(70.);
             let mut job=eg::text::LayoutJob::simple_singleline(hint.into(),eg::FontId::proportional(12.),MUTED);
             job.wrap.max_width=space;
             job.wrap.max_rows=1;
@@ -894,17 +897,14 @@ impl App {
                 toggle = ui.add(eg::Button::new(label).frame_when_inactive(false))
                     .on_hover_text(format!("図形と配線の表示を切り替え   {key}（保存・出力には影響しません）"))
                     .clicked();
-                let unresolved = s.links.iter().filter(|l| l.route.unresolved).count()
-                    + s.breakouts
-                        .iter()
-                        .filter(|b| b.ends().any(|l| l.route.unresolved))
-                        .count();
-                if unresolved > 0 {
-                    ui.label(
+                if unresolved > 0 && ui.add(eg::Button::new(
                         eg::RichText::new(format!("暫定経路 {unresolved}"))
                             .size(12.)
                             .color(AMBER),
-                    );
+                    ).frame_when_inactive(false))
+                    .on_hover_text("次の暫定経路を表示します。分岐配線は入力・出力の枝ごとに1件です")
+                    .clicked() {
+                    AfterEdit::NextUnresolved.queue(ui);
                 }
             });
         });

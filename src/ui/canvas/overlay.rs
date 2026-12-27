@@ -198,9 +198,16 @@ impl App {
         let color = if chosen { BLUE } else { TARGET };
         for part in &item.parts {
             if let Geometry::Line { a, b, .. } = part.geom {
+                let current = chosen
+                    && part.unresolved_route.is_some()
+                    && part.unresolved_route == self.view.visited_route;
                 p.line_segment(
                     [m.xy(a.0, a.1), m.xy(b.0, b.1)],
-                    Stroke::new(6.0_f32, color.gamma_multiply(0.28)),
+                    if current {
+                        Stroke::new(10.0_f32, AMBER.gamma_multiply(0.55))
+                    } else {
+                        Stroke::new(6.0_f32, color.gamma_multiply(0.28))
+                    },
                 );
             }
         }

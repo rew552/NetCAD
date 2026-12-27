@@ -419,6 +419,7 @@ pub(super) struct View {
     pub hide_drawings: bool,
     pub object_select: bool,
     pub jump: Option<Rect>,
+    pub visited_route: Option<Id>,
     pub drag: Option<canvas::Gesture>,
     pub wire: Option<Endpoint>,
     pub primary: PrimaryDrag,
@@ -674,6 +675,7 @@ impl App {
             self.view.map = None;
             self.view.hover = None;
             self.view.jump = None;
+            self.view.visited_route = None;
             self.view.fit = false;
             self.view.fitted = None;
             if let Some(pos) = self.view.positions.remove(&sheet) {

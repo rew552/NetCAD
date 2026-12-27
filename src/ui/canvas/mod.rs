@@ -691,7 +691,7 @@ impl App {
             self.wire_highlight(&p, map, item, hover, members, adding);
             for part in &item.parts {
                 paint::primitive(&p, map, part, Some((&mut self.view.images, &doc)));
-                if item.unresolved
+                if part.unresolved_route.is_some()
                     && let Geometry::Line { a, b, .. } = part.geom
                 {
                     line(

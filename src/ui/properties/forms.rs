@@ -35,6 +35,7 @@ pub(in crate::ui) enum AfterEdit {
     Relation(Id, Relation),
     Preset(Id),
     ToggleDrawings,
+    NextUnresolved,
     SelectObjects(bool),
     Mode(Mode),
     History(bool),
@@ -398,6 +399,7 @@ impl App {
                 }
             }
             AfterEdit::ToggleDrawings => self.toggle_drawings(),
+            AfterEdit::NextUnresolved => self.next_unresolved(),
             AfterEdit::AddSheet => self.add_sheet(),
             AfterEdit::ToggleInspector => self.toggle_inspector(),
             AfterEdit::FontToggle(key) => self.font_toggle(key),

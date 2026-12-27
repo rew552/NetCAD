@@ -3075,6 +3075,87 @@ fn snapped_port_beats_the_frame_when_approaching_from_outside() {
 }
 
 #[test]
+fn status_visits_offscreen_routes_and_each_branch_until_repaired() {
+    let (mut app, ctx, start, end) = switches_three_rows_apart(1.);
+    let line = Link::new(start, Endpoint::free(13, 23));
+    let wire = line.id;
+    let cable = Breakout::new(pt(126, 97), Side::Bottom, 2, "", "").unwrap();
+    let bundle = cable.id;
+    let obstacle = Shape::new(Kind::Device, "壁", rect(123, 101, 6, 4));
+    let block = obstacle.id;
+    assert!(app.batch(vec![
+        Command::AddLink { link: line },
+        Command::AddShape { shape: obstacle },
+        Command::AddBreakout { cable },
+    ]));
+    app.ws.editor.mark_saved();
+    let before = app.edit().snapshot();
+    let cable = &before.sheets[0].breakouts[0];
+    assert!(!cable.input.route.unresolved);
+    assert!(cable.outputs.iter().all(|b| b.route.unresolved));
+    let scene = app.scene();
+    let item = scene.items.iter().find(|part| part.id == bundle).unwrap();
+    for branch in cable.ends() {
+        let marked = item
+            .parts
+            .iter()
+            .filter(|part| part.unresolved_route == Some(branch.id))
+            .count();
+        assert_eq!(
+            marked,
+            if branch.route.unresolved {
+                branch.route.points.len() - 1
+            } else {
+                0
+            }
+        );
+    }
+    let status = |p: Pos2| p.y > 875.;
+    app.view.offset = vec2(4000., 4500.);
+    app.toggle_drawings();
+    for (id, at, label) in [
+        (wire, pt(13, 23), "配線"),
+        (bundle, pt(125, 102), "出力 1"),
+        (bundle, pt(127, 102), "出力 2"),
+        (wire, pt(13, 23), "配線"),
+    ] {
+        click_label(&mut app, &ctx, "暫定経路 3", status);
+        let labels = labels_in(&mut app, &ctx, status);
+        assert!(labels.iter().any(|s| s.contains(label)), "{labels:?}");
+        assert_eq!(app.single(), Some(id));
+        assert!(!app.view.hide_drawings);
+        let map = app.view.map.unwrap();
+        assert!(map.zone.contains(map.point(at)));
+        assert_eq!(app.edit().snapshot(), before);
+        assert!(!app.ws.dirty());
+    }
+    let mut link = app.sheet().link(wire).unwrap().clone();
+    link.end = end;
+    assert!(app.exec(Command::UpdateLink { link }));
+    click_label(&mut app, &ctx, "暫定経路 2", status);
+    assert_eq!(app.single(), Some(bundle));
+    assert!(app.exec(Command::Delete {
+        ids: vec![block],
+        confirm: true
+    }));
+    assert!(
+        !labels_in(&mut app, &ctx, status)
+            .iter()
+            .any(|s| s.contains("暫定経路"))
+    );
+    app.history(false);
+    click_label(&mut app, &ctx, "暫定経路 2", status);
+    assert_eq!(app.single(), Some(bundle));
+    assert!(app.edit().can_redo());
+    app.add_sheet();
+    assert!(
+        !labels_in(&mut app, &ctx, status)
+            .iter()
+            .any(|s| s.contains("暫定経路"))
+    );
+}
+
+#[test]
 fn unresolved_free_end_on_a_device_can_be_attached_without_redrawing() {
     let (mut app, ctx, a, b) = switches_three_rows_apart(1.);
     let mut link = Link::new(a, Endpoint::free(13, 23));
@@ -3082,9 +3163,15 @@ fn unresolved_free_end_on_a_device_can_be_attached_without_redrawing() {
     link.attrs.insert("vlan".into(), "100".into());
     let id = link.id;
     assert!(app.exec(Command::AddLink { link }));
-    app.objects(vec![id], None);
+    app.view.offset = vec2(3000., 2500.);
     let before = app.edit().snapshot();
     assert!(app.sheet().link(id).unwrap().route.unresolved);
+    click_label(&mut app, &ctx, "暫定経路 1", |p| p.y > 875.);
+    draw_ui(&mut app, &ctx, vec![]);
+    assert_eq!(app.single(), Some(id));
+    let map = app.view.map.unwrap();
+    assert!(map.zone.contains(map.point(pt(13, 23))));
+    assert_eq!(app.edit().snapshot(), before);
     click_label(&mut app, &ctx, "SW-01 / 上面に接続", |p| p.x > 1100.);
     let fixed = app.sheet().link(id).unwrap();
     assert_eq!(fixed.end, b);

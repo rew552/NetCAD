@@ -127,6 +127,8 @@ pub struct Primitive {
     pub style: Style,
     pub name: String,
     pub port: Option<Id>,
+    /// Only segments belonging to the affected route carry its ID.
+    pub unresolved_route: Option<Id>,
     /// Device or port touched by each visible end of this segment.
     pub(crate) attachments: [Option<Box<Endpoint>>; 2],
 }
@@ -138,6 +140,7 @@ impl Primitive {
             frame,
             style,
             port: None,
+            unresolved_route: None,
             attachments: [None, None],
         }
     }

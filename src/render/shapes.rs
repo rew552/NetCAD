@@ -535,6 +535,11 @@ pub fn link(doc: &Document, l: &Link) -> Item {
     }
     let style = l.display_style(doc);
     item.polyline(p, &style);
+    if l.route.unresolved {
+        for part in &mut item.parts {
+            part.unresolved_route = Some(l.id);
+        }
+    }
     let [start, end] = style.markers(l.arrow);
     if let Some(first) = item.parts.first_mut()
         && start.kind != MarkerKind::None
@@ -555,12 +560,14 @@ pub fn breakout(doc: &Document, b: &Breakout) -> Item {
     item.polyline(&b.input.route.points, &input);
     for p in &mut item.parts {
         p.name = "分岐元".into();
+        p.unresolved_route = b.input.route.unresolved.then_some(b.input.id);
     }
     for (index, leg) in b.outputs.iter().enumerate() {
         let first = item.parts.len();
         item.polyline(&leg.route.points, &style);
         for p in &mut item.parts[first..] {
             p.name = format!("分岐先 {}", index + 1);
+            p.unresolved_route = leg.route.unresolved.then_some(leg.id);
         }
     }
     let (w, h) = if b.direction.horizontal() {
