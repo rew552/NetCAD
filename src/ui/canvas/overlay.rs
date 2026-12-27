@@ -388,7 +388,13 @@ impl App {
                     handle(p, m.point(b.junction), color);
                     for leg in b.ends() {
                         if let Some(at) = m.endpoint(s, &leg.end) {
-                            handle(p, at, color);
+                            let visited =
+                                leg.route.unresolved && self.view.visited_route == Some(leg.id);
+                            if visited {
+                                // Unresolved branches may overlap up to the edge of a device.
+                                p.circle_stroke(at, 8., (2., AMBER));
+                            }
+                            handle(p, at, if visited { AMBER } else { color });
                         }
                     }
                 }

@@ -3076,6 +3076,18 @@ fn status_visits_offscreen_routes_and_each_branch_until_repaired() {
         assert!(!app.view.hide_drawings);
         let map = app.view.map.unwrap();
         assert!(map.zone.contains(map.point(at)));
+        if id == bundle {
+            // Both unresolved legs can share a visible path behind a device.
+            // The outer handle must identify just the branch we visited.
+            let out = draw_ui(&mut app, &ctx, vec![]);
+            for point in [pt(125, 102), pt(127, 102)] {
+                let marked = out.shapes.iter().any(|s| {
+                    matches!(&s.shape, eg::Shape::Circle(c)
+                    if c.center.distance(map.point(point)) < 0.1 && c.stroke.color == AMBER)
+                });
+                assert_eq!(marked, point == at, "{label} {point:?}");
+            }
+        }
         assert_eq!(app.edit().snapshot(), before);
         assert!(!app.ws.dirty());
     }
