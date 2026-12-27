@@ -9262,6 +9262,11 @@ fn retyping_the_same_vlan_in_the_inspector_keeps_a_local_subnet_and_history() {
         );
         assert_eq!(app.edit().serial(), serial);
         assert_eq!(app.edit().snapshot(), before);
+        assert!(!ctx.wants_keyboard_input());
+        let next = pt(24, 16);
+        let pos = app.view.map.unwrap().point(next);
+        click(&mut app, &ctx, pos);
+        assert_eq!(app.cursor, next);
     }
 }
 

@@ -744,6 +744,10 @@ pub(in crate::ui) fn fields(
                     base,
                     field,
                     &format!("{label}からネットワークを選ぶ"),
+                    |value, base| {
+                        value == base
+                            || key == "vlan" && field_value(key, value) == field_value(key, base)
+                    },
                     |ui| {
                         let current = Network {
                             objects: Vec::new(),

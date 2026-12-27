@@ -175,6 +175,7 @@ fn physical_fields(ui: &mut Ui, doc: &Document, wire: &mut Link) {
                 speed,
                 None,
                 "速度・媒体から選ぶ",
+                str::eq,
                 |ui| {
                     ui.set_width(214.);
                     let mut list = doc
