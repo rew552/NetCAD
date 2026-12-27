@@ -33,6 +33,57 @@ fn check_orthogonal(ps: &[Point]) {
 }
 
 #[test]
+fn editing_speed_or_medium_suppresses_only_an_inherited_standard() {
+    for (key, value) in [("speed", "25GbE"), ("medium", "SMF")] {
+        let mut e = Editor::new();
+        let preset = e
+            .doc()
+            .presets
+            .iter()
+            .find(|p| p.name == "10G SR")
+            .unwrap()
+            .clone();
+        let mut wire = Link::new(Endpoint::free(1, 1), Endpoint::free(14, 1));
+        wire.relation = Relation::Physical;
+        wire.preset = Some(preset.id);
+        let mut peer = Link::new(Endpoint::free(1, 6), Endpoint::free(14, 6));
+        peer.relation = Relation::Physical;
+        peer.preset = Some(preset.id);
+        e.apply(&[link(&wire), link(&peer)]).unwrap();
+        let before = e.snapshot();
+        let mut edit = e.sheet().link(wire.id).unwrap().clone();
+        edit.attrs.insert(key.into(), value.into());
+        e.apply(&[UpdateLink { link: edit }]).unwrap();
+        let saved = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+        let sheet = &saved.sheets[0];
+        let changed = sheet.link(wire.id).unwrap();
+        assert_eq!(
+            saved.attributes(changed.preset, &changed.attrs)["standard"],
+            ""
+        );
+        assert_eq!(saved.preset(preset.id).unwrap(), &preset);
+        assert_eq!(
+            sheet.link(peer.id).unwrap(),
+            before.sheets[0].link(peer.id).unwrap()
+        );
+        let entries = saved.legend_candidates(sheet, &[wire.id]);
+        let legend = saved.entry_info(&entries[0]).0;
+        assert!(
+            legend.contains(value) && !legend.contains("10GBASE-SR"),
+            "{legend}"
+        );
+        let mut restore = changed.clone();
+        restore.attrs.remove(key);
+        e.apply(&[UpdateLink { link: restore }]).unwrap();
+        assert_eq!(e.snapshot(), before);
+        assert!(e.undo());
+        assert_eq!(e.doc(), &saved);
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
 fn explicit_wire_copy_keeps_path_and_style_but_only_reconnects_included_targets() {
     let mut e = Editor::new();
     let registered = fixture::register(&mut e, "管理系");

@@ -270,8 +270,7 @@ impl App {
             let options = self.lib.wire_options;
             self.use_tool(tool);
             if self.tool == tool && self.view.inline.is_none() {
-                self.lib.style = id;
-                self.lib.wire = settings;
+                self.lib.set_wire(id, settings);
                 self.lib.wire_options = options;
             }
         } else {

@@ -337,6 +337,12 @@ impl App {
         let Some(finish) = finish else {
             return Ok(None);
         };
+        if matches!(self.dialog, Some(Dialog::Standard(_))) {
+            // The modal owns the pending edit. Do not restore the old text
+            // field or run the click which caused it to lose focus.
+            ctx.memory_mut(|m| m.stop_text_input());
+            return Err(());
+        }
         if let Some((id, draft)) = finish.draft
             && (draft.composing || self.edit().serial() == before)
         {

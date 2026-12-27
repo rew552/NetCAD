@@ -557,7 +557,14 @@ impl App {
                 );
             }
         });
-        if edit != *l {
+        if edit.physical_settings_changed(l)
+            && edit
+                .attrs
+                .get("standard")
+                .is_some_and(|s| !s.trim().is_empty())
+        {
+            self.modal(Dialog::Standard(Box::new(edit)));
+        } else if edit != *l {
             self.exec(Command::UpdateLink { link: edit });
         }
     }

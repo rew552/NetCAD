@@ -14,6 +14,7 @@ enum Answer {
     Cancel,
     Accept,
     Discard,
+    KeepStandard,
     ManageNetworks,
     Recover(PathBuf),
 }
@@ -23,6 +24,7 @@ impl Dialog {
             Dialog::Examples(_) => ("作例を見る", "別ウィンドウで開く"),
             Dialog::Library(action) => action.title(),
             Dialog::Confirm { .. } => ("変更内容の確認", "続ける"),
+            Dialog::Standard(_) => ("接続規格の確認", "規格を外す"),
             Dialog::Unsaved(_) => ("変更を保存しますか？", "保存"),
             Dialog::Recovery => ("復旧できる図面", "閉じる"),
             Dialog::Rename(..) => ("シート名を変更", "変更"),
@@ -245,6 +247,22 @@ impl App {
                         Dialog::Confirm { message, .. } => {
                             ui.label(&*message);
                         }
+                        Dialog::Standard(link) => {
+                            let attrs = self.edit().doc().attributes(link.preset, &link.attrs);
+                            let new = ["speed", "medium"]
+                                .into_iter()
+                                .filter_map(|k| attrs.get(k))
+                                .map(|s| s.trim())
+                                .filter(|s| !s.is_empty())
+                                .collect::<Vec<_>>()
+                                .join(" / ");
+                            ui.label(format!(
+                                "変更後の速度・媒体　{}",
+                                if new.is_empty() { "指定なし" } else { &new }
+                            ));
+                            ui.label("この配線に個別に設定した接続規格を残しますか？");
+                            ui.label(emphasis(&link.attrs["standard"]));
+                        }
                         Dialog::Unsaved(_) => {
                             ui.label(format!(
                                 "「{}」には未保存の変更があります。",
@@ -350,6 +368,11 @@ impl App {
                         if matches!(dialog, Dialog::Unsaved(_)) && ui.button("破棄").clicked() {
                             answer = Answer::Discard;
                         }
+                        if matches!(dialog, Dialog::Standard(_))
+                            && ui.button("規格を残す").clicked()
+                        {
+                            answer = Answer::KeepStandard;
+                        }
                         let cancel = match &dialog {
                             Dialog::Networks(t) if !t.review.is_empty() => "戻る",
                             _ => "キャンセル",
@@ -378,6 +401,11 @@ impl App {
                 }
             }
             Answer::Recover(path) => self.request(Next::Recover(path)),
+            Answer::KeepStandard => {
+                if let Dialog::Standard(link) = dialog {
+                    self.exec(Command::UpdateLink { link: *link });
+                }
+            }
             Answer::Discard => {
                 if let Dialog::Unsaved(next) = dialog {
                     self.proceed(next);
@@ -411,6 +439,19 @@ impl App {
                 self.dialog = Some(dialog);
                 self.confirm_pending();
                 return;
+            }
+            Dialog::Standard(mut link) => {
+                if link
+                    .preset
+                    .and_then(|id| self.edit().doc().preset(id).ok())
+                    .and_then(|p| p.attribute("standard"))
+                    .is_some_and(|s| !s.is_empty())
+                {
+                    link.attrs.insert("standard".into(), String::new());
+                } else {
+                    link.attrs.remove("standard");
+                }
+                Command::UpdateLink { link: *link }
             }
             Dialog::Unsaved(next) => {
                 if self.save(false) {

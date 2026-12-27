@@ -113,6 +113,7 @@ pub(super) enum Dialog {
     Examples(Box<ExamplePreview>),
     Library(LibraryAction),
     Confirm { message: String, ops: Vec<Command> },
+    Standard(Box<Link>),
     Unsaved(Next),
     Recovery,
     Rename(Id, String),
@@ -250,6 +251,7 @@ pub(super) struct Library {
     pub registered: Option<Id>,
     pub style: Option<Id>,
     pub wire: WireSettings,
+    pub reused_standard: Option<[String; 3]>,
     pub wire_options: bool,
     pub cable: CableConfig,
     pub legend: Vec<Entry>,
@@ -710,8 +712,7 @@ impl App {
             self.cell(self.active, false);
         }
         self.view.inline = None;
-        self.lib.style = None;
-        self.lib.wire = WireSettings::default();
+        self.lib.set_wire(None, WireSettings::default());
         self.lib.wire_options = false;
         self.extending = false;
         self.end_mode = false;

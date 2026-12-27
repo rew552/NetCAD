@@ -1958,6 +1958,124 @@ fn a_network_definition_can_also_place_a_shared_lan_without_starting_a_wire() {
 }
 
 #[test]
+fn the_next_wire_reuses_a_local_standard_only_with_its_speed_and_medium() {
+    let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    let mut wire = Link::new(a, b);
+    wire.relation = Relation::Physical;
+    wire.attrs = [
+        ("speed".into(), "10GbE".into()),
+        ("medium".into(), "MMF".into()),
+        ("standard".into(), "個別規格".into()),
+    ]
+    .into();
+    assert!(app.exec(Command::AddLink { link: wire }));
+    let before = app.edit().snapshot();
+    choose_wire(&mut app, &ctx, "10GbE MMF 個別規格");
+    wire_details(&mut app, &ctx);
+    for (key, changed, original) in [("速度", "25GbE", "10GbE"), ("媒体", "SMF", "MMF")] {
+        type_network_input(&mut app, &ctx, key, changed);
+        let proposal = app.proposed_link(c.clone(), d.clone(), PathMode::Orthogonal);
+        assert!(!proposal.attrs.contains_key("standard"), "{key}");
+        assert!(!app.wiring_title().unwrap().contains("個別規格"));
+        type_network_input(&mut app, &ctx, key, original);
+        let proposal = app.proposed_link(c.clone(), d.clone(), PathMode::Orthogonal);
+        assert_eq!(proposal.attrs["standard"], "個別規格");
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+fn edit_physical_field(app: &mut App, ctx: &Context, label: &str, value: &str) {
+    let field = label_position(app, ctx, label, |p| p.x > 1100.);
+    click(app, ctx, field + vec2(82., 0.));
+    draw_ui(
+        app,
+        ctx,
+        vec![
+            pressed(eg::Key::A, eg::Modifiers::COMMAND),
+            eg::Event::Text(value.into()),
+            pressed(eg::Key::Enter, Default::default()),
+        ],
+    );
+}
+
+#[test]
+fn inherited_standard_tracks_inspector_and_reuse_without_creating_a_definition() {
+    let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+    let mut wire = Link::new(a, b);
+    wire.relation = Relation::Physical;
+    wire.preset = Some(
+        app.edit()
+            .doc()
+            .presets
+            .iter()
+            .find(|p| p.name == "10G SR")
+            .unwrap()
+            .id,
+    );
+    let id = wire.id;
+    assert!(app.exec(Command::AddLink { link: wire }));
+    app.objects(vec![id], None);
+    let before = app.edit().snapshot();
+    edit_physical_field(&mut app, &ctx, "媒体", "SMF");
+    assert!(app.dialog.is_none());
+    assert_eq!(app.sheet().link(id).unwrap().attrs["standard"], "");
+    edit_physical_field(&mut app, &ctx, "媒体", "MMF");
+    assert_eq!(app.edit().snapshot(), before);
+    edit_physical_field(&mut app, &ctx, "速度", "25GbE");
+    assert!(app.dialog.is_none());
+    let doc = app.edit().doc();
+    let changed = app.sheet().link(id).unwrap();
+    assert_eq!(changed.attrs["standard"], "");
+    assert!(render::link_label(doc, changed).contains("25 GbE"));
+    choose_wire(&mut app, &ctx, "25GbE MMF");
+    let next = app.proposed_link(c, d, PathMode::Orthogonal);
+    assert_eq!(next.attrs["speed"], "25GbE");
+    assert_eq!(next.attrs["medium"], "MMF");
+    assert!(!next.attrs.contains_key("standard"));
+    assert_eq!(app.edit().doc().presets, before.presets);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn sample_wire_standard_can_be_removed_or_kept_before_changing_speed() {
+    for action in ["規格を外す", "規格を残す", "キャンセル"] {
+        let mut app = App {
+            ws: Workspace::from_example("network").unwrap(),
+            ..Default::default()
+        };
+        let ctx = Context::default();
+        install(&ctx);
+        app.switch_mode(&ctx, Mode::Physical);
+        let before = app.edit().snapshot();
+        let id = app.sheet().links[0].id;
+        app.objects(vec![id], None);
+        edit_physical_field(&mut app, &ctx, "速度", "25GbE");
+        assert!(app.dialog.is_some(), "a local standard needs review");
+        assert_eq!(app.edit().snapshot(), before);
+        label_position(&mut app, &ctx, "10GBASE-SR", |p| p.x < 1100.);
+        click_label(&mut app, &ctx, action, |p| p.x < 1100.);
+        if action != "キャンセル" {
+            let expected = (action == "規格を残す").then_some("10GBASE-SR");
+            let doc = storage::decode(&storage::encode(app.edit().doc()).unwrap()).unwrap();
+            let sheet = &doc.sheets[0];
+            assert_eq!(sheet.links[0].attrs["speed"], "25GbE");
+            assert_eq!(&sheet.links[1..], &before.sheets[0].links[1..]);
+            let uses = library::networks::sheet_uses(&doc, sheet, Category::Physical);
+            let row = uses.iter().find(|u| u.ids.contains(&id)).unwrap();
+            assert_eq!(row.draft.attribute("standard"), expected);
+            let entries = doc.legend_candidates(sheet, &[id]);
+            assert_eq!(
+                doc.entry_info(&entries[0]).0.contains("10GBASE-SR"),
+                expected.is_some()
+            );
+            app.history(false);
+        }
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
 fn wire_tracking_and_speed_options_remain_local_to_their_target() {
     let (mut app, ctx, [a, b, c, d]) = wire_fixture();
     let mut logical = Link::new(a, b);

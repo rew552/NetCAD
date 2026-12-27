@@ -585,10 +585,10 @@ impl App {
         if let Some(id) = next
             && matches!(self.tool, Tool::Link(_) | Tool::Draw(Kind::Segment))
         {
-            self.lib.style = Some(id);
-            self.lib.wire = WireSettings::default();
+            self.lib.set_wire(Some(id), WireSettings::default());
         } else if let Some(id) = detached {
-            self.lib.wire = self.lib.wire.resolved(doc.preset(id).ok());
+            self.lib
+                .set_wire(None, self.lib.wire.resolved(doc.preset(id).ok()));
         }
         if let Some(parent) = wizard.return_to {
             self.modal(*parent);

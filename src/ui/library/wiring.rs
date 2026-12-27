@@ -2,6 +2,22 @@ use super::*;
 
 const LAN: Tool = Tool::Draw(Kind::Segment);
 
+impl Library {
+    pub(in crate::ui) fn set_wire(&mut self, id: Option<Id>, settings: WireSettings) {
+        // Unregistered cables have no preset to inherit from. Remember the
+        // original values for the active drawing tool only.
+        let fields = &settings.fields;
+        self.reused_standard = (id.is_none()
+            && settings.physical
+            && fields.get("standard").is_some_and(|v| !v.is_empty()))
+        .then(|| {
+            ["speed", "medium", "standard"].map(|k| fields.get(k).cloned().unwrap_or_default())
+        });
+        self.style = id;
+        self.wire = settings;
+    }
+}
+
 fn network_button(
     ui: &mut Ui,
     width: f32,
@@ -252,8 +268,7 @@ impl App {
             self.start_connection(id);
         }
         if self.view.inline.is_none() && matches!(self.tool, Tool::Link(_) | LAN) {
-            self.lib.style = id;
-            self.lib.wire.clone_from(settings);
+            self.lib.set_wire(id, settings.clone());
             self.lib.wire_options = !self.lib.query.trim().is_empty();
         }
     }
@@ -316,13 +331,15 @@ impl App {
                         } else {
                             fields.insert(key.into(), value);
                         }
-                        // Do not carry e.g. 10GBASE-SR onto a different speed or medium.
-                        if !original("standard").is_empty()
-                            && (fields.contains_key("speed") || fields.contains_key("medium"))
-                        {
-                            fields.insert("standard".into(), String::new());
+                        if let Some([speed, medium, standard]) = &self.lib.reused_standard {
+                            let current = |k: &str| fields.get(k).map_or("", String::as_str);
+                            if current("speed") == speed && current("medium") == medium {
+                                fields.insert("standard".into(), standard.clone());
+                            } else {
+                                fields.remove("standard");
+                            }
                         } else {
-                            fields.remove("standard");
+                            palette::sync_physical_standard(preset, fields);
                         }
                     }
                 });

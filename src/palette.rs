@@ -78,7 +78,39 @@ pub fn network_value<'a>(
         .or_else(|| preset?.attribute(key))
 }
 
+/// Suppress the inherited standard while a wire overrides the speed or
+/// medium. A nonempty local standard may be intentional, even in a template.
+pub fn sync_physical_standard(preset: Option<&Preset>, fields: &mut Attributes) {
+    let Some(base) = preset.filter(|p| p.category == Category::Physical) else {
+        return;
+    };
+    if base.attribute("standard").is_none_or(str::is_empty)
+        || fields.get("standard").is_some_and(|s| !s.is_empty())
+    {
+        return;
+    }
+    if ["speed", "medium"].iter().any(|key| {
+        fields
+            .get(*key)
+            .is_some_and(|value| value != base.attribute(key).unwrap_or(""))
+    }) {
+        fields.insert("standard".into(), String::new());
+    } else {
+        fields.remove("standard");
+    }
+}
+
 impl Link {
+    pub fn physical_settings_changed(&self, old: &Link) -> bool {
+        self.relation == Relation::Physical
+            && old.relation == Relation::Physical
+            && self.preset == old.preset
+            && self.attrs.get("standard") == old.attrs.get("standard")
+            && ["speed", "medium"]
+                .iter()
+                .any(|key| self.attrs.get(*key) != old.attrs.get(*key))
+    }
+
     /// Switching layers does not delete the previous values. Only the
     /// active layer supplies defaults to a drawn line and its legend.
     pub fn diagram_preset(&self, doc: &Document) -> Option<Id> {

@@ -361,7 +361,14 @@ impl State {
                 doc.inherit_network(&doc.sheets[i], &mut link);
                 doc.sheets[i].upsert_link(link, true)?;
             }
-            UpdateLink { link } => doc.sheets[i].upsert_link(link.clone(), false)?,
+            UpdateLink { link } => {
+                let mut edit = link.clone();
+                if edit.physical_settings_changed(doc.sheets[i].link(edit.id)?) {
+                    let preset = edit.preset.and_then(|id| doc.preset(id).ok());
+                    palette::sync_physical_standard(preset, &mut edit.attrs);
+                }
+                doc.sheets[i].upsert_link(edit, false)?;
+            }
             SetPath { id, mode, via } => {
                 let mut link = doc.sheets[i].link(*id)?.clone();
                 ensure!(
