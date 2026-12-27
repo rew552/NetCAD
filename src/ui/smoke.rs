@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 175;
+const CAMPUS: usize = 181;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -412,6 +412,7 @@ impl eframe::App for Capture {
                     eg::Event::Text("25GbE".into()),
                     key(eg::Key::Enter, eg::Modifiers::NONE),
                 ]),
+                178 => input.events.push(eg::Event::Text("100".into())),
                 174 => input
                     .events
                     .push(key(eg::Key::Backspace, eg::Modifiers::NONE)),
@@ -422,7 +423,7 @@ impl eframe::App for Capture {
             input.events.push(eg::Event::PointerGone);
         }
         if let Some(pos) = self.pointer {
-            let start = if self.step == 151 && self.frame > 12 {
+            let start = if matches!(self.step, 151 | 179) && self.frame > 12 {
                 13
             } else {
                 5
@@ -483,6 +484,11 @@ impl eframe::App for Capture {
             (168, 4) => Some("論理配線"),
             (170, 4) => Some("2件を登録"),
             (171, 4) => Some("現在のシートのみ"),
+            (175, 4) => Some("Sheet1"),
+            (176, 4) => Some("暫定経路 2"),
+            (178 | 179, 4) => Some("指定なし"),
+            (179, 12) => Some("Ethernet"),
+            (180, 4) => Some("ケーブル情報"),
             _ => None,
         };
         if let Some(label) = foreground_action {
@@ -498,7 +504,9 @@ impl eframe::App for Capture {
                                 return None;
                             };
                             let bounds = eg::Rect::from_min_size(t.pos, t.galley.size());
-                            (t.galley.text() == label && s.clip_rect.contains_rect(bounds))
+                            (t.galley.text() == label
+                                && s.clip_rect.contains_rect(bounds)
+                                && (!matches!(self.step, 178 | 179) || bounds.center().x > 195.))
                                 .then(|| bounds.center())
                         })
                 })
@@ -571,7 +579,7 @@ impl eframe::App for Capture {
         self.frame += 1;
         let goal = if self.step >= CAMPUS {
             WARMUP + FRAMES
-        } else if matches!(self.step, 102 | 105) {
+        } else if matches!(self.step, 102 | 105 | 177..=180) {
             122
         } else if self.pointer.is_some() {
             34
@@ -611,6 +619,40 @@ impl eframe::App for Capture {
                 assert!(self.app.view.wire.is_none());
                 assert_eq!(self.app.sheet().links.len(), 6);
                 assert_eq!(self.app.active_wiring().unwrap().name, "25GbE");
+            }
+            match self.step {
+                175 => {
+                    assert_eq!(self.app.index(), 0);
+                    assert_eq!(self.app.active, pt(12, 12));
+                    assert_eq!(self.app.view.offset, vec2(120., 144.));
+                    assert!(!self.app.ws.dirty());
+                }
+                176 => {
+                    assert_eq!(
+                        self.app.route_status(),
+                        (2, Some("分岐配線　出力 1　1/2".into()))
+                    );
+                    assert!(!self.app.ws.dirty());
+                }
+                177..=180 => {
+                    let expected = match self.step {
+                        177 => &["3件 / 2シート", "0件 / 0シート"][..],
+                        178 => &["100Mbps", "100GbE", "入力値をそのまま使用"][..],
+                        179 => &["Ethernet", "10GbE", "25GbE"][..],
+                        _ => &["ケーブル番号", "C-031", "備考"][..],
+                    };
+                    let layers = ctx.memory(|m| m.layer_ids().collect::<Vec<_>>());
+                    for &label in expected {
+                        assert!(ctx.graphics(|g| layers.iter().filter_map(|id|g.get(*id))
+                            .flat_map(|layer|layer.all_entries()).any(|s|matches!(&s.shape,eg::Shape::Text(t)
+                                if t.galley.text()==label && s.clip_rect.contains(t.pos+t.galley.size()*0.5)))),
+                            "screen {} missing {label}",self.step);
+                    }
+                    if matches!(self.step, 178 | 179) {
+                        assert!(self.app.edit().doc().presets.is_empty() && !self.app.ws.dirty());
+                    }
+                }
+                _ => {}
             }
             if matches!(self.step, 162 | 163) {
                 assert!(eg::Popup::is_any_open(ctx), "wiring picker");
@@ -1822,6 +1864,8 @@ impl eframe::App for Capture {
                     }
                     match self.step {
                         165 => {
+                            self.app.ws.editor =
+                                Editor::from_document(sample::example_document()).unwrap();
                             let p = self
                                 .app
                                 .edit()
@@ -1914,6 +1958,75 @@ impl eframe::App for Capture {
                         );
                         self.app.view.wire = Some(Endpoint::free(13, 20));
                     }
+                }
+                175 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.cell(pt(12, 12), false);
+                    self.app.view.offset = vec2(120., 144.);
+                    self.app.add_sheet();
+                    self.app.ws.editor.mark_saved();
+                }
+                176 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let mut cable = Breakout::new(pt(126, 97), Side::Bottom, 2, "", "").unwrap();
+                    cable.attrs.clear();
+                    let shape = Shape::new(Kind::Device, "集約スイッチ", rect(123, 101, 6, 4));
+                    assert!(self.app.batch(vec![
+                        Command::AddShape { shape },
+                        Command::AddBreakout { cable }
+                    ]));
+                    self.app.ws.editor.mark_saved();
+                }
+                177 => {
+                    self.management_networks();
+                    let id = self.app.sheet().links[0].preset.unwrap();
+                    self.app.cancel();
+                    self.app.add_sheet();
+                    self.app.start_connection(id);
+                    self.app.connect(
+                        Endpoint::free(3, 5),
+                        Endpoint::free(12, 5),
+                        PathMode::Orthogonal,
+                    );
+                    self.app.cancel();
+                    let mut preset = dialogs::network_table::blank(Category::Network);
+                    preset.name = "予備".into();
+                    assert!(self.app.exec(Command::AddPreset { preset }));
+                    self.app.sheet_step(-1);
+                    self.app.edit_definition(Category::Network, id);
+                }
+                178 | 179 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 178 {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.new_definition(ctx, Category::Physical);
+                }
+                180 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let mut preset = dialogs::network_table::blank(Category::Physical);
+                    preset.attrs = [
+                        ("speed".into(), "10GbE".into()),
+                        ("medium".into(), "MMF".into()),
+                    ]
+                    .into();
+                    preset.name = library::physical_name(&preset);
+                    let mut link = Link::new(Endpoint::free(3, 10), Endpoint::free(23, 10));
+                    link.preset = Some(preset.id);
+                    link.attrs.insert("cable_number".into(), "C-031".into());
+                    link.attrs.insert("notes".into(), "東棟の幹線".into());
+                    let id = link.id;
+                    assert!(self.app.batch(vec![
+                        Command::AddPreset { preset },
+                        Command::AddLink { link }
+                    ]));
+                    self.app.objects(vec![id], None);
                 }
                 COMPOSITE => {
                     self.app = App::default();
