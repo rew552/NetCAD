@@ -291,20 +291,26 @@ impl App {
         let Some(mut names) = port_row(ui, spec, true) else {
             return false;
         };
-        if !*renumber {
-            for (name, port) in names
-                .iter_mut()
-                .zip(s.ports.iter().filter(|p| p.row == row))
-            {
-                name.clone_from(&port.name);
-            }
-        }
-        show_port_names(ui, &names);
         ui.checkbox(renumber, "既存ポートも再採番する");
         if *renumber {
             ui.colored_label(AMBER, "個別に変更した名称も置き換わります。");
+        } else if PortRow::keep_names(s, row, &mut names) {
+            ui.colored_label(
+                AMBER,
+                "既存の名前と重なるため、追加分に空き番号を使います。",
+            );
         } else {
             ui.label(subtle("名前と開始番号の変更は、追加分だけに適用します。"));
+        }
+        if names.is_empty() {
+            show_port_names(ui, &names);
+        } else {
+            eg::ScrollArea::vertical()
+                .id_salt(("row-names", id, row))
+                .max_height(72.)
+                .show(ui, |ui| {
+                    ui.label(eg::RichText::new(names.join("、")).color(ACCENT));
+                });
         }
         let removed = s
             .ports

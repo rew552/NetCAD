@@ -312,6 +312,34 @@ fn real_widgets_accept_text_cell_range_and_drag() {
 }
 
 #[test]
+fn extending_port_names_avoids_collisions_only_in_the_edited_row() {
+    let mut app = App::default();
+    app.place(Tool::Draw(Kind::Device), pt(2, 2), None);
+    let id = app.single().unwrap();
+    for side in [Side::Top, Side::Bottom] {
+        assert!(app.exec(Command::AddPorts {
+            shape: id,
+            side,
+            prefix: "GE".into(),
+            start: "1/0/01".into(),
+            count: 6,
+        }));
+    }
+    let mut device = app.sheet().shape(id).unwrap().clone();
+    let row = device.ports[0].row;
+    device.ports[0].name = "uplink".into();
+    device.ports.drain(3..5);
+    let mut spec = PortRow::from_shape(&device, row);
+    spec.count = "6".into();
+    let ports = spec.update(&device, row, false).unwrap();
+    assert_eq!(&ports[0..4], &device.ports[0..4]);
+    assert_eq!(&ports[6..], &device.ports[4..]);
+    assert_eq!(ports[4].name, "GE1/0/05");
+    assert_eq!(ports[5].name, "GE1/0/04");
+    assert_eq!(spec.update(&device, row, true).unwrap()[0].name, "GE1/0/01");
+}
+
+#[test]
 fn settings_row_preserves_individual_names_until_explicit_renumber() {
     let mut app = App::default();
     app.place(Tool::Draw(Kind::Device), pt(2, 2), None);

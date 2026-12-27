@@ -7746,6 +7746,42 @@ fn a_full_enclosure_warns_before_adding_a_part_across_a_connection() {
 }
 
 #[test]
+fn expanding_a_row_reuses_the_missing_number_and_previews_the_final_names() {
+    let mut app = App {
+        ws: Workspace::from_example("network").unwrap(),
+        ..Default::default()
+    };
+    let ctx = Context::default();
+    install(&ctx);
+    let device = app
+        .sheet()
+        .shapes
+        .iter()
+        .find(|s| s.name == "Core-B")
+        .unwrap();
+    let id = device.id;
+    let mut ports = device.ports.clone();
+    let row = ports.remove(6).row;
+    assert!(app.exec(Command::SetPorts {
+        shape: id,
+        ports: ports.clone(),
+        confirm: false
+    }));
+    let before = app.edit().snapshot();
+    let mut spec = PortRow::from_shape(app.sheet().shape(id).unwrap(), row);
+    spec.count = "8".into();
+    app.modal(Dialog::EditRow(id, row, spec, false));
+    label_position(&mut app, &ctx, "1、2、3、4、5、6、8、7", |_| true);
+    click_label(&mut app, &ctx, "変更", |_| true);
+    let result = &app.sheet().shape(id).unwrap().ports;
+    assert_eq!(&result[..7], ports);
+    assert_eq!(result[7].name, "7");
+    assert_eq!(app.sheet().links, before.sheets[0].links);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
 fn part_preview_checks_collisions_between_displaced_siblings_before_committing() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
