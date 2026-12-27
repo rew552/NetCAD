@@ -34,7 +34,7 @@ mod tests;
 
 fn install(ctx: &Context) {
     theme::install_theme(ctx);
-    ctx.add_plugin(DeferHover::default());
+    ctx.add_plugin(PointerPasses::default());
 }
 
 fn icon() -> eg::IconData {

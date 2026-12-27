@@ -242,20 +242,42 @@ pub(super) struct PartPreview {
     pub images: canvas::paint::Images,
 }
 
-// egui hit-tests every button in a pass at the final pointer position.
-// Keep a later hover from redirecting a quick click to another widget.
+// egui hit-tests an entire pass at one pointer position. Finish a click
+// and its following keys before another press can change their target.
 #[derive(Default)]
-pub(super) struct DeferHover(Option<eg::Event>);
+pub(super) struct PointerPasses {
+    hover: Option<eg::Event>,
+    pending: Vec<eg::Event>,
+}
 
-impl eg::Plugin for DeferHover {
+impl eg::Plugin for PointerPasses {
     fn debug_name(&self) -> &'static str {
-        "DeferHover"
+        "PointerPasses"
     }
     fn input_hook(&mut self, input: &mut eg::RawInput) {
         use eg::Event::{PointerButton, PointerGone, PointerMoved};
         let events = &mut input.events;
-        if let Some(hover) = self.0.take() {
+        if !self.pending.is_empty() {
+            self.pending.append(events);
+            *events = std::mem::take(&mut self.pending);
+        }
+        if let Some(hover) = self.hover.take() {
             events.insert(0, hover);
+        }
+        let mut released = false;
+        for (i, event) in events.iter().enumerate() {
+            if let PointerButton {
+                button: eg::PointerButton::Primary,
+                pressed,
+                ..
+            } = event
+            {
+                if released && *pressed {
+                    self.pending = events.split_off(i);
+                    break;
+                }
+                released = !*pressed;
+            }
         }
         if let Some((
             i,
@@ -269,13 +291,16 @@ impl eg::Plugin for DeferHover {
             .enumerate()
             .rfind(|(_, e)| matches!(e, PointerButton { .. }))
         {
-            self.0 = events
+            self.hover = events
                 .extract_if(i + 1.., |e| matches!(e, PointerMoved(_) | PointerGone))
                 .last();
         }
     }
     fn on_end_pass(&mut self, ctx: &Context) {
-        if self.0.is_some() {
+        if !self.pending.is_empty() {
+            ctx.request_discard("process the next pointer gesture");
+        }
+        if (self.hover.is_some() || !self.pending.is_empty()) && !ctx.will_discard() {
             ctx.request_repaint();
         }
     }
@@ -293,12 +318,10 @@ struct PrimaryPress {
 pub(super) struct PrimaryDrag {
     start: Option<PrimaryPress>,
     pub end: Option<(Pos2, eg::Modifiers)>,
-    pub previous_end: Option<(Pos2, eg::Modifiers)>,
 }
 
 impl PrimaryDrag {
     pub fn update(&mut self, ctx: &Context, selection_area: Option<eg::Rect>) {
-        self.previous_end = None;
         if self.end.take().is_some() {
             self.start = None;
         }
@@ -326,9 +349,6 @@ impl PrimaryDrag {
                 } = event
                 {
                     if *pressed {
-                        // Finish any drag from the preceding frame at its
-                        // own release before hit-testing the last click.
-                        self.previous_end = self.previous_end.or(self.end.take());
                         self.start = None;
                         // Option/Alt can start an object marquee on the canvas.
                         start = (!modifiers.alt

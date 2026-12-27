@@ -620,7 +620,7 @@ fn only_the_last_click_can_receive_the_following_delete() {
 
 #[test]
 fn a_delete_between_two_clicks_never_transfers_to_the_later_target() {
-    let (mut app, ctx, _, b) = selection_pair();
+    let (mut app, ctx, a, b) = selection_pair();
     choose_selection(&mut app, &ctx, "オブジェクト選択");
     let map = app.view.map.unwrap();
     let first = map.point(pt(7, 5));
@@ -638,8 +638,95 @@ fn a_delete_between_two_clicks_never_transfers_to_the_later_target() {
             pointer(last, false),
         ],
     );
+    assert!(app.sheet().shape(a).is_err());
     assert!(app.sheet().shape(b).is_ok());
     assert_eq!(app.single(), Some(b));
+}
+
+#[test]
+fn undo_after_a_rapid_delete_and_another_click_preserves_the_prior_cell_edit() {
+    let (mut app, ctx, a, b) = selection_pair();
+    assert!(app.set_text("keep".into()));
+    choose_selection(&mut app, &ctx, "オブジェクト選択");
+    let map = app.view.map.unwrap();
+    let first = map.point(pt(7, 5));
+    let last = map.point(pt(23, 5));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::PointerMoved(first), pointer(first, true)],
+    );
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            pointer(first, false),
+            pressed(Delete, M::NONE),
+            Event::PointerMoved(last),
+            pointer(last, true),
+        ],
+    );
+    draw_ui(&mut app, &ctx, vec![pointer(last, false)]);
+    assert_eq!(app.single(), Some(b));
+    assert!(app.sheet().shape(b).is_ok());
+    assert!(app.sheet().shape(a).is_err());
+    press(&mut app, &ctx, Z, M::COMMAND);
+    assert!(app.sheet().shape(a).is_ok() && app.sheet().shape(b).is_ok());
+    assert_eq!(
+        app.sheet().cell(pt(0, 0)).map(|c| c.text.as_str()),
+        Some("keep")
+    );
+}
+
+#[test]
+fn undo_on_mouse_up_reverts_the_completed_move() {
+    let (mut app, ctx, a, _) = selection_pair();
+    choose_selection(&mut app, &ctx, "オブジェクト選択");
+    let old = app.sheet().shape(a).unwrap().clone();
+    let map = app.view.map.unwrap();
+    let first = map.point(pt(7, 5));
+    let last = map.point(pt(14, 11));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::PointerMoved(first), pointer(first, true)],
+    );
+    draw_ui(&mut app, &ctx, vec![Event::PointerMoved(last)]);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pointer(last, false), pressed(Z, M::COMMAND)],
+    );
+    assert_eq!(old.bounds, app.sheet().shape(a).unwrap().bounds);
+    app.history(true);
+    assert_eq!(app.sheet().shape(a).unwrap().bounds, rect(11, 10, 6, 3));
+}
+
+#[test]
+fn editing_between_two_clicks_commits_once_to_the_first_object() {
+    let (mut app, ctx, a, b) = selection_pair();
+    let map = app.view.map.unwrap();
+    let first = map.point(pt(7, 5));
+    let last = map.point(pt(23, 5));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::PointerMoved(first),
+            pointer(first, true),
+            pointer(first, false),
+            pressed(F2, M::NONE),
+            Event::Text("new".into()),
+            Event::PointerMoved(last),
+            pointer(last, true),
+            pointer(last, false),
+        ],
+    );
+    assert_eq!(app.single(), Some(b));
+    assert_eq!(app.sheet().shape(a).unwrap().name, "Anew");
+    assert_eq!(app.sheet().shape(b).unwrap().name, "B");
+    press(&mut app, &ctx, Z, M::COMMAND);
+    assert_eq!(app.sheet().shape(a).unwrap().name, "A");
 }
 
 #[test]

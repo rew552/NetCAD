@@ -30,7 +30,7 @@ impl App {
             None
         }
     }
-    /// Returns true only when this gesture committed a selection. A key
+    /// Returns true only when this gesture committed a selection or edit. A key
     /// arriving with the release must not edit through an unrelated widget.
     pub(super) fn pointer(
         &mut self,
@@ -289,7 +289,11 @@ impl App {
                     Gesture::Marquee(_) => !self.no_selection(),
                     _ => false,
                 };
+                // A key following a committed move belongs to that edit.
+                // A pan or an unsuccessful drag must not undo an older edit.
+                let serial = self.edit().serial();
                 self.finish_drag(op, m, scene, pos, mods);
+                selected |= self.edit().serial() != serial;
             }
         }
         selected
