@@ -2108,9 +2108,15 @@ fn link_label_ranges_do_not_merge_duplicate_vlans_and_keep_system_names_in_the_l
     e.apply(&ops).unwrap();
     let title = render::link_label(e.doc(), &l);
     assert!(
-        title.contains("VLAN 10–13, 13 #") && !title.contains("開発用"),
+        title.contains("VLAN 10–12, 13 #") && !title.contains("開発用"),
         "{title}"
     );
+    let duplicates: Vec<_> = title
+        .split(", ")
+        .filter(|s| s.starts_with("13 #"))
+        .collect();
+    assert_eq!(duplicates.len(), 2);
+    assert_ne!(duplicates[0], duplicates[1]);
     assert!(
         e.doc()
             .legend_candidates(e.sheet(), &[])
@@ -2618,15 +2624,10 @@ fn same_system_definitions_can_be_chosen_by_vlan_and_then_by_key() {
         .filter(|p| p.name == "管理系")
         .map(|p| edit.doc().preset_title(p))
         .collect();
-    assert_eq!(
-        &titles[..3],
-        [
-            "管理系  VLAN 未指定",
-            "管理系  VLAN 100",
-            "管理系  VLAN 200"
-        ]
-    );
+    assert_eq!(&titles[..2], ["管理系  VLAN 未指定", "管理系  VLAN 100",]);
+    assert!(titles[2].starts_with("管理系  VLAN 200 #"));
     assert!(titles[3].starts_with("管理系  VLAN 200 #"));
+    assert_ne!(titles[2], titles[3]);
 }
 
 #[test]

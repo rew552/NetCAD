@@ -438,15 +438,41 @@ impl Document {
     // The same key is printed on links, in the chooser and in the legend.
     // Color is not an identifier, especially on a monochrome printout.
     pub(crate) fn network_key(&self, preset: &Preset) -> Option<String> {
-        let index = self.presets.iter().position(|p| p.id == preset.id)?;
+        if preset.category != Category::Network || !self.presets.iter().any(|p| p.id == preset.id) {
+            return None;
+        }
         let label = preset.short_tag();
+        let others = self
+            .presets
+            .iter()
+            .filter(|p| p.id != preset.id && p.category == Category::Network);
         let numbered = label.trim_start().starts_with('#')
             || label.contains(['\n', '\r', '\t'])
             || label.chars().count() > 12
-            || self.presets[..index].iter().any(|other| {
-                other.category == Category::Network && other.short_tag().trim() == label.trim()
-            });
-        numbered.then(|| format!("#{}", index + 1))
+            || others
+                .clone()
+                .any(|other| other.short_tag().trim() == label.trim());
+        if !numbered {
+            return None;
+        }
+        // Start with four decimal digits of the persistent UUID. Extend only
+        // colliding suffixes. Neither palette order nor physical styles count.
+        let id = preset.id.as_u128();
+        let digits = format!("{id:039}");
+        let mut width = 4;
+        for other in others {
+            let n = other.id.as_u128();
+            if n % 10_000 == id % 10_000 {
+                let shared = digits
+                    .bytes()
+                    .rev()
+                    .zip(format!("{n:039}").bytes().rev())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                width = width.max(shared + 1);
+            }
+        }
+        Some(format!("#{}", &digits[digits.len() - width..]))
     }
     /// The palette draws the qualifier separately so that a long system name
     /// cannot push the distinguishing VLAN out of view.

@@ -16,6 +16,88 @@ fn count(doc: &roxmltree::Document, tag: &str) -> usize {
 }
 
 #[test]
+fn vlan_keys_follow_the_definition_across_reordering_removal_and_export() {
+    let mut editor = Editor::new();
+    let physical = editor
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "SAS A")
+        .unwrap()
+        .clone();
+    let mut trunk = Link::new(Endpoint::free(3, 15), Endpoint::free(43, 15));
+    trunk.show_trunk_vlans = true;
+    // Deliberately collide on the first four decimal suffix digits.
+    for (n, y) in [(11234, 3), (21234, 9)] {
+        let id = Id::from_u128(n);
+        let preset = Preset {
+            id,
+            category: Category::Network,
+            name: "同名拠点".into(),
+            attrs: [("vlan".into(), "10".into())].into(),
+            ..Default::default()
+        };
+        let mut link = Link::new(Endpoint::free(3, y), Endpoint::free(43, y));
+        link.preset = Some(id);
+        link.relation = Relation::Network;
+        trunk.trunk.push(id);
+        editor
+            .apply(&[AddPreset { preset }, AddLink { link }])
+            .unwrap();
+    }
+    let long = Preset {
+        id: Id::from_u128(32345),
+        category: Category::Network,
+        name: "東京本社の管理ネットワーク共通".into(),
+        ..Default::default()
+    };
+    editor
+        .apply(&[
+            AddPreset {
+                preset: long.clone(),
+            },
+            AddLink {
+                link: trunk.clone(),
+            },
+        ])
+        .unwrap();
+    let mut legend = Shape::new(Kind::Legend, "凡例", rect(3, 20, 1, 1));
+    legend.entries = editor.doc().legend_candidates(editor.sheet(), &[]);
+    editor.apply(&[AddShape { shape: legend }]).unwrap();
+    let labels = |doc: &Document| {
+        [trunk.trunk[0], trunk.trunk[1], long.id]
+            .map(|id| doc.preset_title(doc.preset(id).unwrap()))
+    };
+    let original = labels(editor.doc());
+    let before = svg(&render(editor.sheet(), editor.doc()), editor.doc()).unwrap();
+    editor.apply(&[DeletePreset { id: physical.id }]).unwrap();
+    assert_eq!(labels(editor.doc()), original);
+    editor.apply(&[AddPreset { preset: physical }]).unwrap();
+    let mut doc = storage::decode(&storage::encode(editor.doc()).unwrap()).unwrap();
+    doc.presets.reverse();
+    assert_eq!(labels(&doc), original);
+    assert_ne!(original[0], original[1]);
+    let sheet = &doc.sheets[0];
+    assert_eq!(svg(&render(sheet, &doc), &doc).unwrap(), before);
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    let xml = part(&mut zip, "xl/drawings/drawing1.xml");
+    for (i, title) in original[..2].iter().enumerate() {
+        let key = title.split_whitespace().last().unwrap();
+        assert!(key.starts_with('#'));
+        assert!(link_label(&doc, &sheet.links[i]).contains(key));
+        assert!(trunk_members(&doc, &trunk).contains(key));
+        assert!(
+            sheet.shapes[0]
+                .entries
+                .iter()
+                .any(|e| doc.entry_info(e).0.contains(key))
+        );
+        assert!(before.contains(key) && xml.contains(key));
+    }
+    assert!(original[2].contains('#'));
+}
+
+#[test]
 fn excel_connectors_use_only_real_sites_of_the_target_geometry() {
     let mut e = Editor::new();
     for (index, auto) in [
