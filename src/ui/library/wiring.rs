@@ -45,11 +45,7 @@ fn network_button(
         )
     });
     res.on_hover_cursor(eg::CursorIcon::PointingHand)
-        .on_hover_text(if active {
-            "もう一度クリック、または Esc で終了"
-        } else {
-            hint
-        })
+        .on_hover_text(if active { "Esc で終了" } else { hint })
         .clicked()
 }
 
@@ -62,36 +58,61 @@ fn field_label(ui: &mut Ui, label: &str) {
 }
 
 impl App {
-    pub(in crate::ui) fn reveal_network_controls(&mut self, ctx: &Context) {
-        self.prefs.left = true;
-        self.change_parts(Parts::All);
-        ctx.data_mut(|d| d.insert_temp(eg::Id::new("logical-palette-open"), true));
-    }
-
-    pub(super) fn network_tools(&mut self, ui: &mut Ui) {
+    pub(super) fn connection_tools(&mut self, ui: &mut Ui) {
+        let mode = self.prefs.mode;
+        let label = connection_label(mode);
+        let (mark, hint) = match mode {
+            Mode::Rough => (
+                Mark::ArrowConnector,
+                "図形を順にクリック。移動しても矢印が追従します",
+            ),
+            Mode::Physical => (
+                Mark::Connect,
+                "機器やポートを接続。速度を指定するには下の一覧から選択",
+            ),
+            Mode::Logical => (Mark::Connect, "始点と終点をクリック、またはドラッグ"),
+            Mode::Table => return,
+        };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.;
-            let w = ui.available_width() - 4.;
-            let line = self.tab_wire_active();
-            let lan = self.tool == LAN;
-            if network_button(
-                ui,
-                w * 0.47,
-                Mark::Connect,
-                "線を引く",
-                "始点と終点をクリック、またはドラッグ",
-                line,
-            ) {
+            let w = ui.available_width();
+            let width = match mode {
+                Mode::Rough => w,
+                Mode::Physical if w >= 204. => w - 126.,
+                _ => (w - 4.) * 0.47,
+            };
+            if network_button(ui, width, mark, label, hint, self.tab_wire_active())
+                && !properties::forms::composing(ui.ctx())
+            {
                 self.select_tab_tool(Tool::Link(PathMode::Orthogonal));
             }
-            if network_button(
-                ui,
-                w * 0.53,
-                Mark::Segment,
-                "LANを描く",
-                "複数の機器をつなぐ共通のLANを横線で描く",
-                lan,
-            ) {
+            if mode == Mode::Physical {
+                let title = if w >= 204. {
+                    "ブレークアウト配線…"
+                } else {
+                    "分岐配線…"
+                };
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 29.],
+                        eg::Link::new(eg::RichText::new(title).size(12.)),
+                    )
+                    .on_hover_text("ブレークアウト配線。1 本の高速回線を複数の端点に分岐します")
+                    .clicked()
+                {
+                    self.modal(Dialog::Cable(self.lib.cable.clone()));
+                }
+            } else if mode == Mode::Logical
+                && network_button(
+                    ui,
+                    ui.available_width(),
+                    Mark::Segment,
+                    "LANを描く",
+                    "複数の機器をつなぐ共通のLANを横線で描く",
+                    self.tool == LAN,
+                )
+                && !properties::forms::composing(ui.ctx())
+            {
                 self.select_tab_tool(LAN);
             }
         });

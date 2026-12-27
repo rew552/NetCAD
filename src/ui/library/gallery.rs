@@ -58,6 +58,7 @@ impl App {
         focus_ring(p, &res);
         swatch(
             p,
+            self.prefs.mode,
             tool,
             eg::Rect::from_center_size(r.center(), Vec2::splat((size.x - 8.).min(size.y - 9.))),
             if active { ACCENT } else { INK },
@@ -104,7 +105,13 @@ impl App {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.;
                 for kind in COMMON {
-                    self.shape_button(ui, Tool::Draw(kind), kind_name(kind), vec2(w, 30.), true);
+                    let hint = match kind {
+                        Kind::Rectangle => "四角形（矩形）",
+                        Kind::Arrow => "注釈用の矢印（図形には接続しません）",
+                        Kind::Line => "注釈用の直線（図形には接続しません）",
+                        _ => kind_name(kind),
+                    };
+                    self.shape_button(ui, Tool::Draw(kind), hint, vec2(w, 30.), true);
                 }
             });
             ui.add_space(3.);

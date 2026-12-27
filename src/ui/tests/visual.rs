@@ -73,6 +73,82 @@ fn visual_states_at_window_sizes() {
 }
 
 #[test]
+fn drawing_starts_only_in_the_left_pane_even_when_the_pane_is_closed() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    for width in [900., 1440.] {
+        for (mode, tools) in [
+            (Mode::Table, &[][..]),
+            (Mode::Rough, &["矢印でつなぐ"][..]),
+            (Mode::Physical, &["線を引く"][..]),
+            (Mode::Logical, &["線を引く", "LANを描く"][..]),
+        ] {
+            app.switch_mode(&ctx, mode);
+            for visible in [true, false] {
+                app.prefs.left = visible;
+                let draw = |app: &mut App| draw_ui_size(app, &ctx, vec2(width, 600.), vec![]);
+                draw(&mut app);
+                let out = draw(&mut app);
+                for shape in &out.shapes {
+                    if let eg::Shape::Text(t) = &shape.shape
+                        && matches!(
+                            t.galley.text(),
+                            "矢印"
+                                | "領域"
+                                | "四角形"
+                                | "矢印でつなぐ"
+                                | "線を引く"
+                                | "LANを描く"
+                                | "ポート追加"
+                                | "ポートを追加"
+                        )
+                    {
+                        assert!(t.pos.y >= 95., "{mode:?} duplicated {}", t.galley.text());
+                    }
+                }
+                if visible {
+                    for tool in tools {
+                        control(&out, tool, |p| p.y > 95. && p.x < 240.);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn physical_wiring_keeps_a_separate_single_line_and_breakout_action() {
+    for (w, label) in [(900., "分岐配線…"), (1440., "ブレークアウト配線…")] {
+        let ctx = Context::default();
+        install(&ctx);
+        let mut app = App::default();
+        app.switch_mode(&ctx, Mode::Physical);
+        let draw = |app: &mut App, events| draw_ui_size(app, &ctx, vec2(w, 600.), events);
+        draw(&mut app, vec![]);
+        let out = draw(&mut app, vec![]);
+        let left = |p: Pos2| p.x < 255. && p.y > 95.;
+        let line = control(&out, "線を引く", left);
+        let branch = control(&out, label, left);
+        assert!(line.x < branch.x && (branch.y - line.y).abs() < 4.);
+        assert!(
+            out.shapes
+                .iter()
+                .any(|s| matches!(&s.shape, eg::Shape::Text(t)
+            if t.galley.text() == label && t.galley.rows.len() == 1
+            && s.clip_rect.contains_rect(eg::Rect::from_min_size(t.pos, t.galley.size()))))
+        );
+        draw(
+            &mut app,
+            vec![eg::Event::PointerMoved(branch), pointer(branch, true)],
+        );
+        draw(&mut app, vec![pointer(branch, false)]);
+        assert!(matches!(app.dialog, Some(Dialog::Cable(_))));
+        assert_eq!(app.tool, Tool::Select);
+    }
+}
+
+#[test]
 fn toolbar_keeps_search_and_font_in_place_even_for_blank_drawings() {
     let ctx = Context::default();
     install(&ctx);
@@ -110,8 +186,9 @@ fn toolbar_keeps_search_and_font_in_place_even_for_blank_drawings() {
         assert!(cells.x < objects.x && objects.x < control(&out, "文字", row).x);
         let at = search(&out);
         assert!(at.x < w - 55.);
+        let left = |p: Pos2| p.y > 95. && p.x < 240.;
         for name in ["線を引く", "LANを描く"] {
-            control(&out, name, row);
+            control(&out, name, left);
         }
         let bold = |out: &eg::FullOutput| {
             out.shapes.iter().any(
@@ -134,8 +211,8 @@ fn toolbar_keeps_search_and_font_in_place_even_for_blank_drawings() {
         let merged = draw(&mut app);
         assert_eq!(search(&merged), at, "merged at {w}");
         assert_eq!(
-            control(&merged, "線を引く", row),
-            control(&out, "線を引く", row),
+            control(&merged, "線を引く", left),
+            control(&out, "線を引く", left),
             "merged at {w}"
         );
         app.history(false);
@@ -663,7 +740,7 @@ fn pressing_toolbar_tabs_and_wiring_rows_is_visible_before_release() {
     install(&ctx);
     let mut app = App::default();
     app.prefs.mode = Mode::Physical;
-    for (label, bar) in [("線を引く", true), ("汎用", true), ("10GbE", false)] {
+    for (label, bar) in [("線を引く", false), ("汎用", true), ("10GbE", false)] {
         let p = label_position(&mut app, &ctx, label, |p| {
             if bar { p.y < 95. } else { p.x < 265. }
         });
@@ -967,6 +1044,8 @@ fn narrow_palette_keeps_inventory_access_and_at_least_four_devices_visible() {
     let list = control(&out, "一覧", |p| p.y < 95.);
     assert!(list.x > 670. && list.x < 865.);
     for name in [
+        "線を引く",
+        "分岐配線…",
         "1GbE",
         "10GbE",
         "25GbE",

@@ -603,7 +603,7 @@ fn from_blank_through_port_dialog_drag_and_file_round_trip() {
         assert!(app.dialog.is_none());
         assert_eq!(app.sheet().shapes.last().unwrap().ports.len(), count + 4);
     }
-    click_label(&mut app, &ctx, "線を引く", |p| p.y < 100.);
+    click_label(&mut app, &ctx, "線を引く", |p| p.x < 265. && p.y > 95.);
     for _ in 0..4 {
         draw_ui(&mut app, &ctx, vec![]);
     }

@@ -26,10 +26,7 @@ pub(super) enum Mark {
     Connect,
     Segment,
     Direct,
-    Arrow,
-    Region,
-    Rectangle,
-    Ports,
+    ArrowConnector,
     Border(Border),
     Align(Align),
     Vertical(Vertical),
@@ -149,17 +146,6 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
                 );
             }
         }
-        Mark::Region => {
-            let corners = [q(1., 3.), q(19., 3.), q(19., 17.), q(1., 17.), q(1., 3.)];
-            p.extend(eg::Shape::dashed_line(&corners, stroke, 4., 2.));
-        }
-        Mark::Rectangle => frame(1., 3., 18., 14.),
-        Mark::Ports => {
-            frame(1., 5., 18., 10.);
-            for x in [5., 10., 15.] {
-                wire(x, 9., x, 12.);
-            }
-        }
         Mark::Templates => {
             frame(1., 2., 7., 6.);
             frame(12., 12., 7., 6.);
@@ -255,9 +241,10 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
             ]);
             dot(10., 14.5);
         }
-        Mark::Arrow => {
-            wire(3., 17., 17., 3.);
-            path(&[(8., 3.), (17., 3.), (17., 12.)]);
+        Mark::ArrowConnector => {
+            dot(2., 15.);
+            path(&[(2., 15.), (8., 15.), (8., 5.), (18., 5.)]);
+            path(&[(14., 1.), (18., 5.), (14., 9.)]);
         }
         Mark::Connect | Mark::Direct => {
             dot(3., 4.);

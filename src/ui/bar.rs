@@ -282,65 +282,26 @@ impl App {
         }
     }
 
-    fn drawing_button(&mut self, ui: &mut Ui, tool: Tool, mark: Mark, name: &str, hint: &str) {
-        let active = if matches!(tool, Tool::Link(_)) {
-            self.tab_wire_active()
-        } else {
-            self.tool == tool
-        };
-        let compact = ui.ctx().content_rect().width()
-            < if matches!(tool, Tool::Draw(Kind::Text)) {
-                965.
-            } else {
-                1030.
-            };
-        if Self::tool_action(ui, mark, name, hint, active, compact)
-            && !properties::forms::composing(ui.ctx())
-        {
-            self.select_tab_tool(tool);
-            if self.prefs.mode == Mode::Logical
-                && matches!(tool, Tool::Link(_) | Tool::Draw(Kind::Segment))
-                && self.view.inline.is_none()
-                && (self.tool == tool || self.tab_wire_active())
-            {
-                self.reveal_network_controls(ui.ctx());
-            }
-        }
-    }
-
-    // At minimum width keep the labels on the drawing tools. They are
-    // easier to distinguish than three similar arrow/line icons.
-    fn tool_action(
-        ui: &mut Ui,
-        mark: Mark,
-        label: &str,
-        hint: &str,
-        active: bool,
-        compact: bool,
-    ) -> bool {
-        if compact && !label.is_empty() {
-            return ui
-                .scope(|ui| {
-                    ui.spacing_mut().button_padding.x = 4.;
-                    ui.add(
-                        eg::Button::selectable(active, label)
-                            .min_size(vec2(30., 30.))
-                            .frame_when_inactive(active),
-                    )
-                    .on_hover_text(hint)
-                    .clicked()
-                })
-                .inner;
-        }
-        button(ui, mark, label, hint, active).clicked()
-    }
-
     pub fn tool_bar(&mut self, ui: &mut Ui) {
         let width = ui.available_width();
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
             ui.add_space(9.);
-            if button(ui, Mark::Left, "", "左パネル", self.prefs.left).clicked() {
+            if button(
+                ui,
+                Mark::Left,
+                "",
+                if self.prefs.left {
+                    "左パネルを閉じる"
+                } else if self.lib.panel == Panel::Parts {
+                    "左パネルで作図ツールを表示"
+                } else {
+                    "左パネルを開く"
+                },
+                self.prefs.left,
+            )
+            .clicked()
+            {
                 self.prefs.left ^= true;
             }
             divider(ui);
@@ -360,7 +321,6 @@ impl App {
                 });
             }
             divider(ui);
-            let mode = self.prefs.mode;
             let wide = width >= 1120.;
             for (objects, mark, label, hint) in [
                 (
@@ -379,7 +339,7 @@ impl App {
                 let active = self.tool == Tool::Select && self.view.object_select == objects;
                 if ui
                     .add_enabled_ui(!objects || !self.view.hide_drawings, |ui| {
-                        Self::tool_action(ui, mark, label, hint, active, width < 1200.)
+                        button(ui, mark, label, hint, active).clicked()
                     })
                     .inner
                     && !properties::forms::composing(ui.ctx())
@@ -387,14 +347,20 @@ impl App {
                     AfterEdit::SelectObjects(objects).queue(ui);
                 }
             }
-            self.drawing_button(ui, Tool::Pan, Mark::Pan, "", "ドラッグで表示位置を移動");
-            self.drawing_button(ui, Tool::Draw(Kind::Text), Mark::Text, "文字", "文字を配置");
+            for (tool, mark, name, hint) in [
+                (Tool::Pan, Mark::Pan, "", "ドラッグで表示位置を移動"),
+                (Tool::Draw(Kind::Text), Mark::Text, "文字", "文字を配置"),
+            ] {
+                if button(ui, mark, name, hint, self.tool == tool).clicked()
+                    && !properties::forms::composing(ui.ctx())
+                {
+                    self.use_tool(tool);
+                }
+            }
             divider(ui);
-            // Keep a single row at 900 px. Reserve the widest set of drawing
-            // tools even when no object is selected or the inspector is shut.
+            // Leave room for the inventory and inspector in every tab.
             let trailing = if wide { 204. } else { 110. };
-            let drawing = if width < 1030. { 162. } else { 231. };
-            let room = (ui.available_width() - trailing - drawing).min(533.);
+            let room = (ui.available_width() - trailing).min(533.);
             ui.allocate_ui_with_layout(
                 vec2(room, 30.),
                 eg::Layout::left_to_right(eg::Align::Center),
@@ -403,10 +369,6 @@ impl App {
                     ui.add_enabled_ui(!self.no_selection(), |ui| self.format_bar(ui, room));
                 },
             );
-            if mode != Mode::Table {
-                divider(ui);
-                self.tab_tools(ui, mode, wide);
-            }
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                 ui.add_space(9.);
                 if button(
@@ -442,73 +404,6 @@ impl App {
                 }
             });
         });
-    }
-    fn tab_tools(&mut self, ui: &mut Ui, mode: Mode, wide: bool) {
-        match mode {
-            Mode::Table => {}
-            Mode::Rough => {
-                self.drawing_button(
-                    ui,
-                    Tool::Link(PathMode::Orthogonal),
-                    Mark::Arrow,
-                    "矢印",
-                    "図形を矢印でつなぐ",
-                );
-                self.drawing_button(
-                    ui,
-                    Tool::Draw(Kind::Region),
-                    Mark::Region,
-                    "領域",
-                    "構成のまとまりを囲む",
-                );
-                self.drawing_button(
-                    ui,
-                    Tool::Draw(Kind::Rectangle),
-                    Mark::Rectangle,
-                    "四角形",
-                    "四角形を描く",
-                );
-            }
-            Mode::Physical | Mode::Logical => {
-                self.drawing_button(
-                    ui,
-                    Tool::Link(PathMode::Orthogonal),
-                    Mark::Connect,
-                    "線を引く",
-                    "機器やポートを順にクリックして配線",
-                );
-                if mode == Mode::Logical {
-                    self.drawing_button(
-                        ui,
-                        Tool::Draw(Kind::Segment),
-                        Mark::Segment,
-                        "LANを描く",
-                        "複数の機器で共有する LAN を横線で描く。縦にもドラッグできます",
-                    );
-                } else if let Some(id) = self.single()
-                    && self
-                        .sheet()
-                        .shape(id)
-                        .is_ok_and(|s| self.catalog.offers_ports(s))
-                    && self.port.is_none()
-                    && self.tool == Tool::Select
-                    && Self::tool_action(
-                        ui,
-                        Mark::Ports,
-                        if wide {
-                            "ポートを追加"
-                        } else {
-                            "ポート追加"
-                        },
-                        "選択した機器にポートを追加",
-                        false,
-                        ui.ctx().content_rect().width() < 1030.,
-                    )
-                {
-                    AfterEdit::AddPorts(id).queue(ui);
-                }
-            }
-        }
     }
     fn format_bar(&mut self, ui: &mut Ui, room: f32) {
         let style = self.current_style();
@@ -898,8 +793,16 @@ impl App {
                         "Ctrl+ドラッグでコピー   Shift で縦横に固定   F2 で編集",
                     Tool::Select if self.view.hide_drawings => "図形を非表示中   ドラッグでセルを選択",
                     Tool::Select if self.prefs.mode != Mode::Table && s.order.is_empty()
-                        && self.prefs.left && self.lib.panel == Panel::Parts =>
-                        "左からドラッグして配置   配線は上の作図ツールを選択",
+                        && self.lib.panel == Panel::Parts && self.lib.parts == Parts::All
+                        && self.lib.query.trim().is_empty() => {
+                        if !self.prefs.left {
+                            "左上のパネルボタンで作図ツールを表示"
+                        } else if self.prefs.mode == Mode::Rough {
+                            "左からアイコンを配置   「矢印でつなぐ」で接続"
+                        } else {
+                            "左から機器を配置   「線を引く」で配線"
+                        }
+                    }
                     Tool::Select if cfg!(target_os = "macos") =>
                         "ドラッグでセルを選択   Option＋ドラッグで図形・配線を囲む",
                     Tool::Select => "ドラッグでセルを選択   Alt＋ドラッグで図形・配線を囲む",

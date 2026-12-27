@@ -39,7 +39,6 @@ pub(in crate::ui) enum AfterEdit {
     SelectObjects(bool),
     Mode(Mode),
     History(bool),
-    AddPorts(Id),
     Legend,
 }
 
@@ -411,11 +410,6 @@ impl App {
             AfterEdit::SelectObjects(objects) => self.selection_tool(objects),
             AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
             AfterEdit::History(redo) => self.history(redo),
-            AfterEdit::AddPorts(id) => {
-                if self.commit_text() {
-                    self.modal(Dialog::Ports(id, vec![PortRow::default()]));
-                }
-            }
             AfterEdit::Legend => self.legend_dialog(None, false),
         }
         ctx.request_repaint();

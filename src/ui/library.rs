@@ -23,7 +23,7 @@ impl Tool {
     }
 }
 
-fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
+fn swatch(p: &eg::Painter, mode: Mode, tool: Tool, r: eg::Rect, color: Color) {
     let c = r.center();
     let edge = Stroke::new(1.4_f32, color);
     let scale = (r.width() / 26.).clamp(0.5, 1.);
@@ -85,10 +85,12 @@ fn swatch(p: &eg::Painter, tool: Tool, r: eg::Rect, color: Color) {
                 p.line_segment([c + vec2(3., dy), c + vec2(13., dy)], (1.5, ACCENT));
             }
         }
-        Tool::Link(mode) => glyph(
+        Tool::Link(path) => glyph(
             p,
-            if mode == PathMode::Straight {
+            if path == PathMode::Straight {
                 Mark::Direct
+            } else if mode == Mode::Rough {
+                Mark::ArrowConnector
             } else {
                 Mark::Connect
             },
@@ -319,14 +321,25 @@ const COMMON: [Kind; 7] = [
     Kind::Text,
     Kind::Region,
 ];
-const SPECIAL: [(Tool, &str); 6] = [
-    (Tool::Draw(Kind::Trunk), "トランク枠"),
-    (Tool::Draw(Kind::Segment), "LANを描く"),
-    (Tool::Link(PathMode::Orthogonal), "線を引く"),
-    (Tool::Link(PathMode::Straight), "直線接続"),
-    (Tool::Cable, "分岐"),
-    (Tool::Draw(Kind::Legend), "凡例"),
-];
+
+fn connection_label(mode: Mode) -> &'static str {
+    if mode == Mode::Rough {
+        "矢印でつなぐ"
+    } else {
+        "線を引く"
+    }
+}
+
+fn special_tools(mode: Mode) -> [(Tool, &'static str); 6] {
+    [
+        (Tool::Draw(Kind::Trunk), "トランク枠"),
+        (Tool::Draw(Kind::Segment), "LANを描く"),
+        (Tool::Link(PathMode::Orthogonal), connection_label(mode)),
+        (Tool::Link(PathMode::Straight), "直線接続"),
+        (Tool::Cable, "分岐配線"),
+        (Tool::Draw(Kind::Legend), "凡例"),
+    ]
+}
 
 impl App {
     pub(super) fn change_parts(&mut self, parts: Parts) {
@@ -572,20 +585,17 @@ impl App {
         } else {
             "物理配線"
         };
-        let is_wired = matches!(mode, Mode::Physical | Mode::Logical);
         ui.add_space(3.);
         self.basic_shapes(ui);
         if mode == Mode::Table {
             self.home_tools(ui);
             return;
         }
-        if is_wired {
+        if mode == Mode::Rough {
+            self.connection_tools(ui);
+        } else {
             ui.separator();
-            let key = if mode == Mode::Logical {
-                eg::Id::new("logical-palette-open")
-            } else {
-                ui.id().with(("expanded", wiring))
-            };
+            let key = ui.id().with(("expanded", wiring));
             let open = ui
                 .horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 3.;
@@ -611,22 +621,12 @@ impl App {
                 })
                 .inner;
             if open {
-                if mode == Mode::Physical
-                    && ui
-                        .link("ブレークアウト配線…")
-                        .on_hover_text("1 本の高速回線を複数の端点へ分岐")
-                        .clicked()
-                {
-                    self.modal(Dialog::Cable(self.lib.cable.clone()));
-                }
+                self.connection_tools(ui);
                 let cat = if mode == Mode::Logical {
                     Category::Network
                 } else {
                     Category::Physical
                 };
-                if cat == Category::Network {
-                    self.network_tools(ui);
-                }
                 // Keep the quick choices under the pointer when a tool starts.
                 self.wiring_choices(ui, cat, equipment, wiring);
                 if cat == Category::Network
@@ -714,6 +714,7 @@ impl App {
                     );
                     swatch(
                         p,
+                        self.prefs.mode,
                         tool,
                         eg::Rect::from_center_size(
                             area.center_top() + vec2(0., 19.),
@@ -771,7 +772,7 @@ impl App {
     }
     fn favorites(&mut self, ui: &mut Ui) {
         let common = COMMON.map(|k| (Tool::Draw(k), kind_name(k)));
-        let special = SPECIAL;
+        let special = special_tools(self.prefs.mode);
         let all = self.catalog.all.clone();
         let keys = &self.prefs.favorites;
         let items: Vec<_> = keys
@@ -811,7 +812,7 @@ impl App {
     fn parts(&mut self, ui: &mut Ui) {
         let mode = self.prefs.mode;
         let common = COMMON.map(|k| (Tool::Draw(k), kind_name(k)));
-        let special = SPECIAL;
+        let special = special_tools(mode);
         let all = self.catalog.all.clone();
         let query = self.lib.query.trim().to_owned();
         if !query.is_empty() {
@@ -854,6 +855,9 @@ impl App {
                 .chain(&common)
                 .filter(|(t, n)| {
                     n.to_lowercase().contains(&needle)
+                        || *t == Tool::Link(PathMode::Orthogonal) && "線を引く".contains(&needle)
+                        || *t == Tool::Cable && "ブレークアウト配線".contains(&needle)
+                        || *t == Tool::Draw(Kind::Rectangle) && "四角形".contains(&needle)
                         || *t == Tool::Draw(Kind::Segment) && "セグメント".contains(&needle)
                         || *t == Tool::Draw(Kind::Trunk) && "trunk".contains(&needle)
                 })
@@ -1634,7 +1638,12 @@ impl App {
         job.wrap.max_rows = 2;
         job.wrap.break_anywhere = false;
         let text = ui.painter().layout_job(job);
-        let title_height = (text.size().y + 8.).max(32.);
+        let row_height = if ui.ctx().content_rect().height() < 690. {
+            28.
+        } else {
+            32.
+        };
+        let title_height = (text.size().y + 8.).max(row_height);
         let show_source = custom;
         let source_height = if show_source { 16. } else { 0. };
 
@@ -1690,6 +1699,7 @@ impl App {
         } else {
             swatch(
                 p,
+                self.prefs.mode,
                 shape
                     .auto_shape
                     .map(Tool::AutoShape)
