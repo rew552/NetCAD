@@ -851,6 +851,235 @@ fn clicking_an_object_just_after_a_palette_drop_does_not_delete_the_new_shape() 
 }
 
 #[test]
+fn a_click_that_finishes_typing_selects_the_clicked_object_for_delete() {
+    for (separate, immediate) in [(true, false), (false, false), (true, true), (false, true)] {
+        for cell in [false, true] {
+            let (mut app, ctx, a, b) = selection_pair();
+            if !cell {
+                app.objects(vec![a], None);
+            }
+            draw_ui(&mut app, &ctx, vec![]);
+            let p = app.view.map.unwrap().point(pt(23, 5));
+            let mut events = vec![Event::Text("東京".into())];
+            if separate {
+                draw_ui(&mut app, &ctx, std::mem::take(&mut events));
+            }
+            events.extend([Event::PointerMoved(p), pointer(p, true), pointer(p, false)]);
+            if immediate {
+                events.push(pressed(Delete, M::NONE));
+            }
+            draw_ui(&mut app, &ctx, events);
+            if !immediate {
+                assert_eq!(app.single(), Some(b));
+                press(&mut app, &ctx, Delete, M::NONE);
+            }
+            assert!(app.sheet().shape(b).is_err());
+            assert_eq!(
+                app.sheet().shape(a).unwrap().name,
+                if cell { "A" } else { "東京" }
+            );
+            if cell {
+                assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "東京");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_canvas_click_waits_for_the_inline_ime_and_validation() {
+    use eg::ImeEvent::*;
+    for split in [false, true] {
+        let (mut app, ctx, a, b) = selection_pair();
+        app.objects(vec![a], None);
+        draw_ui(&mut app, &ctx, vec![]);
+        let p = app.view.map.unwrap().point(pt(23, 5));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                Event::Ime(Enabled),
+                Event::Ime(Preedit("とうきょう".into())),
+            ],
+        );
+        click(&mut app, &ctx, p);
+        assert_eq!(app.single(), Some(a));
+        assert!(ctx.wants_keyboard_input());
+        let mut events = vec![Event::PointerMoved(p), pointer(p, true)];
+        if split {
+            draw_ui(&mut app, &ctx, std::mem::take(&mut events));
+        }
+        events.extend([
+            pointer(p, false),
+            Event::Ime(Preedit(String::new())),
+            Event::Ime(Commit("東京".into())),
+            Event::Ime(Disabled),
+        ]);
+        draw_ui(&mut app, &ctx, events);
+        assert_eq!(app.single(), Some(b));
+        assert_eq!(app.sheet().shape(a).unwrap().name, "東京");
+
+        draw_ui(&mut app, &ctx, vec![Event::Text("X".repeat(4097))]);
+        let p = app.view.map.unwrap().point(pt(7, 5));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                Event::PointerMoved(p),
+                pointer(p, true),
+                pointer(p, false),
+                pressed(Delete, M::NONE),
+            ],
+        );
+        assert_eq!(app.single(), Some(b));
+        assert_eq!(app.sheet().shape(b).unwrap().name, "B");
+        assert_eq!(app.sheet().shape(a).unwrap().name, "東京");
+        assert_eq!(app.view.inline.as_ref().unwrap().text.len(), 4097);
+    }
+}
+
+#[test]
+fn escape_before_a_click_never_redirects_delete_to_the_previous_cell() {
+    let (mut app, ctx, a, b) = selection_pair();
+    assert!(app.set_text("keep".into()));
+    app.objects(vec![a], None);
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    let p = app.view.map.unwrap().point(pt(23, 5));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            pressed(Escape, M::NONE),
+            Event::PointerMoved(p),
+            pointer(p, true),
+            pointer(p, false),
+        ],
+    );
+    press(&mut app, &ctx, Delete, M::NONE);
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "keep");
+    assert!(app.sheet().shape(a).is_ok());
+    assert!(app.sheet().shape(b).is_err());
+}
+
+#[test]
+fn starting_a_cell_edit_on_release_keeps_keyboard_focus() {
+    for (key, text) in [(F2, "keepX"), (Backspace, "X")] {
+        let (mut app, ctx, a, _) = selection_pair();
+        let at = pt(13, 1);
+        app.cell(at, false);
+        assert!(app.set_text("keep".into()));
+        app.objects(vec![a], None);
+        draw_ui(&mut app, &ctx, vec![]);
+        let p = app.view.map.unwrap().point(at);
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::PointerMoved(p), pointer(p, true)],
+        );
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![pointer(p, false), pressed(key, M::NONE)],
+        );
+        draw_ui(&mut app, &ctx, vec![Event::Text("X".into())]);
+        press(&mut app, &ctx, Enter, M::NONE);
+        assert_eq!(app.sheet().cell(at).unwrap().text, text);
+        assert_eq!(app.sheet().shape(a).unwrap().name, "A");
+    }
+}
+
+#[test]
+fn undo_before_a_new_click_preserves_that_click() {
+    for split in [true, false] {
+        let (mut app, ctx, a, b) = selection_pair();
+        assert!(app.set_text("undo me".into()));
+        app.objects(vec![a], None);
+        draw_ui(&mut app, &ctx, vec![]);
+        let p = app.view.map.unwrap().point(pt(23, 5));
+        let mut events = vec![
+            pressed(Z, M::COMMAND),
+            Event::PointerMoved(p),
+            pointer(p, true),
+        ];
+        if split {
+            draw_ui(&mut app, &ctx, std::mem::take(&mut events));
+        }
+        events.push(pointer(p, false));
+        draw_ui(&mut app, &ctx, events);
+        assert!(app.sheet().cell(pt(0, 0)).is_none());
+        assert_eq!(app.single(), Some(b));
+        press(&mut app, &ctx, Delete, M::NONE);
+        assert!(app.sheet().shape(a).is_ok());
+        assert!(app.sheet().shape(b).is_err());
+    }
+}
+
+#[test]
+fn typing_on_mouse_up_edits_the_new_target_once() {
+    for cell in [false, true] {
+        for (event, text) in [
+            (Event::Text("X".into()), "X"),
+            (Event::Ime(eg::ImeEvent::Commit("東京".into())), "東京"),
+        ] {
+            let (mut app, ctx, a, b) = selection_pair();
+            let at = pt(27, 11);
+            app.cell(at, false);
+            assert!(app.set_text("keep".into()));
+            app.objects(vec![a], None);
+            if !cell {
+                choose_selection(&mut app, &ctx, "オブジェクト");
+            }
+            draw_ui(&mut app, &ctx, vec![]);
+            let p = app
+                .view
+                .map
+                .unwrap()
+                .point(if cell { at } else { pt(23, 5) });
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![
+                    Event::PointerMoved(p),
+                    pointer(p, true),
+                    pointer(p, false),
+                    event,
+                ],
+            );
+            assert!(ctx.wants_keyboard_input());
+            press(&mut app, &ctx, Enter, M::NONE);
+            assert_eq!(app.sheet().shape(a).unwrap().name, "A");
+            assert_eq!(
+                app.sheet().shape(b).unwrap().name,
+                if cell { "B" } else { text }
+            );
+            assert_eq!(
+                app.sheet().cell(at).unwrap().text,
+                if cell { text } else { "keep" }
+            );
+        }
+    }
+}
+
+#[test]
+fn f2_after_a_marquee_cannot_replay_text_from_before_release() {
+    for event in [
+        Event::Text("X".into()),
+        Event::Paste("Y".into()),
+        Event::Ime(eg::ImeEvent::Commit("誤".into())),
+    ] {
+        let (mut app, ctx, a, _) = selection_pair();
+        choose_selection(&mut app, &ctx, "オブジェクト");
+        let end = start_marquee(&mut app, &ctx, pt(2, 2), pt(12, 10));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![event, pointer(end, false), pressed(F2, M::NONE)],
+        );
+        press(&mut app, &ctx, Enter, M::NONE);
+        assert_eq!(app.sheet().shape(a).unwrap().name, "A");
+    }
+}
+
+#[test]
 fn immediate_undo_reverses_the_click_delete_not_an_earlier_edit() {
     for objects in [true, false] {
         let (mut app, ctx, a, b) = selection_pair();

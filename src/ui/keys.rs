@@ -1,6 +1,34 @@
 use super::*;
 use eg::{Event, Key, Modifiers};
 
+/// Keep unfinished selections isolated from both keyboard commands and
+/// TextEdit, which also reads egui's input stream directly.
+pub(super) fn split_selection_input(events: &mut Vec<Event>, editing: bool) -> Option<Vec<Event>> {
+    let primary = |event: &Event| {
+        matches!(
+            event,
+            Event::PointerButton {
+                button: eg::PointerButton::Primary,
+                ..
+            }
+        )
+    };
+    let after = events
+        .iter()
+        .rposition(primary)
+        .filter(|&i| matches!(events[i], Event::PointerButton { pressed: false, .. }))
+        .map(|i| events.split_off(i + 1));
+    // An open editor still owns text committed before mouse-up. Otherwise
+    // only shortcuts before a new press may act on the old selection.
+    let before = events
+        .iter()
+        .position(primary)
+        .filter(|&i| editing || matches!(events[i], Event::PointerButton { pressed: true, .. }))
+        .unwrap_or(0);
+    events.truncate(before);
+    after
+}
+
 impl App {
     pub fn keys(&mut self, ctx: &Context) -> Option<Vec<Event>> {
         // The native backend returns RequestPaste on the next input pass.
@@ -74,32 +102,20 @@ impl App {
         if ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released())
             || matches!(self.view.drag, Some(canvas::Gesture::Marquee(_)))
         {
-            if ctx.input(|i| i.key_pressed(Key::Escape)) {
-                self.shortcut(ctx, Key::Escape, Modifiers::NONE);
-                return None;
-            }
-            let primary = |event: &Event| {
+            if let Some(cancel) = events.iter().rposition(|event| {
                 matches!(
                     event,
-                    Event::PointerButton {
-                        button: eg::PointerButton::Primary,
+                    Event::Key {
+                        key: Key::Escape,
+                        pressed: true,
                         ..
                     }
                 )
-            };
-            if let Some(last) = events.iter().rposition(primary)
-                && matches!(events[last], Event::PointerButton { pressed: false, .. })
-                && last + 1 < events.len()
-            {
-                after_click = Some(events.split_off(last + 1));
+            }) {
+                self.shortcut(ctx, Key::Escape, Modifiers::NONE);
+                events.drain(..=cancel);
             }
-            // Preserve shortcuts that preceded mouse-down in this pass.
-            let before = events
-                .iter()
-                .position(primary)
-                .filter(|&i| matches!(events[i], Event::PointerButton { pressed: true, .. }))
-                .unwrap_or(0);
-            events.truncate(before);
+            after_click = split_selection_input(&mut events, false);
         }
         self.dispatch_keys(ctx, events);
         after_click

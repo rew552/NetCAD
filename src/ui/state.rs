@@ -300,12 +300,21 @@ impl PrimaryDrag {
             self.start = None;
         }
         let pressed = ctx.input(|input| {
-            if input.key_pressed(eg::Key::Escape) {
-                self.start = None;
-                return None;
-            }
             let mut start = None;
             for event in &input.events {
+                if matches!(
+                    event,
+                    eg::Event::Key {
+                        key: eg::Key::Escape,
+                        pressed: true,
+                        ..
+                    }
+                ) {
+                    // Escape cancels the gesture before it, not a later press.
+                    *self = Self::default();
+                    start = None;
+                    continue;
+                }
                 if let eg::Event::PointerButton {
                     button: eg::PointerButton::Primary,
                     pos,

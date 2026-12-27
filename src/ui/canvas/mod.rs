@@ -2,6 +2,7 @@ mod inline;
 pub(super) mod paint;
 mod resize;
 use super::*;
+use inline::EditClick;
 use netcad::{
     geometry::PITCH as U,
     render::{Frame, Geometry, Scene},
@@ -534,7 +535,12 @@ impl App {
         self.view.map = Some(map);
         map
     }
-    pub fn canvas(&mut self, ui: &mut Ui, accept_input: bool, after_click: Option<Vec<eg::Event>>) {
+    pub fn canvas(
+        &mut self,
+        ui: &mut Ui,
+        accept_input: bool,
+        mut after_click: Option<Vec<eg::Event>>,
+    ) {
         let (whole, response) =
             ui.allocate_exact_size(ui.available_size(), eg::Sense::click_and_drag());
         let zone = eg::Rect::from_min_max(whole.min + vec2(LEFT, TOP), whole.max);
@@ -543,6 +549,21 @@ impl App {
         }
         let mut scene = self.scene();
         let map = self.viewport(zone, &scene);
+        // A click outside the text field both commits the old edit and
+        // selects the new target. Keep the selection if validation fails.
+        let finishing = accept_input
+            && self.dialog.is_none()
+            && self.tool == Tool::Select
+            && response.clicked()
+            && self.view.primary.release_from(&response).is_some()
+            && self.view.inline.is_some()
+            && !properties::forms::hold_editor(ui.ctx());
+        if finishing {
+            after_click = ui.input_mut(|i| keys::split_selection_input(&mut i.events, true));
+            self.inline(ui, map, EditClick::Finish);
+            scene = self.scene();
+        }
+        let editing_before_pointer = self.view.inline.is_some();
         let pointer = ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos()));
         self.view.hover = pointer
             .filter(|p| zone.contains(*p) && response.hovered())
@@ -584,6 +605,7 @@ impl App {
                     && self.pointer(ui, &response, map, &scene, pos)
                     && let Some(events) = after_click
                 {
+                    ui.input_mut(|i| i.events.clone_from(&events));
                     self.dispatch_keys(ui.ctx(), events);
                 }
             }
@@ -702,6 +724,13 @@ impl App {
         {
             overlay::wire_caption(&p, map, pos, None, error.message);
         }
-        self.inline(ui, map);
+        if !finishing || !editing_before_pointer {
+            let click = if !editing_before_pointer && self.view.primary.end.is_some() {
+                EditClick::Open
+            } else {
+                EditClick::None
+            };
+            self.inline(ui, map, click);
+        }
     }
 }

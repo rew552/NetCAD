@@ -1,5 +1,13 @@
 use super::*;
 use eg::{Key, Modifiers, TextEdit};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EditClick {
+    None,
+    Open,
+    Finish,
+}
+
 impl App {
     fn text_area(&self, map: Map, target: Target) -> eg::Rect {
         let sheet = self.sheet();
@@ -26,7 +34,7 @@ impl App {
         };
         map.rect(area.into())
     }
-    pub(super) fn inline(&mut self, ui: &mut Ui, m: Map) {
+    pub(super) fn inline(&mut self, ui: &mut Ui, m: Map, click: EditClick) {
         let Some(mut edit) = self.view.inline.take() else {
             if self.dialog.is_none()
                 && !ui.ctx().wants_keyboard_input()
@@ -211,6 +219,17 @@ impl App {
         } else {
             None
         };
+        // A canvas click belongs between the two editors. Let the old
+        // editor finish processing its text and the new one keep focus.
+        let previous = (click != EditClick::None).then(|| {
+            ctx.memory_mut(|m| {
+                m.request_focus(id);
+                std::mem::replace(
+                    &mut m.options.input_options.surrender_focus_on,
+                    eg::SurrenderFocusOn::Never,
+                )
+            })
+        });
         let response = properties::forms::text_input(ui, id, |ui| {
             ui.put(
                 area,
@@ -226,6 +245,9 @@ impl App {
                     .frame(false),
             )
         });
+        if let Some(previous) = previous {
+            ctx.memory_mut(|m| m.options.input_options.surrender_focus_on = previous);
+        }
         if edit.composing {
             properties::forms::hold_ime_focus(&response, preedit);
         }
@@ -234,13 +256,17 @@ impl App {
             ctx.request_discard("finish canvas editing");
             return;
         }
-        if edit.composing && response.lost_focus() {
+        let finish = click == EditClick::Finish || response.lost_focus();
+        if edit.composing && finish {
             ctx.memory_mut(|mem| mem.request_focus(id));
+            if click == EditClick::Finish {
+                ctx.request_discard("keep unconfirmed text above the canvas");
+            }
             self.view.inline = Some(edit);
             return;
         }
         self.view.inline = Some(edit);
-        if enter || tab || save.is_some() || response.lost_focus() {
+        if enter || tab || save.is_some() || finish {
             ctx.memory_mut(|m| m.surrender_focus(id));
             ctx.request_discard("finish canvas editing");
             if let Some(as_new) = save {
