@@ -847,7 +847,7 @@ fn captured_parts_reserve_exact_preset_ids_before_matching_equivalent_vlans() {
 #[test]
 fn custom_svg_and_definitions_remain_embedded_even_after_id_collisions() {
     use Command::*;
-    let mut source = Document::default();
+    let mut source = netcad::sample::example_document();
     let mut item = Shape::new(Kind::Device, "実験機", rect(3, 2, 14, 2));
     let asset=Asset{id:Id::new_v4(),name:"自作".into(),svg:r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="16" height="12" x="1" y="1"/></svg>"#.into()};
     item.asset = Some(asset.id);

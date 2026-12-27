@@ -4,9 +4,7 @@ fn drawing(mode: Mode) -> (App, Context) {
     let mut app = App::default();
     let ctx = Context::default();
     install(&ctx);
-    let mut doc = Document::default();
-    doc.presets.clear();
-    app.ws.editor = Editor::from_document(doc).unwrap();
+    assert!(app.edit().doc().presets.is_empty());
     app.switch_mode(&ctx, mode);
     draw_ui(&mut app, &ctx, vec![]);
     (app, ctx)
@@ -304,4 +302,324 @@ fn right_picker_can_create_one_definition_or_cancel_while_preserving_legacy_deta
         }
         assert_eq!(app.edit().snapshot(), original);
     }
+}
+
+fn open_physical_table(app: &mut App, ctx: &Context) {
+    click_label(app, ctx, "指定なし", left);
+    click_label(app, ctx, "＋ 新規定義…", left);
+    label_position(app, ctx, "速度・規格", dialog);
+    label_position(app, ctx, "メディア", dialog);
+    let labels = catalog_ui::labels_in(app, ctx, dialog);
+    assert!(
+        !labels
+            .iter()
+            .any(|s| matches!(s.as_str(), "定義名" | "名前（任意）" | "接続規格"))
+    );
+}
+fn cell_at(app: &mut App, ctx: &Context, head: &str, row: &str) -> Pos2 {
+    let col = label_position(app, ctx, head, dialog);
+    let row = label_position(app, ctx, row, dialog);
+    pos2(col.x, row.y)
+}
+fn physical_field(app: &mut App, ctx: &Context, head: &str) {
+    let at = cell_at(app, ctx, head, "新規 1");
+    click(app, ctx, at);
+    label_position(app, ctx, "検索または直接入力", dialog);
+}
+fn draft(app: &App) -> &Preset {
+    let Some(Dialog::Networks(w)) = &app.dialog else {
+        panic!("definition editor closed")
+    };
+    &w.current.additions[0]
+}
+
+#[test]
+fn physical_choices_are_optional_and_search_is_reversible_before_and_after_selection() {
+    let (mut app, ctx) = drawing(Mode::Physical);
+    let original = app.edit().snapshot();
+    open_physical_table(&mut app, &ctx);
+    physical_field(&mut app, &ctx, "速度・規格");
+    let labels = catalog_ui::labels_in(&mut app, &ctx, dialog);
+    for header in [
+        "Ethernet",
+        "Fibre Channel (FC)",
+        "InfiniBand (IB)",
+        "SAS",
+        "無線",
+    ] {
+        assert!(labels.iter().any(|s| s == header), "missing {header}");
+    }
+    assert!(!labels.iter().any(|s| s == "10GbE"));
+    click_label(&mut app, &ctx, "Ethernet", dialog);
+    label_position(&mut app, &ctx, "10GbE", dialog);
+    assert!(draft(&app).attrs.is_empty());
+    click_label(&mut app, &ctx, "Ethernet", dialog);
+    click_label(&mut app, &ctx, "検索または直接入力", dialog);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("100".into())]);
+    for s in ["100Mbps", "100GbE", "Ethernet", "入力値をそのまま使用"] {
+        label_position(&mut app, &ctx, s, dialog);
+    }
+    assert_eq!(app.edit().snapshot(), original);
+    assert!(
+        app.edit()
+            .doc()
+            .legend_candidates(app.sheet(), &[])
+            .is_empty()
+    );
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Escape, Default::default())],
+    );
+    assert!(draft(&app).attrs.is_empty());
+    physical_field(&mut app, &ctx, "速度・規格");
+    click_label(&mut app, &ctx, "Ethernet", dialog);
+    click_label(&mut app, &ctx, "10GbE", dialog);
+    assert_eq!(draft(&app).attribute("speed"), Some("10GbE"));
+    assert!(draft(&app).attribute("medium").is_none());
+    physical_field(&mut app, &ctx, "速度・規格");
+    label_position(&mut app, &ctx, "25GbE", dialog);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Escape, Default::default())],
+    );
+    physical_field(&mut app, &ctx, "メディア");
+    click_label(&mut app, &ctx, "MMF", dialog);
+    label_position(&mut app, &ctx, "10GbE / MMF", dialog);
+    assert_eq!(app.edit().snapshot(), original);
+    click_label(&mut app, &ctx, "登録", dialog);
+    let doc = app.edit().doc();
+    assert_eq!(doc.presets.len(), 1);
+    let p = &doc.presets[0];
+    assert_eq!(p.name, "10GbE / MMF");
+    assert_eq!(p.style.stroke, None);
+    assert_eq!(app.lib.style, Some(p.id));
+    assert_eq!(app.tool, Tool::Select);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), original);
+}
+
+#[test]
+fn cable_info_is_collapsed_per_tab_and_uses_individual_fields() {
+    let (mut app, ctx) = drawing(Mode::Physical);
+    for y in [4, 8] {
+        app.connect(
+            Endpoint::free(2, y),
+            Endpoint::free(16, y),
+            PathMode::Orthogonal,
+        );
+    }
+    let ids = app.sheet().links.iter().map(|l| l.id).collect::<Vec<_>>();
+    let visible = |app: &mut App| {
+        catalog_ui::labels_in(app, &ctx, right)
+            .iter()
+            .any(|s| s == "ケーブル番号")
+    };
+    app.objects(vec![ids[0]], None);
+    assert!(!visible(&mut app));
+    click_label(&mut app, &ctx, "ケーブル情報", right);
+    for (name, value) in [("ケーブル番号", "A-101"), ("備考", "東棟")] {
+        let label = label_position(&mut app, &ctx, name, right);
+        click(&mut app, &ctx, label + vec2(83., 0.));
+        draw_ui(&mut app, &ctx, vec![eg::Event::Text(value.into())]);
+        click(&mut app, &ctx, label);
+    }
+    assert_eq!(app.sheet().links[0].attrs["cable_number"], "A-101");
+    assert_eq!(app.sheet().links[0].attrs["notes"], "東棟");
+    app.objects(vec![ids[1]], None);
+    assert!(visible(&mut app));
+    assert!(app.sheet().links[1].attrs.is_empty());
+    app.switch_mode(&ctx, Mode::Logical);
+    app.objects(vec![ids[0]], None);
+    assert!(!visible(&mut app));
+    app.switch_mode(&ctx, Mode::Physical);
+    app.objects(vec![ids[0]], None);
+    assert!(visible(&mut app));
+    assert!(app.edit().doc().presets.is_empty());
+}
+
+#[test]
+fn search_result_and_direct_entry_have_distinct_values_and_never_fill_other_fields() {
+    for (field, query, choice, expected) in [
+        ("速度・規格", "100", "100Mbps", "100Mbps"),
+        ("速度・規格", "100", "100GbE", "100GbE"),
+        ("速度・規格", "100", "入力値をそのまま使用", "100"),
+        (
+            "速度・規格",
+            "10GBASE-SR",
+            "入力値をそのまま使用",
+            "10GBASE-SR",
+        ),
+        ("速度・規格", "FC", "入力値をそのまま使用", "FC"),
+        ("メディア", "DAC", "DAC", "DAC"),
+        (
+            "メディア",
+            "光ファイバー",
+            "入力値をそのまま使用",
+            "光ファイバー",
+        ),
+    ] {
+        let (mut app, ctx) = drawing(Mode::Physical);
+        open_physical_table(&mut app, &ctx);
+        physical_field(&mut app, &ctx, field);
+        draw_ui(&mut app, &ctx, vec![eg::Event::Text(query.into())]);
+        assert!(draft(&app).attrs.is_empty());
+        click_label(&mut app, &ctx, choice, dialog);
+        assert_eq!(draft(&app).attrs.len(), 1);
+        let key = if field == "メディア" {
+            "medium"
+        } else {
+            "speed"
+        };
+        assert_eq!(draft(&app).attribute(key), Some(expected));
+        click_label(&mut app, &ctx, "登録", dialog);
+        let preset = app.wire_definition().unwrap();
+        assert_eq!(preset.name, expected);
+        let id = preset.id;
+        click_label(&mut app, &ctx, "線を引く", left);
+        app.connect(
+            Endpoint::free(2, 2),
+            Endpoint::free(26, 2),
+            PathMode::Orthogonal,
+        );
+        app.cancel();
+        let object = app.sheet().links[0].id;
+        app.objects(vec![object], None);
+        label_position(&mut app, &ctx, expected, right);
+        let doc = app.edit().doc();
+        let l = app.sheet().link(object).unwrap();
+        assert_eq!(l.preset, Some(id));
+        assert_eq!(
+            render::link_label(doc, l).replace(' ', ""),
+            expected.replace(' ', "")
+        );
+        let legend = doc.legend_candidates(app.sheet(), &[]);
+        assert_eq!(legend.len(), 1);
+        assert_eq!(doc.entry_info(&legend[0]).0, expected);
+        assert_eq!(
+            netcad::storage::decode(&netcad::storage::encode(doc).unwrap()).unwrap(),
+            *doc
+        );
+    }
+}
+
+#[test]
+fn japanese_conversion_enter_does_not_choose_a_value_or_submit_the_table() {
+    use eg::{Event, ImeEvent::*};
+    let (mut app, ctx) = drawing(Mode::Physical);
+    open_physical_table(&mut app, &ctx);
+    physical_field(&mut app, &ctx, "速度・規格");
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::Ime(Enabled), Event::Ime(Preedit("むせん".into()))],
+    );
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Enter, Default::default())],
+    );
+    assert!(draft(&app).attrs.is_empty());
+    assert!(eg::Popup::is_any_open(&ctx));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::Ime(Preedit(String::new())),
+            Event::Ime(Commit("無線".into())),
+            Event::Ime(Disabled),
+            pressed(eg::Key::Enter, Default::default()),
+        ],
+    );
+    assert!(draft(&app).attrs.is_empty());
+    assert!(app.edit().doc().presets.is_empty());
+    click_label(&mut app, &ctx, "入力値をそのまま使用", dialog);
+    assert_eq!(draft(&app).attribute("speed"), Some("無線"));
+    physical_field(&mut app, &ctx, "速度・規格");
+    draw_ui(&mut app, &ctx, vec![Event::Text("別の方式".into())]);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Escape, Default::default())],
+    );
+    assert_eq!(draft(&app).attribute("speed"), Some("無線"));
+    physical_field(&mut app, &ctx, "速度・規格");
+    click_label(&mut app, &ctx, "指定なし", |p| dialog(p) && p.y > 315.);
+    assert!(draft(&app).attrs.is_empty());
+}
+
+#[test]
+fn changing_a_legacy_definition_reviews_standard_removal_and_preserves_the_alias() {
+    let mut app = example_app();
+    let ctx = Context::default();
+    install(&ctx);
+    let id = app
+        .edit()
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "10G SR")
+        .unwrap()
+        .id;
+    let before = app.edit().snapshot();
+    for (header, value) in [
+        ("速度・規格", "25GbE"),
+        ("速度・規格", "10GbE"),
+        ("メディア", "SMF"),
+    ] {
+        app.edit_definition(Category::Physical, id);
+        let at = cell_at(&mut app, &ctx, header, "10G SR");
+        click(&mut app, &ctx, at);
+        label_position(&mut app, &ctx, "検索または直接入力", dialog);
+        draw_ui(&mut app, &ctx, vec![eg::Event::Text(value.into())]);
+        click_label(&mut app, &ctx, "入力値をそのまま使用", dialog);
+        click_label(&mut app, &ctx, "変更を保存", dialog);
+        let Some(Dialog::Networks(w)) = &app.dialog else {
+            panic!("must review losing the old standard")
+        };
+        assert!(w.review[0][1].contains("10GBASE-SR"));
+        assert!(!w.review[0][2].contains("10GBASE-SR"));
+        assert_eq!(app.edit().snapshot(), before);
+        click_label(&mut app, &ctx, "変更を適用", dialog);
+        let p = app.edit().doc().preset(id).unwrap();
+        assert_eq!(p.name, "10G SR");
+        assert_eq!(p.attribute("standard"), None);
+        assert_eq!(p.style, before.preset(id).unwrap().style);
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn a_style_alone_can_be_a_physical_definition_and_manual_color_can_return_to_auto() {
+    let (mut app, ctx) = drawing(Mode::Physical);
+    open_physical_table(&mut app, &ctx);
+    let Some(Dialog::Networks(w)) = &mut app.dialog else {
+        panic!()
+    };
+    w.current.additions[0].style.stroke = Some("#008877".into());
+    click_label(&mut app, &ctx, "手動", dialog);
+    click_label(&mut app, &ctx, "自動", dialog);
+    assert_eq!(draft(&app).style.stroke, None);
+    click_label(&mut app, &ctx, "実線", dialog);
+    click_label(&mut app, &ctx, "破線", dialog);
+    assert_eq!(draft(&app).style.dashed, Some(true));
+    click_label(&mut app, &ctx, "登録", dialog);
+    let p = app.wire_definition().unwrap();
+    assert_eq!(p.name, "破線");
+    assert_eq!(p.style.stroke, None);
+    assert!(p.attrs.is_empty());
+    click_label(&mut app, &ctx, "線を引く", left);
+    app.connect(
+        Endpoint::free(2, 3),
+        Endpoint::free(15, 3),
+        PathMode::Orthogonal,
+    );
+    let l = &app.sheet().links[0];
+    assert_eq!(l.display_style(app.edit().doc()).dashed, Some(true));
+    assert!(render::link_label(app.edit().doc(), l).is_empty());
+    let items = app.edit().doc().legend_candidates(app.sheet(), &[]);
+    assert_eq!(items.len(), 1);
+    assert_eq!(app.edit().doc().entry_info(&items[0]).0, "破線");
 }

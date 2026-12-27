@@ -82,7 +82,7 @@ pub(in crate::ui::dialogs) fn heading(ui: &mut Ui, wizard: &mut Wizard, title: e
                         let hint = if page.category == Category::Network {
                             "VLAN・用途を検索"
                         } else {
-                            "速度・媒体を検索"
+                            "速度・規格やメディアを検索"
                         };
                         library::search_box(ui, &mut page.query, hint);
                     },
@@ -141,20 +141,24 @@ fn pattern(ui: &mut Ui, sample: &Style, target: &mut Style) {
 }
 
 struct Columns {
+    color: f32,
     fields: Vec<(&'static str, &'static str, f32)>,
 }
 impl Columns {
     fn new(width: f32, category: Category) -> Self {
-        let space = width - SOURCE - COLOR - PATTERN - WEIGHT - REMOVE - 12. - 7. * GAP;
+        let color = if category == Category::Physical {
+            84.
+        } else {
+            COLOR
+        };
+        let space = width - SOURCE - color - PATTERN - WEIGHT - REMOVE - 12. - 7. * GAP;
         let fields = if category == Category::Physical {
-            let usable = space - GAP;
-            let w = (usable * 0.21).floor();
-            let standard = (usable * 0.30).floor();
+            let speed = (space * 0.35).floor();
+            let medium = (space * 0.26).floor();
             vec![
-                ("speed", "速度", w),
-                ("medium", "媒体", w),
-                ("standard", "接続規格", standard),
-                ("name", "名前（任意）", usable - 2. * w - standard),
+                ("speed", "速度・規格", speed),
+                ("medium", "メディア", medium),
+                ("caption", "表示名", space - speed - medium),
             ]
         } else {
             let vlan = (space * 0.20).floor();
@@ -165,7 +169,7 @@ impl Columns {
                 ("subnet", "サブネット", space - vlan - purpose),
             ]
         };
-        Self { fields }
+        Self { fields, color }
     }
     fn header(&self, ui: &mut Ui) {
         ui.horizontal(|ui| {
@@ -176,7 +180,7 @@ impl Columns {
             for &(_, label, w) in &self.fields {
                 title(label, w);
             }
-            title("線の色", COLOR);
+            title("線の色", self.color);
             title("線種", PATTERN);
             title("線幅", WEIGHT);
         });
@@ -214,28 +218,34 @@ impl Columns {
         ui.add_sized([SOURCE, 26.], eg::Label::new(label).truncate())
             .on_hover_text(hint);
         for (index, &(key, _, width)) in self.fields.iter().enumerate() {
-            let suggested;
-            let placeholder = if physical && key == "name" {
-                suggested = physical_name(p);
-                if !new {
-                    ""
-                } else if suggested.is_empty() {
-                    "自動"
+            if physical {
+                if key == "caption" {
+                    let title = if p.name.is_empty() {
+                        physical_name(p)
+                    } else {
+                        p.name.clone()
+                    };
+                    let caption = if title.is_empty() {
+                        subtle("—")
+                    } else {
+                        eg::RichText::new(&title)
+                    };
+                    ui.add_sized([width, 26.], eg::Label::new(caption).truncate())
+                        .on_hover_text(title);
                 } else {
-                    &suggested
+                    physical::field(ui, p, key, width, focus && index == 0);
                 }
-            } else if !new {
-                ""
-            } else {
+                continue;
+            }
+            let placeholder = if new {
                 match key {
                     "vlan" => "例 100",
                     "name" => "例 管理",
                     "subnet" => "例 192.0.2.0/24",
-                    "speed" => "例 10GbE",
-                    "medium" => "例 光",
-                    "standard" => "例 10GBASE-SR",
                     _ => "",
                 }
+            } else {
+                ""
             };
             let value = if key == "name" {
                 p.name.as_str()
@@ -257,7 +267,7 @@ impl Columns {
                 if key == "name" {
                     p.name = v;
                 } else {
-                    if (physical || key == "vlan")
+                    if key == "vlan"
                         && let std::borrow::Cow::Owned(s) = geometry::halfwidth_digits(&v)
                     {
                         v = s;
@@ -272,8 +282,10 @@ impl Columns {
         }
         let sample = p.preview_style();
         let layout = eg::Layout::left_to_right(eg::Align::Center);
-        ui.allocate_ui_with_layout(vec2(COLOR, 27.), layout, |ui| {
-            if let Some(color) =
+        ui.allocate_ui_with_layout(vec2(self.color, 27.), layout, |ui| {
+            if physical {
+                physical::color(ui, p);
+            } else if let Some(color) =
                 forms::color_button(ui, sample.stroke.as_deref().unwrap_or(render::EDGE), false)
             {
                 p.style.stroke = Some(color);
@@ -349,6 +361,10 @@ impl Table {
             .clamp(3., 9.)
             .min((self.additions.len() + self.saved.len()).max(1) as f32);
         let mut scroll = eg::ScrollArea::vertical()
+            .scroll_source(eg::scroll_area::ScrollSource {
+                drag: false,
+                ..Default::default()
+            })
             .max_height(visible * stride - ui.spacing().item_spacing.y)
             .auto_shrink([false, false])
             .id_salt(("definition-list", self.id));
@@ -466,10 +482,21 @@ impl Table {
                         s.remove = false;
                     }
                     ui.label(subtle("削除予定"));
-                } else if ui.button("別名で登録").clicked() {
+                } else if ui
+                    .button(if self.category == Category::Physical {
+                        "複製"
+                    } else {
+                        "別名で登録"
+                    })
+                    .clicked()
+                {
                     let mut copy = clean(s.draft.clone());
                     copy.id = Id::new_v4();
-                    copy.name.push_str(" のコピー");
+                    if self.category == Category::Physical {
+                        copy.name.clear();
+                    } else {
+                        copy.name.push_str(" のコピー");
+                    }
                     s.draft.clone_from(&s.initial);
                     self.pick = false;
                     if self.additions.last().is_some_and(empty) {
@@ -496,7 +523,7 @@ impl Table {
                     return;
                 }
                 ui.label(subtle(if self.category == Category::Physical {
-                    "名前は速度・媒体・接続規格から自動入力"
+                    "入力した値で表示名が決まります"
                 } else {
                     "VLAN ID か用途を入力してください"
                 }));

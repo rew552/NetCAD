@@ -205,19 +205,32 @@ pub(super) fn category_name(cat: Category) -> &'static str {
 }
 
 pub(super) fn physical_name(p: &Preset) -> String {
-    properties::PHYS_KEYS
+    let mut parts = ["speed", "standard", "medium"]
         .iter()
-        .filter_map(|(key, _)| p.attribute(key))
+        .filter_map(|key| p.attribute(key))
         .map(str::trim)
         .filter(|v| !v.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    if parts.is_empty() {
+        if let Some(color) = &p.style.stroke {
+            parts.push(color.clone());
+        }
+        if let Some(dashed) = p.style.dashed {
+            parts.push(if dashed { "破線" } else { "実線" }.into());
+        }
+        if let Some(w) = p.style.width {
+            parts.push(format!("{w} px"));
+        }
+    }
+    parts.join(" / ")
 }
 
 pub(super) fn preset_detail(preset: &Preset) -> String {
     let attr = |key| preset.attrs.get(key).map_or("", String::as_str);
     match preset.category {
         Category::Network => preset.vlan_detail(),
+        Category::Physical if preset.name == physical_name(preset) => String::new(),
         Category::Physical => {
             let speed = attr("speed");
             let medium = attr("medium");

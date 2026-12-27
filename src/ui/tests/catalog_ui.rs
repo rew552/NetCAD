@@ -318,6 +318,9 @@ fn zoomed_drag_hits_stock_ports_and_inline_inspector_edits_the_selected_wire() {
         assert_eq!(link.end, b);
         assert_eq!(link.relation, Relation::Physical);
         assert_eq!(app.single(), Some(link.id));
+        if zoom == 1. {
+            click_label(&mut app, &ctx, "ケーブル情報", |p| p.x > 1100.);
+        }
         for (name, key, text) in [
             ("配線名", "name", "25 GbE"),
             ("備考", "notes", "光ファイバー"),
@@ -883,7 +886,7 @@ fn single_example_is_untitled() {
 }
 
 fn wire_fixture() -> (App, Context, [Endpoint; 4]) {
-    let mut app = App::default();
+    let mut app = example_app();
     app.prefs.mode = Mode::Physical;
     let ctx = Context::default();
     install(&ctx);
@@ -1561,7 +1564,7 @@ fn definitions_and_sheet_search_have_distinct_targets() {
             .unwrap()
             .id
     );
-    click_label(&mut app, &ctx, "別名で登録", |_| true);
+    click_label(&mut app, &ctx, "複製", |_| true);
     let p = &mut definition_table_mut(&mut app).additions[0];
     p.name = "検証系 DAC".into();
     p.attrs.insert("medium".into(), "DAC".into());
@@ -3689,6 +3692,7 @@ fn home_opens_named_packs_and_preserves_their_physical_and_logical_templates() {
 fn dragging_an_attached_segment_leaves_space_to_exit_both_devices_without_backtracking() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
+    app.ws.editor = Editor::from_document(netcad::sample::example_document()).unwrap();
     app.switch_mode(&ctx, Mode::Physical);
     let left = Shape::new(Kind::Device, "A", rect(2, 2, 8, 4));
     let right = Shape::new(Kind::Device, "B", rect(26, 2, 8, 4));
@@ -5038,7 +5042,7 @@ fn physical_definition_from_either_entry_has_no_vlan_fields_and_can_be_cancelled
             matches!(&app.dialog, Some(Dialog::Networks(p)) if p.current.category == Category::Physical)
         );
         let labels = labels_in(&mut app, &ctx, |p| p.x > 330. && p.x < 1110.);
-        for control in ["物理配線", "速度", "媒体", "接続規格"] {
+        for control in ["物理配線", "速度・規格", "メディア", "自動"] {
             assert!(labels.iter().any(|s| s == control), "{labels:?}");
         }
         assert!(
@@ -5062,13 +5066,9 @@ fn physical_definition_suggests_a_name_and_reveals_the_result_only_on_registrati
     for commit in [false, true] {
         assert!(!left_text(&mut app, &ctx).iter().any(|s| s == "線を引く"));
         open_definitions(&mut app, &ctx);
-        label_position(&mut app, &ctx, "速度", modal);
-        draw_ui(&mut app, &ctx, vec![eg::Event::Text("５０GbE".into())]);
-        let medium = label_position(&mut app, &ctx, "媒体", modal);
-        let y = label_position(&mut app, &ctx, "新規 1", modal).y;
-        click(&mut app, &ctx, pos2(medium.x, y));
-        draw_ui(&mut app, &ctx, vec![eg::Event::Text("DAC".into())]);
-        label_position(&mut app, &ctx, "50GbE DAC", modal);
+        change_table_cell(&mut app, &ctx, "新規 1", "速度・規格", "50GbE");
+        change_table_cell(&mut app, &ctx, "新規 1", "メディア", "DAC");
+        label_position(&mut app, &ctx, "50GbE / DAC", modal);
         assert_eq!(app.edit().snapshot(), original);
         click_label(
             &mut app,
@@ -5084,9 +5084,9 @@ fn physical_definition_suggests_a_name_and_reveals_the_result_only_on_registrati
     assert!(!left_text(&mut app, &ctx).iter().any(|s| s == "線を引く"));
     click_label(&mut app, &ctx, "物理配線", left_diagram);
     wire_menu(&mut app, &ctx);
-    label_position(&mut app, &ctx, "50GbE DAC", left_diagram);
+    label_position(&mut app, &ctx, "50GbE / DAC", left_diagram);
     let p = app.edit().doc().presets.last().unwrap();
-    assert_eq!(p.name, "50GbE DAC");
+    assert_eq!(p.name, "50GbE / DAC");
     assert_eq!(p.attrs["speed"], "50GbE");
     assert_eq!(p.attrs["medium"], "DAC");
     assert_eq!(app.tool, Tool::Select);
@@ -5099,7 +5099,7 @@ fn physical_definition_suggests_a_name_and_reveals_the_result_only_on_registrati
 
 #[test]
 fn editing_a_physical_definition_tracks_the_speed_only_in_the_suggested_name() {
-    for (name, expected) in [("", "25GbE DAC"), ("サーバー間", "サーバー間")] {
+    for (name, expected) in [("", "25GbE / DAC"), ("サーバー間", "サーバー間")] {
         let (mut app, ctx, _) = wire_fixture();
         open_definitions(&mut app, &ctx);
         let Some(Dialog::Networks(table)) = &mut app.dialog else {
@@ -5115,7 +5115,7 @@ fn editing_a_physical_definition_tracks_the_speed_only_in_the_suggested_name() {
         click_label(&mut app, &ctx, "登録", modal);
         let before = app.edit().snapshot();
         app.edit_definition(Category::Physical, id);
-        change_table_cell(&mut app, &ctx, "50GbE", "速度", "25GbE");
+        change_table_cell(&mut app, &ctx, "50GbE", "速度・規格", "25GbE");
         apply_definition_edits(&mut app, &ctx);
         let p = app.edit().doc().preset(id).unwrap();
         assert_eq!(p.attrs["speed"], "25GbE");
@@ -5229,6 +5229,10 @@ fn change_table_cell(app: &mut App, ctx: &Context, row: &str, column: &str, valu
     let Pos2 { x, y: label_y } = label_position(app, ctx, column, dialog);
     let y = label_position(app, ctx, row, |p| dialog(p) && p.y > label_y && p.x < 850.).y;
     click(app, ctx, pos2(x, y));
+    let physical = matches!(column, "メディア" | "速度・規格");
+    if physical {
+        click_label(app, ctx, "検索または直接入力", dialog);
+    }
     draw_ui(
         app,
         ctx,
@@ -5237,6 +5241,9 @@ fn change_table_cell(app: &mut App, ctx: &Context, row: &str, column: &str, valu
             eg::Event::Text(value.into()),
         ],
     );
+    if physical {
+        click_label(app, ctx, "入力値をそのまま使用", dialog);
+    }
 }
 
 #[test]
@@ -5248,7 +5255,7 @@ fn definition_table_leaves_local_attributes_untouched_with_a_scope_preview_and_o
                 Category::Physical,
                 Relation::Physical,
                 "speed",
-                "速度",
+                "速度・規格",
                 "50GbE",
                 "5GbE",
             )
@@ -5352,8 +5359,8 @@ fn filtering_definitions_keeps_the_search_box_stationary_and_hides_inactive_row_
     let (mut app, ctx, _) = wire_fixture();
     click_label(&mut app, &ctx, "NW定義", |p| p.y < 52.);
     let dialog = |p: Pos2| p.x > 300. && p.y > 90.;
-    change_table_cell(&mut app, &ctx, "10GbE", "媒体", "DAC");
-    let search = label_position(&mut app, &ctx, "速度・媒体を検索", dialog);
+    change_table_cell(&mut app, &ctx, "10GbE", "メディア", "DAC");
+    let search = label_position(&mut app, &ctx, "速度・規格やメディアを検索", dialog);
     click(&mut app, &ctx, search);
     draw_ui(&mut app, &ctx, vec![eg::Event::Text("400GbE".into())]);
     let filtered = label_position(&mut app, &ctx, "400GbE", |p| p.x > 850. && p.y > 90.);
@@ -5363,12 +5370,12 @@ fn filtering_definitions_keeps_the_search_box_stationary_and_hides_inactive_row_
     );
     let labels = labels_in(&mut app, &ctx, dialog);
     assert!(
-        !labels.iter().any(|s| s == "削除" || s == "別名で登録"),
+        !labels.iter().any(|s| s == "削除" || s == "複製"),
         "{labels:?}"
     );
-    change_table_cell(&mut app, &ctx, "400GbE", "媒体", "光");
+    change_table_cell(&mut app, &ctx, "400GbE", "メディア", "光");
     apply_definition_edits(&mut app, &ctx);
-    for (name, medium) in [("10GbE DAC", "DAC"), ("400GbE 光", "光")] {
+    for (name, medium) in [("10GbE / DAC", "DAC"), ("400GbE / 光", "光")] {
         let p = app
             .edit()
             .doc()
@@ -6662,7 +6669,7 @@ fn tabbed_wizard_keeps_the_sidebar_and_commits_both_drafts_as_one_change() {
     open_definitions(&mut app, &ctx);
     assert!(!app.prefs.left);
     assert_eq!(definition_table(&app).category, Category::Physical);
-    change_table_cell(&mut app, &ctx, "新規 1", "速度", "50GbE");
+    change_table_cell(&mut app, &ctx, "新規 1", "速度・規格", "50GbE");
     definition_tab(&mut app, &ctx, false);
     change_table_cell(&mut app, &ctx, "新規 1", "VLAN ID", "１７５");
     definition_tab(&mut app, &ctx, true);
@@ -6697,7 +6704,7 @@ fn tabbed_wizard_checks_the_other_tab_and_cancel_discards_both_drafts() {
     open_definitions(&mut app, &ctx);
     change_table_cell(&mut app, &ctx, "新規 1", "VLAN ID", "4095");
     definition_tab(&mut app, &ctx, true);
-    change_table_cell(&mut app, &ctx, "新規 1", "速度", "50GbE");
+    change_table_cell(&mut app, &ctx, "新規 1", "速度・規格", "50GbE");
     let labels = labels_in(&mut app, &ctx, |p| p.x > 300.);
     assert!(
         labels
@@ -6816,7 +6823,7 @@ fn tabbed_wizard_does_not_register_a_pending_wire_when_only_the_other_page_is_ch
     open_definitions(&mut app, &ctx);
     assert!(network_rows(&app)[0].attrs.is_empty());
     definition_tab(&mut app, &ctx, true);
-    change_table_cell(&mut app, &ctx, "新規 1", "速度", "50GbE");
+    change_table_cell(&mut app, &ctx, "新規 1", "速度・規格", "50GbE");
     click_label(&mut app, &ctx, "登録", |p| p.x > 315.);
     assert!(app.dialog.is_none());
     assert_eq!(app.edit().doc().presets.len(), before.presets.len() + 1);
@@ -6911,7 +6918,7 @@ fn wire_picker_context_opens_the_chosen_definition_without_drawing() {
 fn single_change_in_the_other_tab_explains_what_is_about_to_be_saved() {
     let (mut app, ctx, _) = wire_fixture();
     open_definitions(&mut app, &ctx);
-    change_table_cell(&mut app, &ctx, "新規 1", "速度", "50GbE");
+    change_table_cell(&mut app, &ctx, "新規 1", "速度・規格", "50GbE");
     definition_tab(&mut app, &ctx, false);
     let dialog = |p: Pos2| p.x > 300. && p.y > 120.;
     let info = labels_in(&mut app, &ctx, dialog);

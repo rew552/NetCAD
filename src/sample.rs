@@ -1,6 +1,66 @@
 //! A hand-authored fictional installation, constructed exclusively with public commands.
 use crate::{command::Command::*, *};
 
+/// Original physical palette used by the example drawings and older files.
+/// Blank documents never load these definitions or reserve these colors.
+pub fn example_document() -> Document {
+    let mut out = vec![];
+    let mut push = |name: &str, stroke: &str, attrs: &[(&str, &str)]| {
+        out.push(Preset {
+            id: Id::new_v4(),
+            category: Category::Physical,
+            name: name.to_string(),
+            attrs: attrs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            style: Style {
+                stroke: Some(stroke.into()),
+                width: Some(2),
+                dashed: Some(false),
+                ..Default::default()
+            },
+            hidden: false,
+        });
+    };
+    for (name, color) in [
+        ("1GbE", "#475569"),
+        ("10GbE", "#1771AB"),
+        ("25GbE", "#07856E"),
+        ("40GbE", "#C1650A"),
+        ("100GbE", "#7F4CAD"),
+        ("200GbE", "#AA215C"),
+        ("400GbE", "#AF502E"),
+        ("800GbE", "#33722C"),
+        ("FC", "#075985"),
+        ("IB", "#6B7280"),
+    ] {
+        push(name, color, &[("speed", name)]);
+    }
+    for (name, speed, medium, standard, color) in [
+        ("SAS A", "12 Gbit/s", "SAS", "SAS-3", "#087985"),
+        ("SAS B", "12 Gbit/s", "SAS", "SAS-3", "#8153A5"),
+        ("1G BASE-T", "1GbE", "銅線", "1000BASE-T", "#475569"),
+        ("1G SX", "1GbE", "MMF", "1000BASE-SX", "#A94209"),
+        ("1G LX", "1GbE", "SMF", "1000BASE-LX", "#A04879"),
+        ("10G DAC", "10GbE", "DAC", "", "#087479"),
+        ("10G SR", "10GbE", "MMF", "10GBASE-SR", "#007875"),
+        ("10G LR", "10GbE", "SMF", "10GBASE-LR", "#3367BF"),
+        ("25G DAC", "25GbE", "DAC", "", "#7052A3"),
+        ("100G AOC", "100GbE", "AOC", "", "#184F7B"),
+    ] {
+        push(
+            name,
+            color,
+            &[("speed", speed), ("medium", medium), ("standard", standard)],
+        );
+    }
+    Document {
+        presets: out,
+        ..Default::default()
+    }
+}
+
 fn heading(e: &mut Editor, title: &str, subtitle: &str) -> Result<()> {
     let mut ops = vec![];
     for (y, h, s, bg, fg, size) in [
@@ -73,7 +133,7 @@ fn add_legend(e: &mut Editor, at: Point) -> Result<()> {
 }
 
 pub fn example() -> Result<Document> {
-    let mut e = Editor::new();
+    let mut e = Editor::from_document(example_document())?;
     e.apply(&[RenameSheet {
         id: e.sheet().id,
         name: "物理構成".into(),

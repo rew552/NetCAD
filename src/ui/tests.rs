@@ -4,6 +4,12 @@ mod net_fixture;
 
 use tempfile::tempdir;
 
+fn example_app() -> App {
+    let mut app = App::default();
+    app.ws.editor = Editor::from_document(netcad::sample::example_document()).unwrap();
+    app
+}
+
 #[test]
 fn opening_holds_lease_read_only_can_save_copy_and_conflicts_keep_edits() {
     let dir = tempdir().unwrap();

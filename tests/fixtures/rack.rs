@@ -2,6 +2,15 @@
 use netcad::*;
 
 pub fn rack(e: &mut Editor) -> (Id, Endpoint, Endpoint) {
+    let presets = sample::example_document().presets;
+    e.apply(
+        &presets
+            .into_iter()
+            .filter(|p| matches!(p.name.as_str(), "10GbE" | "25GbE" | "10G DAC"))
+            .map(|preset| Command::AddPreset { preset })
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
     let dac = e
         .doc()
         .presets

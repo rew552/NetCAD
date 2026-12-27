@@ -1,5 +1,6 @@
 //! One row per definition. Only the final batch may change the document.
 mod grid;
+mod physical;
 use super::*;
 pub(super) use grid::{editor, heading};
 use library::{
@@ -12,10 +13,7 @@ pub(in crate::ui) fn blank(category: Category) -> Preset {
         id: Id::new_v4(),
         category,
         style: if category == Category::Physical {
-            Style {
-                dashed: Some(false),
-                ..render::stroke("#1771AB", 2)
-            }
+            Style::default()
         } else {
             Relation::Network.line_style(Style::default())
         },
@@ -24,7 +22,9 @@ pub(in crate::ui) fn blank(category: Category) -> Preset {
 }
 
 fn empty(p: &Preset) -> bool {
-    p.name.trim().is_empty() && p.attrs.values().all(|v| v.trim().is_empty())
+    p.name.trim().is_empty()
+        && p.attrs.values().all(|v| v.trim().is_empty())
+        && (p.category != Category::Physical || physical_name(p).is_empty())
 }
 
 fn clean(mut p: Preset) -> Preset {
@@ -51,7 +51,7 @@ fn clean(mut p: Preset) -> Preset {
 fn problem(row: &Preset) -> Option<&'static str> {
     if row.category == Category::Physical {
         if empty(row) {
-            return Some("速度・媒体・接続規格のいずれかを入力してください");
+            return Some("速度・規格、メディア、書式のいずれかを指定してください");
         }
         if clean(row.clone()).name.encode_utf16().count() > 256 {
             return Some("名前を256文字以内で入力してください");
@@ -105,7 +105,16 @@ impl Saved {
         if p.category == Category::Network {
             draft.name = p.network_name().unwrap_or_default().to_owned();
             draft.attrs.remove("network");
-        } else if p.name == physical_name(p) {
+        } else if p.name == physical_name(p)
+            || p.name
+                == properties::PHYS_KEYS
+                    .iter()
+                    .filter_map(|(key, _)| p.attribute(key))
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+        {
             draft.name.clear();
         }
         Self {
@@ -123,7 +132,11 @@ impl Saved {
         // and individually overridden attributes are not part of this table.
         let mut result = original.clone();
         let ready = clean(self.draft.clone());
-        let mut retitle = self.draft.name != self.initial.name;
+        let mut retitle = self.draft.name != self.initial.name
+            || (result.category == Category::Physical
+                && self.initial.name.is_empty()
+                && self.initial.style != self.draft.style
+                && self.draft.attrs.is_empty());
         for &(key, _) in properties::definition_keys(result.category) {
             if key == "network" || self.draft.attrs.get(key) == self.initial.attrs.get(key) {
                 continue;
@@ -240,7 +253,12 @@ impl Table {
                 continue;
             };
             let refs = &row.usage.sheets;
-            needs_review |= row.remove || !refs.is_empty();
+            needs_review |= row.remove
+                || !refs.is_empty()
+                || original
+                    .attribute("standard")
+                    .is_some_and(|v| !v.is_empty())
+                    && original.attribute("standard") != row.draft.attribute("standard");
             let (before, after) = if row.remove {
                 (describe(original), "削除".into())
             } else {
@@ -273,7 +291,15 @@ fn describe(p: &Preset) -> String {
         .trim()
         .to_owned()
     } else {
-        let values = physical_name(p);
+        let values = if p.name.is_empty()
+            || ["speed", "standard", "medium"]
+                .iter()
+                .any(|k| p.attrs.contains_key(*k))
+        {
+            physical_name(p)
+        } else {
+            String::new()
+        };
         if p.name.is_empty() || p.name == values || values.is_empty() {
             if p.name.is_empty() {
                 values
@@ -302,8 +328,18 @@ fn describe_change(before: &Preset, after: &Preset) -> (String, String) {
     };
     let caption = |p: &Preset, style: &Style| {
         let mut parts = vec![describe(p)];
-        if a.stroke != b.stroke {
-            parts.push(style.stroke.clone().unwrap_or_default());
+        if before.style.stroke != after.style.stroke {
+            let color = style.stroke.as_deref().unwrap_or_default();
+            if p.category == Category::Physical {
+                let mode = if p.style.stroke.is_some() {
+                    "手動"
+                } else {
+                    "自動"
+                };
+                parts.push(format!("{mode} {color}"));
+            } else {
+                parts.push(color.to_owned());
+            }
         }
         if pattern(&a) != pattern(&b) {
             parts.push(pattern(style));

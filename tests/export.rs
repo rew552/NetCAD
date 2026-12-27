@@ -17,7 +17,7 @@ fn count(doc: &roxmltree::Document, tag: &str) -> usize {
 
 #[test]
 fn vlan_keys_follow_the_definition_across_reordering_removal_and_export() {
-    let mut editor = Editor::new();
+    let mut editor = Editor::from_document(netcad::sample::example_document()).unwrap();
     let physical = editor
         .doc()
         .presets
@@ -564,7 +564,7 @@ fn adjacent_port_bands_share_each_boundary_exactly_once() {
 
 #[test]
 fn breakout_junction_connections_and_text_are_editable_inside_one_group() {
-    let mut e = Editor::new();
+    let mut e = Editor::from_document(netcad::sample::example_document()).unwrap();
     let mut b = Breakout::new(pt(10, 10), Side::Bottom, 4, "100G", "25G").unwrap();
     b.name = "北棟への分岐 01".into();
     b.preset = Some(e.doc().presets[1].id);

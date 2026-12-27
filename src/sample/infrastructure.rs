@@ -568,7 +568,7 @@ pub fn example_info(key: &str) -> Result<&'static ExampleInfo> {
 
 fn build_examples(examples: &[ExampleInfo]) -> Result<Document> {
     let mut demo = Example {
-        e: Editor::new(),
+        e: Editor::from_document(example_document())?,
         lib: parts::Bundled::load()?.all,
     };
     for example in examples {

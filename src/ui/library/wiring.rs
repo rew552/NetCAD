@@ -152,7 +152,7 @@ impl App {
                     ui,
                     items.len(),
                     if physical {
-                        "速度・媒体を検索"
+                        "速度・規格やメディアを検索"
                     } else {
                         "VLAN・用途を検索"
                     },

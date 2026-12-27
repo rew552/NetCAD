@@ -1,4 +1,4 @@
-//! Built-ins are snapshots inside each new document. Editing one never changes another file.
+//! Wiring definitions and legend entries belong to the document.
 use crate::*;
 use std::collections::{HashMap, HashSet};
 pub const BREAKOUT_PRESETS: [(&str, usize, &str); 7] = [
@@ -11,59 +11,10 @@ pub const BREAKOUT_PRESETS: [(&str, usize, &str); 7] = [
     ("800G", 8, "100G"),
 ];
 
+/// Blank drawings start without definitions. Suggestions in the editor do not
+/// become document data until the user registers them.
 pub fn defaults() -> Vec<Preset> {
-    let mut out = vec![];
-    let mut push = |name: &str, stroke: &str, attrs: &[(&str, &str)]| {
-        out.push(Preset {
-            id: Id::new_v4(),
-            category: Category::Physical,
-            name: name.to_string(),
-            attrs: attrs
-                .iter()
-                .map(|(k, v)| (k.to_string(), v.to_string()))
-                .collect(),
-            style: Style {
-                stroke: Some(stroke.into()),
-                width: Some(2),
-                dashed: Some(false),
-                ..Default::default()
-            },
-            hidden: false,
-        });
-    };
-    for (name, color) in [
-        ("1GbE", "#475569"),
-        ("10GbE", "#1771AB"),
-        ("25GbE", "#07856E"),
-        ("40GbE", "#C1650A"),
-        ("100GbE", "#7F4CAD"),
-        ("200GbE", "#AA215C"),
-        ("400GbE", "#AF502E"),
-        ("800GbE", "#33722C"),
-        ("FC", "#075985"),
-        ("IB", "#6B7280"),
-    ] {
-        push(name, color, &[("speed", name)]);
-    }
-    for (name, speed, medium, standard, color) in [
-        ("SAS A", "12 Gbit/s", "SAS", "SAS-3", "#087985"),
-        ("SAS B", "12 Gbit/s", "SAS", "SAS-3", "#8153A5"),
-        ("1G BASE-T", "1GbE", "銅線", "1000BASE-T", "#475569"),
-        ("1G SX", "1GbE", "MMF", "1000BASE-SX", "#A94209"),
-        ("1G LX", "1GbE", "SMF", "1000BASE-LX", "#A04879"),
-        ("10G DAC", "10GbE", "DAC", "", "#087479"),
-        ("10G SR", "10GbE", "MMF", "10GBASE-SR", "#007875"),
-        ("10G LR", "10GbE", "SMF", "10GBASE-LR", "#3367BF"),
-        ("25G DAC", "25GbE", "DAC", "", "#7052A3"),
-        ("100G AOC", "100GbE", "AOC", "", "#184F7B"),
-    ] {
-        push(
-            name,
-            color,
-            &[("speed", speed), ("medium", medium), ("standard", standard)],
-        );
-    }
-    out
+    Vec::new()
 }
 
 /// An explicit empty value suppresses the definition's default.
@@ -407,10 +358,26 @@ impl Preset {
         }
     }
 
+    // New combined titles are already descriptive. Keep old aliases separate.
+    pub(crate) fn names_physical_pair(&self) -> bool {
+        let (Some(speed), Some(medium)) = (self.attribute("speed"), self.attribute("medium"))
+        else {
+            return false;
+        };
+        self.category == Category::Physical
+            && !speed.is_empty()
+            && !medium.is_empty()
+            && self.name == format!("{speed} / {medium}")
+    }
+
     pub fn summary(&self) -> String {
         let style = self.preview_style();
         let mut fields = vec![self.name.clone()];
+        let combined = self.names_physical_pair();
         for k in ["vlan", "network", "subnet", "speed", "medium", "standard"] {
+            if combined && matches!(k, "speed" | "medium") {
+                continue;
+            }
             if let Some(value) = self.attrs.get(k).filter(|v| !v.is_empty()) {
                 let label = if k == "vlan" {
                     format!("VLAN {value}")
@@ -598,9 +565,11 @@ impl Document {
     pub fn entry_info(&self, e: &Entry) -> (String, Style) {
         let preset = e.preset.and_then(|id| self.preset(id).ok());
         let attrs = self.attributes(e.preset, &e.attrs);
+        let combined = preset.is_some_and(Preset::names_physical_pair);
+        let overridden = combined && ["speed", "medium"].iter().any(|k| e.attrs.contains_key(*k));
         let mut parts = vec![];
         if let Some(p) = preset {
-            if p.category != Category::Network
+            if p.category != Category::Network && !overridden
                 || e.hide_details
                     && !e.attrs.contains_key("network")
                     && !e.attrs.contains_key("vlan")
@@ -618,6 +587,7 @@ impl Document {
         if !e.hide_details {
             parts.extend(self.network_labels(e.preset, &attrs));
             if parts.is_empty()
+                && !overridden
                 && let Some(p) = preset
             {
                 parts.push(
@@ -629,6 +599,9 @@ impl Document {
                 );
             }
             for k in ["subnet", "speed", "output_speed", "medium", "standard"] {
+                if combined && !overridden && matches!(k, "speed" | "medium") {
+                    continue;
+                }
                 if let Some(v) = attrs.get(k).filter(|s| !s.is_empty() && !parts.contains(s)) {
                     parts.push(match k {
                         "output_speed" => format!("→ {v}"),

@@ -47,7 +47,7 @@
 |---|---|---|---|---|
 | ホーム | [罫線と結合](media/table-empty.png) | [変更履歴](media/table-wide.png) | [セルの編集](media/table-small-empty.png) | [表の修正](media/table-small.png) |
 | 汎用 | [アイコン](media/rough-empty.png) | [業務システム](media/rough-wide.png) | [左の道具](media/rough-small-empty.png) | [処理の向き](media/rough-small.png) |
-| 物理構成図 | [速度と媒体](media/physical-empty.png) | [SAS 配線](media/physical-wide.png) | [左の道具](media/physical-small-empty.png) | [配線の両端](media/physical-small.png) |
+| 物理構成図 | [配線定義と作図ボタン](media/physical-empty.png) | [SAS 配線](media/physical-wide.png) | [左の道具](media/physical-small-empty.png) | [配線の両端](media/physical-small.png) |
 | 論理構成図 | [論理線と LAN](media/logical-empty.png) | [分散スイッチ](media/logical-wide.png) | [左の道具](media/logical-small-empty.png) | [ホストと共有先](media/logical-small.png) |
 
 倍率は右下に表示する。白紙は 100%、作例は全体表示。上表は Mac の表示倍率 1 倍、1440×900 と 900×600 の画面。標準と狭幅でペインの幅を別々に保持し、広げたときに戻す。狭い画面ではロゴの文字、道具の説明、検索の見出しを省き、アイコンの説明と長い名称はホバーで読める。小さい文字は図面を拡大するか、選択して右の値を読む。
@@ -56,8 +56,8 @@
 
 - [ファイル](media/file-menu.png)から文書を開き、保存する。Excel・PNG・SVG 出力も同じ場所にある。
 - 右上の「NW定義」で「物理配線」「論理配線」を切り替える。左の定義選択欄と選択中の線の右の欄からも「＋ 新規定義…」で同じ表を開く。
-- 物理の速度「５０GbE」、媒体「DAC」を入力し、登録前に論理の VLAN ID に「１００」を入力する。物理タブに戻って入力内容を確認し、登録後は「50GbE DAC」と「VLAN 100」を選べること。未使用の定義だけを削除できること。
-- 別シートで同じ値を直接指定した線と、定義を参照する線を用意する。1 定義 1 行で件数とシート名が分かり、参照先だけが変更されることを確認する。
+- 物理の「速度・規格」で「Ethernet」から「50GbE」、メディアで「DAC」を選び、登録前に論理の VLAN ID に「１００」を入力する。物理タブに戻って入力内容を確認し、登録後は「50GbE / DAC」と「VLAN 100」を選べること。未使用の定義だけを削除できること。
+- 旧文書の別シートに同じ値を個別に持つ線と、定義を参照する線を用意する。1 定義 1 行で件数とシート名が分かり、参照先だけが変更されることを確認する。
 - 分岐配線の定義を変えても出力速度、分岐数、接続先が保たれること。論理配線の定義を変えても上書きした線種を保つこと。
 - 右下の「配線ラベル」をオフにする。速度と VLAN が線上から消え、線名、端点の IP、凡例が残ることを確認する。シートを複製し、片方でオンに戻す。保存後に開き直し、Excel・PNG・SVG にもシートごとの表示が反映されることを確認する。
 - [オプション](media/options.png)にはマイ部品、作例、ガイド、復旧、終了を残す。タブを切り替えても文字と凡例の位置は変わらない。

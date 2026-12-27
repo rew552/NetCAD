@@ -797,7 +797,7 @@ fn examples_start_with_the_current_view_in_a_small_window() {
 fn pressing_toolbar_tabs_and_wiring_rows_is_visible_before_release() {
     let ctx = Context::default();
     install(&ctx);
-    let mut app = App::default();
+    let mut app = example_app();
     app.prefs.mode = Mode::Physical;
     for (label, bar) in [("線を引く", false), ("汎用", true), ("10GbE", false)] {
         if label == "10GbE" {
@@ -1069,7 +1069,7 @@ fn long_document_titles_leave_room_for_every_header_action() {
 fn physical_palette_orders_speeds_and_switches_and_jumps_to_storage() {
     let ctx = Context::default();
     install(&ctx);
-    let mut app = App::default();
+    let mut app = example_app();
     app.prefs.mode = Mode::Physical;
     let left = |p: Pos2| p.x < 240. && p.y > 95.;
     click_label(&mut app, &ctx, "指定なし", left);
