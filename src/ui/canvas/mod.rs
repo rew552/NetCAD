@@ -534,7 +534,7 @@ impl App {
         self.view.map = Some(map);
         map
     }
-    pub fn canvas(&mut self, ui: &mut Ui, accept_input: bool) {
+    pub fn canvas(&mut self, ui: &mut Ui, accept_input: bool, after_click: Option<eg::Event>) {
         let (whole, response) =
             ui.allocate_exact_size(ui.available_size(), eg::Sense::click_and_drag());
         let zone = eg::Rect::from_min_max(whole.min + vec2(LEFT, TOP), whole.max);
@@ -564,8 +564,10 @@ impl App {
             if self.view.inline.is_none()
                 && self.view.drop.is_none()
                 && !properties::forms::hold_editor(ui.ctx())
+                && self.pointer(ui, &response, map, &scene, pos)
+                && let Some(event) = after_click
             {
-                self.pointer(ui, &response, map, &scene, pos);
+                self.key_event(ui.ctx(), event);
             }
             if let Some(pos) = self.view.primary.end
                 && let Some(tool) = self.view.drop.take()
@@ -631,7 +633,9 @@ impl App {
         });
         let sheet = &doc.sheets[self.index()];
         let hover = pos
-            .filter(|_| self.view.inline.is_none())
+            .filter(|_| {
+                self.view.inline.is_none() && !matches!(self.view.drag, Some(Gesture::Marquee(_)))
+            })
             .map(|at| map.hit(sheet, &scene, self.selection.ids(), at))
             .unwrap_or(Hit::Cell);
         let members = self

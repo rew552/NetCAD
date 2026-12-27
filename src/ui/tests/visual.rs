@@ -105,6 +105,9 @@ fn toolbar_keeps_search_and_font_in_place_even_for_blank_drawings() {
                 row,
             )
         };
+        let cells = control(&out, "セル", row);
+        let objects = control(&out, "オブジェクト", row);
+        assert!(cells.x < objects.x && objects.x < control(&out, "文字", row).x);
         let at = search(&out);
         assert!(at.x < w - 55.);
         for name in ["線を引く", "LANを描く"] {
@@ -1194,7 +1197,8 @@ fn shared_ribbon_actions_do_not_move_when_switching_tabs() {
                 "汎用",
                 "物理構成図",
                 "論理構成図",
-                "選択",
+                "セル",
+                "オブジェクト",
                 "文字",
                 "凡例を挿入",
                 if width < 1120. {

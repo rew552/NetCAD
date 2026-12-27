@@ -47,7 +47,17 @@ impl App {
             None
         }
     }
-    pub(super) fn pointer(&mut self, ui: &Ui, r: &eg::Response, m: Map, scene: &Scene, pos: Pos2) {
+    /// Returns true only when this gesture committed a selection. A key
+    /// arriving with the release must not edit through an unrelated widget.
+    pub(super) fn pointer(
+        &mut self,
+        ui: &Ui,
+        r: &eg::Response,
+        m: Map,
+        scene: &Scene,
+        pos: Pos2,
+    ) -> bool {
+        let mut selected = false;
         let release = self
             .view
             .primary
@@ -66,7 +76,7 @@ impl App {
         } else if self.view.drag.is_none()
             && r.hovered()
             && m.zone.contains(pos)
-            && !ui.input(|i| i.pointer.any_click() || i.modifiers.alt)
+            && !ui.input(|i| i.pointer.any_click() || i.modifiers.alt && self.tool != Tool::Select)
         {
             release
                 .map(|(start, _)| start)
@@ -168,10 +178,10 @@ impl App {
         if r.clicked() || r.double_clicked() {
             if let Some((axis, n)) = self.header_at(m, pos) {
                 self.header(axis, n, n);
-                return;
+                return true;
             }
             if !m.zone.contains(pos) {
-                return;
+                return false;
             }
             let hit = self.hit(m, scene, pos);
             match self.tool {
@@ -185,8 +195,12 @@ impl App {
                             None
                         };
                         self.select_object(id, port, mods.command || mods.ctrl || mods.shift);
+                        selected = !self.selection.ids().is_empty();
+                    } else if self.view.object_select {
+                        self.objects(Vec::new(), None);
                     } else {
                         self.cell(m.cell(pos), mods.shift || self.extending);
+                        selected = true;
                     }
                     if r.double_clicked() && before == self.target() && !self.extending {
                         self.begin_text(None);
@@ -229,6 +243,16 @@ impl App {
                     ui.ctx().set_cursor_icon(resize::cursor(grip))
                 }
                 Gesture::Range => self.cell(m.cell(pos), true),
+                Gesture::Marquee(start) => {
+                    let area = eg::Rect::from_two_pos(start, pos);
+                    let ids: Vec<_> = scene
+                        .items
+                        .iter()
+                        .filter(|item| area.contains_rect(m.rect(item.bounds)))
+                        .map(|item| item.id)
+                        .collect();
+                    self.objects(ids, None);
+                }
                 Gesture::Header(axis, start) => self.header(
                     axis,
                     start,
@@ -246,9 +270,15 @@ impl App {
             }
             if r.drag_stopped() || ui.input(|i| i.pointer.any_released()) {
                 self.view.drag = None;
+                selected = match op {
+                    Gesture::Range | Gesture::Header(..) => true,
+                    Gesture::Marquee(_) => !self.no_selection(),
+                    _ => false,
+                };
                 self.finish_drag(op, m, scene, pos, mods);
             }
         }
+        selected
     }
     fn start_drag(&mut self, m: Map, scene: &Scene, start: Pos2, mods: eg::Modifiers) -> Gesture {
         if self.tool == Tool::Select
@@ -281,7 +311,9 @@ impl App {
                 Gesture::Wire(end, mode)
             }
             Tool::Select => match hit {
-                Hit::Cell if mods.alt => Gesture::Marquee(start),
+                Hit::Cell if !self.view.hide_drawings && (mods.alt || self.view.object_select) => {
+                    Gesture::Marquee(start)
+                }
                 Hit::Cell => {
                     self.cell(m.cell(start), mods.shift);
                     Gesture::Range
@@ -326,7 +358,7 @@ impl App {
     ) {
         let to = m.snap(pos);
         match drag {
-            Gesture::Range | Gesture::Header(..) | Gesture::Pan { .. } => {}
+            Gesture::Range | Gesture::Marquee(_) | Gesture::Header(..) | Gesture::Pan { .. } => {}
             Gesture::Fill(r) => {
                 if let Some((axis, count, area)) = fill_target(r, to) {
                     let cmd = Command::Repeat {
@@ -354,16 +386,6 @@ impl App {
                 } else {
                     self.move_selection(delta)
                 }
-            }
-            Gesture::Marquee(start) => {
-                let r = eg::Rect::from_two_pos(start, pos);
-                let ids = scene
-                    .items
-                    .iter()
-                    .filter(|item| r.contains_rect(m.rect(item.bounds)))
-                    .map(|item| item.id)
-                    .collect();
-                self.objects(ids, None)
             }
             Gesture::Port(id, p) => self.reorder_port(id, p, to),
             Gesture::Handle(hit, at) => {

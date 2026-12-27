@@ -126,6 +126,7 @@ impl App {
     }
     pub(super) fn font_enabled(&self) -> bool {
         self.tool == Tool::Select
+            && !self.no_selection()
             && self.port.is_none()
             && self
                 .selection

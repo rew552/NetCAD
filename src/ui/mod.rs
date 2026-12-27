@@ -193,7 +193,12 @@ impl App {
             self.last_title = title.clone();
             ctx.send_viewport_cmd(eg::ViewportCommand::Title(title));
         }
-        self.view.primary.update(ctx);
+        let selection_area = self
+            .view
+            .map
+            .filter(|_| self.tool == Tool::Select)
+            .map(|m| m.zone);
+        self.view.primary.update(ctx, selection_area);
         // A click can trigger the IME to commit, even after mouse-up in
         // this frame. Deliver the whole composition to its original editor.
         if ctx.input(|i| i.pointer.any_click())
@@ -202,7 +207,7 @@ impl App {
         {
             ctx.input_mut(|i| i.events.sort_by_key(|e| !matches!(e, eg::Event::Ime(_))));
         }
-        self.keys(ctx);
+        let after_click = self.keys(ctx);
         let width = ctx.content_rect().width();
         let compact = width < 1170.;
         let right = eg::Id::new(("right", compact));
@@ -264,7 +269,7 @@ impl App {
         let pending = self.finish_properties(ctx, before_properties);
         let ready = pending.is_ok();
         eg::CentralPanel::default().frame(white).show(ctx, |ui| {
-            self.canvas(ui, ready && !properties::forms::composing(ctx))
+            self.canvas(ui, ready && !properties::forms::composing(ctx), after_click)
         });
         // The inline editor must also receive this frame's text before a
         // save or navigation requested in the same frame can run.

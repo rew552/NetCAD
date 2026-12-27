@@ -366,7 +366,7 @@ impl App {
         }
     }
     pub fn move_selection(&mut self, delta: Point) {
-        if delta == Point::default() {
+        if delta == Point::default() || self.no_selection() {
             return;
         }
         let ids = self.selection.ids().to_vec();
@@ -387,6 +387,9 @@ impl App {
         }
     }
     pub fn remove(&mut self) {
+        if self.no_selection() {
+            return;
+        }
         let op = if let Some(range) = self.selection.range() {
             Command::ClearCells {
                 range,
@@ -497,6 +500,7 @@ impl App {
         }
     }
     pub fn header(&mut self, axis: Axis, start: i32, end: i32) {
+        self.view.object_select = false;
         let a = start.min(end);
         let n = start.abs_diff(end) as i32 + 1;
         let last = self.sheet().used_area().unwrap_or_default().end();

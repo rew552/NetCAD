@@ -248,7 +248,7 @@ pub(super) struct PrimaryDrag {
 }
 
 impl PrimaryDrag {
-    pub fn update(&mut self, ctx: &Context) {
+    pub fn update(&mut self, ctx: &Context, selection_area: Option<eg::Rect>) {
         if self.end.take().is_some() {
             self.start = None;
         }
@@ -268,7 +268,10 @@ impl PrimaryDrag {
                 {
                     if *pressed {
                         self.start = None;
-                        start = (!modifiers.alt).then_some(*pos);
+                        // Option/Alt can start an object marquee on the canvas.
+                        start = (!modifiers.alt
+                            || selection_area.is_some_and(|r| r.contains(*pos)))
+                        .then_some(*pos);
                     } else {
                         self.end = Some(*pos);
                         break;
@@ -302,6 +305,7 @@ pub(super) struct View {
     pub fit: bool,
     pub fitted: Option<(u64, Vec2, f32)>,
     pub hide_drawings: bool,
+    pub object_select: bool,
     pub jump: Option<Rect>,
     pub drag: Option<canvas::Gesture>,
     pub wire: Option<Endpoint>,
@@ -557,7 +561,7 @@ impl App {
             {
                 self.port = None;
             }
-            if ids.is_empty() {
+            if ids.is_empty() && !self.view.object_select {
                 self.cell(self.cursor, false);
             }
         } else if let Some(r) = self.selection.range()
@@ -574,8 +578,8 @@ impl App {
         if !self.commit_text() {
             return;
         }
-        // Undo one connection without carrying its unfinished endpoints forward.
-        if self.active_wiring().is_some() || self.manual_network() {
+        // Preserve the active selection or wiring tool, not a half-finished drag.
+        if self.view.object_select || self.active_wiring().is_some() || self.manual_network() {
             self.reset_pointer();
         } else {
             self.cancel();
@@ -600,6 +604,10 @@ impl App {
     }
     pub fn cancel(&mut self) {
         self.reset_pointer();
+        self.view.object_select = false;
+        if self.no_selection() {
+            self.cell(self.active, false);
+        }
         self.view.inline = None;
         self.lib.style = None;
         self.lib.wire = WireSettings::default();
@@ -645,10 +653,27 @@ impl App {
         }
         self.tool = t;
     }
+    pub fn selection_tool(&mut self, objects: bool) {
+        if !self.commit_text() {
+            return;
+        }
+        self.cancel();
+        self.view.object_select = objects;
+        if objects && self.selection.range().is_some() {
+            self.objects(Vec::new(), None);
+        } else if !objects && self.selection.range().is_none() {
+            self.cell(self.active, false);
+        }
+    }
+    // An empty object marquee must never fall through to a cell command.
+    pub fn no_selection(&self) -> bool {
+        matches!(&self.selection, Selection::Objects { ids } if ids.is_empty())
+    }
     pub fn cell(&mut self, at: Point, extend: bool) {
         if !at.cell() {
             return;
         }
+        self.view.object_select = false;
         self.cursor = at;
         self.header = None;
         self.port = None;
@@ -664,7 +689,10 @@ impl App {
     }
     pub fn objects(&mut self, ids: Vec<Id>, port: Option<Id>) {
         self.extending = false;
-        if ids.is_empty() {
+        if ids.is_empty()
+            && !self.view.object_select
+            && !matches!(self.view.drag, Some(canvas::Gesture::Marquee(_)))
+        {
             self.cell(self.cursor, false);
             return;
         }

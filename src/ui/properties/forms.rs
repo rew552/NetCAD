@@ -36,6 +36,7 @@ pub(in crate::ui) enum AfterEdit {
     Relation(Id, Relation),
     Preset(Id),
     ToggleDrawings,
+    SelectObjects(bool),
     Mode(Mode),
     History(bool),
     AddPorts(Id),
@@ -407,6 +408,7 @@ impl App {
                     self.manage_presets();
                 }
             }
+            AfterEdit::SelectObjects(objects) => self.selection_tool(objects),
             AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
             AfterEdit::History(redo) => self.history(redo),
             AfterEdit::AddPorts(id) => {

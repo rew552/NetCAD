@@ -1,6 +1,9 @@
 use super::*;
 impl App {
     pub fn copy(&mut self, ctx: &Context, cut: bool) {
+        if self.no_selection() {
+            return;
+        }
         let s = self.sheet();
         let data = match s.copy(&self.selection) {
             Ok(d) => d,

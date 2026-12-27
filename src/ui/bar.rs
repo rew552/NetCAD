@@ -289,7 +289,7 @@ impl App {
             self.tool == tool
         };
         let compact = ui.ctx().content_rect().width()
-            < if matches!(tool, Tool::Select | Tool::Draw(Kind::Text)) {
+            < if matches!(tool, Tool::Draw(Kind::Text)) {
                 965.
             } else {
                 1030.
@@ -362,7 +362,31 @@ impl App {
             divider(ui);
             let mode = self.prefs.mode;
             let wide = width >= 1120.;
-            self.drawing_button(ui, Tool::Select, Mark::Pointer, "選択", "選択・移動  Esc");
+            for (objects, mark, label, hint) in [
+                (
+                    false,
+                    Mark::Grid,
+                    "セル",
+                    "ドラッグでセル範囲を選択。機器や配線はクリックで選択",
+                ),
+                (
+                    true,
+                    Mark::Pointer,
+                    "オブジェクト",
+                    "空白からドラッグで機器・図形・配線を囲んで選択。Esc でセル選択に戻る",
+                ),
+            ] {
+                let active = self.tool == Tool::Select && self.view.object_select == objects;
+                if ui
+                    .add_enabled_ui(!objects || !self.view.hide_drawings, |ui| {
+                        Self::tool_action(ui, mark, label, hint, active, width < 1200.)
+                    })
+                    .inner
+                    && !properties::forms::composing(ui.ctx())
+                {
+                    AfterEdit::SelectObjects(objects).queue(ui);
+                }
+            }
             self.drawing_button(ui, Tool::Pan, Mark::Pan, "", "ドラッグで表示位置を移動");
             self.drawing_button(ui, Tool::Draw(Kind::Text), Mark::Text, "文字", "文字を配置");
             divider(ui);
@@ -376,7 +400,7 @@ impl App {
                 eg::Layout::left_to_right(eg::Align::Center),
                 |ui| {
                     ui.set_min_width(room);
-                    self.format_bar(ui, room);
+                    ui.add_enabled_ui(!self.no_selection(), |ui| self.format_bar(ui, room));
                 },
             );
             if mode != Mode::Table {
@@ -787,6 +811,8 @@ impl App {
             "部品を配置".into()
         } else if let Tool::AutoShape(auto) = self.tool {
             auto.name().into()
+        } else if self.no_selection() {
+            "未選択".into()
         } else if let Some(r) = self.selection.range() {
             if r.w == 1 && r.h == 1 {
                 cell_name(r.origin())
@@ -839,6 +865,12 @@ impl App {
             } else {
                 match self.tool {
                     Tool::Draw(Kind::Trunk) => "ドラッグでトランク枠を描く   Esc で中止",
+                    Tool::Select if matches!(self.view.drag, Some(canvas::Gesture::Marquee(_))) =>
+                        "離して選択   Esc で中止",
+                    Tool::Select if self.view.object_select && !self.no_selection() =>
+                        "Delete / Backspace で削除   Esc でセル選択に戻る",
+                    Tool::Select if self.view.object_select =>
+                        "空白からドラッグで機器・図形・配線を囲む   Esc でセル選択に戻る",
                     Tool::Select if self.port.is_some() => {
                         "「線を引く」で配線   Alt+ドラッグでポートを移動   F2 で名前を編集"
                     }
@@ -864,12 +896,13 @@ impl App {
                         "四角いハンドルでサイズ変更   本体をドラッグで移動   F2 で名前を編集",
                     Tool::Select if !self.selection.ids().is_empty() =>
                         "Ctrl+ドラッグでコピー   Shift で縦横に固定   F2 で編集",
-                    Tool::Select if self.prefs.mode != Mode::Table && self.selection.range().is_some_and(|r| r.w == 1 && r.h == 1)
+                    Tool::Select if self.view.hide_drawings => "図形を非表示中   ドラッグでセルを選択",
+                    Tool::Select if self.prefs.mode != Mode::Table && s.order.is_empty()
                         && self.prefs.left && self.lib.panel == Panel::Parts =>
                         "左からドラッグして配置   配線は上の作図ツールを選択",
-                    Tool::Select => {
-                        "文字入力で編集   ドラッグで範囲選択   Alt+ドラッグで図形を選択"
-                    }
+                    Tool::Select if cfg!(target_os = "macos") =>
+                        "ドラッグでセルを選択   Option＋ドラッグで図形・配線を囲む",
+                    Tool::Select => "ドラッグでセルを選択   Alt＋ドラッグで図形・配線を囲む",
                     Tool::Draw(Kind::Legend) => "クリックで凡例を配置   ドラッグで範囲を指定   Esc で中止",
                     Tool::Draw(Kind::Segment) => "ドラッグで LAN の長さを指定   縦方向も可   配置後に「線を引く」でつなぐ",
                     Tool::Part(_) => "クリックで配置   内部部品は配置後に右の「部品を追加」で選べます   Esc で中止",

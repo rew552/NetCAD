@@ -27,6 +27,419 @@ fn mouse(pos: Pos2, pressed: bool, modifiers: M) -> Event {
 }
 
 #[test]
+fn object_delete_after_click_in_one_frame_targets_the_new_selection() {
+    for key in [Backspace, Delete] {
+        let (mut app, ctx) = blank();
+        app.place(Tool::Draw(Kind::Device), pt(2, 2), None);
+        let previous = app.single().unwrap();
+        let clicked = Shape::new(Kind::Device, "new", rect(21, 2, 6, 3));
+        let new_id = clicked.id;
+        assert!(app.exec(Command::AddShape { shape: clicked }));
+        app.objects(vec![previous], None);
+        draw_ui(&mut app, &ctx, vec![]);
+        let before = app.edit().snapshot();
+        let pos = app.view.map.unwrap().point(pt(24, 3));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::PointerMoved(pos), pointer(pos, true)],
+        );
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![pointer(pos, false), pressed(key, M::NONE)],
+        );
+        assert!(
+            app.sheet().shape(previous).is_ok(),
+            "{key:?} removed the previous selection"
+        );
+        assert!(
+            app.sheet().shape(new_id).is_err(),
+            "{key:?} missed the clicked object"
+        );
+        press(&mut app, &ctx, Z, M::CTRL);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn object_delete_immediately_after_a_cell_never_edits_the_cell() {
+    for key in [Backspace, Delete] {
+        let (mut app, ctx) = blank();
+        let at = pt(1, 1);
+        app.cell(at, false);
+        assert!(app.set_text("keep".into()));
+        let shape = Shape::new(Kind::Device, "switch", rect(5, 5, 6, 3));
+        assert!(app.exec(Command::AddShape { shape }));
+        draw_ui(&mut app, &ctx, vec![]);
+        let pos = app.view.map.unwrap().point(pt(8, 6));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                Event::PointerMoved(pos),
+                pointer(pos, true),
+                pointer(pos, false),
+                pressed(key, M::NONE),
+            ],
+        );
+        assert!(app.view.inline.is_none(), "{key:?} started a cell edit");
+        assert_eq!(app.sheet().cell(at).unwrap().text, "keep");
+        assert!(app.sheet().shapes.is_empty(), "{key:?} missed the object");
+    }
+}
+
+#[test]
+fn object_delete_key_repeat_stops_at_the_port_and_at_the_device() {
+    for key in [Backspace, Delete] {
+        let (mut app, ctx) = blank();
+        app.cell(pt(1, 1), false);
+        assert!(app.set_text("keep".into()));
+        app.place(Tool::Draw(Kind::Device), pt(4, 4), None);
+        let shape = app.single().unwrap();
+        assert!(app.exec(Command::AddPorts {
+            shape,
+            side: Side::Bottom,
+            prefix: "GE".into(),
+            start: "1".into(),
+            count: 2,
+        }));
+        let port = app.sheet().shape(shape).unwrap().ports[0].id;
+        app.objects(vec![shape], Some(port));
+        draw_ui(&mut app, &ctx, vec![]);
+        draw_ui(&mut app, &ctx, vec![pressed(key, M::NONE)]);
+        assert_eq!(app.sheet().shape(shape).unwrap().ports.len(), 1);
+        let after = app.edit().snapshot();
+        draw_ui(&mut app, &ctx, vec![pressed(key, M::NONE)]);
+        assert!(
+            app.sheet().shape(shape).is_ok(),
+            "{key:?} repeated onto the parent"
+        );
+        assert_eq!(app.edit().snapshot(), after);
+        assert!(app.view.inline.is_none());
+        let mut up = pressed(key, M::NONE);
+        if let Event::Key { pressed, .. } = &mut up {
+            *pressed = false;
+        }
+        draw_ui(&mut app, &ctx, vec![up]);
+        draw_ui(&mut app, &ctx, vec![pressed(key, M::NONE)]);
+        assert!(app.sheet().shapes.is_empty());
+        draw_ui(&mut app, &ctx, vec![pressed(key, M::NONE)]);
+        assert_eq!(app.sheet().cell(pt(1, 1)).unwrap().text, "keep");
+        assert!(app.view.inline.is_none());
+        press(&mut app, &ctx, Z, M::CTRL);
+        assert_eq!(app.edit().snapshot(), after);
+    }
+}
+
+#[test]
+fn object_delete_during_a_click_on_the_name_field_never_deletes_the_object() {
+    for key in [Delete, Backspace] {
+        let (mut app, ctx) = blank();
+        app.place(Tool::Draw(Kind::Device), pt(4, 4), None);
+        let id = app.single().unwrap();
+        let name = label_position(&mut app, &ctx, "名前", |p| p.x > 1100.) + vec2(0., 26.);
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                Event::PointerMoved(name),
+                pointer(name, true),
+                pointer(name, false),
+                pressed(key, M::NONE),
+            ],
+        );
+        assert!(app.sheet().shape(id).is_ok(), "{key:?} reached the diagram");
+        assert!(ctx.wants_keyboard_input());
+    }
+}
+
+#[test]
+fn object_delete_on_marquee_release_does_not_touch_enclosed_cells() {
+    let (mut app, ctx) = blank();
+    app.switch_mode(&ctx, Mode::Table);
+    let shape = Shape::new(Kind::Rectangle, "A", rect(3, 3, 4, 2));
+    let at = pt(4, 4);
+    assert!(app.batch(vec![
+        Command::AddShape { shape },
+        Command::SetCell {
+            at,
+            text: "keep".into()
+        },
+    ]));
+    draw_ui(&mut app, &ctx, vec![]);
+    let before = app.edit().snapshot();
+    let m = app.view.map.unwrap();
+    let (start, end) = (m.point(pt(2, 2)), m.point(pt(8, 6)));
+    for events in [
+        vec![Event::PointerMoved(start), mouse(start, true, M::ALT)],
+        vec![Event::PointerMoved(end)],
+    ] {
+        let _ = ctx.run(
+            eg::RawInput {
+                screen_rect: Some(eg::Rect::from_min_size(Pos2::ZERO, vec2(1450., 900.))),
+                modifiers: M::ALT,
+                events,
+                ..Default::default()
+            },
+            |ctx| app.show(ctx),
+        );
+    }
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![mouse(end, false, M::ALT), pressed(Delete, M::NONE)],
+    );
+    assert!(app.sheet().shapes.is_empty());
+    assert_eq!(app.sheet().cell(at).unwrap().text, "keep");
+    press(&mut app, &ctx, Z, M::CTRL);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+fn choose_selection(app: &mut App, ctx: &Context, label: &str) {
+    click_label(app, ctx, label, |p| (52.0..95.).contains(&p.y));
+    draw_ui(app, ctx, vec![]);
+}
+
+fn sweep(app: &mut App, ctx: &Context, from: Point, to: Point, mods: M) {
+    let map = app.view.map.unwrap();
+    let (a, b) = (map.point(from), map.point(to));
+    draw_ui(
+        app,
+        ctx,
+        vec![
+            Event::PointerMoved(a),
+            mouse(a, true, mods),
+            Event::PointerMoved(b),
+            mouse(b, false, mods),
+        ],
+    );
+}
+
+fn add_connected_pair(app: &mut App) -> [Id; 3] {
+    let a = Shape::new(Kind::Device, "A", rect(3, 4, 6, 3));
+    let b = Shape::new(Kind::Device, "B", rect(21, 4, 6, 3));
+    let link = Link::new(a.anchor_at(pt(9, 5)), b.anchor_at(pt(21, 5)));
+    let ids = [a.id, b.id, link.id];
+    assert!(app.batch(vec![
+        Command::AddShape { shape: a },
+        Command::AddShape { shape: b },
+        Command::AddLink { link },
+    ]));
+    ids
+}
+
+fn start_marquee(app: &mut App, ctx: &Context, from: Point, to: Point) -> Pos2 {
+    let m = app.view.map.unwrap();
+    let (a, b) = (m.point(from), m.point(to));
+    draw_ui(app, ctx, vec![Event::PointerMoved(a), pointer(a, true)]);
+    draw_ui(app, ctx, vec![Event::PointerMoved(b)]);
+    b
+}
+
+#[test]
+fn marquee_on_every_tab_deletes_only_the_enclosed_objects_in_one_step() {
+    for (mode, key) in [
+        (Mode::Table, Backspace),
+        (Mode::Rough, Delete),
+        (Mode::Physical, Backspace),
+        (Mode::Logical, Delete),
+    ] {
+        let (mut app, ctx) = blank();
+        app.switch_mode(&ctx, mode);
+        let ids = add_connected_pair(&mut app);
+        let c = Shape::new(Kind::Device, "C", rect(16, 10, 6, 4));
+        let at = pt(8, 8);
+        assert!(app.batch(vec![
+            Command::AddShape { shape: c.clone() },
+            Command::SetCell {
+                at,
+                text: "keep".into()
+            },
+        ]));
+        draw_ui(&mut app, &ctx, vec![]);
+        let before = app.edit().snapshot();
+        sweep(&mut app, &ctx, pt(29, 11), pt(2, 2), M::NONE);
+        assert!(
+            app.selection.range().is_some_and(|r| r.contains(at)),
+            "{mode:?}"
+        );
+        choose_selection(&mut app, &ctx, "オブジェクト");
+        let end = start_marquee(&mut app, &ctx, pt(29, 11), pt(2, 2));
+        draw_ui(&mut app, &ctx, vec![pointer(end, false)]);
+        assert_eq!(app.selection.ids().len(), ids.len(), "{mode:?}");
+        assert!(ids.iter().all(|id| app.selection.ids().contains(id)));
+        press(&mut app, &ctx, key, M::NONE);
+        assert_eq!(app.sheet().order, vec![c.id]);
+        assert_eq!(app.sheet().cell(at).unwrap().text, "keep");
+        press(&mut app, &ctx, Z, M::CTRL);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn marquee_can_shrink_and_cancel_without_leaving_an_object_selected() {
+    let (mut app, ctx) = blank();
+    let item = Shape::new(Kind::Device, "A", rect(4, 4, 6, 3));
+    let id = item.id;
+    assert!(app.exec(Command::AddShape { shape: item }));
+    draw_ui(&mut app, &ctx, vec![]);
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    let m = app.view.map.unwrap();
+    let b = start_marquee(&mut app, &ctx, pt(2, 2), pt(12, 10));
+    assert_eq!(app.single(), Some(id));
+    draw_ui(&mut app, &ctx, vec![Event::PointerMoved(m.point(pt(5, 6)))]);
+    assert!(app.selection.ids().is_empty());
+    assert!(app.selection.range().is_none());
+    draw_ui(&mut app, &ctx, vec![Event::PointerMoved(b)]);
+    press(&mut app, &ctx, Escape, M::NONE);
+    draw_ui(&mut app, &ctx, vec![pointer(b, false)]);
+    assert!(app.selection.ids().is_empty());
+    assert!(app.view.drag.is_none());
+    assert!(app.sheet().shape(id).is_ok());
+    sweep(&mut app, &ctx, pt(2, 2), pt(12, 10), M::NONE);
+    assert_eq!(app.selection.range(), Some(rect(2, 2, 11, 9)));
+}
+
+#[test]
+fn marquee_fast_reverse_drag_and_delete_in_one_frame_removes_only_the_wire() {
+    let (mut app, ctx) = blank();
+    app.switch_mode(&ctx, Mode::Physical);
+    add_connected_pair(&mut app);
+    let before = app.edit().snapshot();
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    let m = app.view.map.unwrap();
+    let (a, b) = (m.point(pt(23, 9)), m.point(pt(7, 2)));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            Event::PointerMoved(a),
+            pointer(a, true),
+            Event::PointerMoved(b),
+            pointer(b, false),
+            Event::PointerMoved(a),
+            pressed(Backspace, M::NONE),
+        ],
+    );
+    assert!(app.sheet().links.is_empty());
+    assert_eq!(app.sheet().shapes.len(), 2);
+    press(&mut app, &ctx, Z, M::CTRL);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn marquee_miss_and_empty_click_do_not_edit_cells_or_the_previous_object() {
+    let (mut app, ctx) = blank();
+    app.switch_mode(&ctx, Mode::Table);
+    app.cell(pt(4, 4), false);
+    assert!(app.set_text("keep".into()));
+    app.place(Tool::Draw(Kind::Rectangle), pt(5, 5), None);
+    let id = app.single().unwrap();
+    let before = app.edit().snapshot();
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    sweep(&mut app, &ctx, pt(2, 2), pt(6, 6), M::NONE);
+    assert!(app.selection.ids().is_empty());
+    assert!(app.selection.range().is_none());
+    press(&mut app, &ctx, Delete, M::NONE);
+    for key in [C, X, B, D, G] {
+        press(&mut app, &ctx, key, M::CTRL);
+        assert!(app.notice.is_none(), "{key:?} without a selection");
+    }
+    press(&mut app, &ctx, A, M::CTRL);
+    assert_eq!(app.single(), Some(id));
+    let empty = app.view.map.unwrap().point(pt(4, 4));
+    click(&mut app, &ctx, empty);
+    press(&mut app, &ctx, Backspace, M::NONE);
+    assert!(app.view.inline.is_none());
+    assert!(app.notice.is_none() && app.dialog.is_none());
+    assert_eq!(app.edit().snapshot(), before);
+    choose_selection(&mut app, &ctx, "セル");
+    sweep(&mut app, &ctx, pt(2, 2), pt(20, 12), M::NONE);
+    press(&mut app, &ctx, Delete, M::NONE);
+    assert!(app.sheet().cell(pt(4, 4)).is_none());
+    assert!(app.sheet().shape(id).is_ok());
+}
+
+#[test]
+fn marquee_switch_commits_the_field_to_the_original_target() {
+    let (mut app, ctx, _, nic) = edit_device_name(false, "LAN-A");
+    choose_selection(&mut app, &ctx, "セル");
+    assert_eq!(app.sheet().shape(nic).unwrap().name, "LAN-A");
+    assert!(app.selection.range().is_some());
+    let (mut app, ctx, _, nic) = edit_device_name(false, &"x".repeat(32768));
+    choose_selection(&mut app, &ctx, "セル");
+    assert_eq!(app.single(), Some(nic));
+    assert!(ctx.wants_keyboard_input());
+}
+
+#[test]
+fn marquee_shortcut_works_on_fast_drags_and_never_targets_hidden_shapes() {
+    let (mut app, ctx) = blank();
+    app.switch_mode(&ctx, Mode::Table);
+    let shape = Shape::new(Kind::Rectangle, "A", rect(3, 3, 5, 4));
+    let id = shape.id;
+    assert!(app.exec(Command::AddShape { shape }));
+    draw_ui(&mut app, &ctx, vec![]);
+    sweep(&mut app, &ctx, pt(2, 2), pt(10, 10), M::ALT);
+    assert_eq!(app.single(), Some(id));
+    app.toggle_drawings();
+    draw_ui(&mut app, &ctx, vec![]);
+    sweep(&mut app, &ctx, pt(2, 2), pt(10, 10), M::NONE);
+    assert!(app.selection.range().is_some());
+    press(&mut app, &ctx, Delete, M::NONE);
+    assert!(app.view.hide_drawings);
+    assert!(app.sheet().shape(id).is_ok());
+}
+
+#[test]
+fn marquee_partial_network_keeps_the_confirmation_and_one_undo() {
+    let (mut app, ctx) = blank();
+    let [id, _, _] = add_connected_pair(&mut app);
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    let before = app.edit().snapshot();
+    sweep(&mut app, &ctx, pt(2, 2), pt(12, 10), M::NONE);
+    assert_eq!(app.single(), Some(id));
+    press(&mut app, &ctx, Backspace, M::NONE);
+    assert!(matches!(app.dialog, Some(Dialog::Confirm { .. })));
+    press(&mut app, &ctx, Escape, M::NONE);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.edit().snapshot(), before);
+    press(&mut app, &ctx, Delete, M::NONE);
+    assert!(matches!(app.dialog, Some(Dialog::Confirm { .. })));
+    app.confirm_pending();
+    assert!(app.sheet().shape(id).is_err());
+    assert_eq!(app.sheet().links.len(), 1);
+    assert!(app.no_selection());
+    press(&mut app, &ctx, Z, M::CTRL);
+    assert_eq!(app.edit().snapshot(), before);
+    assert!(app.view.object_select);
+    app.switch_mode(&ctx, Mode::Logical);
+    assert!(!app.view.object_select);
+    assert!(app.selection.range().is_some());
+}
+
+#[test]
+fn marquee_ignores_delete_before_mouse_up_and_clears_the_mode_on_escape() {
+    let (mut app, ctx) = blank();
+    app.place(Tool::Draw(Kind::Rectangle), pt(4, 4), None);
+    let id = app.single().unwrap();
+    choose_selection(&mut app, &ctx, "オブジェクト");
+    let b = start_marquee(&mut app, &ctx, pt(2, 2), pt(23, 16));
+    assert_eq!(app.single(), Some(id));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(Delete, M::NONE), pointer(b, false)],
+    );
+    assert_eq!(app.single(), Some(id));
+    assert!(app.sheet().shape(id).is_ok());
+    press(&mut app, &ctx, Escape, M::NONE);
+    assert!(!app.view.object_select);
+    assert!(app.selection.range().is_some());
+}
+
+#[test]
 fn control_drag_copies_shift_constrains_and_regular_drag_moves_only_the_target() {
     for (mods, delta, expected, copy) in [
         (M::CTRL, pt(11, 4), pt(11, 4), true),
