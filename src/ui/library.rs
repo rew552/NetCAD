@@ -356,7 +356,15 @@ impl App {
         match self.tool {
             Tool::Draw(Kind::Segment) => true,
             Tool::Link(_) => self.active_wiring().map_or_else(
-                || self.manual_network() || self.prefs.mode == Mode::Logical,
+                || {
+                    self.manual_network()
+                        || self.prefs.mode == Mode::Logical
+                        || self
+                            .view
+                            .wire
+                            .as_ref()
+                            .is_some_and(|end| self.lan_endpoint(end))
+                },
                 |p| p.category == Category::Network,
             ),
             _ => false,

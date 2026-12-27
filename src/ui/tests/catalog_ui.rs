@@ -7521,3 +7521,52 @@ fn a_cancelled_conversion_and_a_last_paste_reach_the_wire_before_registration() 
         ""
     );
 }
+
+#[test]
+fn pending_lan_connection_opens_the_matching_manager_without_overriding_a_speed() {
+    for physical in [false, true] {
+        let (mut app, ctx, [end, ..]) = wire_fixture();
+        app.place(Tool::Draw(Kind::Segment), pt(6, 21), Some(pt(19, 21)));
+        let id = app.single().unwrap();
+        if physical {
+            click_label(&mut app, &ctx, "10GbE", left_diagram);
+        } else {
+            click_label(&mut app, &ctx, "線を引く", |p| p.y < 95.);
+        }
+        let from = app.view.map.unwrap().point(pt(12, 21));
+        click(&mut app, &ctx, from);
+        let start = app.view.wire.clone().unwrap();
+        assert_eq!(start.owner(), Some(id));
+        let proposal = app.proposed_link(start.clone(), end.clone(), PathMode::Orthogonal);
+        click_label(&mut app, &ctx, "VLAN・配線の管理", |p| p.y < 52.);
+        assert_eq!(
+            app.lib.category,
+            if physical {
+                Category::Physical
+            } else {
+                Category::Network
+            }
+        );
+        if physical {
+            click_label(&mut app, &ctx, "用途・VLAN", left_diagram);
+        }
+        click_label(&mut app, &ctx, "＋ 新規登録", left_diagram);
+        let modal = |p: Pos2| p.x > 300. && p.x < 1130. && p.y > 120.;
+        label_position(&mut app, &ctx, "VLAN ID", modal);
+        draw_ui(&mut app, &ctx, vec![eg::Event::Text("220".into())]);
+        click_label(&mut app, &ctx, "登録", modal);
+        click_label(&mut app, &ctx, "VLAN・配線の管理", |p| p.y < 52.);
+        assert_eq!(app.view.wire.as_ref(), Some(&start));
+        let (_, to) = wire_points(&app, &start, &end);
+        click(&mut app, &ctx, to);
+        let wire = app.sheet().links.last().unwrap();
+        assert_eq!(wire.relation, proposal.relation);
+        if physical {
+            assert_eq!(wire.relation, Relation::Physical);
+            assert_eq!(wire.preset, proposal.preset);
+        } else {
+            assert_eq!(wire.relation, Relation::Network);
+            assert_eq!(render::link_label(app.edit().doc(), wire), "VLAN 220");
+        }
+    }
+}

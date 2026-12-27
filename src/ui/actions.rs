@@ -304,15 +304,16 @@ impl App {
         let link = self.proposed_link(a, b, mode);
         self.add_connection(link);
     }
+    pub(super) fn lan_endpoint(&self, end: &Endpoint) -> bool {
+        end.owner().is_some_and(|id| {
+            self.sheet()
+                .shape(id)
+                .is_ok_and(|s| s.kind == Kind::Segment)
+        })
+    }
     pub fn proposed_link(&self, a: Endpoint, b: Endpoint, mode: PathMode) -> Link {
         let preset = self.active_wiring();
-        let segment = [&a, &b].into_iter().any(|end| {
-            end.owner().is_some_and(|id| {
-                self.sheet()
-                    .shape(id)
-                    .is_ok_and(|s| s.kind == Kind::Segment)
-            })
-        });
+        let segment = self.lan_endpoint(&a) || self.lan_endpoint(&b);
         let relation = match preset.map(|p| p.category) {
             Some(Category::Network) => Relation::Network,
             Some(Category::Physical) => Relation::Physical,

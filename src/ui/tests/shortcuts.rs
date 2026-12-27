@@ -1699,3 +1699,55 @@ fn picking_the_displayed_size_unifies_mixed_cells_only_on_confirmation() {
         assert_eq!(app.edit().snapshot(), before);
     }
 }
+
+#[test]
+fn cancelling_conversion_restores_the_selected_cell_text_and_accepts_a_later_commit() {
+    use eg::ImeEvent::*;
+    for (empty, commit, partial) in [
+        (false, false, false),
+        (true, false, false),
+        (false, true, false),
+        (true, true, false),
+        (false, false, true),
+        (true, true, true),
+    ] {
+        let (mut app, ctx) = blank();
+        app.switch_mode(&ctx, Mode::Table);
+        app.set_text("業務NW".into());
+        let before = app.edit().snapshot();
+        press(&mut app, &ctx, F2, M::NONE);
+        if partial {
+            press(&mut app, &ctx, ArrowLeft, M::SHIFT);
+            press(&mut app, &ctx, ArrowLeft, M::SHIFT);
+        } else {
+            press(&mut app, &ctx, A, M::COMMAND);
+        }
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::Ime(Enabled), Event::Ime(Preedit("かんし".into()))],
+        );
+        let mut clear = vec![];
+        if empty {
+            clear.push(Event::Ime(Preedit(String::new())));
+        }
+        clear.push(Event::Ime(Disabled));
+        draw_ui(&mut app, &ctx, clear);
+        if commit {
+            draw_ui(
+                &mut app,
+                &ctx,
+                vec![Event::Ime(Commit("監視".into())), Event::Ime(Disabled)],
+            );
+        }
+        press(&mut app, &ctx, Enter, M::NONE);
+        if commit {
+            assert_eq!(
+                app.sheet().cell(pt(0, 0)).unwrap().text,
+                if partial { "業務監視" } else { "監視" }
+            );
+            app.history(false);
+        }
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}

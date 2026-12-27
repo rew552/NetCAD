@@ -70,24 +70,51 @@ pub(in crate::ui) fn composing(ctx: &Context) -> bool {
 
 /// The key that accepts an IME candidate can precede its Commit by
 /// several frames. Do not move focus, insert a newline or edit the sheet.
-pub(in crate::ui) fn ime_input(ctx: &Context, id: eg::Id, composing: &mut bool) -> bool {
+pub(in crate::ui) fn ime_input(
+    ctx: &Context,
+    id: eg::Id,
+    value: &str,
+    composing: &mut bool,
+) -> bool {
+    use eg::{
+        Event::Ime,
+        ImeEvent::{Commit, Disabled, Preedit},
+    };
+    // TextEdit replaces the selection as soon as a reading appears.
+    // Keep only the displaced text for the duration of this conversion.
+    let key = id.with("ime-selection");
+    let mut selected = if *composing {
+        ctx.data_mut(|d| d.remove_temp::<String>(key))
+    } else if ctx.input(|i| {
+        i.events
+            .iter()
+            .any(|e| matches!(e, Ime(Preedit(s)) if !s.is_empty()))
+    }) {
+        eg::text_edit::TextEditState::load(ctx, id)
+            .and_then(|s| s.cursor.char_range())
+            .map(|r| r.as_sorted_char_range())
+            .filter(|r| !r.is_empty())
+            .map(|r| eg::TextBuffer::char_range(&value, r).to_owned())
+    } else {
+        None
+    };
     let mut guard = *composing;
     ctx.input_mut(|i| {
         let mut cancelled = None;
         for (index, event) in i.events.iter().enumerate() {
             match event {
-                eg::Event::Ime(eg::ImeEvent::Preedit(text)) => {
+                Ime(Preedit(s)) if !s.is_empty() => {
                     guard = true;
-                    *composing = !text.is_empty();
+                    *composing = true;
                 }
-                eg::Event::Ime(eg::ImeEvent::Disabled) => {
+                Ime(Disabled | Preedit(_)) => {
                     if *composing {
                         cancelled = Some(index);
                     }
                     guard = true;
                     *composing = false;
                 }
-                eg::Event::Ime(eg::ImeEvent::Commit(_)) => {
+                Ime(Commit(_)) => {
                     cancelled = None;
                     guard = true;
                     *composing = false;
@@ -95,11 +122,15 @@ pub(in crate::ui) fn ime_input(ctx: &Context, id: eg::Id, composing: &mut bool) 
                 _ => {}
             }
         }
-        // winit can end a conversion with Disabled alone. TextEdit needs
-        // the empty preedit to remove the still-selected phonetic reading.
+        // Some native IMEs send only Disabled. Leave the restored text
+        // selected so a delayed Commit still replaces it once.
         if let Some(index) = cancelled {
-            i.events
-                .insert(index, eg::Event::Ime(eg::ImeEvent::Preedit(String::new())));
+            let original = selected.take().unwrap_or_default();
+            if let Ime(Preedit(text)) = &mut i.events[index] {
+                *text = original;
+            } else {
+                i.events.insert(index, Ime(Preedit(original)));
+            }
         }
         if guard {
             i.events.retain(|ev| {
@@ -121,6 +152,9 @@ pub(in crate::ui) fn ime_input(ctx: &Context, id: eg::Id, composing: &mut bool) 
             });
         }
     });
+    if *composing && let Some(text) = selected {
+        ctx.data_mut(|d| d.insert_temp(key, text));
+    }
     if guard {
         ctx.memory_mut(|m| {
             m.move_focus(eg::FocusDirection::None);
@@ -265,7 +299,7 @@ pub(in crate::ui) fn live_field(
             composing: false,
         });
     if focused {
-        ime_input(ui.ctx(), id, &mut draft.composing);
+        ime_input(ui.ctx(), id, &draft.value, &mut draft.composing);
     }
     let preedit = if draft.composing {
         eg::text_edit::TextEditState::load(ui.ctx(), id)
@@ -436,7 +470,7 @@ fn choice_field(
     }
     let focused = ui.memory(|m| m.has_focus(id) || composing && m.had_focus_last_frame(id));
     if focused {
-        ime_input(ui.ctx(), id, &mut composing);
+        ime_input(ui.ctx(), id, &value, &mut composing);
     }
     let mut save = None;
     ui.input(|i| {
@@ -956,7 +990,7 @@ fn size_entry(ui: &mut Ui, current: u8) -> Option<u8> {
         }
         return (size != current).then_some(size);
     };
-    ime_input(ui.ctx(), id, &mut draft.composing);
+    let ime = ime_input(ui.ctx(), id, &draft.value, &mut draft.composing);
     let preedit = if draft.composing {
         eg::text_edit::TextEditState::load(ui.ctx(), id)
     } else {
@@ -970,6 +1004,20 @@ fn size_entry(ui: &mut Ui, current: u8) -> Option<u8> {
                 .margin(eg::Margin::symmetric(3, 5)),
         )
     });
+    // Same-value edits still matter for a mixed selection. Focusing
+    // the field or cancelling an IME candidate is not an edit.
+    let typed = id.with("typed");
+    let mut entered = ui
+        .data_mut(|d| d.remove_temp::<bool>(typed))
+        .unwrap_or(false);
+    if response.changed() {
+        entered |= !ime
+            || ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, eg::Event::Ime(eg::ImeEvent::Commit(t)) if !t.is_empty()))
+            });
+    }
     if draft.composing {
         hold_ime_focus(&response, preedit);
     } else if ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -981,11 +1029,12 @@ fn size_entry(ui: &mut Ui, current: u8) -> Option<u8> {
             .parse::<u8>()
             .ok()?
             .clamp(6, 96);
-        // Enter explicitly applies even the first cell's current value
-        // to a mixed range. Leaving an untouched field changes nothing.
-        return (size != current || ui.input(|i| i.key_pressed(Key::Enter))).then_some(size);
+        return (size != current || entered).then_some(size);
     }
-    ui.data_mut(|d| d.insert_temp(id, draft));
+    ui.data_mut(|d| {
+        d.insert_temp(id, draft);
+        d.insert_temp(typed, entered);
+    });
     None
 }
 
