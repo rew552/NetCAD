@@ -38,19 +38,13 @@ pub(super) enum Next {
 #[derive(Clone)]
 pub(super) struct CableConfig {
     pub count: usize,
-    pub from: String,
-    pub to: String,
     pub side: Side,
-    pub medium: String,
 }
 impl Default for CableConfig {
     fn default() -> Self {
         Self {
             count: 4,
-            from: "100G".into(),
-            to: "25G".into(),
             side: Side::Bottom,
-            medium: String::new(),
         }
     }
 }
@@ -169,62 +163,6 @@ pub(super) enum ObjectFilter {
     Links,
 }
 
-/// Only network fields and line stroke, width and dash pattern can
-/// carry across consecutive wires. Endpoints and markers stay local.
-#[derive(Clone, Default, PartialEq, Eq, Hash)]
-pub(super) struct WireSettings {
-    pub physical: bool,
-    pub fields: Attributes,
-    pub style: Style,
-}
-
-impl WireSettings {
-    /// Keep the drawing values when a wire no longer refers to a definition.
-    pub fn resolved(&self, preset: Option<&Preset>) -> Self {
-        let mut fields = self.fields.clone();
-        if let Some(p) = preset {
-            p.inherit_attributes(&mut fields);
-        }
-        let sample = self.preview(preset, false);
-        Self {
-            physical: preset.map_or(self.physical, |p| p.category == Category::Physical),
-            fields,
-            style: Style {
-                stroke: sample.stroke,
-                width: sample.width,
-                dashed: sample.dashed,
-                ..Default::default()
-            },
-        }
-    }
-
-    pub fn preview(&self, preset: Option<&Preset>, lan: bool) -> Style {
-        if lan {
-            // A shared LAN has its own minimum width, independent of its drops.
-            let mut base = Style::lan_line(preset);
-            if self.style.stroke.is_some() {
-                base.stroke.clone_from(&self.style.stroke);
-            }
-            base.dashed = self.style.dashed.or(base.dashed);
-            base
-        } else {
-            preset
-                .map_or_else(
-                    || {
-                        if self.physical {
-                            Relation::Physical
-                        } else {
-                            Relation::Network
-                        }
-                        .line_style(Style::default())
-                    },
-                    Preset::preview_style,
-                )
-                .with(&self.style)
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum TemplateGroup {
     Diagram(parts::DiagramUse),
@@ -249,11 +187,8 @@ pub(super) struct Library {
     pub replace: String,
     pub replacing: bool,
     pub focus_search: bool,
-    pub registered: Option<Id>,
     pub style: Option<Id>,
-    pub wire: WireSettings,
-    pub reused_standard: Option<[String; 3]>,
-    pub wire_options: bool,
+    pub registered: Option<Id>,
     pub cable: CableConfig,
     pub legend: Vec<Entry>,
     pub horizontal: bool,
@@ -726,7 +661,7 @@ impl App {
             self.selection = Selection::cells(m);
         }
         if self.lib.style.is_some() && self.wire_definition().is_none() {
-            self.cancel();
+            self.lib.style = None;
         }
     }
     pub fn history(&mut self, redo: bool) {
@@ -734,7 +669,7 @@ impl App {
             return;
         }
         // Preserve the active selection or wiring tool, not a half-finished drag.
-        if self.view.object_select || self.active_wiring().is_some() || self.manual_wire() {
+        if self.view.object_select || self.active_wiring().is_some() {
             self.reset_pointer();
         } else {
             self.cancel();
@@ -764,8 +699,7 @@ impl App {
             self.cell(self.active, false);
         }
         self.view.inline = None;
-        self.lib.set_wire(None, WireSettings::default());
-        self.lib.wire_options = false;
+        self.lib.style = None;
         self.extending = false;
         self.end_mode = false;
         self.view.drop = None;
@@ -972,6 +906,7 @@ pub(super) fn confirm(op: &mut Command) {
         SetPorts { confirm, .. }
         | UpdateBreakout { confirm, .. }
         | UpdatePreset { confirm, .. }
+        | AssignDefinition { confirm, .. }
         | Delete { confirm, .. }
         | DeleteSheet { confirm, .. }
         | Space { confirm, .. }

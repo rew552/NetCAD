@@ -180,17 +180,6 @@ pub(super) fn search_box(ui: &mut Ui, query: &mut String, placeholder: &str) -> 
     }
     frame.inner
 }
-pub(super) fn is_standard_name(name: &str) -> bool {
-    static NAMES: std::sync::LazyLock<std::collections::HashSet<String>> =
-        std::sync::LazyLock::new(|| {
-            netcad::palette::defaults()
-                .into_iter()
-                .map(|p| p.name)
-                .collect()
-        });
-    NAMES.contains(name)
-}
-
 pub(super) fn preset_match(doc: &Document, p: &Preset, q: &str) -> bool {
     if q.is_empty() {
         return true;
@@ -342,35 +331,22 @@ impl App {
         self.lib.query.clear();
         self.lib.panel = Panel::Parts;
     }
-    fn selected_category(&self) -> Option<Category> {
-        let id = self.single()?;
-        let sheet = self.sheet();
-        if sheet.cable(id).is_ok() {
-            return Some(Category::Physical);
-        }
-        if let Ok(l) = sheet.link(id) {
-            return match l.relation {
-                Relation::Physical => Some(Category::Physical),
-                Relation::Network if !l.is_trunk() => Some(Category::Network),
-                Relation::Network => None,
-                Relation::Storage => None,
-            };
-        }
-        sheet
-            .shape(id)
-            .is_ok_and(|s| s.kind == Kind::Segment)
-            .then_some(Category::Network)
+    pub(super) fn selected_category(&self) -> Option<Category> {
+        let ids = self.selection.ids();
+        let cat = self.sheet().definition_target(*ids.first()?)?.0;
+        ids.iter()
+            .all(|id| {
+                self.sheet()
+                    .definition_target(*id)
+                    .is_some_and(|(c, _)| c == cat)
+            })
+            .then_some(cat)
     }
-    // Search can start a logical wire on a physical tab (or vice versa).
-    // The live tool takes precedence over both the selection and tab.
     pub(super) fn drawing_network(&self) -> bool {
         match self.tool {
             Tool::Draw(Kind::Segment) => true,
             Tool::Link(_) => self.active_wiring().map_or_else(
                 || {
-                    if self.manual_wire() {
-                        return self.manual_network();
-                    }
                     self.prefs.mode == Mode::Logical
                         || self
                             .view
@@ -563,8 +539,8 @@ impl App {
                 (Category::Physical, "物理配線")
             };
             if palette_header(ui, wiring) {
-                self.connection_tools(ui);
                 self.wiring_picker(ui, cat);
+                self.connection_tools(ui);
             }
         }
         ui.separator();
@@ -729,7 +705,7 @@ impl App {
             let mut count = 0;
             for cat in [Category::Network, Category::Physical] {
                 let doc = self.edit().snapshot();
-                let items = networks::palette(&doc, self.sheet(), cat);
+                let items = networks::palette(&doc, cat);
                 count += self.preset_choices(ui, cat, &query, items, true);
             }
             let needle = query.to_lowercase();
@@ -1007,50 +983,19 @@ impl App {
         }
     }
 
-    fn applicable(&self, cat: Category) -> bool {
-        let ids = self.selection.ids();
-        let sheet = self.sheet();
-        !ids.is_empty()
-            && ids.iter().all(|&id| match cat {
-                Category::Format => false,
-                Category::Physical => {
-                    sheet
-                        .link(id)
-                        .is_ok_and(|l| l.relation == Relation::Physical)
-                        || sheet.cable(id).is_ok()
-                }
-                Category::Network => {
-                    sheet
-                        .link(id)
-                        .is_ok_and(|l| l.relation == Relation::Network && !l.is_trunk())
-                        || sheet.shape(id).is_ok_and(|s| s.kind == Kind::Segment)
-                }
-            })
-    }
-
     fn preset_choices(
         &mut self,
         ui: &mut Ui,
         cat: Category,
         query: &str,
-        mut items: Vec<networks::Network<'_>>,
+        mut items: Vec<&Preset>,
         search: bool,
     ) -> usize {
         let doc = self.edit().doc();
-        items.retain(|item| item.matches(doc, query));
+        items.retain(|p| preset_match(doc, p, query));
         if items.is_empty() {
             return 0;
         }
-        items.sort_by_key(|item| {
-            let p = item.preset;
-            if p.is_some_and(|p| Some(p.id) == self.lib.registered) {
-                0
-            } else if cat == Category::Physical && p.is_some_and(|p| is_standard_name(&p.name)) {
-                2
-            } else {
-                1
-            }
-        });
         if search {
             ui.add_space(4.);
             ui.label(emphasis(if cat == Category::Physical {
@@ -1058,73 +1003,40 @@ impl App {
             } else {
                 "論理配線"
             }));
-            if self.lib.wire_options
-                && self.definition_category() == cat
-                && matches!(self.tool, Tool::Link(_) | Tool::Draw(Kind::Segment))
-            {
-                self.wiring_controls(ui, cat);
-            }
         }
-        for item in &items {
-            if self.preset_row(ui, cat, item.preset, &item.values) && !search {
+        for p in &items {
+            if self.preset_row(ui, p) && !search {
                 ui.close();
             }
         }
         items.len()
     }
     pub fn wiring_title(&self) -> Option<String> {
-        if !matches!(self.tool, Tool::Link(_)) {
-            return None;
-        }
-        let preset = self.active_wiring();
-        if preset.is_none() && !self.manual_wire() {
-            return None;
-        }
+        let p = self.active_wiring()?;
         let kind = if self.drawing_network() {
             "論理配線"
         } else {
             "物理配線"
         };
-        if preset.is_none() && self.lib.wire.fields.is_empty() {
-            return Some(kind.into());
-        }
-        let fallback = if self.lib.wire.fields.contains_key("vlan") {
-            "VLAN 未指定"
-        } else {
-            "個別設定"
-        };
-        Some(format!(
-            "{kind}  {}",
-            self.wire_caption(preset, &self.lib.wire, fallback)
-        ))
+        Some(format!("{kind}  {}", preset_caption(self.edit().doc(), p)))
     }
 
-    fn preset_row(
-        &mut self,
-        ui: &mut Ui,
-        cat: Category,
-        preset: Option<&Preset>,
-        settings: &WireSettings,
-    ) -> bool {
-        let id = preset.map(|p| p.id);
-        let fields = &settings.fields;
-        let active = self.lib.style == id && self.lib.wire == *settings;
-        let mut subnet = palette::network_value(preset, fields, "subnet")
-            .unwrap_or("")
-            .trim();
-        let has_label =
-            |key| palette::network_value(preset, fields, key).is_some_and(|s| !s.trim().is_empty());
-        let height = if subnet.is_empty() || !(has_label("network") || has_label("vlan")) {
-            28.
-        } else {
-            42.
-        };
+    fn preset_row(&mut self, ui: &mut Ui, preset: &Preset) -> bool {
+        let id = preset.id;
+        let cat = preset.category;
+        let active = self.lib.style == Some(id);
+        let subnet = preset.attribute("subnet").unwrap_or("").trim();
+        let height = if subnet.is_empty() { 28. } else { 42. };
         let (r, res) =
             ui.allocate_exact_size(vec2(ui.available_width(), height), eg::Sense::click());
-        // Reveal a newly drawn combination once, without fighting scrolling.
-        if active && self.lib.query.is_empty() {
+        // Reveal a new definition once in document order without selecting it.
+        let added = self.lib.style.is_none() && self.lib.registered == Some(id);
+        if (active || added) && self.lib.query.is_empty() {
+            if added {
+                self.lib.registered = None;
+            }
             let key = ui.id().with("active-wire");
-            let current = eg::Id::new((id, settings, ui.clip_rect().height().round() as i32));
+            let current = eg::Id::new((id, ui.clip_rect().height().round() as i32));
             let changed = ui.data_mut(|d| {
                 let previous = d.get_temp::<eg::Id>(key);
                 d.insert_temp(key, current);
@@ -1140,29 +1052,7 @@ impl App {
             return false;
         }
         let doc = self.edit().doc();
-        let (name, detail) = if let Some(preset) = preset
-            && fields.is_empty()
-        {
-            preset_labels(doc, preset)
-        } else if cat == Category::Physical {
-            (
-                self.wire_caption(preset, settings, "個別設定"),
-                String::new(),
-            )
-        } else {
-            let attrs = doc.attributes(id, fields);
-            let mut parts = doc.network_labels(id, &attrs);
-            // An IP-only LAN already has a useful name. Keep it on one
-            // row and don't invent an unset purpose or VLAN.
-            if parts.is_empty() {
-                (std::mem::take(&mut subnet).to_owned(), String::new())
-            } else if parts.len() == 1 {
-                (parts.remove(0), String::new())
-            } else {
-                let detail = parts.pop().unwrap();
-                (parts.join("  "), detail)
-            }
-        };
+        let (name, detail) = preset_labels(doc, preset);
         let p = ui.painter_at(r);
         if let Some(fill) = control_fill(&res, active) {
             p.rect_filled(r, 4., fill);
@@ -1172,7 +1062,11 @@ impl App {
         let gap = 10.;
         let a = r.left_top() + vec2(6., 14.);
         let lan = self.tool == Tool::Draw(Kind::Segment) && cat == Category::Network;
-        let style = settings.preview(preset, lan);
+        let style = if lan {
+            Style::lan_line(Some(preset))
+        } else {
+            preset.preview_style()
+        };
         let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
         line(
             &p,
@@ -1218,31 +1112,20 @@ impl App {
                 p.galley(pos2(x, a.y - info.size().y * 0.5), info, MUTED);
             }
         }
-        let saved = preset.filter(|_| *settings == WireSettings::default());
-        if saved.is_some() || cat == Category::Network {
+        {
             let in_picker = self.lib.query.trim().is_empty();
             let actions = |ui: &mut Ui| {
-                if let Some(p) = saved {
-                    if self.applicable(cat) && menu(ui, "選択に適用", "F4 で繰り返し") {
-                        properties::forms::AfterEdit::Preset(p.id).queue(ui);
-                    }
-                    if menu(ui, "定義を編集…", "") {
-                        self.edit_definition(cat, p.id);
-                    }
+                if self.selected_category() == Some(cat) && menu(ui, "選択に適用", "F4 で繰り返し")
+                {
+                    properties::forms::AfterEdit::Preset(id).queue(ui);
                 }
-                if cat == Category::Network
-                    && menu(
-                        ui,
-                        if saved.is_some() {
-                            "この定義でLANを横線で描く"
-                        } else {
-                            "この設定でLANを横線で描く"
-                        },
-                        "",
-                    )
+                if menu(ui, "定義を編集…", "") {
+                    self.edit_definition(cat, id);
+                }
+                if cat == Category::Network && menu(ui, "この定義でLANを横線で描く", "")
                 {
                     self.use_tool(Tool::Draw(Kind::Segment));
-                    self.pick_wire(cat, id, settings);
+                    self.lib.style = Some(id);
                 }
             };
             if in_picker {
@@ -1277,18 +1160,26 @@ impl App {
                 format!("配線 {name} {detail} {subnet}"),
             )
         });
-        let help = if lan {
-            "このネットワークの LAN を横線で描きます"
-        } else {
-            "始点と終点を順に選んで連続配線。Esc で終了"
-        };
+        let help = "作図用の定義を選択します。配置済みの線は変わりません";
         if res
             .on_hover_cursor(eg::CursorIcon::PointingHand)
             .on_hover_text(format!("{name}　{detail} {subnet}\n{help}"))
             .clicked()
             && !properties::forms::composing(ui.ctx())
         {
-            self.pick_wire(cat, id, settings);
+            let mode = if cat == Category::Physical {
+                Mode::Physical
+            } else {
+                Mode::Logical
+            };
+            if self.prefs.mode != mode {
+                self.switch_mode(ui.ctx(), mode);
+            }
+            if self.prefs.mode == mode {
+                self.lib.query.clear();
+                self.lib.registered = None;
+                self.lib.style = Some(id);
+            }
             return true;
         }
         false
@@ -1298,40 +1189,21 @@ impl App {
         if properties::forms::composing(ctx) || !self.commit_text() {
             return;
         }
-        let mut row = dialogs::network_table::blank(category);
-        if matches!(self.tool, Tool::Link(_) | Tool::Draw(Kind::Segment))
-            && self.definition_category() == category
-        {
-            let base = self.wire_definition();
-            let wire = &self.lib.wire;
-            if base.is_some() || !wire.fields.is_empty() || wire.style != Style::default() {
-                let settings = wire.resolved(base);
-                row.style = settings.style;
-                row.attrs = settings.fields;
-                if category == Category::Network {
-                    row.name = row.attrs.remove("network").unwrap_or_default();
-                }
-                row.attrs.retain(|k, v| {
-                    !v.trim().is_empty()
-                        && properties::definition_keys(category)
-                            .iter()
-                            .any(|(key, _)| key == k)
-                });
-                // Names need not be unique. Prefer the actual definition
-                // over another saved or in-use row with identical settings.
-                if let Some(p) = base
-                    && networks::drawing_key(p) == networks::drawing_key(&row)
-                {
-                    row.id = p.id;
-                }
-            }
+        if let Some(p) = self.wire_definition().filter(|p| p.category == category) {
+            self.edit_definition(category, p.id);
+        } else {
+            self.show_definitions(
+                dialogs::network_table::blank(category),
+                matches!(
+                    self.tool,
+                    Tool::Link(_) | Tool::Draw(Kind::Segment) | Tool::Cable
+                ),
+            );
         }
-        self.show_definitions(row, true);
     }
     pub fn show_definitions(&mut self, row: Preset, pick: bool) {
         self.modal(Dialog::Networks(dialogs::network_table::Wizard::new(
             self.edit().doc(),
-            self.sheet(),
             row,
             pick,
         )));
@@ -1339,7 +1211,6 @@ impl App {
     pub fn edit_definition(&mut self, category: Category, id: Id) {
         self.modal(Dialog::Networks(dialogs::network_table::Wizard::edit(
             self.edit().doc(),
-            self.sheet(),
             category,
             id,
         )));

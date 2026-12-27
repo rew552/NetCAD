@@ -333,20 +333,21 @@ impl App {
         })
     }
     pub(super) fn cable_dialog(&self, ui: &mut Ui, c: &mut CableConfig) {
-        ui.label(emphasis("プリセット"));
+        if let Some(p) = self
+            .wire_definition()
+            .filter(|p| p.category == Category::Physical)
+        {
+            ui.label(format!(
+                "配線定義　{}",
+                library::preset_caption(self.edit().doc(), p)
+            ));
+        } else {
+            ui.label(subtle("配線定義　指定なし"));
+        }
         ui.horizontal_wrapped(|ui| {
-            for (from, n, to) in palette::BREAKOUT_PRESETS {
-                if ui
-                    .selectable_label(
-                        c.from == from && c.to == to && c.count == n,
-                        format!("{from} → {n}×{to}"),
-                    )
-                    .clicked()
-                {
-                    c.from = from.into();
-                    c.to = to.into();
-                    c.count = n;
-                }
+            ui.label("分岐数の候補");
+            for n in [2, 4, 8] {
+                ui.selectable_value(&mut c.count, n, format!("1 → {n}"));
             }
         });
         ui.separator();
@@ -356,9 +357,6 @@ impl App {
             ui.label("方向");
             forms::side_select(ui, "direction", &mut c.side);
         });
-        field(ui, "分岐元速度", &mut c.from, false);
-        field(ui, "分岐先速度", &mut c.to, false);
-        field(ui, "接続方式", &mut c.medium, false);
         ui.label(subtle("配置後、分岐点や各端点をドラッグして接続できます。"));
     }
     pub(super) fn trunk_dialog(

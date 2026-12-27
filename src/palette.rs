@@ -132,6 +132,43 @@ impl Link {
     }
 }
 
+impl Sheet {
+    /// The active layer determines which definition can be assigned.
+    pub fn definition_target(&self, id: Id) -> Option<(Category, Option<Id>)> {
+        if let Ok(l) = self.link(id) {
+            return match l.relation {
+                Relation::Physical => Some((Category::Physical, l.preset)),
+                Relation::Network if !l.is_trunk() => Some((Category::Network, l.preset)),
+                _ => None,
+            };
+        }
+        if let Ok(b) = self.cable(id) {
+            return Some((Category::Physical, b.preset));
+        }
+        self.shape(id)
+            .ok()
+            .filter(|s| s.kind == Kind::Segment)
+            .map(|s| (Category::Network, s.preset))
+    }
+
+    /// Count a wire once even if the same ID also appears in its trunk list.
+    pub fn definition_references(&self) -> impl Iterator<Item = Id> + '_ {
+        self.shapes
+            .iter()
+            .flat_map(|s| {
+                s.preset
+                    .into_iter()
+                    .chain(s.entries.iter().filter_map(|e| e.preset))
+            })
+            .chain(self.links.iter().flat_map(|l| {
+                l.preset
+                    .into_iter()
+                    .chain(l.trunk.iter().copied().filter(|id| Some(*id) != l.preset))
+            }))
+            .chain(self.breakouts.iter().filter_map(|b| b.preset))
+    }
+}
+
 /// Hiding a label on the canvas doesn't remove its mapping from the legend.
 struct NetworkSource<'a> {
     preset: Option<Id>,
@@ -546,15 +583,7 @@ impl Document {
     pub fn references(&self, id: Id) -> Vec<String> {
         self.sheets
             .iter()
-            .filter(|s| {
-                s.shapes
-                    .iter()
-                    .any(|x| x.preset == Some(id) || x.entries.iter().any(|e| e.preset == Some(id)))
-                    || s.links
-                        .iter()
-                        .any(|x| x.preset == Some(id) || x.trunk.contains(&id))
-                    || s.breakouts.iter().any(|x| x.preset == Some(id))
-            })
+            .filter(|s| s.definition_references().any(|reference| reference == id))
             .map(|s| s.name.clone())
             .collect()
     }
@@ -971,6 +1000,89 @@ impl Document {
             b.h = b.h.max(size.y);
         }
     }
+    pub(crate) fn assign_definition(
+        &mut self,
+        i: usize,
+        ids: &[Id],
+        preset: Option<Id>,
+        confirm: bool,
+    ) -> Result<()> {
+        let sheet = &self.sheets[i];
+        sheet.require_ids(ids)?;
+        let Some((category, _)) = sheet.definition_target(ids[0]) else {
+            return Err(Error::invalid(
+                "物理配線または論理配線・LAN を選択してください",
+            ));
+        };
+        ensure!(
+            ids.iter().all(|id| sheet
+                .definition_target(*id)
+                .is_some_and(|(cat, _)| cat == category)),
+            "同じ種類の配線を選択してください"
+        );
+        if let Some(id) = preset {
+            let p = self.preset(id)?;
+            ensure!(
+                !p.hidden && p.category == category,
+                "配線の種類に合う定義を選択してください"
+            );
+        }
+        let keys: &[&str] = match category {
+            Category::Physical => &["speed", "medium", "standard"],
+            Category::Network => &["network", "vlan", "subnet"],
+            Category::Format => unreachable!(),
+        };
+        let selected: HashSet<_> = ids.iter().copied().collect();
+        let replace = |current: &mut Option<Id>,
+                       attrs: &mut Attributes,
+                       style: &mut Style|
+         -> Result<()> {
+            if *current == preset {
+                return Ok(());
+            }
+            let old = current.and_then(|id| self.presets.iter().find(|p| p.id == id));
+            if preset.is_none() {
+                // Leave an inactive layer's reference and legacy local fields alone.
+                if old.is_some_and(|p| p.category == category) {
+                    *current = None;
+                }
+                return Ok(());
+            }
+            if !confirm
+                && category == Category::Physical
+                && let Some(standard) = attrs.get("standard").filter(|s| !s.trim().is_empty())
+            {
+                return Err(Error::confirm(format!(
+                    "選択した配線の個別規格「{standard}」を含む速度・媒体・規格を、選んだ定義の値に置き換えます。"
+                )));
+            }
+            if let Some(previous) = old.filter(|p| p.category != category) {
+                previous.inherit_attributes(attrs);
+                if previous.category == Category::Format {
+                    *style = previous.style.clone().with(style);
+                }
+            }
+            attrs.retain(|key, _| !keys.contains(&key.as_str()));
+            *current = preset;
+            Ok(())
+        };
+        let sheet = &mut self.sheets[i];
+        for l in sheet.links.iter_mut().filter(|l| selected.contains(&l.id)) {
+            replace(&mut l.preset, &mut l.attrs, &mut l.style)?;
+        }
+        for b in sheet
+            .breakouts
+            .iter_mut()
+            .filter(|b| selected.contains(&b.id))
+        {
+            replace(&mut b.preset, &mut b.attrs, &mut b.style)?;
+        }
+        for s in sheet.shapes.iter_mut().filter(|s| selected.contains(&s.id)) {
+            replace(&mut s.preset, &mut s.attrs, &mut s.style)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn apply_preset(&mut self, i: usize, ids: &[Id], preset: Id) -> Result<()> {
         let p = self.preset(preset)?;
         ensure!(!p.hidden, "非表示の定義は再表示してから適用してください");

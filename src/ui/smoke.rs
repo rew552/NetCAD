@@ -82,20 +82,6 @@ impl Capture {
         let app = &mut self.app;
         *app = App::default();
         app.prefs.mode = Mode::Logical;
-        let id = Id::new_v4();
-        assert!(app.exec(Command::AddPreset {
-            preset: Preset {
-                id,
-                name: "管理系".into(),
-                category: Category::Network,
-                style: Style {
-                    dashed: Some(false),
-                    ..render::stroke("#16803D", 2)
-                },
-                ..Default::default()
-            }
-        }));
-        app.start_connection(id);
         let device = |app: &mut App, name: &str, icon: &str, x, y, side, offset| {
             let mut shape = Shape::new(Kind::Device, name, rect(x, y, 9, 4));
             shape.icon = icon.into();
@@ -110,8 +96,11 @@ impl Capture {
         for (index, (vlan, suffix, y)) in
             [("100", "A", 5), ("200", "B", 19)].into_iter().enumerate()
         {
-            app.lib.wire.fields.insert("vlan".into(), vlan.into());
-            app.lib.wire.fields.insert(
+            let mut preset = dialogs::network_table::blank(Category::Network);
+            preset.name = "管理系".into();
+            preset.style.stroke = Some("#16803D".into());
+            preset.attrs.insert("vlan".into(), vlan.into());
+            preset.attrs.insert(
                 "subnet".into(),
                 if index == 0 {
                     "198.51.100.0/24"
@@ -120,6 +109,9 @@ impl Capture {
                 }
                 .into(),
             );
+            let id = preset.id;
+            assert!(app.exec(Command::AddPreset { preset }));
+            app.start_connection(id);
             let left = device(
                 app,
                 &format!("管理 SW-{suffix}"),
@@ -150,7 +142,6 @@ impl Capture {
             }
         }
         assert_eq!(app.sheet().links.len(), 3);
-        app.lib.wire_options = true;
         app.view.fit = true;
     }
 
@@ -533,8 +524,7 @@ impl eframe::App for Capture {
                 151 => ("U", 59.),
                 152 | 153 => ("配線ラベル", 0.),
                 157 | 159 => ("NW定義", 0.),
-                162 => ("速度・媒体を選択", 0.),
-                163 => ("用途・VLANを選択", 0.),
+                103 | 108 | 109 | 162 | 163 => ("指定なし", 0.),
                 164 => ("線を引く", 0.),
                 173 => ("速度", 82.),
                 132 => (render::FONT, 0.),
@@ -545,10 +535,6 @@ impl eframe::App for Capture {
                 100 => ("オプション", 0.),
                 101 => ("罫線", 0.),
                 102 | 105 => ("凡例を挿入", 0.),
-                // The narrow palette puts the color swatch just before the three styles.
-                103 => ("実線", -48.),
-                108 => ("VLAN ID", 174.),
-                109 => ("用途", 136.),
                 _ => unreachable!(),
             };
 
@@ -630,7 +616,7 @@ impl eframe::App for Capture {
                 assert!(eg::Popup::is_any_open(ctx), "wiring picker");
             }
             if self.step == 103 {
-                assert!(eg::Popup::is_any_open(ctx), "line color menu");
+                assert!(eg::Popup::is_any_open(ctx), "definition menu");
             }
             if self.step >= CAMPUS {
                 self.report(ctx);
@@ -1455,18 +1441,13 @@ impl eframe::App for Capture {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
                     self.app = App::default();
                     self.app.prefs.mode = Mode::Logical;
-                    self.app.start_connection(None);
-                    self.app
-                        .lib
-                        .wire
-                        .fields
-                        .insert("network".into(), "ストレージ系".into());
-                    self.app.lib.wire.style.stroke = Some("#9333EA".into());
-                    self.app
-                        .lib
-                        .wire
-                        .fields
-                        .insert("vlan".into(), "4094".into());
+                    let mut preset = dialogs::network_table::blank(Category::Network);
+                    preset.name = "ストレージ系".into();
+                    preset.style.stroke = Some("#9333EA".into());
+                    preset.attrs.insert("vlan".into(), "4094".into());
+                    let id = preset.id;
+                    assert!(self.app.exec(Command::AddPreset { preset }));
+                    self.app.start_connection(id);
                 }
                 96..=98 => {
                     self.app = App::default();
@@ -1519,13 +1500,8 @@ impl eframe::App for Capture {
                     };
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(width));
                     self.management_networks();
-                    self.app.lib.style = None;
-                    self.app.lib.wire.fields = [
-                        ("network".into(), "監視".into()),
-                        ("vlan".into(), "310".into()),
-                    ]
-                    .into();
-                    self.app.lib.wire.style.stroke = Some("#7741BD".into());
+                    self.app.cancel();
+                    self.app.cell(pt(0, 0), false);
                 }
                 105 => {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
@@ -1565,13 +1541,17 @@ impl eframe::App for Capture {
                         vec2(1440., 900.)
                     }));
                     self.management_networks();
+                    if self.step < 110 {
+                        self.app.cancel();
+                        self.app.cell(pt(0, 0), false);
+                    }
                     if (110..=112).contains(&self.step) {
                         self.app.new_definition(ctx, self.app.definition_category());
                     }
                     if self.step == 111
                         && let Some(Dialog::Networks(wizard)) = &mut self.app.dialog
                     {
-                        wizard.current.active = wizard.current.used[0].draft.id;
+                        wizard.current.active = wizard.current.saved[0].draft.id;
                     }
                     if self.step == 113 {
                         self.app.use_tool(Tool::Select);
@@ -1666,8 +1646,7 @@ impl eframe::App for Capture {
                     }
                     if self.step == 137 || self.step == 140 {
                         self.app.use_tool(Tool::Link(PathMode::Orthogonal));
-                        self.app.lib.wire_options = true;
-                        self.app.lib.wire.style.width = Some(4);
+                        self.app.lib.style = self.app.sheet().links[0].preset;
                     } else if matches!(self.step, 138 | 139) {
                         self.app.new_definition(ctx, Category::Network);
                         let Some(Dialog::Networks(rows)) = &mut self.app.dialog else {
@@ -1799,7 +1778,7 @@ impl eframe::App for Capture {
                         unreachable!()
                     };
                     let t = &mut t.current;
-                    let group = t.used.iter_mut().find(|g| g.ids.len() == 2).unwrap();
+                    let group = &mut t.saved[0];
                     t.active = group.draft.id;
                     group.draft.attrs.insert("vlan".into(), "110".into());
                     let row = &mut t.additions[0];
@@ -1815,7 +1794,15 @@ impl eframe::App for Capture {
                     assert!(
                         matches!(&self.app.dialog,Some(Dialog::Networks(t)) if t.review.len()==2)
                     );
-                    assert_eq!(self.app.sheet().links[0].attrs["vlan"], "100");
+                    assert_eq!(
+                        self.app
+                            .edit()
+                            .doc()
+                            .preset(self.app.sheet().links[0].preset.unwrap())
+                            .unwrap()
+                            .attrs["vlan"],
+                        "100"
+                    );
                 }
                 162..=168 => {
                     self.pointer = None;

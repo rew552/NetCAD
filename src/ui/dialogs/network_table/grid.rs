@@ -73,7 +73,7 @@ pub(in crate::ui::dialogs) fn heading(ui: &mut Ui, wizard: &mut Wizard, title: e
             }
         }
         let page = &mut wizard.current;
-        if page.saved.len() + page.used.len() > 6 {
+        if page.saved.len() > 6 {
             ui.with_layout(eg::Layout::right_to_left(eg::Align::Center), |ui| {
                 ui.allocate_ui_with_layout(
                     vec2(214., 36.),
@@ -93,29 +93,21 @@ pub(in crate::ui::dialogs) fn heading(ui: &mut Ui, wizard: &mut Wizard, title: e
 }
 
 const GAP: f32 = 6.;
-const SOURCE: f32 = 78.;
+const SOURCE: f32 = 119.;
 const COLOR: f32 = 50.;
 const PATTERN: f32 = 110.;
 const WEIGHT: f32 = 49.;
 const REMOVE: f32 = 25.;
 
-fn pattern(ui: &mut Ui, sample: &Style, target: &mut Style, wires: bool, mixed: bool) -> bool {
+fn pattern(ui: &mut Ui, sample: &Style, target: &mut Style) {
     let label = if sample.dashed == Some(true) {
         "破線"
-    } else if wires && sample.width.is_some_and(|v| v >= 4) {
+    } else if sample.width.is_some_and(|v| v >= 4) {
         "太線"
     } else {
         "実線"
     };
-    let r = if mixed {
-        ui.add_sized(
-            [ui.available_width(), 27.],
-            eg::Button::new("混在").frame(false),
-        )
-        .on_hover_text("線種を選ぶと、この行の配線をまとめて変更します")
-    } else {
-        forms::wire_choice(ui, label, "", sample, false).on_hover_text("線種を変更")
-    };
+    let r = forms::wire_choice(ui, label, "", sample, false).on_hover_text("線種を変更");
     let p = ui.painter();
     p.rect_stroke(
         r.rect,
@@ -137,17 +129,15 @@ fn pattern(ui: &mut Ui, sample: &Style, target: &mut Style, wires: bool, mixed: 
         12.,
         MUTED,
     );
-    let mut picked = false;
     eg::Popup::menu(&r).show(|ui| {
-        ui.set_width(if wires { 222. } else { 148. });
-        ui.horizontal(|ui| {
-            picked = line_pattern(ui, sample, target, wires);
-        });
+        ui.set_width(222.);
+        let picked = ui
+            .horizontal(|ui| line_pattern(ui, sample, target, true))
+            .inner;
         if picked {
             ui.close();
         }
     });
-    picked
 }
 
 struct Columns {
@@ -182,7 +172,7 @@ impl Columns {
             let mut title = |name: &str, width| {
                 ui.add_sized([width, 22.], eg::Label::new(subtle(name)));
             };
-            title("区分", SOURCE);
+            title("使用数 / シート数", SOURCE);
             for &(_, label, w) in &self.fields {
                 title(label, w);
             }
@@ -196,41 +186,34 @@ impl Columns {
         &self,
         ui: &mut Ui,
         p: &mut Preset,
-        source: Source,
+        source: Source<'_>,
         focus: bool,
         focused: &mut bool,
-    ) -> bool {
+    ) {
         let id = eg::Id::new(("network-row", p.id));
         let physical = p.category == Category::Physical;
         let new = matches!(source, Source::New(_));
-        let local = matches!(source, Source::Sheet(..));
-        let label = match source {
-            Source::Pending => "作図中".into(),
-            Source::New(i) => format!("新規 {}", i + 1),
-            Source::Sheet(n, ..) => format!("使用中 {n}件"),
-            Source::Saved => "登録済み".into(),
-        };
-        let hint = match source {
-            Source::Pending => {
-                "作図中の設定は登録しません。入力を変えると新しい定義として登録します"
+        let (label, hint) = match source {
+            Source::New(i) => (
+                format!("新規 {}", i + 1),
+                "この文書のすべてのシートで使えます".into(),
+            ),
+            Source::Saved(usage) if usage.count == 0 => {
+                (usage.caption(), "まだ使われていません".into())
             }
-            Source::New(_) => "この文書に登録して、すべてのシートで使えます",
-            Source::Sheet(..) => "このシートで同じ設定を使う配線や LAN をまとめて変更します",
-            Source::Saved => "この文書でこの定義を参照する配線や凡例を変更します",
+            Source::Saved(usage) => (
+                usage.caption(),
+                format!("参照シート　{}", usage.sheets.join("、")),
+            ),
         };
         let label = if new {
             eg::RichText::new(label).color(ACCENT).strong()
         } else {
             subtle(&label)
         };
-        ui.add_sized([SOURCE, 26.], eg::Label::new(label))
+        ui.add_sized([SOURCE, 26.], eg::Label::new(label).truncate())
             .on_hover_text(hint);
         for (index, &(key, _, width)) in self.fields.iter().enumerate() {
-            if physical && local && key == "name" {
-                ui.add_sized([width, 26.], eg::Label::new(subtle("—")))
-                    .on_hover_text("名前は登録済みの定義に付けられます");
-                continue;
-            }
             let suggested;
             let placeholder = if physical && key == "name" {
                 suggested = physical_name(p);
@@ -296,49 +279,31 @@ impl Columns {
                 p.style.stroke = Some(color);
             }
         });
-        let (wires, mixed) = match source {
-            Source::Sheet(_, wires, mixed) => (wires, mixed),
-            _ => (true, Mixed::default()),
-        };
-        let picked = ui
-            .allocate_ui_with_layout(vec2(PATTERN, 27.), layout, |ui| {
-                pattern(ui, &sample, &mut p.style, wires, mixed.any())
-            })
-            .inner;
-        if wires && mixed.width && !picked {
-            ui.add_sized([WEIGHT, 26.], eg::Label::new(subtle("—")))
-                .on_hover_text("線幅が異なります。線種を選ぶと幅をそろえられます");
-        } else if wires {
-            let mut width = p.style.width.unwrap_or(2);
-            if ui
-                .add_sized(
-                    [WEIGHT, 26.],
-                    eg::DragValue::new(&mut width).range(1..=16).suffix(" px"),
-                )
-                .changed()
-            {
-                p.style.width = Some(width);
-            }
-        } else {
-            ui.add_sized([WEIGHT, 26.], eg::Label::new(subtle("—")))
-                .on_hover_text("LAN の幅は図面で個別に変更します");
+        ui.allocate_ui_with_layout(vec2(PATTERN, 27.), layout, |ui| {
+            pattern(ui, &sample, &mut p.style);
+        });
+        let mut width = p.style.width.unwrap_or(2);
+        if ui
+            .add_sized(
+                [WEIGHT, 26.],
+                eg::DragValue::new(&mut width).range(1..=16).suffix(" px"),
+            )
+            .changed()
+        {
+            p.style.width = Some(width);
         }
-        picked
     }
 }
 
 #[derive(Clone, Copy)]
-enum Source {
-    Pending,
+enum Source<'a> {
     New(usize),
-    Sheet(usize, bool, Mixed),
-    Saved,
+    Saved(&'a Usage),
 }
 
 #[derive(Clone, Copy)]
 enum Row {
     New(usize),
-    Used(usize),
     Saved(usize),
 }
 
@@ -346,7 +311,6 @@ impl Table {
     fn row(&self, r: Row) -> &Preset {
         match r {
             Row::New(i) => &self.additions[i],
-            Row::Used(i) => &self.used[i].draft,
             Row::Saved(i) => &self.saved[i].draft,
         }
     }
@@ -354,11 +318,6 @@ impl Table {
     fn visible(&self, doc: &Document) -> Vec<Row> {
         let query = self.query.trim().to_lowercase();
         let mut rows = (0..self.additions.len()).map(Row::New).collect::<Vec<_>>();
-        for (i, item) in self.used.iter().enumerate() {
-            if query.is_empty() || library::preset_match(doc, &item.original, &query) {
-                rows.push(Row::Used(i));
-            }
-        }
         for (i, item) in self.saved.iter().enumerate() {
             if query.is_empty()
                 || library::preset_match(
@@ -382,14 +341,13 @@ impl Table {
         if !rows.iter().any(|&r| self.row(r).id == self.active) {
             self.active = Id::nil();
         }
-        let pending = self.pending().map(|r| r.id);
         // Keep the search box and footer stationary while narrowing the list.
         const HEIGHT: f32 = 36.;
         let stride = HEIGHT + ui.spacing().item_spacing.y;
         let visible = ((ui.ctx().content_rect().height() - 285.) / stride)
             .floor()
             .clamp(3., 9.)
-            .min((self.additions.len() + self.saved.len() + self.used.len()).max(1) as f32);
+            .min((self.additions.len() + self.saved.len()).max(1) as f32);
         let mut scroll = eg::ScrollArea::vertical()
             .max_height(visible * stride - ui.spacing().item_spacing.y)
             .auto_shrink([false, false])
@@ -415,38 +373,14 @@ impl Table {
                     let id = self.row(row).id;
                     let selected = id == self.active;
                     let focus = request == Some(id);
-                    let (draft, source, pattern, changed, deleted) = match row {
-                        Row::New(index) => (
-                            &mut self.additions[index],
-                            if pending == Some(id) {
-                                Source::Pending
-                            } else {
-                                Source::New(index)
-                            },
-                            None,
-                            false,
-                            false,
-                        ),
-                        Row::Used(index) => {
-                            let r = &mut self.used[index];
-                            let changed = r.changed();
-                            let mixed = if r.pattern_chosen {
-                                Mixed::default()
-                            } else {
-                                r.mixed
-                            };
-                            (
-                                &mut r.draft,
-                                Source::Sheet(r.ids.len(), r.has_wires, mixed),
-                                Some(&mut r.pattern_chosen),
-                                changed,
-                                false,
-                            )
+                    let (draft, source, changed, deleted) = match row {
+                        Row::New(index) => {
+                            (&mut self.additions[index], Source::New(index), false, false)
                         }
                         Row::Saved(index) => {
                             let r = &mut self.saved[index];
                             let changed = r.changed();
-                            (&mut r.draft, Source::Saved, None, changed, r.remove)
+                            (&mut r.draft, Source::Saved(&r.usage), changed, r.remove)
                         }
                     };
                     let (area, _) = ui.allocate_exact_size(
@@ -487,14 +421,7 @@ impl Table {
                         if deleted {
                             ui.disable();
                         }
-                        if cols.edit(ui, draft, source, focus, &mut focused)
-                            && let Some(pattern) = pattern
-                        {
-                            *pattern = true;
-                            if matches!(source, Source::Sheet(_, true, _)) {
-                                draft.style.width.get_or_insert(2);
-                            }
-                        }
+                        cols.edit(ui, draft, source, focus, &mut focused);
                         if let Row::New(i) = row
                             && count > 1
                             && ui
@@ -526,18 +453,14 @@ impl Table {
         self.additions.push(p);
     }
 
-    fn row_actions(&mut self, ui: &mut Ui, doc: &Document, other: &Table) {
+    fn row_actions(&mut self, ui: &mut Ui, other: &Table) {
         ui.horizontal(|ui| {
             if ui.button("＋ 行を追加").clicked() {
                 self.append(blank(self.category));
             }
-            if let Some(usage) = self.used.iter_mut().find(|r| r.draft.id == self.active) {
+            if let Some(s) = self.saved.iter_mut().find(|r| r.draft.id == self.active) {
                 ui.separator();
-                ui.checkbox(&mut usage.register, "文書に登録")
-                    .on_hover_text("この設定を登録し、他のシートでも使えるようにします");
-            } else if let Some(s) = self.saved.iter_mut().find(|r| r.draft.id == self.active) {
-                ui.separator();
-                let refs = doc.references(s.draft.id);
+                let refs = &s.usage.sheets;
                 if s.remove {
                     if ui.button("取り消す").clicked() {
                         s.remove = false;
@@ -572,9 +495,7 @@ impl Table {
                     )));
                     return;
                 }
-                ui.label(subtle(if !self.used.is_empty() {
-                    "使用中はこのシート、登録済みは参照先すべてに反映"
-                } else if self.category == Category::Physical {
+                ui.label(subtle(if self.category == Category::Physical {
                     "名前は速度・媒体・接続規格から自動入力"
                 } else {
                     "VLAN ID か用途を入力してください"
@@ -598,17 +519,18 @@ pub(in crate::ui::dialogs) fn editor(
     let table = &mut wizard.current;
     table.grid(ui, doc, first);
     ui.add_space(5.);
-    table.row_actions(ui, doc, &wizard.other);
+    table.row_actions(ui, &wizard.other);
     if std::mem::take(&mut wizard.switch_tab) && !forms::composing(ui.ctx()) {
         std::mem::swap(&mut wizard.current, &mut wizard.other);
         wizard.current.focus = Some(wizard.current.active);
         ui.ctx().request_repaint();
     }
-    wizard.sync_seed();
     let pages = wizard.pages();
     let edits = pages.iter().map(|p| p.edits()).sum::<usize>();
     let count = pages.iter().map(|p| p.additions().count()).sum::<usize>();
-    wizard.submit = if edits > 0 {
+    wizard.submit = if wizard.assign.is_some() {
+        "登録して適用".into()
+    } else if edits > 0 {
         "変更を保存".into()
     } else if count > 1 {
         format!("{count}件を登録")

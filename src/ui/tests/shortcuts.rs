@@ -2858,12 +2858,13 @@ fn f6_edits_the_visible_wire_field_without_starting_a_label_or_writing_to_a_cell
         assert_eq!(app.focus, Focus::Canvas);
         assert!(app.view.inline.is_none());
         let changed = app.sheet().link(id).unwrap();
-        assert_eq!(
-            changed.attrs.get(key).map(String::as_str),
-            Some(text),
-            "{kind:?}"
-        );
-        assert!(changed.name.is_empty());
+        if kind == Relation::Storage {
+            assert_eq!(changed.attrs.get(key).map(String::as_str), Some(text));
+            assert!(changed.name.is_empty());
+        } else {
+            assert_eq!(changed.name, text);
+            assert!(changed.attrs.is_empty());
+        }
         assert!(app.sheet().cells.is_empty());
     }
 }

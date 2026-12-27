@@ -125,12 +125,14 @@ impl App {
             Tool::Asset(_) => Kind::Icon,
             Tool::Cable => {
                 let config = &self.lib.cable;
-                match Breakout::new(at, config.side, config.count, &config.from, &config.to) {
+                match Breakout::new(at, config.side, config.count, "", "") {
                     Ok(mut cable) => {
                         let id = cable.id;
-                        if !config.medium.is_empty() {
-                            cable.attrs.insert("medium".into(), config.medium.clone());
-                        }
+                        cable.attrs.clear();
+                        cable.preset = self
+                            .wire_definition()
+                            .filter(|p| p.category == Category::Physical)
+                            .map(|p| p.id);
                         if self.exec(Command::AddBreakout { cable }) {
                             self.objects(vec![id], None);
                             self.use_tool(Tool::Select);
@@ -158,12 +160,7 @@ impl App {
                 let preset = self
                     .wire_definition()
                     .filter(|p| p.category == Category::Network);
-                if preset.is_some() || self.manual_network() {
-                    shape.preset = preset.map(|p| p.id);
-                    shape.attrs.clone_from(&self.lib.wire.fields);
-                    shape.style.stroke.clone_from(&self.lib.wire.style.stroke);
-                    shape.style.dashed = self.lib.wire.style.dashed;
-                }
+                shape.preset = preset.map(|p| p.id);
             }
             Tool::Draw(Kind::Line | Kind::Arrow) => {
                 if let Some(b) = to.filter(|b| *b != at) {
@@ -214,44 +211,21 @@ impl App {
             false
         }
     }
-    // Search can start a wire of another type without changing the tab.
-    // Only the active tab's tools may edit the next wire's properties.
     pub fn tab_wire_active(&self) -> bool {
         matches!(self.tool, Tool::Link(_))
-            && match self.active_wiring().map(|p| p.category) {
-                Some(Category::Network) => self.prefs.mode == Mode::Logical,
-                Some(Category::Physical) => self.prefs.mode == Mode::Physical,
-                _ if self.manual_wire() => {
-                    self.lib.wire.physical && self.prefs.mode == Mode::Physical
-                        || !self.lib.wire.physical && self.prefs.mode == Mode::Logical
-                }
-                _ => true,
-            }
     }
+
     pub fn select_tab_tool(&mut self, tool: Tool) {
         if matches!(self.prefs.mode, Mode::Logical | Mode::Physical)
             && (matches!(tool, Tool::Link(_)) && self.tab_wire_active()
                 || tool == Tool::Draw(Kind::Segment) && self.tool == tool)
         {
             self.use_tool(Tool::Select);
-            return;
-        }
-        if matches!((tool, self.tool), (Tool::Link(_), Tool::Link(_))) {
-            if !self.tab_wire_active() {
-                self.start_connection(None);
-            }
-        } else if !(tool == Tool::Draw(Kind::Segment) && self.tool == tool) {
+        } else {
             self.select_drawing_tool(tool);
-        }
-        if self.view.inline.is_none()
-            && self.tool == tool
-            && matches!(self.prefs.mode, Mode::Physical | Mode::Logical)
-        {
-            self.lib.wire_options = self.lib.style.is_none() || self.lib.wire_options;
         }
     }
 
-    // The toolbar and palette change how a network is drawn, not its VLAN.
     pub fn select_drawing_tool(&mut self, tool: Tool) {
         if matches!((self.tool, tool), (Tool::Link(_), Tool::Link(_))) {
             if self.commit_text() {
@@ -259,25 +233,32 @@ impl App {
             }
             return;
         }
-        let logical = |t| matches!(t, Tool::Link(_) | Tool::Draw(Kind::Segment));
-        if self.prefs.mode == Mode::Logical
-            && logical(self.tool)
-            && logical(tool)
-            && self.drawing_network()
-        {
-            let id = self.lib.style;
-            let settings = self.lib.wire.clone();
-            let options = self.lib.wire_options;
-            self.use_tool(tool);
-            if self.tool == tool && self.view.inline.is_none() {
-                self.lib.set_wire(id, settings);
-                self.lib.wire_options = options;
-            }
-        } else {
-            self.use_tool(tool);
+        // Only the drawing method changes. Keep the definition chosen before
+        // the first click, including for a shared LAN or a breakout.
+        let preset = self
+            .wire_definition()
+            .filter(|p| {
+                matches!(
+                    (self.prefs.mode, tool, p.category),
+                    (
+                        Mode::Physical,
+                        Tool::Link(_) | Tool::Cable,
+                        Category::Physical
+                    ) | (
+                        Mode::Logical,
+                        Tool::Link(_) | Tool::Draw(Kind::Segment),
+                        Category::Network
+                    )
+                )
+            })
+            .map(|p| p.id);
+        self.use_tool(tool);
+        if self.view.inline.is_none() && self.tool == tool {
+            self.lib.style = preset;
         }
     }
 
+    #[cfg(any(test, feature = "ui-test"))]
     pub fn start_connection(&mut self, id: impl Into<Option<Id>>) {
         let mode = match self.tool {
             Tool::Link(mode) => mode,
@@ -287,18 +268,6 @@ impl App {
         if self.view.inline.is_none() && matches!(self.tool, Tool::Link(_)) {
             self.lib.style = id.into();
         }
-    }
-    // Sheet-only combinations have no definition ID, even when a definition
-    // elsewhere happens to have the same name.
-    pub fn manual_network(&self) -> bool {
-        self.manual_wire() && !self.lib.wire.physical
-    }
-    pub fn manual_wire(&self) -> bool {
-        self.lib.style.is_none()
-            && (!self.lib.wire.fields.is_empty()
-                || self.lib.wire.style.stroke.is_some()
-                || self.lib.wire.style.width.is_some()
-                || self.lib.wire.style.dashed.is_some())
     }
     pub fn wire_definition(&self) -> Option<&Preset> {
         self.lib
@@ -329,8 +298,7 @@ impl App {
         let relation = match preset.map(|p| p.category) {
             Some(Category::Network) => Relation::Network,
             Some(Category::Physical) => Relation::Physical,
-            _ if self.manual_wire() && self.lib.wire.physical => Relation::Physical,
-            _ if segment || self.manual_network() => Relation::Network,
+            _ if segment => Relation::Network,
             _ if matches!(self.prefs.mode, Mode::Logical | Mode::Rough) => Relation::Network,
             _ => Relation::Physical,
         };
@@ -354,14 +322,6 @@ impl App {
         link.relation = relation;
         link.mode = mode;
         link.preset = preset;
-        if preset == self.lib.style
-            && (preset.is_some()
-                || (relation == Relation::Network && !self.lib.wire.physical)
-                || (relation == Relation::Physical && self.lib.wire.physical))
-        {
-            link.attrs.clone_from(&self.lib.wire.fields);
-            link.style.clone_from(&self.lib.wire.style);
-        }
         if self.prefs.mode == Mode::Rough && relation == Relation::Network && preset.is_none() {
             link.arrow = true;
             link.style.dashed = Some(false);
@@ -372,7 +332,7 @@ impl App {
         let (id, preset) = (link.id, link.preset);
         if self.exec(Command::AddLink { link }) {
             self.objects(vec![id], None);
-            if preset.is_none() && !self.manual_wire() {
+            if preset.is_none() {
                 self.use_tool(Tool::Select);
             }
             if self.sheet().link(id).is_ok_and(|l| l.route.unresolved) {
@@ -475,7 +435,11 @@ impl App {
             Repeatable::Format(s) => return self.format(s.clone()),
             Repeatable::Move(d) => return self.move_selection(*d),
             Repeatable::Arrange(a) => Command::Arrange { ids, action: *a },
-            Repeatable::Preset(id) => Command::ApplyPreset { ids, preset: *id },
+            Repeatable::Preset(id) => Command::AssignDefinition {
+                ids,
+                preset: Some(*id),
+                confirm: false,
+            },
             Repeatable::Fill(axis) => {
                 let Some(range) = self.selection.range() else {
                     return;

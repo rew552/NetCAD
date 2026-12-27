@@ -584,7 +584,7 @@ impl App {
             }
             Dialog::Cable(config) => {
                 self.lib.cable = config;
-                self.use_tool(Tool::Cable);
+                self.select_drawing_tool(Tool::Cable);
                 return;
             }
             Dialog::Goto(address) => {

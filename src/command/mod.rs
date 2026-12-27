@@ -31,6 +31,13 @@ pub enum Command {
         ids: Vec<Id>,
         preset: Id,
     },
+    /// Assign a matching wiring definition, or detach it while retaining local formatting.
+    AssignDefinition {
+        ids: Vec<Id>,
+        preset: Option<Id>,
+        #[serde(default)]
+        confirm: bool,
+    },
     AddBreakout {
         cable: Breakout,
     },
@@ -315,6 +322,11 @@ impl State {
                 }
             }
             ApplyPreset { ids, preset } => doc.apply_preset(i, ids, *preset)?,
+            AssignDefinition {
+                ids,
+                preset,
+                confirm,
+            } => doc.assign_definition(i, ids, *preset, *confirm)?,
             AddBreakout { cable } => doc.sheets[i].breakout(cable.clone(), true, false)?,
             UpdateBreakout { cable, confirm } => {
                 doc.sheets[i].breakout(cable.clone(), false, *confirm)?
