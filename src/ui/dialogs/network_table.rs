@@ -213,7 +213,9 @@ impl Table {
         }
         table.active = row.id;
         table.pick = pick;
-        if pick && !empty(&row) {
+        if pick && table.saved.iter().any(|s| s.draft.id == row.id) {
+            row = blank(table.category);
+        } else if pick && !empty(&row) {
             let key = networks::drawing_key(&row);
             let existing = table
                 .used

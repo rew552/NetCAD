@@ -263,9 +263,7 @@ impl App {
         if self.prefs.mode == Mode::Logical
             && logical(self.tool)
             && logical(tool)
-            && self
-                .wire_definition()
-                .is_none_or(|p| p.category == Category::Network)
+            && self.drawing_network()
         {
             let id = self.lib.style;
             let settings = self.lib.wire.clone();
@@ -467,7 +465,7 @@ impl App {
                 return x.display_style(d);
             }
             if let Ok(x) = s.cable(id) {
-                return d.style(x.preset, &x.style);
+                return x.display_styles(d).0;
             }
         }
         Style::default()

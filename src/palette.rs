@@ -212,6 +212,19 @@ pub(crate) fn network_parts(p: Option<&Preset>, attrs: &Attributes) -> Vec<Strin
     out
 }
 impl Preset {
+    /// Keep inherited values when replacing a reference. A local value,
+    /// including an explicit blank, always wins over the old default.
+    pub fn inherit_attributes(&self, local: &mut Attributes) {
+        for (key, value) in &self.attrs {
+            local.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+        if let Some(name) = self.network_name() {
+            local
+                .entry("network".into())
+                .or_insert_with(|| name.to_owned());
+        }
+    }
+
     pub fn attribute(&self, key: &str) -> Option<&str> {
         if key == "network" {
             self.network_name()
@@ -912,14 +925,7 @@ impl Document {
             if let Some(prev) = old.and_then(|id| self.presets.iter().find(|p| p.id == id))
                 && prev.category != category
             {
-                for (k, v) in &prev.attrs {
-                    attrs.entry(k.clone()).or_insert_with(|| v.clone());
-                }
-                if let Some(name) = prev.network_name() {
-                    attrs
-                        .entry("network".into())
-                        .or_insert_with(|| name.to_owned());
-                }
+                prev.inherit_attributes(attrs);
             }
             let keys = match category {
                 Category::Network => &["network", "vlan", "subnet"][..],

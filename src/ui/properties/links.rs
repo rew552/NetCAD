@@ -645,7 +645,7 @@ impl App {
         forms::attributes(
             ui,
             &mut edit.attrs,
-            None,
+            b.preset.and_then(|id| self.edit().doc().preset(id).ok()),
             &[
                 ("speed", "分岐元"),
                 ("output_speed", "分岐先"),
@@ -655,7 +655,8 @@ impl App {
         );
 
         group(ui, "分岐先の書式", false, |ui| {
-            let patch = forms::line_fields(ui, &edit.output_style, false);
+            let output = b.display_styles(self.edit().doc()).1;
+            let patch = forms::line_fields(ui, &output, false);
             edit.output_style.patch(&patch);
             if ui.button("個別書式を解除").clicked() {
                 edit.output_style = Style::default();

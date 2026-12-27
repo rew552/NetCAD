@@ -249,21 +249,6 @@ pub(super) fn preset_detail(preset: &Preset) -> String {
     }
 }
 
-fn network_preset_name(preset: Option<&Preset>, attrs: &mut Attributes) -> String {
-    // An individual wire name is not the reusable system name.
-    attrs
-        .remove("network")
-        .or_else(|| preset?.network_name().map(str::to_owned))
-        .filter(|name| !name.trim().is_empty())
-        .or_else(|| {
-            attrs
-                .get("vlan")
-                .filter(|v| !v.trim().is_empty())
-                .map(|v| format!("VLAN {v}"))
-        })
-        .unwrap_or_default()
-}
-
 fn preset_labels(doc: &Document, p: &Preset) -> (String, String) {
     let (name, detail) = doc.preset_title_parts(p);
     if detail.is_empty() {
@@ -1311,47 +1296,39 @@ impl App {
             return;
         }
         let mut row = dialogs::network_table::blank(category);
-        if category == Category::Physical
-            && matches!(self.tool, Tool::Link(_))
-            && !self.drawing_network()
+        if matches!(self.tool, Tool::Link(_) | Tool::Draw(Kind::Segment))
+            && self.definition_category() == category
         {
             let base = self.wire_definition();
-            let style = self.lib.wire.preview(base, false);
-            if !self.lib.wire.fields.is_empty() || self.lib.wire.style != Style::default() {
+            let wire = &self.lib.wire;
+            if base.is_some() || !wire.fields.is_empty() || wire.style != Style::default() {
+                let style = wire.preview(base, false);
                 row.style = Style {
                     stroke: style.stroke,
                     width: style.width,
                     dashed: style.dashed,
                     ..Default::default()
                 };
-            }
-            if !self.lib.wire.fields.is_empty() {
-                row.attrs = self
-                    .edit()
-                    .doc()
-                    .attributes(self.lib.style, &self.lib.wire.fields);
+                row.attrs.clone_from(&wire.fields);
+                if let Some(p) = base {
+                    p.inherit_attributes(&mut row.attrs);
+                }
+                if category == Category::Network {
+                    row.name = row.attrs.remove("network").unwrap_or_default();
+                }
                 row.attrs.retain(|k, v| {
-                    matches!(k.as_str(), "speed" | "medium" | "standard") && !v.trim().is_empty()
+                    !v.trim().is_empty()
+                        && properties::definition_keys(category)
+                            .iter()
+                            .any(|(key, _)| key == k)
                 });
-            }
-        } else if category == Category::Network && self.drawing_network() {
-            let base = self.wire_definition();
-            let style = self.lib.wire.preview(base, false);
-            row.style = Style {
-                stroke: style.stroke,
-                width: style.width,
-                dashed: style.dashed,
-                ..Default::default()
-            };
-            if !self.lib.wire.fields.is_empty() {
-                row.attrs = self
-                    .edit()
-                    .doc()
-                    .attributes(self.lib.style, &self.lib.wire.fields);
-                row.name = network_preset_name(base, &mut row.attrs);
-                row.name = row.network_name().unwrap_or_default().to_owned();
-                row.attrs
-                    .retain(|k, v| matches!(k.as_str(), "vlan" | "subnet") && !v.trim().is_empty());
+                // Names need not be unique. Prefer the actual definition
+                // over another saved or in-use row with identical settings.
+                if let Some(p) = base
+                    && networks::drawing_key(p) == networks::drawing_key(&row)
+                {
+                    row.id = p.id;
+                }
             }
         }
         self.show_definitions(row, true);

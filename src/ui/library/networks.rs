@@ -186,9 +186,8 @@ fn collect_networks<'a>(doc: &'a Document, sheet: &Sheet, include_saved: bool) -
                 .map(|s| (s.id, s.preset, &s.attrs, &s.style, false)),
         );
     for (object, id, attrs, style, wire) in objects {
-        let preset = id
-            .and_then(|id| doc.preset(id).ok())
-            .filter(|p| p.category == Category::Network);
+        let source = id.and_then(|id| doc.preset(id).ok());
+        let preset = source.filter(|p| p.category == Category::Network);
         if preset.is_some_and(|p| p.hidden) {
             continue;
         }
@@ -200,7 +199,13 @@ fn collect_networks<'a>(doc: &'a Document, sheet: &Sheet, include_saved: bool) -
                 values.fields.insert(k.to_owned(), v.clone());
             }
         }
-        values.style.stroke = style.stroke.clone().filter(|c| c != "none");
+        // Format-only definitions supply appearance, never a VLAN or purpose.
+        let format = source.filter(|p| p.category == Category::Format);
+        values.style.stroke = style
+            .stroke
+            .clone()
+            .or_else(|| format?.style.stroke.clone())
+            .filter(|c| c != "none");
         values.style.dashed = style.dashed;
         if wire {
             values.style.width = style.width;
@@ -208,7 +213,7 @@ fn collect_networks<'a>(doc: &'a Document, sheet: &Sheet, include_saved: bool) -
         // Compare each line's resolved values before aggregating. Once a
         // field differs within the group, a later line must not revive it
         // from the first preset.
-        if let Some(p) = preset {
+        if let Some(p) = preset.or(format) {
             values.style.width = values.style.width.or(p.style.width);
             values.style.dashed = values.style.dashed.or(p.style.dashed);
         }
@@ -436,14 +441,19 @@ fn physical_uses(doc: &Document, sheet: &Sheet) -> Vec<Usage> {
         .links
         .iter()
         .filter(|l| l.relation == Relation::Physical)
-        .map(|l| (l.id, l.diagram_preset(doc), &l.attrs, &l.style))
+        .map(|l| {
+            let pid = l.diagram_preset(doc);
+            // Trunk accents and end markers do not define a cable type.
+            let style = Relation::Physical.line_style(doc.style(pid, &l.style));
+            (l.id, pid, &l.attrs, style)
+        })
         .chain(
             sheet
                 .breakouts
                 .iter()
-                .map(|b| (b.id, b.preset, &b.attrs, &b.style)),
+                .map(|b| (b.id, b.preset, &b.attrs, b.display_styles(doc).0)),
         );
-    for (id, pid, local, style) in wires {
+    for (id, pid, local, effective) in wires {
         let base = pid
             .and_then(|id| doc.preset(id).ok())
             .filter(|p| p.category == Category::Physical);
@@ -462,8 +472,6 @@ fn physical_uses(doc: &Document, sheet: &Sheet) -> Vec<Usage> {
         if values.iter().all(String::is_empty) {
             continue;
         }
-        // The trunk accent and end markers are not part of a cable type.
-        let effective = Relation::Physical.line_style(doc.style(base.map(|p| p.id), style));
         if let Some(p) = base {
             let standard = p.preview_style();
             if PHYSICAL_KEYS
@@ -561,10 +569,10 @@ impl Usage {
         let edit = |id: &mut Option<Id>, attrs: &mut Attributes, style: &mut Style| {
             let old = id.and_then(|pid| doc.preset(pid).ok());
             if self.register {
-                // Keep the inactive physical attributes for a later switch
-                // back, but never apply that layer's style to a logical wire.
+                // Preserve inactive values, including a purpose inherited
+                // from the definition's title, for a later layer switch.
                 if let Some(p) = old {
-                    if p.category == self.draft.category {
+                    if p.category == self.draft.category || p.category == Category::Format {
                         let mut inherited = p.style.clone();
                         // A common width belongs to the new definition. Only
                         // differing widths and explicit overrides stay local.
@@ -573,9 +581,7 @@ impl Usage {
                         }
                         *style = inherited.with(style);
                     }
-                    for (k, v) in &p.attrs {
-                        attrs.entry(k.clone()).or_insert_with(|| v.clone());
-                    }
+                    p.inherit_attributes(attrs);
                 }
                 attrs.retain(|k, _| !keys.contains(&k.as_str()));
                 style.stroke = None;
@@ -626,6 +632,17 @@ impl Usage {
                     } else {
                         self.draft.style.width
                     };
+                }
+                if self.register {
+                    // A definition sets a common cable style. Preserve any
+                    // distinct output defaults that would be masked by it.
+                    let (input, output) = b.display_styles(doc);
+                    if output.stroke != input.stroke {
+                        cable.output_style.stroke = output.stroke;
+                    }
+                    if output.width != input.width {
+                        cable.output_style.width = output.width;
+                    }
                 }
                 if cable != *b {
                     changes.push(Command::UpdateBreakout {
@@ -737,9 +754,7 @@ pub(in crate::ui) fn fields(
                 }
             }
             if let Some(previous) = original.filter(|p| p.category != Category::Network) {
-                for (k, v) in &previous.attrs {
-                    attrs.entry(k.clone()).or_insert_with(|| v.clone());
-                }
+                previous.inherit_attributes(attrs);
             }
             attrs.retain(|k, _| !KEYS.contains(&k.as_str()));
             attrs.extend(values.fields);
