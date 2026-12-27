@@ -684,7 +684,18 @@ impl App {
         section(ui, label, true, |ui| self.tool_grid(ui, tools));
     }
     fn tool_grid(&mut self, ui: &mut Ui, tools: &[(Tool, &str)]) {
-        let n = if ui.available_width() >= 252. { 4 } else { 3 };
+        // Reserve space for the full connector label, including in favorites.
+        let n = if self.prefs.mode == Mode::Rough
+            && tools
+                .iter()
+                .any(|(t, _)| *t == Tool::Link(PathMode::Orthogonal))
+        {
+            ((ui.available_width() + 4.) / 80.).floor().clamp(1., 4.) as usize
+        } else if ui.available_width() >= 252. {
+            4
+        } else {
+            3
+        };
         let w = (ui.available_width() - 4. * (n - 1) as f32) / n as f32;
         ui.spacing_mut().item_spacing = vec2(4., 4.);
         for row in tools.chunks(n) {

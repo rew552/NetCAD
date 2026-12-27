@@ -195,7 +195,7 @@ fn fonts() -> eg::FontDefinitions {
     }
     defs
 }
-pub fn install(ctx: &Context) {
+pub fn install_theme(ctx: &Context) {
     static FONTS_CACHE: std::sync::OnceLock<eg::FontDefinitions> = std::sync::OnceLock::new();
     ctx.set_fonts(FONTS_CACHE.get_or_init(fonts).clone());
     let mut style = (*ctx.style()).clone();

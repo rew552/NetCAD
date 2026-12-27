@@ -2501,6 +2501,35 @@ fn palette_search_finds_moved_tools_by_their_visible_names() {
 }
 
 #[test]
+fn the_connector_label_fits_in_search_and_favorites_on_narrow_panes() {
+    for width in [900., 1170., 1440.] {
+        for favorites in [false, true] {
+            let mut app = App::default();
+            let ctx = Context::default();
+            install(&ctx);
+            app.switch_mode(&ctx, Mode::Rough);
+            if favorites {
+                app.prefs.favorites.push("link/Orthogonal".into());
+                app.change_parts(Parts::Favorites);
+            } else {
+                app.lib.query = "矢印でつなぐ".into();
+            }
+            let size = vec2(width, 600.);
+            draw_ui_size(&mut app, &ctx, size, vec![]);
+            let out = draw_ui_size(&mut app, &ctx, size, vec![]);
+            assert!(
+                out.shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape, eg::Shape::Text(t)
+                if t.pos.x < 250. && t.pos.y > 145. && !t.galley.elided
+                && t.galley.text() == "矢印でつなぐ")),
+                "width={width}, favorites={favorites}"
+            );
+        }
+    }
+}
+
+#[test]
 fn rough_arrows_from_search_and_favorites_reset_physical_wiring_like_the_palette() {
     for (query, parts) in [
         ("", Parts::All),

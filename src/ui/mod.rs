@@ -32,6 +32,11 @@ mod smoke;
 #[cfg(test)]
 mod tests;
 
+fn install(ctx: &Context) {
+    theme::install_theme(ctx);
+    ctx.add_plugin(DeferHover::default());
+}
+
 fn icon() -> eg::IconData {
     let tree = resvg::usvg::Tree::from_str(
         include_str!("../../resources/netcad.svg"),

@@ -113,9 +113,15 @@ fn numeric_pair(ui: &mut Ui, a: &str, b: &str, x: &mut i32, y: &mut i32, min: i3
 impl App {
     pub fn properties(&mut self, ui: &mut Ui) {
         if self.no_selection() {
-            ui.label(emphasis("オブジェクトを選択"));
+            ui.label(emphasis("未選択"));
             ui.separator();
-            ui.label("機器や配線をクリックするか、空白からドラッグして全体を囲みます。");
+            ui.label(if self.view.hide_drawings {
+                "図形を非表示にしています。セルをクリックすると編集できます。"
+            } else if self.view.object_select {
+                "機器や配線をクリックするか、空白からドラッグして囲みます。"
+            } else {
+                "機器や配線はクリックで選択できます。囲んで選ぶには上部の「オブジェクト」を選びます。"
+            });
             return;
         }
         // A transient scrollbar in the compact layout must not widen the

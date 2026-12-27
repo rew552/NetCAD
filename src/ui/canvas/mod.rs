@@ -534,7 +534,7 @@ impl App {
         self.view.map = Some(map);
         map
     }
-    pub fn canvas(&mut self, ui: &mut Ui, accept_input: bool, after_click: Option<eg::Event>) {
+    pub fn canvas(&mut self, ui: &mut Ui, accept_input: bool, after_click: Option<Vec<eg::Event>>) {
         let (whole, response) =
             ui.allocate_exact_size(ui.available_size(), eg::Sense::click_and_drag());
         let zone = eg::Rect::from_min_max(whole.min + vec2(LEFT, TOP), whole.max);
@@ -561,22 +561,30 @@ impl App {
             }
             // A click dismissing the examples menu must not change the
             // selection while the inspector is holding its original draft.
-            if self.view.inline.is_none()
-                && self.view.drop.is_none()
-                && !properties::forms::hold_editor(ui.ctx())
-            {
-                if self.view.drag.is_some()
+            if self.view.inline.is_none() && !properties::forms::hold_editor(ui.ctx()) {
+                if (self.view.drag.is_some() || self.view.drop.is_some())
                     && let Some((end, mods)) = self.view.primary.previous_end
                 {
-                    self.update_drag(ui, map, &scene, end, mods, true);
+                    // Finishing a placement resets its tool. Keep the next
+                    // press intact so the new click can select another item.
+                    let next = std::mem::take(&mut self.view.primary);
+                    if let Some(tool) = self.view.drop.take() {
+                        if zone.contains(end) {
+                            self.place(tool, map.snap(end), None);
+                        }
+                    } else {
+                        self.update_drag(ui, map, &scene, end, mods, true);
+                    }
+                    self.view.primary = next;
                     scene = self.scene();
                 }
                 if self.dialog.is_none()
                     && self.view.inline.is_none()
+                    && self.view.drop.is_none()
                     && self.pointer(ui, &response, map, &scene, pos)
-                    && let Some(event) = after_click
+                    && let Some(events) = after_click
                 {
-                    self.key_event(ui.ctx(), event);
+                    self.dispatch_keys(ui.ctx(), events);
                 }
             }
             if let Some((pos, _)) = self.view.primary.previous_end.or(self.view.primary.end)

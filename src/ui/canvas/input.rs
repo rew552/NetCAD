@@ -69,12 +69,13 @@ impl App {
                 !moved && i.pointer.any_click() || i.modifiers.alt && self.tool != Tool::Select
             })
         {
-            // A marquee belongs to the canvas that received the press,
-            // even if the pointer is over a header or a pane by now.
+            // A range or marquee belongs to the canvas that received the
+            // press, even if the pointer ends over a header or a pane.
             release.map(|(start, _)| start).filter(|&start| {
                 start != pos
                     && (r.hovered() && m.zone.contains(pos)
-                        || self.marquee_requested()
+                        || self.tool == Tool::Select
+                            && (self.marquee_requested() || self.fill_at(m, start).is_none())
                             && matches!(self.hit(m, scene, start), Hit::Cell))
             })
         } else {

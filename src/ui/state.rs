@@ -239,6 +239,45 @@ pub(super) struct PartPreview {
     pub images: canvas::paint::Images,
 }
 
+// egui hit-tests every button in a pass at the final pointer position.
+// Keep a later hover from redirecting a quick click to another widget.
+#[derive(Default)]
+pub(super) struct DeferHover(Option<eg::Event>);
+
+impl eg::Plugin for DeferHover {
+    fn debug_name(&self) -> &'static str {
+        "DeferHover"
+    }
+    fn input_hook(&mut self, input: &mut eg::RawInput) {
+        use eg::Event::{PointerButton, PointerGone, PointerMoved};
+        let events = &mut input.events;
+        if let Some(hover) = self.0.take() {
+            events.insert(0, hover);
+        }
+        if let Some((
+            i,
+            PointerButton {
+                button: eg::PointerButton::Primary,
+                pressed: false,
+                ..
+            },
+        )) = events
+            .iter()
+            .enumerate()
+            .rfind(|(_, e)| matches!(e, PointerButton { .. }))
+        {
+            self.0 = events
+                .extract_if(i + 1.., |e| matches!(e, PointerMoved(_) | PointerGone))
+                .last();
+        }
+    }
+    fn on_end_pass(&mut self, ctx: &Context) {
+        if self.0.is_some() {
+            ctx.request_repaint();
+        }
+    }
+}
+
 // Press and release can both arrive before egui reports drag_started.
 // Capture the actual button positions, including the originating popup layer.
 struct PrimaryPress {
@@ -730,11 +769,13 @@ impl App {
     pub fn select_object(&mut self, id: Id, port: Option<Id>, add: bool) {
         let members = self.sheet().expand_groups(&[id]);
         if add {
-            let mut ids = self.selection.ids().to_vec();
-            if ids.contains(&id) {
+            let selected = self.selection.ids();
+            let mut ids = selected.to_vec();
+            if selected.contains(&id) {
                 ids.retain(|i| !members.contains(i));
             } else {
-                ids.extend(members);
+                // A marquee may already contain part of this group.
+                ids.extend(members.into_iter().filter(|i| !selected.contains(i)));
             }
             self.objects(ids, None)
         } else {

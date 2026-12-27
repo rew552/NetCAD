@@ -2,7 +2,7 @@ use super::*;
 use eg::{Event, Key, Modifiers};
 
 impl App {
-    pub fn keys(&mut self, ctx: &Context) -> Option<Event> {
+    pub fn keys(&mut self, ctx: &Context) -> Option<Vec<Event>> {
         // The native backend returns RequestPaste on the next input pass.
         // An empty clipboard must not turn a later normal paste into text-only.
         if self.request_paste
@@ -66,60 +66,65 @@ impl App {
             }
             return None;
         }
-        let pointing = ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released());
-        // The live marquee is a preview. Text, IME and clipboard events
-        // bypass shortcut(), so guard them before dispatch as well.
-        if matches!(self.view.drag, Some(canvas::Gesture::Marquee(_)))
-            || pointing && self.marquee_requested()
+        // Hit testing runs later. While a selection is provisional, edits
+        // (including Cut, text and IME) must never reach the old target.
+        // Replay the entire tail after the final release, so e.g. Delete
+        // then Undo cannot undo a different edit before deleting.
+        let mut after_click = None;
+        if ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released())
+            || matches!(self.view.drag, Some(canvas::Gesture::Marquee(_)))
         {
-            events.retain(|e| {
+            if ctx.input(|i| i.key_pressed(Key::Escape)) {
+                self.shortcut(ctx, Key::Escape, Modifiers::NONE);
+                return None;
+            }
+            let primary = |event: &Event| {
                 matches!(
-                    e,
-                    Event::PointerButton { .. }
-                        | Event::Key {
-                            key: Key::Escape | Key::Backspace | Key::Delete,
-                            ..
-                        }
+                    event,
+                    Event::PointerButton {
+                        button: eg::PointerButton::Primary,
+                        ..
+                    }
                 )
-            });
+            };
+            if let Some(last) = events.iter().rposition(primary)
+                && matches!(events[last], Event::PointerButton { pressed: false, .. })
+                && last + 1 < events.len()
+            {
+                after_click = Some(events.split_off(last + 1));
+            }
+            // Preserve shortcuts that preceded mouse-down in this pass.
+            let before = events
+                .iter()
+                .position(primary)
+                .filter(|&i| matches!(events[i], Event::PointerButton { pressed: true, .. }))
+                .unwrap_or(0);
+            events.truncate(before);
         }
-        if ime && events.iter().any(|e| matches!(e,Event::Ime(eg::ImeEvent::Preedit(t)|eg::ImeEvent::Commit(t)) if !t.is_empty())) {
+        self.dispatch_keys(ctx, events);
+        after_click
+    }
+    pub(super) fn dispatch_keys(&mut self, ctx: &Context, events: Vec<Event>) {
+        if events.iter().any(|e| {
+            matches!(e, Event::Ime(eg::ImeEvent::Preedit(t) | eg::ImeEvent::Commit(t)) if !t.is_empty())
+        }) {
             self.begin_text(Some(String::new()));
-            return None;
+            return;
         }
         let special = ctx.input(|i| i.modifiers.alt && (i.modifiers.ctrl || i.modifiers.command));
-        // Keyboard shortcuts run before hit testing. A delete following a click
-        // belongs to the clicked widget, never to the previous selection.
-        let mut released = false;
-        let mut after_click = None;
         for event in events {
             if self.dialog.is_some() || self.view.inline.is_some() {
                 break;
             }
             match &event {
-                Event::PointerButton {
-                    button: eg::PointerButton::Primary,
-                    pressed,
-                    ..
-                } => {
-                    released = !pressed;
-                    // A key belonging to an earlier click must never be
-                    // applied to the last selection in this frame.
-                    after_click = None;
-                }
+                // A held key must not continue from a port to its owner or
+                // from a deleted object to the cell under the selection.
                 Event::Key {
                     key: Key::Backspace | Key::Delete,
-                    pressed: true,
-                    repeat,
+                    repeat: true,
                     modifiers,
                     ..
-                } if modifiers.is_none() && (pointing || *repeat) => {
-                    // A held key must not continue from a port to its owner or
-                    // from a deleted object to the cell under the selection.
-                    if released && !repeat {
-                        after_click = Some(event);
-                    }
-                }
+                } if modifiers.is_none() => {}
                 Event::Text(t)
                     if !t.is_empty()
                         && !ctx.input(|i| {
@@ -136,10 +141,6 @@ impl App {
                     self.begin_text(Some(String::new()));
                     break;
                 }
-                Event::Ime(eg::ImeEvent::Preedit(t) | eg::ImeEvent::Commit(t)) if !t.is_empty() => {
-                    self.begin_text(Some(String::new()));
-                    break;
-                }
                 Event::Copy | Event::Cut if special => {}
                 Event::Paste(text) if special => self.choose_paste(ctx, Some(text.clone())),
                 Event::Paste(text)
@@ -153,7 +154,6 @@ impl App {
                 _ => self.key_event(ctx, event),
             }
         }
-        after_click
     }
     pub fn key_event(&mut self, ctx: &Context, event: Event) {
         if self.dialog.is_some() || self.view.inline.is_some() {
