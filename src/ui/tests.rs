@@ -348,7 +348,7 @@ fn all_property_panels_render_without_side_effects() {
     app.proceed(Next::Sample);
     for mode in [Mode::Rough, Mode::Logical, Mode::Physical, Mode::Table] {
         app.prefs.mode = mode;
-        for panel in [Panel::Parts, Panel::Definitions, Panel::Objects] {
+        for panel in [Panel::Parts, Panel::Objects] {
             app.lib.panel = panel;
             draw_ui(&mut app, &ctx, vec![]);
         }
@@ -394,7 +394,12 @@ fn modal_previews_show_and_cancel_without_committing() {
     for dialog in [
         Dialog::Rename(s.id, s.name.clone()),
         Dialog::Ports(shape.id, vec![PortRow::default()]),
-        Dialog::Preset(Box::new(doc.presets[0].clone()), false),
+        Dialog::Networks(dialogs::network_table::Wizard::edit(
+            &doc,
+            s,
+            doc.presets[0].category,
+            doc.presets[0].id,
+        )),
         Dialog::Legend(LegendDraft::new(None, doc.legend_candidates(s, &[]), false)),
         Dialog::Cable(CableConfig::default()),
         Dialog::Trunk(s.links[0].id, vec![], false),
@@ -603,7 +608,7 @@ fn from_blank_through_port_dialog_drag_and_file_round_trip() {
         assert!(app.dialog.is_none());
         assert_eq!(app.sheet().shapes.last().unwrap().ports.len(), count + 4);
     }
-    click_label(&mut app, &ctx, "線を引く", |p| p.y < 100.);
+    click_label(&mut app, &ctx, "線を引く", |p| p.x < 265. && p.y > 95.);
     for _ in 0..4 {
         draw_ui(&mut app, &ctx, vec![]);
     }

@@ -19,17 +19,15 @@ pub(super) enum Mark {
     Help,
     Left,
     Right,
-    Pointer,
-    Pan,
+    Marquee,
+    Cells,
     Undo,
     Redo,
     Connect,
     Segment,
+    Branch,
     Direct,
-    Arrow,
-    Region,
-    Rectangle,
-    Ports,
+    ArrowConnector,
     Border(Border),
     Align(Align),
     Vertical(Vertical),
@@ -149,17 +147,6 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
                 );
             }
         }
-        Mark::Region => {
-            let corners = [q(1., 3.), q(19., 3.), q(19., 17.), q(1., 17.), q(1., 3.)];
-            p.extend(eg::Shape::dashed_line(&corners, stroke, 4., 2.));
-        }
-        Mark::Rectangle => frame(1., 3., 18., 14.),
-        Mark::Ports => {
-            frame(1., 5., 18., 10.);
-            for x in [5., 10., 15.] {
-                wire(x, 9., x, 12.);
-            }
-        }
         Mark::Templates => {
             frame(1., 2., 7., 6.);
             frame(12., 12., 7., 6.);
@@ -194,36 +181,26 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
             };
             wire(x, 3., x, 17.);
         }
-        Mark::Pointer => {
+        Mark::Marquee => {
+            for start in [2., 8., 14.] {
+                wire(start, 2., start + 4., 2.);
+                wire(2., start, 2., start + 4.);
+            }
+            wire(18., 2., 18., 6.);
+            wire(2., 18., 6., 18.);
             p.add(eg::Shape::convex_polygon(
-                vec![q(3., 2.), q(17., 9.), q(10., 11.), q(8., 18.)],
+                vec![q(8., 8.), q(19., 13.), q(14., 14.), q(13., 19.)],
                 color,
                 Stroke::NONE,
             ));
-            wire(10., 10., 16., 17.);
+            wire(13., 13., 18., 18.);
         }
-        Mark::Pan => {
-            path(&[
-                (6., 10.),
-                (6., 4.),
-                (7., 3.),
-                (8., 4.),
-                (8., 8.),
-                (8., 2.),
-                (10., 2.),
-                (10., 8.),
-                (11., 3.),
-                (13., 3.),
-                (13., 8.),
-                (14., 5.),
-                (16., 5.),
-                (16., 13.),
-                (13., 18.),
-                (7., 18.),
-                (2., 11.),
-                (3., 9.),
-                (6., 11.),
-            ]);
+        Mark::Cells => {
+            frame(1., 3., 18., 14.);
+            wire(1., 10., 19., 10.);
+            wire(7., 3., 7., 17.);
+            wire(13., 3., 13., 17.);
+            p.rect_filled(eg::Rect::from_min_max(q(1., 3.), q(7., 10.)), 1., color);
         }
         Mark::Undo | Mark::Redo => {
             let f = |x: f32| {
@@ -255,9 +232,10 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
             ]);
             dot(10., 14.5);
         }
-        Mark::Arrow => {
-            wire(3., 17., 17., 3.);
-            path(&[(8., 3.), (17., 3.), (17., 12.)]);
+        Mark::ArrowConnector => {
+            dot(2., 15.);
+            path(&[(2., 15.), (8., 15.), (8., 5.), (18., 5.)]);
+            path(&[(14., 1.), (18., 5.), (14., 9.)]);
         }
         Mark::Connect | Mark::Direct => {
             dot(3., 4.);
@@ -267,6 +245,15 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
             } else {
                 wire(3., 4., 17., 16.)
             }
+        }
+        Mark::Branch => {
+            wire(2., 10., 15., 10.);
+            path(&[(7., 10.), (11., 4.), (16., 4.)]);
+            path(&[(7., 10.), (11., 16.), (16., 16.)]);
+            for y in [4., 10., 16.] {
+                dot(17., y);
+            }
+            dot(2., 10.);
         }
         Mark::Segment => {
             p.line_segment([q(1., 9.), q(19., 9.)], (2.8 * unit, color));
@@ -499,6 +486,53 @@ pub(super) fn button(ui: &mut Ui, mark: Mark, label: &str, hint: &str, active: b
         r.on_hover_text(hint)
     }
 }
+pub(super) fn choice_button(
+    ui: &mut Ui,
+    width: f32,
+    mark: Mark,
+    name: &str,
+    active: bool,
+) -> Response {
+    let (r, res) = ui.allocate_exact_size(vec2(width, 29.), eg::Sense::click());
+    let p = ui.painter();
+    let c = if active { ACCENT } else { INK };
+    let bg = control_fill(&res, active).unwrap_or(Color::WHITE);
+    p.rect(
+        r,
+        5.,
+        bg,
+        (1., if active { ACCENT } else { LINE }),
+        StrokeKind::Inside,
+    );
+    let layout = |size| {
+        let font = if active {
+            bold(size)
+        } else {
+            FontId::proportional(size)
+        };
+        p.layout_no_wrap(name.into(), font, c)
+    };
+    let full = layout(13.);
+    let (text, gap) = if full.size().x + 29. <= width {
+        (full, 21.)
+    } else {
+        (layout(11.5), 17.)
+    };
+    let left = r.center() - vec2((text.size().x + gap) * 0.5, 0.);
+    glyph(p, mark, left + vec2(7., 0.), gap - 4., c);
+    p.galley(left + vec2(gap, -text.size().y / 2.), text, c);
+    focus_ring(p, &res);
+    res.widget_info(|| {
+        eg::WidgetInfo::selected(
+            eg::WidgetType::SelectableLabel,
+            ui.is_enabled(),
+            active,
+            name,
+        )
+    });
+    res.on_hover_cursor(eg::CursorIcon::PointingHand)
+}
+
 /// Keep the same labelled line shapes on the ribbon and in the inspector.
 pub(super) fn connector_shape(ui: &mut Ui, current: PathMode, focus: bool) -> Option<PathMode> {
     let mut changed = None;

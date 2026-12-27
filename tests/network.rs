@@ -3825,6 +3825,54 @@ fn trunk_frame_refuses_members_and_preserves_the_wire() {
 }
 
 #[test]
+fn pasted_network_lines_follow_the_target_sheet_without_forgetting_their_own_label() {
+    let mut e = Editor::new();
+    let mut wire = Link::new(Endpoint::free(2, 4), Endpoint::free(27, 4));
+    wire.relation = Relation::Network;
+    wire.attrs.insert("vlan".into(), "300".into());
+    wire.network_label = Some(NetworkLabel::Vlan);
+    let first = e.sheet().id;
+    e.apply(&[link(&wire), SetLinkLabels { visible: false }])
+        .unwrap();
+    let fragment = e.sheet().copy(&Selection::objects(vec![wire.id])).unwrap();
+    e.apply(&[
+        AddSheet {
+            name: "明細".into(),
+        },
+        Paste {
+            data: Box::new(fragment),
+            to: pt(1, 6),
+        },
+    ])
+    .unwrap();
+    let copy = e.sheet().links[0].id;
+    assert_eq!(
+        link_text(&render::render(e.sheet(), e.doc()), copy),
+        "VLAN 300"
+    );
+    let back = e.sheet().copy(&Selection::objects(vec![copy])).unwrap();
+    e.apply(&[
+        SelectSheet { id: first },
+        Paste {
+            data: Box::new(back),
+            to: pt(1, 10),
+        },
+    ])
+    .unwrap();
+    let hidden = render::render(e.sheet(), e.doc());
+    assert_eq!(e.sheet().links.len(), 2);
+    for l in &e.sheet().links {
+        assert!(link_text(&hidden, l.id).is_empty());
+        assert_eq!(l.network_label, Some(NetworkLabel::Vlan));
+    }
+    e.apply(&[SetLinkLabels { visible: true }]).unwrap();
+    let restored = render::render(e.sheet(), e.doc());
+    for l in &e.sheet().links {
+        assert_eq!(link_text(&restored, l.id), "VLAN 300");
+    }
+}
+
+#[test]
 fn explicit_trunk_permissions_are_printed_once_with_physical_notes() {
     let mut e = Editor::new();
     let mut l = Link::new(Endpoint::free(9, 2), Endpoint::free(9, 9));
@@ -3839,6 +3887,25 @@ fn explicit_trunk_permissions_are_printed_once_with_physical_notes() {
     let caption = link_text(&scene, l.id);
     assert!(caption.contains("予備") && caption.contains("10 GbE"));
     assert_eq!(caption.matches("VLAN 200").count(), 1, "{caption}");
+    let inventory = render::link_description(e.doc(), &l);
+    let legend = e.doc().legend_candidates(e.sheet(), &[]);
+    e.apply(&[SetLinkLabels { visible: false }]).unwrap();
+    let hidden = link_text(&render::render(e.sheet(), e.doc()), l.id);
+    assert!(
+        hidden.contains("予備") && hidden.contains("トランク"),
+        "{hidden}"
+    );
+    assert!(
+        !hidden.contains("GbE") && !hidden.contains("200"),
+        "{hidden}"
+    );
+    assert_eq!(render::link_description(e.doc(), &l), inventory);
+    assert_eq!(e.doc().legend_candidates(e.sheet(), &[]), legend);
+    assert!(e.undo());
+    assert_eq!(
+        link_text(&render::render(e.sheet(), e.doc()), l.id),
+        caption
+    );
 }
 
 #[test]

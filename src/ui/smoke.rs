@@ -4,7 +4,7 @@ use std::time::Instant;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 152;
+const CAMPUS: usize = 171;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
@@ -148,6 +148,7 @@ impl Capture {
             }
         }
         assert_eq!(app.sheet().links.len(), 3);
+        app.lib.wire_options = true;
         app.view.fit = true;
     }
 
@@ -349,7 +350,7 @@ impl Capture {
         } else if self.step == 121 {
             app.cell(pt(1, 1), false);
             app.start_connection(networks[5]);
-            app.new_networks(ctx);
+            app.new_definition(ctx, Category::Network);
         }
     }
     fn campus(&mut self, labeled: bool) {
@@ -463,12 +464,14 @@ impl eframe::App for Capture {
             }
         }
         self.app.show(ctx);
-        if self.step == 151 && matches!(self.frame, 12 | 24) {
-            let label = if self.frame == 12 {
-                "その他の色"
-            } else {
-                "適用"
-            };
+        let foreground_action = match (self.step, self.frame) {
+            (151, 12) => Some("その他の色"),
+            (151, 24) => Some("適用"),
+            (168, 4) => Some("論理配線"),
+            (170, 4) => Some("2件を登録"),
+            _ => None,
+        };
+        if let Some(label) = foreground_action {
             let layers = ctx.memory(|m| m.layer_ids().collect::<Vec<_>>());
             let at = ctx
                 .graphics(|g| {
@@ -485,9 +488,9 @@ impl eframe::App for Capture {
                                 .then(|| bounds.center())
                         })
                 })
-                .expect("custom fill controls should fit the smallest window");
+                .unwrap_or_else(|| panic!("foreground control must fit the window: {label}"));
             assert!(ctx.content_rect().contains(at));
-            if self.frame == 12 {
+            if self.frame != 24 {
                 self.pointer = Some(at);
             }
         }
@@ -497,7 +500,7 @@ impl eframe::App for Capture {
         }
         if matches!(
             self.step,
-            96..=103 | 105 | 108 | 109 | 111 | 128 | 130 | 131 | 132 | 145 | 151
+            96..=103 | 105 | 108 | 109 | 128 | 130 | 131 | 132 | 145 | 151..=153 | 157 | 159 | 162 | 163 | 164
         ) && self.frame == 4
         {
             let (label, offset) = match self.step {
@@ -505,6 +508,11 @@ impl eframe::App for Capture {
                 // At 900px the border button is icon-only, following text and fill colors.
                 131 => ("U", 90.),
                 151 => ("U", 59.),
+                152 | 153 => ("配線ラベル", 0.),
+                157 | 159 => ("NW定義", 0.),
+                162 => ("速度・媒体を選択", 0.),
+                163 => ("用途・VLANを選択", 0.),
+                164 => ("線を引く", 0.),
                 132 => (render::FONT, 0.),
                 145 => ("14", 25.),
                 128 => ("機器情報", 0.),
@@ -517,7 +525,6 @@ impl eframe::App for Capture {
                 103 => ("実線", -48.),
                 108 => ("VLAN ID", 174.),
                 109 => ("用途", 136.),
-                111 => ("VLAN 100", 0.),
                 _ => unreachable!(),
             };
 
@@ -561,6 +568,26 @@ impl eframe::App for Capture {
             18
         };
         if self.frame == goal {
+            if (152..=155).contains(&self.step) {
+                assert!(self.app.sheet().hide_link_labels);
+            }
+            if self.step == 157 {
+                assert!(
+                    matches!(&self.app.dialog, Some(Dialog::Networks(p)) if p.current.category == Category::Physical)
+                );
+            }
+            if matches!(self.step, 159 | 168 | 169) {
+                assert!(
+                    matches!(&self.app.dialog, Some(Dialog::Networks(t)) if t.current.category == Category::Network)
+                );
+            }
+            if self.step == 170 {
+                assert!(matches!(&self.app.dialog, Some(Dialog::Networks(t)) if t.review.len()==2));
+                assert!(!self.app.ws.dirty());
+            }
+            if matches!(self.step, 162 | 163) {
+                assert!(eg::Popup::is_any_open(ctx), "wiring picker");
+            }
             if self.step == 103 {
                 assert!(eg::Popup::is_any_open(ctx), "line color menu");
             }
@@ -603,7 +630,6 @@ impl eframe::App for Capture {
                     self.app.sheet_step(1);
                     self.app.view.fit = true;
                     self.app.prefs.mode = Mode::Logical;
-                    self.app.lib.panel = Panel::Definitions;
                     let id = self.app.sheet().links.last().unwrap().id;
                     self.app.objects(vec![id], None);
                 }
@@ -1124,7 +1150,6 @@ impl eframe::App for Capture {
                 69 => {
                     self.app = App::default();
                     self.app.prefs.mode = Mode::Logical;
-                    self.app.lib.panel = Panel::Definitions;
                     let p = Preset {
                         id: Id::new_v4(),
                         name: "業務 LAN".into(),
@@ -1141,7 +1166,7 @@ impl eframe::App for Capture {
                         },
                         ..Default::default()
                     };
-                    self.app.modal(Dialog::Preset(Box::new(p), true));
+                    self.app.show_definitions(p, false);
                 }
                 70 => {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
@@ -1166,7 +1191,7 @@ impl eframe::App for Capture {
                     self.app = App::default();
                     self.app.prefs.mode = Mode::Physical;
                     self.app.lib.query = "存在しない部品".into();
-                    self.app.new_preset(false);
+                    self.app.new_definition(ctx, Category::Physical);
                 }
                 73 => {
                     self.app.dialog = None;
@@ -1500,7 +1525,12 @@ impl eframe::App for Capture {
                     }));
                     self.management_networks();
                     if (110..=112).contains(&self.step) {
-                        self.app.manage_presets();
+                        self.app.new_definition(ctx, self.app.definition_category());
+                    }
+                    if self.step == 111
+                        && let Some(Dialog::Networks(wizard)) = &mut self.app.dialog
+                    {
+                        wizard.current.active = wizard.current.used[0].draft.id;
                     }
                     if self.step == 113 {
                         self.app.use_tool(Tool::Select);
@@ -1595,19 +1625,22 @@ impl eframe::App for Capture {
                     }
                     if self.step == 137 || self.step == 140 {
                         self.app.use_tool(Tool::Link(PathMode::Orthogonal));
+                        self.app.lib.wire_options = true;
                         self.app.lib.wire.style.width = Some(4);
                     } else if matches!(self.step, 138 | 139) {
-                        self.app.new_networks(ctx);
+                        self.app.new_definition(ctx, Category::Network);
                         let Some(Dialog::Networks(rows)) = &mut self.app.dialog else {
                             unreachable!()
                         };
+                        let table = &mut rows.current;
+                        let rows = &mut table.additions;
                         rows.clear();
                         for (name, number, color, width, dashed) in [
                             ("業務", 110, "#2563EB", 2, false),
                             ("バックアップ", 120, "#7741BD", 2, true),
                             ("ストレージ", 130, "#087D86", 4, false),
                         ] {
-                            let mut row = dialogs::network_table::blank();
+                            let mut row = dialogs::network_table::blank(Category::Network);
                             row.name = name.into();
                             row.attrs.insert("vlan".into(), number.to_string());
                             row.attrs
@@ -1616,6 +1649,7 @@ impl eframe::App for Capture {
                             row.style.dashed = Some(dashed);
                             rows.push(row);
                         }
+                        table.active = rows[0].id;
                     }
                 }
                 141..=148 => {
@@ -1653,12 +1687,12 @@ impl eframe::App for Capture {
                     } else if self.step == 148 {
                         self.app = App::default();
                         self.app.prefs.mode = Mode::Physical;
-                        self.app.manage_presets();
+                        self.app.new_definition(ctx, self.app.definition_category());
                     } else {
                         self.management_networks();
                         self.app.cancel();
                         self.app.cell(pt(0, 0), false);
-                        self.app.manage_presets();
+                        self.app.new_definition(ctx, self.app.definition_category());
                     }
                 }
                 149 => {
@@ -1679,6 +1713,127 @@ impl eframe::App for Capture {
                         self.app.objects(vec![id], None);
                         self.app.choose_paste(ctx, Some("VLAN 100".into()));
                     }
+                }
+                152 => {
+                    self.app = App::default();
+                    self.app.proceed(Next::Sample);
+                    self.app.prefs.mode = Mode::Physical;
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
+                }
+                153 => self.management_networks(),
+                154 => {
+                    let id = self.app.sheet().links[0].id;
+                    self.app.selection_tool(true);
+                    self.app.objects(vec![id], None);
+                    self.app.view.fit = true;
+                }
+                155 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app.view.fit = true;
+                }
+                156 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    for x in [3, 8] {
+                        let mut link = Link::new(
+                            Endpoint::Free { at: pt(x, 2) },
+                            Endpoint::Free { at: pt(x, 13) },
+                        );
+                        link.attrs = [
+                            ("speed".into(), "50GbE".into()),
+                            ("medium".into(), "DAC".into()),
+                        ]
+                        .into();
+                        assert!(self.app.exec(Command::AddLink { link }));
+                    }
+                    self.app.view.fit = false;
+                }
+                158 => {
+                    self.management_networks();
+                    self.app.cancel();
+                    self.app.cell(pt(0, 0), false);
+                    self.app.view.fit = true;
+                }
+                160 => {
+                    let Some(Dialog::Networks(t)) = &mut self.app.dialog else {
+                        unreachable!()
+                    };
+                    let t = &mut t.current;
+                    let group = t.used.iter_mut().find(|g| g.ids.len() == 2).unwrap();
+                    t.active = group.draft.id;
+                    group.draft.attrs.insert("vlan".into(), "110".into());
+                    let row = &mut t.additions[0];
+                    row.name = "監視".into();
+                    row.attrs.insert("vlan".into(), "300".into());
+                    row.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+                }
+                161 => {
+                    let Some(Dialog::Networks(t)) = self.app.dialog.take() else {
+                        unreachable!()
+                    };
+                    self.app.save_table(t);
+                    assert!(
+                        matches!(&self.app.dialog,Some(Dialog::Networks(t)) if t.review.len()==2)
+                    );
+                    assert_eq!(self.app.sheet().links[0].attrs["vlan"], "100");
+                }
+                162..=168 => {
+                    self.pointer = None;
+                    let size = if self.step < 167 {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    };
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(size));
+                    if self.step == 163 {
+                        self.management_networks();
+                        self.app.cancel();
+                        self.app.cell(pt(0, 0), false);
+                    } else {
+                        self.app = App::default();
+                        self.app.prefs.mode = Mode::Physical;
+                    }
+                    match self.step {
+                        165 => {
+                            let p = self
+                                .app
+                                .edit()
+                                .doc()
+                                .presets
+                                .iter()
+                                .find(|p| p.name == "25GbE")
+                                .unwrap()
+                                .id;
+                            self.app.start_connection(p);
+                        }
+                        166 | 167 => {
+                            self.app.prefs.mode = Mode::Logical;
+                            self.app.new_definition(ctx, Category::Network);
+                        }
+                        168 => {
+                            self.app.new_definition(ctx, Category::Physical);
+                            let Some(Dialog::Networks(wizard)) = &mut self.app.dialog else {
+                                unreachable!()
+                            };
+                            wizard.current.additions[0].attrs = [
+                                ("speed".into(), "50GbE".into()),
+                                ("medium".into(), "DAC".into()),
+                            ]
+                            .into();
+                            // Switch via the actual tab above, retaining this draft.
+                        }
+                        _ => {}
+                    }
+                }
+                169 => {
+                    let Some(Dialog::Networks(t)) = &mut self.app.dialog else {
+                        unreachable!()
+                    };
+                    let row = &mut t.current.additions[0];
+                    row.name = "管理".into();
+                    row.attrs.insert("vlan".into(), "100".into());
+                    row.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+                    row.style.stroke = Some("#16803D".into());
                 }
                 COMPOSITE => {
                     self.app = App::default();

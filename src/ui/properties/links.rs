@@ -175,6 +175,7 @@ fn physical_fields(ui: &mut Ui, doc: &Document, wire: &mut Link) {
                 speed,
                 None,
                 "速度・媒体から選ぶ",
+                str::eq,
                 |ui| {
                     ui.set_width(214.);
                     let mut list = doc
@@ -221,7 +222,7 @@ fn wire_summary(ui: &mut Ui, doc: &Document, sheet: &Sheet, edit: &mut Link, att
     let (vlan, subnet) = (has("vlan"), has("subnet"));
     if edit.is_trunk() {
         let mut visible = !edit.hide_summary;
-        let label = if edit.relation == Relation::Physical {
+        let label = if edit.relation == Relation::Physical && !sheet.hide_link_labels {
             "図に速度・媒体とトランクを表示"
         } else {
             "図に「トランク」と表示"
@@ -229,12 +230,28 @@ fn wire_summary(ui: &mut Ui, doc: &Document, sheet: &Sheet, edit: &mut Link, att
         if ui.checkbox(&mut visible, label).changed() {
             edit.hide_summary = !visible;
         }
+        if !sheet.hide_link_labels
+            || !(edit.show_trunk_vlans || edit.relation == Relation::Physical)
+        {
+            return;
+        }
+    } else if edit.relation == Relation::Network && !vlan && !subnet {
+        return;
+    }
+    if sheet.hide_link_labels && edit.relation != Relation::Storage {
+        ui.horizontal(|ui| {
+            ui.label(subtle("配線ラベルは非表示"));
+            if ui
+                .link("一括で表示")
+                .on_hover_text("このシートの「配線ラベル」をオンにします。各線の表示設定は残ります")
+                .clicked()
+            {
+                AfterEdit::apply(ui, Command::SetLinkLabels { visible: true });
+            }
+        });
         return;
     }
     if edit.relation == Relation::Network {
-        if !vlan && !subnet {
-            return;
-        }
         let shared = palette::NetworkLabels::new(sheet).shared(doc, edit);
         let auto = if shared {
             "自動（省略）"
@@ -629,7 +646,7 @@ impl App {
         forms::attributes(
             ui,
             &mut edit.attrs,
-            None,
+            b.preset.and_then(|id| self.edit().doc().preset(id).ok()),
             &[
                 ("speed", "分岐元"),
                 ("output_speed", "分岐先"),
@@ -639,7 +656,8 @@ impl App {
         );
 
         group(ui, "分岐先の書式", false, |ui| {
-            let patch = forms::line_fields(ui, &edit.output_style, false);
+            let output = b.display_styles(self.edit().doc()).1;
+            let patch = forms::line_fields(ui, &output, false);
             edit.output_style.patch(&patch);
             if ui.button("個別書式を解除").clicked() {
                 edit.output_style = Style::default();

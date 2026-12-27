@@ -408,7 +408,7 @@ impl App {
         });
         if choices.is_empty() {
             ui.label("許可 VLAN は未指定のままでも作図できます。");
-            if ui.button("VLAN・配線の管理を開く").clicked() {
+            if ui.button("NW定義を開く").clicked() {
                 *action = Answer::ManageNetworks;
             }
         } else {
@@ -465,181 +465,21 @@ impl App {
         next.set_trunk(true);
         let summary = render::trunk_members(doc, &next);
         if summary.is_empty() {
-            *show = false;
-            ui.label(subtle(
-                "許可 VLAN は未指定です。図には「トランク」と表示します。",
-            ));
+            if !sheet.hide_link_labels {
+                *show = false;
+            }
+            ui.label(subtle("許可 VLAN は未指定です。"));
         } else {
             ui.add(eg::Label::new(emphasis(&summary)).truncate())
                 .on_hover_text(&summary);
-            ui.checkbox(show, "図に許可 VLAN を表示");
+            if sheet.hide_link_labels {
+                ui.label(subtle(
+                    "許可 VLAN の表示は、右下の「配線ラベル」をオンにして設定します。",
+                ));
+            } else {
+                ui.checkbox(show, "図に許可 VLAN を表示");
+            }
         }
         !link.is_trunk() || ids != saved || *show != link.show_trunk_vlans
     }
-
-    pub(super) fn preset_dialog(
-        &self,
-        ui: &mut Ui,
-        p: &mut Preset,
-        new: bool,
-        first: bool,
-        action: &mut Answer,
-    ) -> bool {
-        let network = p.category == Category::Network;
-        let valid = definition_fields(ui, p, first);
-        definition_style(ui, p, true, p.category == Category::Network);
-        ui.separator();
-        let sample = p.preview_style();
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(74., 20.), eg::Sense::hover());
-            line(
-                ui.painter(),
-                r.left_center() + vec2(3., 0.),
-                r.right_center() - vec2(3., 0.),
-                eg::Stroke::new(
-                    sample.width.unwrap_or(2) as f32,
-                    rgb(sample.stroke.as_deref().unwrap_or(render::EDGE)),
-                ),
-                sample.dashed.unwrap_or(false),
-            );
-            ui.label(subtle("線の見本"));
-            if network {
-                let label = p.network_preview();
-                ui.add(eg::Label::new(emphasis(&label)).truncate())
-                    .on_hover_text(label);
-            }
-        });
-        if !new {
-            ui.separator();
-            let refs = self.edit().doc().references(p.id);
-            if !refs.is_empty() {
-                ui.label(subtle(&format!("参照シート　{}", refs.join("、"))));
-            }
-            ui.horizontal(|ui| {
-                if ui.button("別名で登録").clicked() {
-                    *action = Answer::Duplicate;
-                }
-                if ui
-                    .button(if refs.is_empty() {
-                        "削除"
-                    } else {
-                        "一覧から非表示"
-                    })
-                    .clicked()
-                {
-                    *action = Answer::Remove;
-                }
-            });
-        }
-        valid
-    }
-
-    pub(super) fn sheet_network_dialog(
-        &self,
-        ui: &mut Ui,
-        usage: &mut library::networks::Usage,
-        first: bool,
-    ) -> bool {
-        ui.label(emphasis(&format!(
-            "このシートの {} 件を変更します",
-            usage.ids.len()
-        )));
-        let draft = &mut usage.draft;
-        let valid = definition_fields(ui, draft, first);
-        if definition_style(ui, draft, false, usage.has_wires) {
-            usage.pattern_chosen = true;
-            if usage.has_wires {
-                draft.style.width.get_or_insert(2);
-            }
-        }
-        ui.separator();
-        ui.checkbox(
-            &mut usage.register,
-            "この文書に登録して、他のシートでも使う",
-        );
-        valid
-            || !usage.register
-                && draft
-                    .attrs
-                    .get("subnet")
-                    .is_some_and(|s| !s.trim().is_empty())
-    }
-}
-
-fn definition_style(ui: &mut Ui, preset: &mut Preset, show_width: bool, allow_thick: bool) -> bool {
-    let sample = preset.preview_style();
-    ui.horizontal(|ui| {
-        ui.add_sized([100., 27.], eg::Label::new("線の色"));
-        if let Some(color) =
-            forms::color_button(ui, sample.stroke.as_deref().unwrap_or(render::EDGE), false)
-        {
-            preset.style.stroke = Some(color);
-        }
-        if show_width {
-            ui.add_space(8.);
-            ui.label("線幅");
-            let mut value = sample.width.unwrap_or(2);
-            if ui
-                .add(eg::DragValue::new(&mut value).range(1..=16).suffix(" px"))
-                .changed()
-            {
-                preset.style.width = Some(value);
-            }
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.add_sized([100., 27.], eg::Label::new("線種"));
-        line_pattern(ui, &sample, &mut preset.style, allow_thick)
-    })
-    .inner
-}
-
-fn definition_fields(ui: &mut Ui, p: &mut Preset, first: bool) -> bool {
-    let network = p.category == Category::Network;
-    let mut purpose = p.network_name().unwrap_or_default().to_owned();
-    let old_vlan = p.attrs.get("vlan").cloned();
-    let changed = if network {
-        field(ui, "用途", &mut purpose, first).changed()
-    } else {
-        field(ui, "定義名", &mut p.name, first);
-        false
-    };
-    for &(k, title) in properties::definition_keys(p.category) {
-        if k == "network" {
-            continue;
-        }
-        let mut value = p.attrs.get(k).cloned().unwrap_or_default();
-        if field(ui, title, &mut value, false).changed() {
-            if value.is_empty() {
-                p.attrs.remove(k);
-            } else {
-                p.attrs.insert(k.into(), value);
-            }
-        }
-    }
-    if !network {
-        return !p.name.trim().is_empty();
-    }
-    let vlan = p
-        .attrs
-        .get("vlan")
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty());
-    let missing = purpose.trim().is_empty() && vlan.is_none();
-    if changed
-        || (old_vlan.as_ref() != p.attrs.get("vlan") && !p.attrs.contains_key("network"))
-        || p.name.is_empty()
-    {
-        p.name = if purpose.trim().is_empty() {
-            vlan.map(|v| format!("VLAN {v}")).unwrap_or_default()
-        } else {
-            purpose.clone()
-        };
-        p.attrs.remove("network");
-    }
-    if missing {
-        ui.label(subtle("用途または VLAN ID を入力してください。"));
-        return false;
-    }
-    true
 }

@@ -238,8 +238,8 @@ impl App {
                         }
                         if response
                             .on_hover_text(format!(
-                                "{}  ·  {status}\n「線を引く」を選んでポートを接続\nAlt+ドラッグでポートを並べ替え",
-                                port.label()
+                                "{}  ·  {status}\n「線を引く」を選んでポートを接続\n{}+ドラッグでポートを並べ替え",
+                                port.label(), if cfg!(target_os = "macos") { "Option" } else { "Alt" }
                             ))
                             .clicked()
                         {

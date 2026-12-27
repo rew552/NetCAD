@@ -221,11 +221,15 @@ impl App {
             && match self.active_wiring().map(|p| p.category) {
                 Some(Category::Network) => self.prefs.mode == Mode::Logical,
                 Some(Category::Physical) => self.prefs.mode == Mode::Physical,
-                _ => !self.manual_network() || self.prefs.mode == Mode::Logical,
+                _ if self.manual_wire() => {
+                    self.lib.wire.physical && self.prefs.mode == Mode::Physical
+                        || !self.lib.wire.physical && self.prefs.mode == Mode::Logical
+                }
+                _ => true,
             }
     }
     pub fn select_tab_tool(&mut self, tool: Tool) {
-        if self.prefs.mode == Mode::Logical
+        if matches!(self.prefs.mode, Mode::Logical | Mode::Physical)
             && (matches!(tool, Tool::Link(_)) && self.tab_wire_active()
                 || tool == Tool::Draw(Kind::Segment) && self.tool == tool)
         {
@@ -238,6 +242,12 @@ impl App {
             }
         } else if !(tool == Tool::Draw(Kind::Segment) && self.tool == tool) {
             self.select_drawing_tool(tool);
+        }
+        if self.view.inline.is_none()
+            && self.tool == tool
+            && matches!(self.prefs.mode, Mode::Physical | Mode::Logical)
+        {
+            self.lib.wire_options = self.lib.style.is_none() || self.lib.wire_options;
         }
     }
 
@@ -253,16 +263,16 @@ impl App {
         if self.prefs.mode == Mode::Logical
             && logical(self.tool)
             && logical(tool)
-            && self
-                .wire_definition()
-                .is_none_or(|p| p.category == Category::Network)
+            && self.drawing_network()
         {
             let id = self.lib.style;
             let settings = self.lib.wire.clone();
+            let options = self.lib.wire_options;
             self.use_tool(tool);
             if self.tool == tool && self.view.inline.is_none() {
                 self.lib.style = id;
                 self.lib.wire = settings;
+                self.lib.wire_options = options;
             }
         } else {
             self.use_tool(tool);
@@ -282,6 +292,9 @@ impl App {
     // Sheet-only combinations have no definition ID, even when a definition
     // elsewhere happens to have the same name.
     pub fn manual_network(&self) -> bool {
+        self.manual_wire() && !self.lib.wire.physical
+    }
+    pub fn manual_wire(&self) -> bool {
         self.lib.style.is_none()
             && (!self.lib.wire.fields.is_empty()
                 || self.lib.wire.style.stroke.is_some()
@@ -317,6 +330,7 @@ impl App {
         let relation = match preset.map(|p| p.category) {
             Some(Category::Network) => Relation::Network,
             Some(Category::Physical) => Relation::Physical,
+            _ if self.manual_wire() && self.lib.wire.physical => Relation::Physical,
             _ if segment || self.manual_network() => Relation::Network,
             _ if matches!(self.prefs.mode, Mode::Logical | Mode::Rough) => Relation::Network,
             _ => Relation::Physical,
@@ -341,11 +355,13 @@ impl App {
         link.relation = relation;
         link.mode = mode;
         link.preset = preset;
-        if preset == self.lib.style && (preset.is_some() || relation == Relation::Network) {
+        if preset == self.lib.style
+            && (preset.is_some()
+                || (relation == Relation::Network && !self.lib.wire.physical)
+                || (relation == Relation::Physical && self.lib.wire.physical))
+        {
             link.attrs.clone_from(&self.lib.wire.fields);
-            if relation == Relation::Network {
-                link.style.clone_from(&self.lib.wire.style);
-            }
+            link.style.clone_from(&self.lib.wire.style);
         }
         if self.prefs.mode == Mode::Rough && relation == Relation::Network && preset.is_none() {
             link.arrow = true;
@@ -357,7 +373,7 @@ impl App {
         let (id, preset) = (link.id, link.preset);
         if self.exec(Command::AddLink { link }) {
             self.objects(vec![id], None);
-            if preset.is_none() && !self.manual_network() {
+            if preset.is_none() && !self.manual_wire() {
                 self.use_tool(Tool::Select);
             }
             if self.sheet().link(id).is_ok_and(|l| l.route.unresolved) {
@@ -366,7 +382,7 @@ impl App {
         }
     }
     pub fn move_selection(&mut self, delta: Point) {
-        if delta == Point::default() {
+        if delta == Point::default() || self.no_selection() {
             return;
         }
         let ids = self.selection.ids().to_vec();
@@ -387,6 +403,9 @@ impl App {
         }
     }
     pub fn remove(&mut self) {
+        if self.no_selection() {
+            return;
+        }
         let op = if let Some(range) = self.selection.range() {
             Command::ClearCells {
                 range,
@@ -446,7 +465,7 @@ impl App {
                 return x.display_style(d);
             }
             if let Ok(x) = s.cable(id) {
-                return d.style(x.preset, &x.style);
+                return x.display_styles(d).0;
             }
         }
         Style::default()
@@ -497,6 +516,7 @@ impl App {
         }
     }
     pub fn header(&mut self, axis: Axis, start: i32, end: i32) {
+        self.view.object_select = false;
         let a = start.min(end);
         let n = start.abs_diff(end) as i32 + 1;
         let last = self.sheet().used_area().unwrap_or_default().end();

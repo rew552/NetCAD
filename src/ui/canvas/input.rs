@@ -1,23 +1,6 @@
 use super::*;
 use eg::{CursorIcon, PointerButton};
 
-// A button release and a modifier key-up may arrive in one redraw.
-fn pointer_modifiers(i: &eg::InputState) -> eg::Modifiers {
-    i.events
-        .iter()
-        .rev()
-        .find_map(|event| match event {
-            eg::Event::PointerButton {
-                button: PointerButton::Primary,
-                pressed: false,
-                modifiers,
-                ..
-            } => Some(*modifiers),
-            _ => None,
-        })
-        .unwrap_or(i.modifiers)
-}
-
 pub(super) fn drag_delta(at: Point, to: Point, mods: eg::Modifiers) -> Point {
     let d = to.delta(at);
     if !mods.shift {
@@ -47,16 +30,33 @@ impl App {
             None
         }
     }
-    pub(super) fn pointer(&mut self, ui: &Ui, r: &eg::Response, m: Map, scene: &Scene, pos: Pos2) {
-        let release = self
-            .view
-            .primary
-            .release_from(r)
-            .filter(|(p, _)| m.zone.contains(*p));
+    /// Whether this gesture committed a selection that can receive keys.
+    pub(super) fn pointer(
+        &mut self,
+        ui: &Ui,
+        r: &eg::Response,
+        m: Map,
+        scene: &Scene,
+        pos: Pos2,
+    ) -> bool {
+        let mut selected = false;
+        // The canvas response also owns the row and column headers.
+        let release = self.view.primary.release_from(r);
         // A rapid drag can begin and end within the same redraw. Treat a
         // corner handle, a port, and the drawing tools consistently.
         let pos = release.map_or(pos, |(_, end)| end);
-        let mods = ui.input(pointer_modifiers);
+        // egui's any_click() may refer to a previous press in this frame.
+        let moved = release.is_some_and(|(start, end)| {
+            start.distance(end) > ui.ctx().options(|o| o.input_options.max_click_dist)
+        });
+        // A later hover can make egui report a click on the canvas even
+        // when the button was pressed and released in a different pane.
+        let clicked = release.is_some() && !moved && (r.clicked() || r.double_clicked());
+        let mods = self
+            .view
+            .primary
+            .end
+            .map_or_else(|| ui.input(|i| i.modifiers), |(_, mods)| mods);
         let copy = mods.ctrl || mods.command;
         let drag_start = if r.drag_started() && !r.drag_started_by(PointerButton::Secondary) {
             Some(release.map_or_else(
@@ -64,23 +64,28 @@ impl App {
                 |(start, _)| start,
             ))
         } else if self.view.drag.is_none()
-            && r.hovered()
-            && m.zone.contains(pos)
-            && !ui.input(|i| i.pointer.any_click() || i.modifiers.alt)
+            && !ui.input(|i| {
+                !moved && i.pointer.any_click() || i.modifiers.alt && self.tool != Tool::Select
+            })
         {
-            release
-                .map(|(start, _)| start)
-                .filter(|&start| start != pos)
+            // A range or marquee belongs to the canvas that received the
+            // press, even if the pointer ends over a header or a pane.
+            release.map(|(start, _)| start).filter(|&start| {
+                start != pos
+                    && (r.hovered() && m.zone.contains(pos)
+                        || self.tool == Tool::Select
+                            && (self.marquee_requested() || self.fill_at(m, start).is_none())
+                            && matches!(self.hit(m, scene, start), Hit::Cell))
+            })
         } else {
             None
         };
-        if r.clicked() || drag_start.is_some() || r.secondary_clicked() {
+        if clicked || drag_start.is_some() || r.secondary_clicked() {
             self.focus = Focus::Canvas;
             self.end_mode = false;
         }
         if r.hovered() && m.zone.contains(pos) {
             let icon = match self.tool {
-                Tool::Pan => CursorIcon::Grab,
                 Tool::Link(_)
                     if self.view.wire.is_none()
                         && m.wire_handle(self.sheet(), scene, pos, self.single())
@@ -165,17 +170,16 @@ impl App {
                 }
             }
         }
-        if r.clicked() || r.double_clicked() {
+        if clicked {
             if let Some((axis, n)) = self.header_at(m, pos) {
                 self.header(axis, n, n);
-                return;
+                return true;
             }
             if !m.zone.contains(pos) {
-                return;
+                return false;
             }
             let hit = self.hit(m, scene, pos);
             match self.tool {
-                Tool::Pan => {}
                 Tool::Select => {
                     let before = self.target();
                     if let Some(id) = hit.id() {
@@ -185,8 +189,12 @@ impl App {
                             None
                         };
                         self.select_object(id, port, mods.command || mods.ctrl || mods.shift);
+                        selected = !self.selection.ids().is_empty();
+                    } else if self.view.object_select {
+                        self.objects(Vec::new(), None);
                     } else {
                         self.cell(m.cell(pos), mods.shift || self.extending);
+                        selected = true;
                     }
                     if r.double_clicked() && before == self.target() && !self.extending {
                         self.begin_text(None);
@@ -204,7 +212,7 @@ impl App {
             }
         }
         if let Some(start) = drag_start {
-            let drag = if self.tool == Tool::Pan || r.drag_started_by(PointerButton::Middle) {
+            let drag = if r.drag_started_by(PointerButton::Middle) {
                 Gesture::Pan {
                     offset: self.view.offset,
                     origin: start,
@@ -216,7 +224,26 @@ impl App {
             };
             self.view.drag = Some(drag);
         }
+        if self.view.drag.is_some() {
+            let done = ui.input(|i| {
+                !i.pointer.primary_down() && (r.drag_stopped() || i.pointer.any_released())
+            });
+            return self.update_drag(ui, m, scene, pos, mods, done);
+        }
+        selected
+    }
+    pub(super) fn update_drag(
+        &mut self,
+        ui: &Ui,
+        m: Map,
+        scene: &Scene,
+        pos: Pos2,
+        mods: eg::Modifiers,
+        done: bool,
+    ) -> bool {
+        let mut selected = false;
         if let Some(op) = self.view.drag.clone() {
+            let copy = mods.ctrl || mods.command;
             match op {
                 Gesture::Move(_) => {
                     ui.ctx().set_cursor_icon(if copy {
@@ -229,6 +256,16 @@ impl App {
                     ui.ctx().set_cursor_icon(resize::cursor(grip))
                 }
                 Gesture::Range => self.cell(m.cell(pos), true),
+                Gesture::Marquee(start) => {
+                    let area = eg::Rect::from_two_pos(start, pos).intersect(m.zone);
+                    let ids: Vec<_> = scene
+                        .items
+                        .iter()
+                        .filter(|item| area.contains_rect(m.rect(item.bounds)))
+                        .map(|item| item.id)
+                        .collect();
+                    self.objects(ids, None);
+                }
                 Gesture::Header(axis, start) => self.header(
                     axis,
                     start,
@@ -244,15 +281,24 @@ impl App {
                 }
                 _ => {}
             }
-            if r.drag_stopped() || ui.input(|i| i.pointer.any_released()) {
+            if done {
                 self.view.drag = None;
+                selected = match op {
+                    Gesture::Range | Gesture::Header(..) => true,
+                    Gesture::Marquee(_) => !self.no_selection(),
+                    _ => false,
+                };
                 self.finish_drag(op, m, scene, pos, mods);
             }
         }
+        selected
     }
     fn start_drag(&mut self, m: Map, scene: &Scene, start: Pos2, mods: eg::Modifiers) -> Gesture {
+        // Choose the selection domain at mouse-down. Releasing Option
+        // before the first movement must not turn a marquee into a cell edit.
+        let marquee = self.marquee_requested();
         if self.tool == Tool::Select
-            && !mods.alt
+            && !marquee
             && let Some(r) = self.fill_at(m, start)
         {
             return Gesture::Fill(r);
@@ -281,7 +327,7 @@ impl App {
                 Gesture::Wire(end, mode)
             }
             Tool::Select => match hit {
-                Hit::Cell if mods.alt => Gesture::Marquee(start),
+                Hit::Cell if marquee => Gesture::Marquee(start),
                 Hit::Cell => {
                     self.cell(m.cell(start), mods.shift);
                     Gesture::Range
@@ -326,7 +372,7 @@ impl App {
     ) {
         let to = m.snap(pos);
         match drag {
-            Gesture::Range | Gesture::Header(..) | Gesture::Pan { .. } => {}
+            Gesture::Range | Gesture::Marquee(_) | Gesture::Header(..) | Gesture::Pan { .. } => {}
             Gesture::Fill(r) => {
                 if let Some((axis, count, area)) = fill_target(r, to) {
                     let cmd = Command::Repeat {
@@ -354,16 +400,6 @@ impl App {
                 } else {
                     self.move_selection(delta)
                 }
-            }
-            Gesture::Marquee(start) => {
-                let r = eg::Rect::from_two_pos(start, pos);
-                let ids = scene
-                    .items
-                    .iter()
-                    .filter(|item| r.contains_rect(m.rect(item.bounds)))
-                    .map(|item| item.id)
-                    .collect();
-                self.objects(ids, None)
             }
             Gesture::Port(id, p) => self.reorder_port(id, p, to),
             Gesture::Handle(hit, at) => {

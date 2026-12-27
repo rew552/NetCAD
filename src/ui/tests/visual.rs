@@ -44,7 +44,14 @@ fn visual_states_at_window_sizes() {
             let file = control(&out, "ファイル", |p| p.y < 52.);
             let legend = control(&out, "凡例を挿入", |p| p.y < 52.);
             let options = control(&out, "オプション", |p| p.y < 52.);
-            let definitions = control(&out, "VLAN・配線の管理", |p| p.y < 52.);
+            let definitions = control(&out, "NW定義", |p| p.y < 52.);
+            let labels = control(&out, "配線ラベル", |p| p.y > size.y - 60.);
+            let grid = control(&out, "グリッド", |p| p.y > size.y - 60.);
+            let tab = control(&out, "Sheet1", |p| p.y > size.y - 60.);
+            assert!(
+                tab.x + 102. < labels.x && labels.x + 70. < grid.x && grid.x < w - 230.,
+                "{size:?} {tab:?} {labels:?} {grid:?}"
+            );
             assert!(
                 file.x < p.x
                     && p.x < options.x
@@ -69,6 +76,87 @@ fn visual_states_at_window_sizes() {
             assert_eq!(app.single(), Some(id));
             assert_eq!(app.edit().snapshot(), before);
         }
+    }
+}
+
+#[test]
+fn drawing_starts_only_in_the_left_pane_even_when_the_pane_is_closed() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    for width in [900., 1440.] {
+        for (mode, tools) in [
+            (Mode::Table, &[][..]),
+            (Mode::Rough, &["矢印でつなぐ"][..]),
+            (Mode::Physical, &["線を引く", "速度・媒体を選択"][..]),
+            (
+                Mode::Logical,
+                &["線を引く", "LANを描く", "用途・VLANを選択"][..],
+            ),
+        ] {
+            app.switch_mode(&ctx, mode);
+            for visible in [true, false] {
+                app.prefs.left = visible;
+                let draw = |app: &mut App| draw_ui_size(app, &ctx, vec2(width, 600.), vec![]);
+                draw(&mut app);
+                let out = draw(&mut app);
+                for shape in &out.shapes {
+                    if let eg::Shape::Text(t) = &shape.shape
+                        && matches!(
+                            t.galley.text(),
+                            "矢印"
+                                | "領域"
+                                | "四角形"
+                                | "矢印でつなぐ"
+                                | "線を引く"
+                                | "速度・媒体を選択"
+                                | "用途・VLANを選択"
+                                | "LANを描く"
+                                | "ポート追加"
+                                | "ポートを追加"
+                        )
+                    {
+                        assert!(t.pos.y >= 95., "{mode:?} duplicated {}", t.galley.text());
+                    }
+                }
+                if visible {
+                    for tool in tools {
+                        control(&out, tool, |p| p.y > 95. && p.x < 240.);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn physical_wiring_keeps_a_separate_single_line_and_breakout_action() {
+    for (w, label) in [(900., "分岐配線"), (1440., "分岐配線")] {
+        let ctx = Context::default();
+        install(&ctx);
+        let mut app = App::default();
+        app.switch_mode(&ctx, Mode::Physical);
+        let draw = |app: &mut App, events| draw_ui_size(app, &ctx, vec2(w, 600.), events);
+        draw(&mut app, vec![]);
+        let out = draw(&mut app, vec![]);
+        let left = |p: Pos2| p.x < 255. && p.y > 95.;
+        let line = control(&out, "線を引く", left);
+        let branch = control(&out, label, left);
+        assert!(line.x < branch.x && (branch.y - line.y).abs() < 4.);
+        assert!(
+            out.shapes
+                .iter()
+                .any(|s| matches!(&s.shape, eg::Shape::Text(t)
+            if t.galley.text() == label && t.galley.rows.len() == 1
+            && s.clip_rect.contains_rect(eg::Rect::from_min_size(t.pos, t.galley.size()))))
+        );
+        draw(
+            &mut app,
+            vec![eg::Event::PointerMoved(branch), pointer(branch, true)],
+        );
+        draw(&mut app, vec![pointer(branch, false)]);
+        assert!(matches!(app.dialog, Some(Dialog::Cable(_))));
+        assert_eq!(app.tool, Tool::Select);
     }
 }
 
@@ -105,10 +193,14 @@ fn toolbar_keeps_search_and_font_in_place_even_for_blank_drawings() {
                 row,
             )
         };
+        let cells = control(&out, "セル選択", row);
+        let objects = control(&out, "オブジェクト選択", row);
+        assert!(cells.x < objects.x && objects.x < control(&out, "文字", row).x);
         let at = search(&out);
         assert!(at.x < w - 55.);
+        let left = |p: Pos2| p.y > 95. && p.x < 240.;
         for name in ["線を引く", "LANを描く"] {
-            control(&out, name, row);
+            control(&out, name, left);
         }
         let bold = |out: &eg::FullOutput| {
             out.shapes.iter().any(
@@ -131,8 +223,8 @@ fn toolbar_keeps_search_and_font_in_place_even_for_blank_drawings() {
         let merged = draw(&mut app);
         assert_eq!(search(&merged), at, "merged at {w}");
         assert_eq!(
-            control(&merged, "線を引く", row),
-            control(&out, "線を引く", row),
+            control(&merged, "線を引く", left),
+            control(&out, "線を引く", left),
             "merged at {w}"
         );
         app.history(false);
@@ -389,7 +481,7 @@ fn file_edits_do_not_shift_header_controls() {
 #[test]
 fn typing_and_clearing_never_shifts_the_canvas() {
     for size in [vec2(1440., 900.), vec2(900., 600.)] {
-        for panel in [Panel::Objects, Panel::Parts, Panel::Definitions] {
+        for panel in [Panel::Objects, Panel::Parts] {
             let ctx = Context::default();
             install(&ctx);
             let mut app = App::default();
@@ -423,11 +515,7 @@ fn typing_and_clearing_never_shifts_the_canvas() {
             );
             paint(&mut app, vec![pointer(clear, false)]);
             paint(&mut app, vec![]);
-            assert!(
-                app.lib.find.is_empty()
-                    && app.lib.query.is_empty()
-                    && app.lib.definitions.is_empty()
-            );
+            assert!(app.lib.find.is_empty() && app.lib.query.is_empty());
             assert_eq!(
                 app.view.map.unwrap().zone.left(),
                 left,
@@ -503,6 +591,9 @@ fn drawing_from_a_selected_dac_matches_the_rack_design() {
     let q = map.point(app.sheet().resolve(&b).unwrap().0);
     assert!(map.zone.contains(p) && map.zone.contains(q));
     for cancel in [true, false] {
+        let out = paint(&mut app, vec![]);
+        tap(&mut app, control(&out, "速度・媒体を選択", |p| p.x < 270.));
+        paint(&mut app, vec![]);
         let out = paint(&mut app, vec![]);
         tap(&mut app, control(&out, "10GbE", |p| p.x < 270.));
         assert_eq!(app.edit().snapshot(), original);
@@ -660,7 +751,10 @@ fn pressing_toolbar_tabs_and_wiring_rows_is_visible_before_release() {
     install(&ctx);
     let mut app = App::default();
     app.prefs.mode = Mode::Physical;
-    for (label, bar) in [("線を引く", true), ("汎用", true), ("10GbE", false)] {
+    for (label, bar) in [("線を引く", false), ("汎用", true), ("10GbE", false)] {
+        if label == "10GbE" {
+            click_label(&mut app, &ctx, "速度・媒体を選択", |p| p.x < 265.);
+        }
         let p = label_position(&mut app, &ctx, label, |p| {
             if bar { p.y < 95. } else { p.x < 265. }
         });
@@ -704,6 +798,7 @@ fn saved_and_exported_diagrams_exclude_transient_wiring_and_selection() {
     let original = app.edit().snapshot();
     let clean = export::generate(&original, 0, "svg").unwrap().bytes;
     app.objects(vec![id], None);
+    click_label(&mut app, &ctx, "速度・媒体を選択", |p| p.x < 265.);
     click_label(&mut app, &ctx, "10GbE", |p| p.x < 265.);
     let point = |app: &App, e: &Endpoint| {
         app.view
@@ -791,25 +886,21 @@ fn palette_sections_collapse_as_units_and_header_tools_keep_the_current_diagram(
     let shown = |app: &mut App, label: &str| {
         draw_ui(app,&ctx,vec![]).shapes.iter().any(|s|matches!(&s.shape,eg::Shape::Text(t) if t.galley.text()==label&&left(t.pos)&&s.clip_rect.contains(t.pos+t.galley.size()*0.5)))
     };
-    for name in [
-        "基本図形",
-        "物理配線",
-        "ブレークアウト配線…",
-        "機器を置く",
-        "スイッチ",
-    ] {
+    for name in ["基本図形", "物理配線", "分岐配線", "機器を置く", "スイッチ"]
+    {
         label_position(&mut app, &ctx, name, left);
     }
     click_label(&mut app, &ctx, "機器を置く", left);
     assert!(!shown(&mut app, "スイッチ"));
-    assert!(shown(&mut app, "ブレークアウト配線…"));
+    assert!(shown(&mut app, "分岐配線"));
     click_label(&mut app, &ctx, "物理配線", left);
-    assert!(!shown(&mut app, "10GbE") && !shown(&mut app, "ブレークアウト配線…"));
+    assert!(!shown(&mut app, "10GbE") && !shown(&mut app, "分岐配線"));
     click_label(&mut app, &ctx, "機器を置く", left);
     assert!(shown(&mut app, "スイッチ"));
     app.prefs.left = false;
-    click_label(&mut app, &ctx, "VLAN・配線の管理", |p| p.y < 52.);
-    assert!(app.prefs.left && app.lib.panel == Panel::Definitions);
+    click_label(&mut app, &ctx, "NW定義", |p| p.y < 52.);
+    assert!(!app.prefs.left && matches!(app.dialog, Some(Dialog::Networks(_))));
+    click_label(&mut app, &ctx, "キャンセル", |p| p.x > 300.);
     option_action(&mut app, &ctx, "マイ部品");
     assert!(app.lib.panel == Panel::Parts && app.lib.parts == Parts::Mine);
     option_action(&mut app, &ctx, "マイ部品");
@@ -854,8 +945,8 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
     let initial = labels(&mut app);
     assert!(initial.contains_key("管理系"));
     assert!(
-        initial.contains_key("VLAN 210"),
-        "keep quick choices visible until the user ends wiring"
+        !initial.contains_key("VLAN 210"),
+        "only the selected setting remains visible"
     );
     assert!(
         initial.contains_key("L3 スイッチ"),
@@ -864,8 +955,17 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
     assert!(initial.contains_key("論理配線"));
     app.lib.wire.fields.insert("vlan".into(), "200".into());
     let after = labels(&mut app);
-    assert!(after.contains_key("200"), "{after:?}");
-    assert!(!after.contains_key("VLAN 200"));
+    assert!(
+        after
+            .keys()
+            .any(|k| k.contains("管理系") && k.contains("200")),
+        "{after:?}"
+    );
+    assert!(
+        after["VLAN 200"] > after["論理配線"],
+        "the narrow picker keeps the selected ID legible"
+    );
+    assert!(!after.contains_key("VLAN 210"));
     assert_eq!(after["機器を置く"], initial["機器を置く"]);
 }
 
@@ -899,7 +999,7 @@ fn long_document_titles_leave_room_for_every_header_action() {
             }
             let out = draw_ui_size(&mut app, &ctx, size, vec![]);
             let x = |label| control(&out, label, |p| p.y < 52.).x;
-            let gap = x("VLAN・配線の管理") - x("論理構成図");
+            let gap = x("NW定義") - x("論理構成図");
             let right = w - x("凡例を挿入");
             if gap < 110. || right < 40. {
                 problems.push((readonly, w, gap, right));
@@ -916,18 +1016,17 @@ fn physical_palette_orders_speeds_and_switches_and_jumps_to_storage() {
     let mut app = App::default();
     app.prefs.mode = Mode::Physical;
     let left = |p: Pos2| p.x < 240. && p.y > 95.;
+    click_label(&mut app, &ctx, "速度・媒体を選択", left);
     let pos: Vec<_> = [
         "1GbE", "10GbE", "25GbE", "40GbE", "100GbE", "200GbE", "400GbE", "800GbE",
     ]
     .iter()
     .map(|name| label_position(&mut app, &ctx, name, left))
     .collect();
-    for pair in pos.as_chunks::<2>().0 {
-        assert!(pair[0].x < pair[1].x && pair[0].y == pair[1].y);
+    for pair in pos.windows(2) {
+        assert!(pair[0].y < pair[1].y);
     }
-    for row in pos.windows(3) {
-        assert!(row[0].y < row[2].y);
-    }
+    click_label(&mut app, &ctx, "速度・媒体を選択", left);
     let switches: Vec<_> = [
         "スイッチ",
         "24ポートスイッチ",
@@ -964,10 +1063,9 @@ fn narrow_palette_keeps_inventory_access_and_at_least_four_devices_visible() {
     let list = control(&out, "一覧", |p| p.y < 95.);
     assert!(list.x > 670. && list.x < 865.);
     for name in [
-        "1GbE",
-        "10GbE",
-        "25GbE",
-        "40GbE",
+        "線を引く",
+        "分岐配線",
+        "速度・媒体を選択",
         "スイッチ",
         "24ポートスイッチ",
         "48ポートスイッチ",
@@ -1194,7 +1292,8 @@ fn shared_ribbon_actions_do_not_move_when_switching_tabs() {
                 "汎用",
                 "物理構成図",
                 "論理構成図",
-                "選択",
+                "セル選択",
+                "オブジェクト選択",
                 "文字",
                 "凡例を挿入",
                 if width < 1120. {
@@ -1202,7 +1301,7 @@ fn shared_ribbon_actions_do_not_move_when_switching_tabs() {
                 } else {
                     "コンポーネント一覧"
                 },
-                "VLAN・配線の管理",
+                "NW定義",
                 render::FONT,
                 "14",
                 "B",
@@ -1364,10 +1463,22 @@ fn compact_network_rows_show_both_vlan_numbers_with_their_subnets() {
             PathMode::Orthogonal,
         );
     }
-    // With the tool idle, the same choices are one-click starts.
+    // Opening the picker keeps the drawing pane in place.
     app.cancel();
     let draw = |app: &mut App| draw_ui_size(app, &ctx, vec2(900., 600.), vec![]);
     for _ in 0..8 {
+        draw(&mut app);
+    }
+    let out = draw(&mut app);
+    let at = control(&out, "用途・VLANを選択", |p| p.x < 196.);
+    draw_ui_size(
+        &mut app,
+        &ctx,
+        vec2(900., 600.),
+        vec![eg::Event::PointerMoved(at), pointer(at, true)],
+    );
+    draw_ui_size(&mut app, &ctx, vec2(900., 600.), vec![pointer(at, false)]);
+    for _ in 0..4 {
         draw(&mut app);
     }
     let out = draw(&mut app);
@@ -1378,7 +1489,7 @@ fn compact_network_rows_show_both_vlan_numbers_with_their_subnets() {
         "203.0.113.0/24",
         "機器を置く",
     ] {
-        control(&out, item, |p| p.x < 196. && p.y < 533.);
+        control(&out, item, |p| p.x < 280. && p.y < 533.);
     }
 }
 
@@ -1437,6 +1548,7 @@ fn compact_purpose_menu_can_scroll_to_the_last_saved_name_and_apply_it() {
     let mut app = App::default();
     app.switch_mode(&ctx, Mode::Logical);
     app.start_connection(None);
+    app.lib.wire_options = true;
     for i in 1..=32 {
         let preset = Preset {
             id: Id::new_v4(),
@@ -1721,6 +1833,59 @@ fn grabbing_a_large_circle_on_a_device_moves_the_end_not_the_segment() {
     }
 }
 #[test]
+fn definition_review_keeps_short_and_long_values_under_their_headings() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.new_definition(&ctx, Category::Network);
+    let Some(Dialog::Networks(t)) = &mut app.dialog else {
+        panic!()
+    };
+    t.review = vec![
+        [
+            "Sheet1（2件）".into(),
+            "管理系  VLAN 100  198.51.100.0/24".into(),
+            "管理系  VLAN 110  198.51.100.0/24".into(),
+        ],
+        ["新規登録".into(), "—".into(), "監視  VLAN 300".into()],
+    ];
+    for size in [vec2(900., 600.), vec2(1440., 900.)] {
+        for _ in 0..8 {
+            draw_ui_size(&mut app, &ctx, size, vec![]);
+        }
+        let out = draw_ui_size(&mut app, &ctx, size, vec![]);
+        let left = |name: &str| {
+            out.shapes
+                .iter()
+                .find_map(|s| {
+                    if let eg::Shape::Text(t) = &s.shape
+                        && t.galley.text() == name
+                        && s.clip_rect.contains(t.pos)
+                    {
+                        Some(t.pos.x)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_else(|| panic!("missing {name}"))
+        };
+        let columns = ["変更対象", "変更前", "変更後"].map(left);
+        assert!(
+            columns[1] - columns[0] > 125. && columns[2] - columns[1] > 240.,
+            "{columns:?}"
+        );
+        let Some(Dialog::Networks(t)) = &app.dialog else {
+            panic!()
+        };
+        for row in &t.review {
+            for (name, x) in row.iter().zip(columns) {
+                assert!((left(name) - x).abs() < 2., "{name}");
+            }
+        }
+    }
+}
+
+#[test]
 fn at_minimum_size_the_last_network_row_stays_visible_and_the_header_and_submit_are_reachable() {
     let ctx = Context::default();
     install(&ctx);
@@ -1730,7 +1895,7 @@ fn at_minimum_size_the_last_network_row_stays_visible_and_the_header_and_submit_
         paint(app, vec![eg::Event::PointerMoved(pos), pointer(pos, true)]);
         paint(app, vec![pointer(pos, false)]);
     };
-    app.new_networks(&ctx);
+    app.new_definition(&ctx, Category::Network);
     let before = app.edit().snapshot();
     let mut fields = None;
     for i in 0..12 {

@@ -112,6 +112,18 @@ fn numeric_pair(ui: &mut Ui, a: &str, b: &str, x: &mut i32, y: &mut i32, min: i3
 }
 impl App {
     pub fn properties(&mut self, ui: &mut Ui) {
+        if self.no_selection() {
+            ui.label(emphasis("未選択"));
+            ui.separator();
+            ui.label(if self.view.hide_drawings {
+                "図形を非表示にしています。セルをクリックすると編集できます。"
+            } else if self.view.object_select {
+                "機器や配線をクリックするか、空白からドラッグして囲みます。"
+            } else {
+                "1つならクリック。複数なら上部の「オブジェクト選択」を選び、空白からドラッグします。"
+            });
+            return;
+        }
         // A transient scrollbar in the compact layout must not widen the
         // inspector when we return to the normal window size.
         ui.spacing_mut().scroll.floating_allocated_width = 0.;

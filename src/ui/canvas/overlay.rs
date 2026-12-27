@@ -651,7 +651,11 @@ impl App {
             return;
         }
         match &self.view.drag {
-            Some(Gesture::Marquee(start)) => shadow(eg::Rect::from_two_pos(*start, pos)),
+            Some(Gesture::Marquee(start)) => {
+                let count = self.selection.ids().len();
+                shadow(eg::Rect::from_two_pos(*start, pos));
+                wire_caption(p, m, pos, None, format!("図形・配線  {count} 件"));
+            }
             Some(Gesture::Fill(r)) => {
                 if let Some((axis, count, area)) = fill_target(*r, to) {
                     shadow(m.rect(area.into()));

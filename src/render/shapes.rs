@@ -8,6 +8,13 @@ fn cable_styles(base: &Style, output: &Style) -> (Style, Style) {
     )
 }
 
+impl Breakout {
+    /// Input and output have distinct defaults until a common style is applied.
+    pub fn display_styles(&self, doc: &Document) -> (Style, Style) {
+        cable_styles(&doc.style(self.preset, &self.style), &self.output_style)
+    }
+}
+
 /// The dialog, canvas and all exporters share the same sample geometry.
 pub fn legend_sample(doc: &Document, entry: &Entry, r: Frame) -> Vec<Primitive> {
     let base = doc.entry_style(entry);
@@ -544,8 +551,7 @@ pub fn link(doc: &Document, l: &Link) -> Item {
 pub fn breakout(doc: &Document, b: &Breakout) -> Item {
     let (x, y) = xy(b.junction);
     let mut item = Item::new(b.id, "ブレークアウト", frame(x, y, 0., 0.));
-    let base = doc.style(b.preset, &b.style);
-    let (input, style) = cable_styles(&base, &b.output_style);
+    let (input, style) = b.display_styles(doc);
     item.polyline(&b.input.route.points, &input);
     for p in &mut item.parts {
         p.name = "分岐元".into();
@@ -576,6 +582,7 @@ pub fn breakout(doc: &Document, b: &Breakout) -> Item {
     ));
     item.unresolved = b.ends().any(|x| x.route.unresolved);
     if !b.name.is_empty() {
+        let base = doc.style(b.preset, &b.style);
         let size = base.size.unwrap_or(13);
         let w = text_width(&b.name, size) + 12.;
         let h = (f32::from(size) * 1.4 * b.name.lines().count().max(1) as f32).ceil() + 3.;

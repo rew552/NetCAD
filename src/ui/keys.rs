@@ -1,8 +1,54 @@
 use super::*;
 use eg::{Event, Key, Modifiers};
 
+pub(super) fn escape(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Key {
+            key: Key::Escape,
+            pressed: true,
+            ..
+        }
+    )
+}
+
+/// Keep unfinished selections isolated from both keyboard commands and
+/// TextEdit, which also reads egui's input stream directly.
+pub(super) fn split_selection_input(events: &mut Vec<Event>, editing: bool) -> Option<Vec<Event>> {
+    let primary = |event: &Event| {
+        matches!(
+            event,
+            Event::PointerButton {
+                button: eg::PointerButton::Primary,
+                ..
+            }
+        )
+    };
+    let after = events
+        .iter()
+        .rposition(primary)
+        .filter(|&i| matches!(events[i], Event::PointerButton { pressed: false, .. }))
+        .map(|i| events.split_off(i + 1));
+    // An open editor still owns text committed before mouse-up. Otherwise
+    // only shortcuts before a new press may act on the old selection.
+    let before = events
+        .iter()
+        .position(primary)
+        .filter(|&i| editing || matches!(events[i], Event::PointerButton { pressed: true, .. }))
+        .unwrap_or(0);
+    // Only Escape can act while the button is down. An Escape after
+    // mouse-up belongs to the tail and must not cancel a completed edit.
+    let cancel = events[before..]
+        .iter()
+        .find(|e| !editing && escape(e))
+        .cloned();
+    events.truncate(before);
+    events.extend(cancel);
+    after
+}
+
 impl App {
-    pub fn keys(&mut self, ctx: &Context) {
+    pub fn keys(&mut self, ctx: &Context) -> Option<Vec<Event>> {
         // The native backend returns RequestPaste on the next input pass.
         // An empty clipboard must not turn a later normal paste into text-only.
         if self.request_paste
@@ -12,14 +58,14 @@ impl App {
             self.request_paste = false;
         }
         if self.dialog.is_some() || eg::Popup::is_any_open(ctx) {
-            return;
+            return None;
         }
         // egui may already have blurred the size field on Escape. It
         // still owns this key, including a cancelled IME conversion.
         if ctx.input(|i| i.key_pressed(Key::Escape))
             && ctx.memory(|m| m.had_focus_last_frame(properties::forms::font_size_id()))
         {
-            return;
+            return None;
         }
         // Tab belongs to the sheet (or its inline editor). Prevent egui's
         // default focus traversal from also activating the toolbar.
@@ -29,20 +75,23 @@ impl App {
             ctx.memory_mut(|m| m.move_focus(eg::FocusDirection::None));
         }
         if self.view.inline.is_some() {
-            return;
+            return None;
         }
-        let events = ctx.input(|i| i.events.clone());
+        let mut events = ctx.input(|i| i.events.clone());
         let ime = events.iter().any(|e| matches!(e, Event::Ime(_)));
         if (self.lib.panel != Panel::Parts
-            || self.lib.parts != Parts::All && self.tool == Tool::Select)
+            || self.lib.parts != Parts::All
+                && self.tool == Tool::Select
+                && !self.view.object_select)
             && self.prefs.left
+            && self.view.drag.is_none()
             && !ime
             && !properties::forms::composing(ctx)
             && ctx.input(|i| i.key_pressed(Key::Escape))
             && (self.focus == Focus::Left || !ctx.wants_keyboard_input())
         {
             self.close_left_view(ctx);
-            return;
+            return None;
         }
         if ctx.wants_keyboard_input() {
             if !ime
@@ -61,9 +110,25 @@ impl App {
             {
                 self.cycle_focus(ctx, back);
             }
-            return;
+            return None;
         }
-        if ime && events.iter().any(|e| matches!(e,Event::Ime(eg::ImeEvent::Preedit(t)|eg::ImeEvent::Commit(t)) if !t.is_empty())) {
+        // Hit testing runs later. While a selection is provisional, edits
+        // (including Cut, text and IME) must never reach the old target.
+        // Replay the entire tail after the final release, so e.g. Delete
+        // then Undo cannot undo a different edit before deleting.
+        let mut after_click = None;
+        if ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released())
+            || matches!(self.view.drag, Some(canvas::Gesture::Marquee(_)))
+        {
+            after_click = split_selection_input(&mut events, false);
+        }
+        self.dispatch_keys(ctx, events);
+        after_click
+    }
+    pub(super) fn dispatch_keys(&mut self, ctx: &Context, events: Vec<Event>) {
+        if events.iter().any(|e| {
+            matches!(e, Event::Ime(eg::ImeEvent::Preedit(t) | eg::ImeEvent::Commit(t)) if !t.is_empty())
+        }) {
             self.begin_text(Some(String::new()));
             return;
         }
@@ -73,6 +138,14 @@ impl App {
                 break;
             }
             match &event {
+                // A held key must not continue from a port to its owner or
+                // from a deleted object to the cell under the selection.
+                Event::Key {
+                    key: Key::Backspace | Key::Delete,
+                    repeat: true,
+                    modifiers,
+                    ..
+                } if modifiers.is_none() => {}
                 Event::Text(t)
                     if !t.is_empty()
                         && !ctx.input(|i| {
@@ -86,10 +159,6 @@ impl App {
                     {
                         continue;
                     }
-                    self.begin_text(Some(String::new()));
-                    break;
-                }
-                Event::Ime(eg::ImeEvent::Preedit(t) | eg::ImeEvent::Commit(t)) if !t.is_empty() => {
                     self.begin_text(Some(String::new()));
                     break;
                 }
@@ -141,7 +210,10 @@ impl App {
         let end = std::mem::take(&mut self.end_mode);
         let extend = m.shift || self.extending;
         if key == Escape {
-            if self.view.drag.is_none() && self.view.wire.is_none() && self.tool == Tool::Select {
+            if matches!(self.view.drag, None | Some(canvas::Gesture::Marquee(_)))
+                && self.view.wire.is_none()
+                && self.tool == Tool::Select
+            {
                 self.cell(self.active, false);
                 self.view.inspect_cells = false;
                 self.clip = None;
@@ -227,7 +299,7 @@ impl App {
                 (true, Minus | Backslash) if cells => {
                     self.repeat(Repeatable::Border(Border::ClearOutline))
                 }
-                (false, D | R) => {
+                (false, D | R) if !self.no_selection() => {
                     let axis = if key == D { Axis::Row } else { Axis::Column };
                     if cells {
                         self.repeat(Repeatable::Fill(axis));
@@ -247,7 +319,7 @@ impl App {
                     extend,
                 ),
                 (false, G) if cells => self.modal(Dialog::Goto(String::new())),
-                (_, G) if !cells => {
+                (_, G) if !self.selection.ids().is_empty() => {
                     let ids = self.selection.ids().to_vec();
                     self.exec(if m.shift {
                         Command::Ungroup { ids }
@@ -309,7 +381,8 @@ impl App {
     fn redo_or_repeat(&mut self) {
         if self.edit().can_redo() {
             self.history(true);
-        } else if let Some((action, cells)) = self.last.clone()
+        } else if !self.no_selection()
+            && let Some((action, cells)) = self.last.clone()
             && cells == self.selection.range().is_some()
             && self.port.is_none()
         {

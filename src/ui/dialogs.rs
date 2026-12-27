@@ -14,8 +14,6 @@ enum Answer {
     Cancel,
     Accept,
     Discard,
-    Duplicate,
-    Remove,
     ManageNetworks,
     Recover(PathBuf),
 }
@@ -30,14 +28,8 @@ impl Dialog {
             Dialog::Rename(..) => ("シート名を変更", "変更"),
             Dialog::Ports(..) => ("ポートを追加", "追加"),
             Dialog::EditRow(..) => ("ポート設定行を編集", "変更"),
-            Dialog::SheetNetwork(_) => ("使用中のネットワークを編集", "変更"),
-            Dialog::Networks(_) => ("VLAN・用途を追加", "登録"),
-            Dialog::Preset(p, new) => match (p.category == Category::Network, new) {
-                (true, true) => ("VLAN・用途を追加", "登録"),
-                (true, false) => ("ネットワークを編集", "変更"),
-                (false, true) => ("速度・媒体を追加", "登録"),
-                (false, false) => ("物理配線を編集", "変更"),
-            },
+            Dialog::Networks(t) if !t.review.is_empty() => ("変更内容の確認", "変更を適用"),
+            Dialog::Networks(_) => ("NW定義", "登録"),
             Dialog::Legend(draft) if draft.id.is_some() => ("凡例を編集", "更新"),
             Dialog::Legend(_) => ("凡例を挿入", "配置場所を選ぶ"),
             Dialog::Trunk(..) => ("トランクの詳細", "適用"),
@@ -59,12 +51,14 @@ impl Dialog {
 }
 pub(super) fn field(ui: &mut Ui, label: &str, value: &mut String, first: bool) -> eg::Response {
     ui.horizontal(|ui| {
-        ui.add_sized([100., 27.], eg::Label::new(label).halign(eg::Align::Min));
-        let r = ui.add(
-            eg::TextEdit::singleline(value)
-                .desired_width(ui.available_width())
-                .margin(eg::Margin::symmetric(7, 6)),
-        );
+        let label = ui.add_sized([100., 27.], eg::Label::new(label).halign(eg::Align::Min));
+        let r = ui
+            .add(
+                eg::TextEdit::singleline(value)
+                    .desired_width(ui.available_width())
+                    .margin(eg::Margin::symmetric(7, 6)),
+            )
+            .labelled_by(label.id);
         if first {
             r.request_focus();
         }
@@ -206,7 +200,14 @@ impl App {
                     && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
             });
         let id = eg::Id::new(("settings", label));
+        let mut area = eg::Modal::default_area(id);
+        if matches!(&dialog, Dialog::Networks(t) if t.review.is_empty()) {
+            // Keep the title, tabs and first input fixed as pages change height.
+            let y = ((ctx.content_rect().height() - 570.) * 0.5).clamp(16., 220.);
+            area = area.anchor(eg::Align2::CENTER_TOP, vec2(0., y));
+        }
         let modal = eg::Modal::new(id)
+            .area(area)
             .backdrop_color(Color::from_rgba_unmultiplied(18, 38, 57, 78))
             .frame(eg::Frame::window(&ctx.style()).inner_margin(eg::Margin::symmetric(18, 14)))
             .show(ctx, |ui| {
@@ -226,7 +227,12 @@ impl App {
                     },
                 );
                 ui.add_space(4.);
-                ui.label(eg::RichText::new(label).font(bold(17.)).color(INK));
+                let heading = eg::RichText::new(label).font(bold(17.)).color(INK);
+                if let Dialog::Networks(table) = &mut dialog {
+                    network_table::heading(ui, table, heading);
+                } else {
+                    ui.label(heading);
+                }
                 ui.add_space(4.);
                 ui.separator();
                 ui.add_space(4.);
@@ -285,12 +291,6 @@ impl App {
                         Dialog::Networks(rows) => {
                             valid = network_table::editor(ui, self.edit().doc(), rows, first)
                         }
-                        Dialog::SheetNetwork(usage) => {
-                            valid = self.sheet_network_dialog(ui, usage, first)
-                        }
-                        Dialog::Preset(p, new) => {
-                            valid = self.preset_dialog(ui, p, *new, first, &mut answer)
-                        }
                         Dialog::Legend(draft) => valid = self.legend_editor(ui, draft),
                         Dialog::Trunk(id, ids, show) => {
                             valid = self.trunk_dialog(ui, *id, ids, show, &mut answer)
@@ -335,12 +335,8 @@ impl App {
                     vec2(ui.available_width(), 32.),
                     eg::Layout::right_to_left(eg::Align::Center),
                     |ui| {
-                        let count_label;
                         let ok = match &dialog {
-                            Dialog::Networks(rows) if rows.len() > 1 => {
-                                count_label = format!("{}件を登録", rows.len());
-                                &count_label
-                            }
+                            Dialog::Networks(t) if t.review.is_empty() => &t.submit,
                             _ => ok,
                         };
                         if ui
@@ -354,8 +350,12 @@ impl App {
                         if matches!(dialog, Dialog::Unsaved(_)) && ui.button("破棄").clicked() {
                             answer = Answer::Discard;
                         }
+                        let cancel = match &dialog {
+                            Dialog::Networks(t) if !t.review.is_empty() => "戻る",
+                            _ => "キャンセル",
+                        };
                         if !matches!(dialog, Dialog::Help | Dialog::Recovery)
-                            && ui.button("キャンセル").clicked()
+                            && ui.button(cancel).clicked()
                         {
                             answer = Answer::Cancel;
                         }
@@ -367,29 +367,27 @@ impl App {
         }
         match answer {
             Answer::Wait => self.dialog = Some(dialog),
-            Answer::Cancel => {}
+            Answer::Cancel => {
+                if let Dialog::Networks(mut t) = dialog {
+                    if !t.review.is_empty() {
+                        t.review.clear();
+                        self.dialog = Some(Dialog::Networks(t));
+                    } else if let Some(parent) = t.return_to {
+                        self.modal(*parent);
+                    }
+                }
+            }
             Answer::Recover(path) => self.request(Next::Recover(path)),
             Answer::Discard => {
                 if let Dialog::Unsaved(next) = dialog {
                     self.proceed(next);
                 }
             }
-            Answer::Duplicate => {
-                if let Dialog::Preset(mut p, _) = dialog {
-                    p.id = Id::new_v4();
-                    p.name.push_str(" のコピー");
-                    p.hidden = false;
-                    self.modal(Dialog::Preset(p, true));
-                }
-            }
-            Answer::Remove => {
-                if let Dialog::Preset(p, _) = dialog {
-                    self.exec(Command::DeletePreset { id: p.id });
-                }
-            }
             Answer::ManageNetworks => {
-                self.manage_presets();
-                self.lib.category = Category::Network;
+                self.new_definition(ctx, Category::Network);
+                if let Some(Dialog::Networks(wizard)) = &mut self.dialog {
+                    wizard.return_to = Some(Box::new(dialog));
+                }
             }
             Answer::Accept => self.accept(dialog),
         }
@@ -447,29 +445,9 @@ impl App {
                     }
                 }
             }
-            Dialog::SheetNetwork(usage) => {
-                let commands = usage.commands(self.edit().doc(), self.sheet());
-                if !commands.is_empty() && self.batch(commands) {
-                    if usage.register {
-                        self.reveal_registration(usage.draft.id);
-                    }
-                    self.notify(format!("このシートの {} 件を変更しました", usage.ids.len()));
-                }
-                return;
-            }
             Dialog::Networks(rows) => {
-                self.register_networks(rows);
+                self.save_table(rows);
                 return;
-            }
-            Dialog::Preset(p, new) => {
-                if new {
-                    self.register_definitions(vec![*p]);
-                    return;
-                }
-                Command::UpdatePreset {
-                    preset: *p,
-                    confirm: false,
-                }
             }
             Dialog::Legend(draft) => {
                 if let Some(id) = draft.id {
@@ -496,7 +474,7 @@ impl App {
                 link.trunk = trunk;
                 link.set_trunk(true);
                 link.show_trunk_vlans = show && !link.trunk.is_empty();
-                if link.show_trunk_vlans {
+                if link.show_trunk_vlans && !self.sheet().hide_link_labels {
                     link.hide_summary = false;
                 }
                 Command::UpdateLink { link }
@@ -562,15 +540,27 @@ fn help(ui: &mut Ui) {
             ("配置", "左から方眼へドラッグ。右クリックでお気に入りに登録"),
             (
                 "移動とコピー",
-                "Ctrl+ドラッグでコピー。Shift を押すと移動もコピーも縦横に固定",
+                if cfg!(target_os = "macos") {
+                    "⌘+ドラッグでコピー。Shift を押すと移動もコピーも縦横に固定"
+                } else {
+                    "Ctrl+ドラッグでコピー。Shift を押すと移動もコピーも縦横に固定"
+                },
             ),
             (
                 "線だけコピー",
-                "Ctrl+C → Ctrl+V。選択外の機器や線につながる端は未接続になります",
+                if cfg!(target_os = "macos") {
+                    "⌘C → ⌘V。選択外の機器や線につながる端は未接続になります"
+                } else {
+                    "Ctrl+C → Ctrl+V。選択外の機器や線につながる端は未接続になります"
+                },
             ),
             (
                 "基本図形",
-                "「すべての図形」から選び、方眼上でドラッグして大きさを指定",
+                "左の「基本図形」から選び、方眼上でドラッグして大きさを指定",
+            ),
+            (
+                "矢印",
+                "「汎用」の左にある「矢印でつなぐ」は図形に追従。「基本図形」の矢印は注釈用",
             ),
             (
                 "構成",
@@ -590,7 +580,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "配線",
-                "「線を引く」を選び、始点と終点を順にクリック、またはドラッグ",
+                "左で「線を引く」を選び、始点と終点を順にクリック、またはドラッグ",
             ),
             (
                 "連続配線",
@@ -601,8 +591,12 @@ fn help(ui: &mut Ui) {
                 "線をドラッグして位置を調整。線上をクリックすると途中に接続",
             ),
             (
-                "用途と VLAN",
-                "「線を引く」で用途・VLAN・色・線種を選べます。「VLANを追加」で登録",
+                "NW定義",
+                "右上の「NW定義」で物理配線と論理配線を切り替えて追加・編集",
+            ),
+            (
+                "線上の表示",
+                "右下の「配線ラベル」で速度・VLAN ID などをシートごとに表示・非表示。Excel・画像にも反映",
             ),
             (
                 "トランク",
@@ -614,7 +608,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "一括変更",
-                "選択した線は右で編集。同じ設定の配線をまとめて変えるときは右上の「VLAN・配線の管理」",
+                "「使用中」はこのシートの同じ設定、「登録済み」は定義の参照先を変更。1 本だけなら右で編集",
             ),
             ("マイ部品", "「オプション」から「マイ部品」を選択"),
             (
@@ -714,7 +708,11 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "図形の表示",
-                "Ctrl+6 で図形と配線を隠す / 再表示。画面だけに反映",
+                if cfg!(target_os = "macos") {
+                    "⌘6 で図形と配線を隠す / 再表示。画面だけに反映"
+                } else {
+                    "Ctrl+6 で図形と配線を隠す / 再表示。画面だけに反映"
+                },
             ),
             (
                 "選択",
@@ -734,8 +732,20 @@ fn help(ui: &mut Ui) {
         false,
         &[
             (
+                "図形・配線を囲む",
+                "上部の「オブジェクト選択」を選び、空白からドラッグ。Esc でセル選択に戻る",
+            ),
+            (
                 "複数選択",
-                "Ctrl または Shift+クリック。Alt+空白ドラッグで囲む",
+                if cfg!(target_os = "macos") {
+                    "⌘ または Shift＋クリックで追加。Option＋ドラッグで一度だけ囲む"
+                } else {
+                    "Ctrl または Shift＋クリックで追加。Alt＋ドラッグで一度だけ囲む"
+                },
+            ),
+            (
+                "図形・配線を削除",
+                "Backspace または Delete。接続への影響が出るときは確認",
             ),
             (
                 "図形へ移動",

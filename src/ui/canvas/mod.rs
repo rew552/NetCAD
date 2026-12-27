@@ -2,6 +2,7 @@ mod inline;
 pub(super) mod paint;
 mod resize;
 use super::*;
+use inline::EditClick;
 use netcad::{
     geometry::PITCH as U,
     render::{Frame, Geometry, Scene},
@@ -534,15 +535,35 @@ impl App {
         self.view.map = Some(map);
         map
     }
-    pub fn canvas(&mut self, ui: &mut Ui, accept_input: bool) {
+    pub fn canvas(
+        &mut self,
+        ui: &mut Ui,
+        accept_input: bool,
+        mut after_click: Option<Vec<eg::Event>>,
+    ) {
         let (whole, response) =
             ui.allocate_exact_size(ui.available_size(), eg::Sense::click_and_drag());
         let zone = eg::Rect::from_min_max(whole.min + vec2(LEFT, TOP), whole.max);
         if !zone.is_positive() {
             return;
         }
-        let scene = self.scene();
+        let mut scene = self.scene();
         let map = self.viewport(zone, &scene);
+        // A click outside the text field both commits the old edit and
+        // selects the new target. Keep the selection if validation fails.
+        let finishing = accept_input
+            && self.dialog.is_none()
+            && self.tool == Tool::Select
+            && response.clicked()
+            && self.view.primary.release_from(&response).is_some()
+            && self.view.inline.is_some()
+            && !properties::forms::hold_editor(ui.ctx());
+        if finishing {
+            after_click = ui.input_mut(|i| keys::split_selection_input(&mut i.events, true));
+            self.inline(ui, map, EditClick::Finish);
+            scene = self.scene();
+        }
+        let editing_before_pointer = self.view.inline.is_some();
         let pointer = ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos()));
         self.view.hover = pointer
             .filter(|p| zone.contains(*p) && response.hovered())
@@ -561,17 +582,27 @@ impl App {
             }
             // A click dismissing the examples menu must not change the
             // selection while the inspector is holding its original draft.
-            if self.view.inline.is_none()
-                && self.view.drop.is_none()
-                && !properties::forms::hold_editor(ui.ctx())
-            {
-                self.pointer(ui, &response, map, &scene, pos);
-            }
-            if let Some(pos) = self.view.primary.end
+            let serial = self.edit().serial();
+            let ready = self.view.inline.is_none() && !properties::forms::hold_editor(ui.ctx());
+            let selected =
+                ready && self.view.drop.is_none() && self.pointer(ui, &response, map, &scene, pos);
+            if let Some((pos, _)) = self.view.primary.end
                 && let Some(tool) = self.view.drop.take()
                 && zone.contains(pos)
             {
                 self.place(tool, map.snap(pos), None);
+            }
+            if ready && let Some(mut events) = after_click {
+                // Clicks, drags and palette drops can all commit an edit.
+                // Without a target e.g. at the first end of a wire, allow
+                // cancellation but never undo or delete an unrelated item.
+                if !selected && self.edit().serial() == serial {
+                    events.retain(keys::escape);
+                }
+                if !events.is_empty() {
+                    ui.input_mut(|i| i.events.clone_from(&events));
+                    self.dispatch_keys(ui.ctx(), events);
+                }
             }
         }
         if self.view.drag.is_some() && ui.input(|i| !i.pointer.any_down()) {
@@ -580,7 +611,7 @@ impl App {
         if accept_input && self.dialog.is_none() {
             response.context_menu(|ui| self.context_menu(ui));
             let id = ui.id().with("keyboard-context");
-            if std::mem::take(&mut self.keyboard_menu) {
+            if std::mem::take(&mut self.keyboard_menu) && !self.no_selection() {
                 eg::Popup::open_id(ui.ctx(), id);
             }
             if eg::Popup::is_id_open(ui.ctx(), id) {
@@ -631,7 +662,9 @@ impl App {
         });
         let sheet = &doc.sheets[self.index()];
         let hover = pos
-            .filter(|_| self.view.inline.is_none())
+            .filter(|_| {
+                self.view.inline.is_none() && !matches!(self.view.drag, Some(Gesture::Marquee(_)))
+            })
             .map(|at| map.hit(sheet, &scene, self.selection.ids(), at))
             .unwrap_or(Hit::Cell);
         let members = self
@@ -680,6 +713,13 @@ impl App {
         {
             overlay::wire_caption(&p, map, pos, None, error.message);
         }
-        self.inline(ui, map);
+        if !finishing || !editing_before_pointer {
+            let click = if !editing_before_pointer && self.view.primary.end.is_some() {
+                EditClick::Open
+            } else {
+                EditClick::None
+            };
+            self.inline(ui, map, click);
+        }
     }
 }

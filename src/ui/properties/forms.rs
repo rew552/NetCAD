@@ -30,15 +30,14 @@ pub(in crate::ui) enum AfterEdit {
     },
     AddSheet,
     ToggleInspector,
-    ToggleDefinitions,
-    NewNetworks,
+    Definitions(Option<Category>),
     FontToggle(Key),
     Relation(Id, Relation),
     Preset(Id),
     ToggleDrawings,
+    SelectObjects(bool),
     Mode(Mode),
     History(bool),
-    AddPorts(Id),
     Legend,
 }
 
@@ -396,24 +395,12 @@ impl App {
             AfterEdit::AddSheet => self.add_sheet(),
             AfterEdit::ToggleInspector => self.toggle_inspector(),
             AfterEdit::FontToggle(key) => self.font_toggle(key),
-            AfterEdit::NewNetworks => self.new_networks(ctx),
-            AfterEdit::ToggleDefinitions => {
-                if composing(ctx) || !self.commit_text() {
-                    return;
-                }
-                if self.prefs.left && self.lib.panel == Panel::Definitions {
-                    self.close_left_view(ctx);
-                } else {
-                    self.manage_presets();
-                }
+            AfterEdit::Definitions(category) => {
+                self.new_definition(ctx, category.unwrap_or_else(|| self.definition_category()));
             }
+            AfterEdit::SelectObjects(objects) => self.selection_tool(objects),
             AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
             AfterEdit::History(redo) => self.history(redo),
-            AfterEdit::AddPorts(id) => {
-                if self.commit_text() {
-                    self.modal(Dialog::Ports(id, vec![PortRow::default()]));
-                }
-            }
             AfterEdit::Legend => self.legend_dialog(None, false),
         }
         ctx.request_repaint();
@@ -429,7 +416,7 @@ pub(super) fn focus_wire_field(ui: &Ui) {
 /// Keep incomplete input (including IME pre-edit) outside the document. Commit one
 /// edit after blur. Typing a label must not create one undo step per character.
 pub(in crate::ui) fn field(ui: &mut Ui, label: &str, base: &str, multi: bool) -> Option<String> {
-    choice_field(ui, label, base, multi, &[], "")
+    choice_field(ui, label, base, multi, &[], "", str::eq)
 }
 fn choice_field(
     ui: &mut Ui,
@@ -438,6 +425,7 @@ fn choice_field(
     multi: bool,
     choices: &[&str],
     hint: &str,
+    same: impl Fn(&str, &str) -> bool,
 ) -> Option<String> {
     let id = ui.make_persistent_id(("draft", label));
     if ui
@@ -546,7 +534,7 @@ fn choice_field(
     if let Some(val) = chosen
         && !composing
     {
-        return (val != base).then_some(val);
+        return (!same(&val, base)).then_some(val);
     }
     if composing {
         hold_ime_focus(&response, preedit);
@@ -565,8 +553,11 @@ fn choice_field(
         // Opening File can dismiss Options and move focus away in the
         // same frame. Treat a failed resume like a normal click outside.
         || (response.lost_focus() || resume && !response.has_focus()) && !escape;
+    // A valid equivalent value commits without a document command. Do
+    // not let finish_properties mistake it for a rejected edit.
+    let changed = !same(&value, base);
     if finish {
-        let draft = (composing || value != base).then(|| {
+        let draft = (composing || changed).then(|| {
             (
                 id,
                 Draft {
@@ -592,7 +583,7 @@ fn choice_field(
         if escape {
             return None;
         }
-        return (value != base).then_some(value);
+        return changed.then_some(value);
     }
     if response.has_focus() {
         ui.data_mut(|data| data.insert_temp(id, Draft { value, composing }));
@@ -607,6 +598,7 @@ pub(in crate::ui) fn picker(
     base: &str,
     live: Option<eg::Id>,
     hint: &str,
+    same: impl Fn(&str, &str) -> bool,
     menu: impl FnOnce(&mut Ui),
 ) -> Option<String> {
     ui.horizontal(|ui| {
@@ -624,7 +616,7 @@ pub(in crate::ui) fn picker(
                 eg::Layout::top_down(eg::Align::Min),
                 |ui| {
                     ui.set_width(width);
-                    field(ui, "", base, false)
+                    choice_field(ui, "", base, false, &[], "", same)
                 },
             )
             .inner
@@ -732,7 +724,9 @@ pub(in crate::ui) fn attributes(
             "subnet" => "例　192.0.2.0/24",
             _ => "",
         };
-        if let Some(text) = choice_field(ui, title, value, key == "notes", choices, example) {
+        if let Some(text) =
+            choice_field(ui, title, value, key == "notes", choices, example, str::eq)
+        {
             if text.is_empty() && hint.is_none() || hint == Some(&text) {
                 attrs.remove(key);
             } else {
@@ -777,7 +771,11 @@ pub(in crate::ui) fn color_button(ui: &mut Ui, base: &str, transparent: bool) ->
         vec2(ui.available_width().min(154.), 27.),
         eg::Sense::click(),
     );
-    let border = if response.hovered() { ACCENT } else { LINE };
+    let border = if response.hovered() {
+        ACCENT
+    } else {
+        ui.visuals().widgets.inactive.bg_stroke.color
+    };
     let p = ui.painter();
     p.rect_stroke(r, 5., (1., border), eg::StrokeKind::Inside);
     let swatch = eg::Rect::from_center_size(r.left_center() + vec2(16., 0.), Vec2::splat(15.));

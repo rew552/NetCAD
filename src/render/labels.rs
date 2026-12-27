@@ -87,9 +87,11 @@ enum Caption {
     Wire,
     SharedLan,
     TrunkHeading,
+    WithoutValues,
     Inventory,
 }
 
+/// Individual label before sheet visibility and shared LAN placement are applied.
 pub fn link_label(doc: &Document, l: &Link) -> String {
     caption(doc, l, Caption::Wire)
 }
@@ -111,7 +113,11 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
         a.retain(|k, _| !matches!(k.as_str(), "network" | "vlan" | "subnet"));
     }
     if context != Caption::Inventory {
-        a.retain(|k, _| l.diagram_field(k));
+        a.retain(|k, _| {
+            l.diagram_field(k)
+                && !(context == Caption::WithoutValues
+                    && matches!(k.as_str(), "speed" | "medium" | "vlan" | "subnet"))
+        });
     }
     let value = |key: &str| a.get(key).map(|s| s.trim()).filter(|v| !v.is_empty());
     let explicit = l.name.trim();
@@ -177,7 +183,7 @@ fn caption(doc: &Document, l: &Link, context: Caption) -> String {
         }
         if l.is_trunk() {
             let allowed = if context == Caption::Inventory
-                || context != Caption::TrunkHeading && l.show_trunk_vlans
+                || context == Caption::Wire && l.show_trunk_vlans
             {
                 networks(doc, l.allowed_networks(), context == Caption::Inventory)
             } else {
@@ -761,10 +767,11 @@ pub(super) fn place(
 
     let networks = NetworkLabels::new(sheet);
     for (i, l) in sheet.links.iter().enumerate() {
-        let already_labelled = l.network_label.is_none() && networks.shared(doc, l);
-        let title = if l.is_trunk() {
+        let title = if sheet.hide_link_labels {
+            caption(doc, l, Caption::WithoutValues)
+        } else if l.is_trunk() {
             caption(doc, l, Caption::TrunkHeading)
-        } else if already_labelled {
+        } else if l.network_label.is_none() && networks.shared(doc, l) {
             caption(doc, l, Caption::SharedLan)
         } else {
             link_label(doc, l)
@@ -779,7 +786,7 @@ pub(super) fn place(
         let size = face.size.unwrap_or(13);
         let dims = measure(&title, size);
         if l.is_trunk() && !l.hide_summary {
-            let allowed = if l.show_trunk_vlans {
+            let allowed = if l.show_trunk_vlans && !sheet.hide_link_labels {
                 self::networks(doc, l.allowed_networks(), false)
             } else {
                 String::new()

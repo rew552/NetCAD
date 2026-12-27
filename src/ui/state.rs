@@ -6,7 +6,6 @@ use std::time::Instant;
 pub(super) enum Tool {
     #[default]
     Select,
-    Pan,
     Draw(Kind),
     AutoShape(AutoShape),
     Part(Id),
@@ -18,7 +17,6 @@ pub(super) enum Tool {
 pub(super) enum Panel {
     #[default]
     Parts,
-    Definitions,
     Objects,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -120,9 +118,7 @@ pub(super) enum Dialog {
     Rename(Id, String),
     Ports(Id, Vec<PortRow>),
     EditRow(Id, u32, PortRow, bool),
-    Preset(Box<Preset>, bool),
-    Networks(Vec<Preset>),
-    SheetNetwork(Box<library::networks::Usage>),
+    Networks(Box<dialogs::network_table::Wizard>),
     Legend(LegendDraft),
     Trunk(Id, Vec<Id>, bool),
     Bundle(Kind, Vec<Id>, String),
@@ -174,11 +170,31 @@ pub(super) enum ObjectFilter {
 /// carry across consecutive wires. Endpoints and markers stay local.
 #[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub(super) struct WireSettings {
+    pub physical: bool,
     pub fields: Attributes,
     pub style: Style,
 }
 
 impl WireSettings {
+    /// Keep the drawing values when a wire no longer refers to a definition.
+    pub fn resolved(&self, preset: Option<&Preset>) -> Self {
+        let mut fields = self.fields.clone();
+        if let Some(p) = preset {
+            p.inherit_attributes(&mut fields);
+        }
+        let sample = self.preview(preset, false);
+        Self {
+            physical: preset.map_or(self.physical, |p| p.category == Category::Physical),
+            fields,
+            style: Style {
+                stroke: sample.stroke,
+                width: sample.width,
+                dashed: sample.dashed,
+                ..Default::default()
+            },
+        }
+    }
+
     pub fn preview(&self, preset: Option<&Preset>, lan: bool) -> Style {
         if lan {
             // A shared LAN has its own minimum width, independent of its drops.
@@ -191,7 +207,14 @@ impl WireSettings {
         } else {
             preset
                 .map_or_else(
-                    || Relation::Network.line_style(Style::default()),
+                    || {
+                        if self.physical {
+                            Relation::Physical
+                        } else {
+                            Relation::Network
+                        }
+                        .line_style(Style::default())
+                    },
                     Preset::preview_style,
                 )
                 .with(&self.style)
@@ -224,10 +247,9 @@ pub(super) struct Library {
     pub replacing: bool,
     pub focus_search: bool,
     pub registered: Option<Id>,
-    pub definitions: String,
-    pub category: Category,
     pub style: Option<Id>,
     pub wire: WireSettings,
+    pub wire_options: bool,
     pub cable: CableConfig,
     pub legend: Vec<Entry>,
     pub horizontal: bool,
@@ -239,26 +261,98 @@ pub(super) struct PartPreview {
     pub images: canvas::paint::Images,
 }
 
+// egui hit-tests an entire pass at one pointer position. Finish a click
+// and its following keys before another press can change their target.
+#[derive(Default)]
+pub(super) struct PointerPasses {
+    hover: Option<eg::Event>,
+    pending: Vec<eg::Event>,
+}
+
+impl eg::Plugin for PointerPasses {
+    fn debug_name(&self) -> &'static str {
+        "PointerPasses"
+    }
+    fn input_hook(&mut self, input: &mut eg::RawInput) {
+        use eg::Event::{PointerButton, PointerGone, PointerMoved};
+        let events = &mut input.events;
+        if !self.pending.is_empty() {
+            self.pending.append(events);
+            *events = std::mem::take(&mut self.pending);
+        }
+        if let Some(hover) = self.hover.take() {
+            events.insert(0, hover);
+        }
+        let mut released = false;
+        for (i, event) in events.iter().enumerate() {
+            if let PointerButton {
+                button: eg::PointerButton::Primary,
+                pressed,
+                ..
+            } = event
+            {
+                if released && *pressed {
+                    self.pending = events.split_off(i);
+                    break;
+                }
+                released = !*pressed;
+            }
+        }
+        if let Some((
+            i,
+            PointerButton {
+                button: eg::PointerButton::Primary,
+                pressed: false,
+                ..
+            },
+        )) = events
+            .iter()
+            .enumerate()
+            .rfind(|(_, e)| matches!(e, PointerButton { .. }))
+        {
+            self.hover = events
+                .extract_if(i + 1.., |e| matches!(e, PointerMoved(_) | PointerGone))
+                .last();
+        }
+    }
+    fn on_end_pass(&mut self, ctx: &Context) {
+        if !self.pending.is_empty() {
+            ctx.request_discard("process the next pointer gesture");
+        }
+        if (self.hover.is_some() || !self.pending.is_empty()) && !ctx.will_discard() {
+            ctx.request_repaint();
+        }
+    }
+}
+
 // Press and release can both arrive before egui reports drag_started.
 // Capture the actual button positions, including the originating popup layer.
+struct PrimaryPress {
+    pos: Pos2,
+    layer: eg::LayerId,
+    alt: bool,
+}
+
 #[derive(Default)]
 pub(super) struct PrimaryDrag {
-    start: Option<(Pos2, eg::LayerId)>,
-    pub end: Option<Pos2>,
+    start: Option<PrimaryPress>,
+    pub end: Option<(Pos2, eg::Modifiers)>,
 }
 
 impl PrimaryDrag {
-    pub fn update(&mut self, ctx: &Context) {
+    pub fn update(&mut self, ctx: &Context, selection_area: Option<eg::Rect>) {
         if self.end.take().is_some() {
             self.start = None;
         }
         let pressed = ctx.input(|input| {
-            if input.key_pressed(eg::Key::Escape) {
-                self.start = None;
-                return None;
-            }
             let mut start = None;
             for event in &input.events {
+                if self.end.is_none() && keys::escape(event) {
+                    // Cancel only an unfinished gesture.
+                    *self = Self::default();
+                    start = None;
+                    continue;
+                }
                 if let eg::Event::PointerButton {
                     button: eg::PointerButton::Primary,
                     pos,
@@ -268,24 +362,28 @@ impl PrimaryDrag {
                 {
                     if *pressed {
                         self.start = None;
-                        start = (!modifiers.alt).then_some(*pos);
+                        // Option/Alt can start an object marquee on the canvas.
+                        start = (!modifiers.alt
+                            || selection_area.is_some_and(|r| r.contains(*pos)))
+                        .then_some((*pos, modifiers.alt));
                     } else {
-                        self.end = Some(*pos);
-                        break;
+                        self.end = Some((*pos, *modifiers));
                     }
                 }
             }
             start
         });
-        if let Some(p) = pressed {
-            self.start = ctx.layer_id_at(p).map(|layer| (p, layer));
+        if let Some((pos, alt)) = pressed {
+            self.start = ctx
+                .layer_id_at(pos)
+                .map(|layer| PrimaryPress { pos, layer, alt });
         }
     }
     pub fn release_from(&self, r: &eg::Response) -> Option<(Pos2, Pos2)> {
-        let end = self.end?;
-        let (start, layer) = self.start?;
-        (r.layer_id == layer && r.enabled() && r.interact_rect.contains(start))
-            .then_some((start, end))
+        let (end, _) = self.end?;
+        let start = self.start.as_ref()?;
+        (r.layer_id == start.layer && r.enabled() && r.interact_rect.contains(start.pos))
+            .then_some((start.pos, end))
     }
     pub fn drag_started(&self, r: &eg::Response) -> bool {
         r.drag_started_by(eg::PointerButton::Primary)
@@ -302,6 +400,7 @@ pub(super) struct View {
     pub fit: bool,
     pub fitted: Option<(u64, Vec2, f32)>,
     pub hide_drawings: bool,
+    pub object_select: bool,
     pub jump: Option<Rect>,
     pub drag: Option<canvas::Gesture>,
     pub wire: Option<Endpoint>,
@@ -557,7 +656,7 @@ impl App {
             {
                 self.port = None;
             }
-            if ids.is_empty() {
+            if ids.is_empty() && !self.view.object_select {
                 self.cell(self.cursor, false);
             }
         } else if let Some(r) = self.selection.range()
@@ -574,8 +673,8 @@ impl App {
         if !self.commit_text() {
             return;
         }
-        // Undo one connection without carrying its unfinished endpoints forward.
-        if self.active_wiring().is_some() || self.manual_network() {
+        // Preserve the active selection or wiring tool, not a half-finished drag.
+        if self.view.object_select || self.active_wiring().is_some() || self.manual_wire() {
             self.reset_pointer();
         } else {
             self.cancel();
@@ -600,9 +699,14 @@ impl App {
     }
     pub fn cancel(&mut self) {
         self.reset_pointer();
+        self.view.object_select = false;
+        if self.no_selection() {
+            self.cell(self.active, false);
+        }
         self.view.inline = None;
         self.lib.style = None;
         self.lib.wire = WireSettings::default();
+        self.lib.wire_options = false;
         self.extending = false;
         self.end_mode = false;
         self.view.drop = None;
@@ -640,15 +744,42 @@ impl App {
             return;
         }
         self.cancel();
-        if self.view.hide_drawings && !matches!(t, Tool::Pan | Tool::Select) {
+        if self.view.hide_drawings && t != Tool::Select {
             self.toggle_drawings();
         }
         self.tool = t;
+    }
+    pub fn selection_tool(&mut self, objects: bool) {
+        if !self.commit_text() {
+            return;
+        }
+        self.cancel();
+        self.view.object_select = objects;
+        if objects && self.selection.range().is_some() {
+            self.objects(Vec::new(), None);
+        } else if !objects && self.selection.range().is_none() {
+            self.cell(self.active, false);
+        }
+    }
+    // An empty object marquee must never fall through to a cell command.
+    pub fn no_selection(&self) -> bool {
+        matches!(&self.selection, Selection::Objects { ids } if ids.is_empty())
+    }
+    pub fn marquee_requested(&self) -> bool {
+        self.tool == Tool::Select
+            && (self.view.object_select
+                || self
+                    .view
+                    .primary
+                    .start
+                    .as_ref()
+                    .is_some_and(|press| press.alt))
     }
     pub fn cell(&mut self, at: Point, extend: bool) {
         if !at.cell() {
             return;
         }
+        self.view.object_select = false;
         self.cursor = at;
         self.header = None;
         self.port = None;
@@ -664,11 +795,14 @@ impl App {
     }
     pub fn objects(&mut self, ids: Vec<Id>, port: Option<Id>) {
         self.extending = false;
-        if ids.is_empty() {
+        if ids.is_empty()
+            && !self.view.object_select
+            && !matches!(self.view.drag, Some(canvas::Gesture::Marquee(_)))
+        {
             self.cell(self.cursor, false);
             return;
         }
-        if self.view.hide_drawings {
+        if self.view.hide_drawings && !ids.is_empty() {
             self.view.hide_drawings = false;
             self.view.scene = None;
         }
@@ -680,11 +814,13 @@ impl App {
     pub fn select_object(&mut self, id: Id, port: Option<Id>, add: bool) {
         let members = self.sheet().expand_groups(&[id]);
         if add {
-            let mut ids = self.selection.ids().to_vec();
-            if ids.contains(&id) {
+            let selected = self.selection.ids();
+            let mut ids = selected.to_vec();
+            if selected.contains(&id) {
                 ids.retain(|i| !members.contains(i));
             } else {
-                ids.extend(members);
+                // A marquee may already contain part of this group.
+                ids.extend(members.into_iter().filter(|i| !selected.contains(i)));
             }
             self.objects(ids, None)
         } else {
