@@ -1,4 +1,106 @@
 use super::*;
+mod native;
+// Tests and screenshot runs use an isolated clipboard unless they explicitly
+// supply a private native pasteboard. Only the desktop entry point binds the OS.
+#[derive(Default)]
+pub(super) struct Clipboard {
+    #[cfg(windows)]
+    window: Option<std::num::NonZeroIsize>,
+    #[cfg(any(test, feature = "ui-test"))]
+    system: bool,
+    #[cfg(all(feature = "ui-test", target_os = "macos"))]
+    board: Option<objc2::rc::Retained<objc2_app_kit::NSPasteboard>>,
+}
+
+#[cfg(any(test, feature = "ui-test"))]
+thread_local! {
+    static GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+impl Clipboard {
+    pub(super) fn system(_cc: &eframe::CreationContext<'_>) -> Self {
+        #[cfg(windows)]
+        let window = {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            _cc.window_handle().ok().and_then(|h| match h.as_raw() {
+                RawWindowHandle::Win32(w) => Some(w.hwnd),
+                _ => None,
+            })
+        };
+        Self {
+            #[cfg(windows)]
+            window,
+            #[cfg(any(test, feature = "ui-test"))]
+            system: true,
+            #[cfg(all(feature = "ui-test", target_os = "macos"))]
+            board: None,
+        }
+    }
+
+    fn write(&self, ctx: &Context, text: &str) -> Option<u64> {
+        #[cfg(any(test, feature = "ui-test"))]
+        if !self.system {
+            GENERATION.set(GENERATION.get() + 1);
+            return Some(GENERATION.get());
+        }
+        self.native_write(ctx, text)
+    }
+
+    fn generation(&self) -> Option<u64> {
+        #[cfg(any(test, feature = "ui-test"))]
+        if !self.system {
+            return Some(GENERATION.get());
+        }
+        self.native_generation()
+    }
+}
+
+#[cfg(all(feature = "ui-test", target_os = "macos"))]
+pub(super) fn check_private_pasteboard() {
+    use objc2_app_kit::NSPasteboard;
+    use objc2_foundation::{NSString, ns_string};
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    let other = NSPasteboard::pasteboardWithName(&board.name());
+    let format = ns_string!("public.utf8-plain-text");
+    let mut app = App {
+        clipboard: Clipboard {
+            system: true,
+            board: Some(board),
+        },
+        ..App::default()
+    };
+    let ctx = Context::default();
+    let source = pt(0, 0);
+    let dest = pt(1, 0);
+    app.set_text("管理".into());
+    app.format(Style {
+        bold: Some(true),
+        ..Style::default()
+    });
+    app.copy(&ctx, true);
+    let initial = app.clip.as_ref().unwrap().generation;
+    let text = other.stringForType(format).unwrap().to_string();
+    assert_eq!(text, "管理");
+    assert_eq!(other.changeCount() as u64, initial);
+    let before = app.edit().snapshot();
+    app.cell(dest, false);
+    other.clearContents();
+    assert!(other.setString_forType(&NSString::from_str(&text), format));
+    assert_ne!(app.clipboard.generation(), Some(initial));
+    app.paste(text.clone(), PasteKind::All);
+    assert_eq!(app.sheet().cell(source), before.sheets[0].cell(source));
+    assert_eq!(app.sheet().cell(dest).unwrap().text, text);
+    assert_eq!(app.sheet().cell(dest).unwrap().style.bold, None);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+    app.cell(source, false);
+    app.copy(&ctx, false);
+    app.cell(dest, false);
+    app.paste(text, PasteKind::All);
+    assert_eq!(app.sheet().cell(dest).unwrap().style.bold, Some(true));
+    other.clearContents();
+}
+
 impl App {
     pub fn copy(&mut self, ctx: &Context, cut: bool) {
         if self.no_selection() {
@@ -29,8 +131,15 @@ impl App {
         };
         // The native clipboard normalizes Windows newlines on paste.
         let normalized = text.replace("\r\n", "\n");
-        ctx.copy_text(text);
+        let Some(generation) = self.clipboard.write(ctx, &text) else {
+            self.clip = None;
+            self.warn(
+                "コピー元を確認できません。切り取りや書式の貼り付けにはコピーし直してください。",
+            );
+            return;
+        };
         self.clip = Some(Clip {
+            generation,
             source: s.id,
             sel: self.selection.clone(),
             data,
@@ -62,7 +171,8 @@ impl App {
     /// Resolve the clipboard once, before offering any choices. A different
     /// payload invalidates the old selection and pending cut even on cancel.
     pub(super) fn paste_input(&mut self, text: String) -> PasteInput {
-        self.clip.take_if(|c| c.text != text);
+        self.clip
+            .take_if(|c| c.text != text || self.clipboard.generation() != Some(c.generation));
         let size = if let Some(source) = &self.clip {
             let area = source.data.area;
             Ok((area.w, area.h))
@@ -84,6 +194,23 @@ impl App {
     pub fn paste(&mut self, text: String, kind: PasteKind) {
         let input = self.paste_input(text);
         self.apply_paste(input, kind);
+    }
+
+    // A cut may be awaiting paste options or a second confirmation before
+    // detaching connected objects. Never move the source on a stale request.
+    pub(super) fn cut_is_current(&mut self) -> bool {
+        if self
+            .clip
+            .as_ref()
+            .is_some_and(|c| c.cut && self.clipboard.generation() == Some(c.generation))
+        {
+            return true;
+        }
+        self.clip = None;
+        self.warn(
+            "クリップボードが変わったため、切り取りを中止しました。もう一度切り取ってください。",
+        );
+        false
     }
 
     // The preview and every paste shortcut must agree on the visible destination.
@@ -147,6 +274,9 @@ impl App {
         let (op, objects, cut) = if let Some(clip) = clip {
             let objects = !clip.data.with_cells;
             let op = if clip.cut {
+                if !self.cut_is_current() {
+                    return;
+                }
                 let original = clip.doc.sheets.iter().find(|s| s.id == clip.source);
                 let source = self
                     .edit()

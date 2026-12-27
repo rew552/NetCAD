@@ -48,8 +48,15 @@ fn choose_target(ws: &Workspace, ext: &str) -> Option<PathBuf> {
         .map(|path| extension(path, ext))
 }
 impl App {
-    pub fn init(path: Option<PathBuf>, example: Option<&sample::ExampleInfo>) -> Self {
-        let mut app = Self::default();
+    pub fn init(
+        path: Option<PathBuf>,
+        example: Option<&sample::ExampleInfo>,
+        clipboard: clipboard::Clipboard,
+    ) -> Self {
+        let mut app = Self {
+            clipboard,
+            ..Default::default()
+        };
         let init = storage::user_folder().and_then(Local::init);
         let warning;
         match init {

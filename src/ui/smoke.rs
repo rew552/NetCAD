@@ -24,6 +24,8 @@ pub(super) struct Capture {
 impl Capture {
     pub fn new(dir: PathBuf, start: Instant) -> Self {
         std::fs::create_dir(&dir).expect("Use a new, empty output path");
+        #[cfg(target_os = "macos")]
+        clipboard::check_private_pasteboard();
         Self {
             app: App::default(),
             dir,
@@ -1670,7 +1672,6 @@ impl eframe::App for Capture {
                             fill: Some("#D5F3F0".into()),
                             ..Default::default()
                         });
-                        // Keep the synthetic copy out of the native clipboard.
                         self.app.copy(&Context::default(), false);
                         if self.step != 146 {
                             self.app.notice = None;

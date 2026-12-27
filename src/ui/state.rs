@@ -146,6 +146,7 @@ pub(super) struct PasteInput {
 }
 #[derive(Clone)]
 pub(super) struct Clip {
+    pub generation: u64,
     pub source: Id,
     pub sel: Selection,
     pub data: Fragment,
@@ -451,6 +452,7 @@ pub(super) struct App {
     pub header: Option<Axis>,
     pub port: Option<Id>,
     pub clip: Option<Clip>,
+    pub clipboard: clipboard::Clipboard,
     pub dialog: Option<Dialog>,
     pub notice: Option<Notice>,
     pub last: Option<(Repeatable, bool)>,
@@ -483,6 +485,7 @@ impl Default for App {
             header: None,
             port: None,
             clip: None,
+            clipboard: clipboard::Clipboard::default(),
             dialog: None,
             notice: None,
             last: None,
@@ -606,6 +609,9 @@ impl App {
                 confirm(op);
             }
             let is_cut = ops.iter().any(|op| matches!(op, Command::Cut { .. }));
+            if is_cut && !self.cut_is_current() {
+                return;
+            }
             let addition = match ops.as_slice() {
                 [
                     Command::PlacePart {
