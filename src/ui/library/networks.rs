@@ -5,6 +5,23 @@ use super::*;
 
 const KEYS: [&str; 3] = ["network", "vlan", "subnet"];
 
+pub(in crate::ui) fn vlan_id(value: &str) -> Option<u16> {
+    let digits = geometry::halfwidth_digits(value.trim());
+    if !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok().filter(|n| (1..=4094).contains(n))
+}
+
+fn field_value(key: &str, value: &str) -> String {
+    if key == "vlan"
+        && let Some(id) = vlan_id(value)
+    {
+        return id.to_string();
+    }
+    value.trim().to_owned()
+}
+
 #[derive(Clone, Copy, Default)]
 pub(in crate::ui) struct Mixed {
     pub width: bool,
@@ -80,7 +97,7 @@ impl<'a> Network<'a> {
     }
     fn key(&self) -> ([String; 3], String) {
         (
-            KEYS.map(|k| self.get(k).to_owned()),
+            KEYS.map(|k| field_value(k, self.get(k))),
             self.style().stroke.unwrap_or_default().to_ascii_uppercase(),
         )
     }
@@ -384,17 +401,21 @@ fn pick<'a>(
 
 const PHYSICAL_KEYS: [&str; 3] = ["speed", "medium", "standard"];
 
-// Use only the visible wire values. A display name, a note or an endpoint
-// marker never makes another speed/VLAN choice.
-pub(in crate::ui) fn drawing_key(p: &Preset) -> ([String; 3], Style) {
+pub(in crate::ui) fn drawing_fields(p: &Preset) -> [String; 3] {
     let keys = if p.category == Category::Physical {
         PHYSICAL_KEYS
     } else {
         KEYS
     };
+    keys.map(|k| field_value(k, p.attribute(k).unwrap_or("")))
+}
+
+// Use only the visible wire values. A display name, a note or an endpoint
+// marker never makes another speed/VLAN choice.
+pub(in crate::ui) fn drawing_key(p: &Preset) -> ([String; 3], Style) {
     let sample = p.preview_style();
     (
-        keys.map(|key| p.attribute(key).unwrap_or("").trim().to_owned()),
+        drawing_fields(p),
         Style {
             stroke: sample.stroke.map(|s| s.to_ascii_uppercase()),
             width: sample.width,
@@ -633,16 +654,22 @@ impl Usage {
                         self.draft.style.width
                     };
                 }
-                if self.register {
-                    // A definition sets a common cable style. Preserve any
-                    // distinct output defaults that would be masked by it.
-                    let (input, output) = b.display_styles(doc);
-                    if output.stroke != input.stroke {
-                        cable.output_style.stroke = output.stroke;
-                    }
-                    if output.width != input.width {
-                        cable.output_style.width = output.width;
-                    }
+                // This row describes the input. Only pin output properties
+                // that the new common style would otherwise change.
+                let (_, output) = b.display_styles(doc);
+                let new = &self.draft.style;
+                if (self.register || new.stroke != self.original.style.stroke)
+                    && output.stroke != new.stroke
+                {
+                    cable.output_style.stroke = output.stroke;
+                }
+                if (self.register || set_width) && output.width != new.width {
+                    cable.output_style.width = output.width;
+                }
+                if (self.register || set_dash)
+                    && output.dashed.unwrap_or(false) != new.dashed.unwrap_or(false)
+                {
+                    cable.output_style.dashed = Some(output.dashed.unwrap_or(false));
                 }
                 if cable != *b {
                     changes.push(Command::UpdateBreakout {
@@ -713,10 +740,13 @@ pub(in crate::ui) fn fields(
                 )
             })
             .inner;
-        if let Some(value) = edit {
+        if let Some(mut value) = edit {
             if key == "vlan" {
+                value = geometry::halfwidth_digits(&value).into_owned();
                 // A changed number must never inherit the old subnet.
-                if value == preset.and_then(|p| p.attribute(key)).unwrap_or("") {
+                let original = preset.and_then(|p| p.attribute(key)).unwrap_or("");
+                if field_value(key, &value) == field_value(key, original) {
+                    value = original.to_owned();
                     attrs.remove("subnet");
                 } else {
                     override_value(attrs, preset, "subnet", String::new());

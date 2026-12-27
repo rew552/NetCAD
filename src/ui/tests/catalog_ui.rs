@@ -9112,3 +9112,109 @@ fn wiring_from_a_named_alias_focuses_it_among_identical_lines() {
     open_definitions(&mut app, &ctx);
     assert_eq!(definition_table(&app).active, id);
 }
+
+#[test]
+fn editing_a_breakout_input_pattern_keeps_the_output_style() {
+    for (pattern, register) in [("太線", false), ("破線", false), ("破線", true)] {
+        let (mut app, ctx, _) = wire_fixture();
+        let cable = Breakout::new(pt(30, 20), Side::Bottom, 2, "50GbE", "25GbE").unwrap();
+        assert!(app.exec(Command::AddBreakout { cable }));
+        let before = app.edit().snapshot();
+        let styles = |app: &App| app.sheet().breakouts[0].display_styles(app.edit().doc());
+        let (_, old) = styles(&app);
+        open_definitions(&mut app, &ctx);
+        click_label(&mut app, &ctx, "50GbE", |p| p.x > 300.);
+        edit_used_pattern(&mut app, &ctx, pattern);
+        definition_table_mut(&mut app).used[0].draft.style.stroke = Some("#123456".into());
+        if register {
+            click_label(&mut app, &ctx, "文書に登録", |p| p.x > 300.);
+        }
+        apply_definition_edits(&mut app, &ctx);
+        let (input, output) = styles(&app);
+        assert_eq!(input.stroke.as_deref(), Some("#123456"));
+        assert_eq!(input.dashed.unwrap_or(false), pattern == "破線");
+        assert_eq!(input.width.unwrap() >= 4, pattern == "太線");
+        assert_eq!(output.width, old.width);
+        assert_eq!(output.stroke, old.stroke);
+        assert_eq!(output.dashed.unwrap_or(false), old.dashed.unwrap_or(false));
+        app.history(false);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn a_selected_breakout_opens_physical_definitions_even_on_the_logical_tab() {
+    let (mut app, ctx, _) = wire_fixture();
+    let cable = Breakout::new(pt(30, 20), Side::Bottom, 2, "50GbE", "25GbE").unwrap();
+    let id = cable.id;
+    assert!(app.exec(Command::AddBreakout { cable }));
+    app.switch_mode(&ctx, Mode::Logical);
+    app.objects(vec![id], None);
+    draw_ui(&mut app, &ctx, vec![]);
+    open_definitions(&mut app, &ctx);
+    assert_eq!(definition_table(&app).category, Category::Physical);
+}
+
+#[test]
+fn deleting_the_active_definition_in_the_wizard_keeps_the_wire_as_a_local_setting() {
+    let (mut app, ctx, [a, b, ..]) = wire_fixture();
+    choose_wire(&mut app, &ctx, "10GbE");
+    let preset = app.wire_definition().unwrap().clone();
+    let before = app.edit().snapshot();
+    let (at, _) = wire_points(&app, &a, &b);
+    click(&mut app, &ctx, at);
+    assert_eq!(app.view.wire, Some(a.clone()));
+    open_definitions(&mut app, &ctx);
+    click_label(&mut app, &ctx, "削除", |p| p.x > 300.);
+    apply_definition_edits(&mut app, &ctx);
+    assert_eq!(app.view.wire.as_ref(), Some(&a));
+    assert!(app.lib.style.is_none() && app.edit().doc().preset(preset.id).is_err());
+    draw_ui(&mut app, &ctx, vec![]);
+    let (_, end) = wire_points(&app, &a, &b);
+    click(&mut app, &ctx, end);
+    let link = &app.sheet().links[0];
+    assert_eq!((&link.start, &link.end), (&a, &b));
+    assert_eq!(link.relation, Relation::Physical);
+    assert_eq!(link.preset, None);
+    assert_eq!(link.attrs["speed"], "10GbE");
+    assert_eq!(link.style.stroke, preset.preview_style().stroke);
+    app.history(false);
+    app.history(false);
+    assert_eq!(app.edit().snapshot(), before);
+}
+
+#[test]
+fn registering_a_wire_accepts_fullwidth_vlan_digits_from_the_sidebar() {
+    let (mut app, ctx, _) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    click_label(&mut app, &ctx, "線を引く", left_diagram);
+    type_network_input(&mut app, &ctx, "VLAN ID", "３１７");
+    open_definitions(&mut app, &ctx);
+    let before = app.edit().doc().presets.len();
+    click_label(&mut app, &ctx, "登録", |p| p.x > 300.);
+    assert_eq!(app.edit().doc().presets.len(), before + 1);
+    assert_eq!(
+        app.edit().doc().presets.last().unwrap().attrs["vlan"],
+        "317"
+    );
+}
+
+#[test]
+fn the_wizard_matches_a_vlan_with_leading_zeroes_to_its_saved_row() {
+    let (mut app, ctx, _) = wire_fixture();
+    app.switch_mode(&ctx, Mode::Logical);
+    let p = Preset {
+        id: Id::new_v4(),
+        category: Category::Network,
+        name: "VLAN 317".into(),
+        attrs: [("vlan".into(), "317".into())].into(),
+        ..Default::default()
+    };
+    let id = p.id;
+    assert!(app.exec(Command::AddPreset { preset: p }));
+    click_label(&mut app, &ctx, "線を引く", left_diagram);
+    type_network_input(&mut app, &ctx, "VLAN ID", "0317");
+    open_definitions(&mut app, &ctx);
+    let active = definition_table(&app).active;
+    assert_eq!(active, id);
+}

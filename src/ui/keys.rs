@@ -1,6 +1,17 @@
 use super::*;
 use eg::{Event, Key, Modifiers};
 
+pub(super) fn escape(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Key {
+            key: Key::Escape,
+            pressed: true,
+            ..
+        }
+    )
+}
+
 /// Keep unfinished selections isolated from both keyboard commands and
 /// TextEdit, which also reads egui's input stream directly.
 pub(super) fn split_selection_input(events: &mut Vec<Event>, editing: bool) -> Option<Vec<Event>> {
@@ -25,7 +36,14 @@ pub(super) fn split_selection_input(events: &mut Vec<Event>, editing: bool) -> O
         .position(primary)
         .filter(|&i| editing || matches!(events[i], Event::PointerButton { pressed: true, .. }))
         .unwrap_or(0);
+    // Only Escape can act while the button is down. An Escape after
+    // mouse-up belongs to the tail and must not cancel a completed edit.
+    let cancel = events[before..]
+        .iter()
+        .find(|e| !editing && escape(e))
+        .cloned();
     events.truncate(before);
+    events.extend(cancel);
     after
 }
 
@@ -102,19 +120,6 @@ impl App {
         if ctx.input(|i| i.pointer.primary_down() || i.pointer.primary_released())
             || matches!(self.view.drag, Some(canvas::Gesture::Marquee(_)))
         {
-            if let Some(cancel) = events.iter().rposition(|event| {
-                matches!(
-                    event,
-                    Event::Key {
-                        key: Key::Escape,
-                        pressed: true,
-                        ..
-                    }
-                )
-            }) {
-                self.shortcut(ctx, Key::Escape, Modifiers::NONE);
-                events.drain(..=cancel);
-            }
             after_click = split_selection_input(&mut events, false);
         }
         self.dispatch_keys(ctx, events);

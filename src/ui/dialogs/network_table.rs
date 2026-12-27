@@ -3,7 +3,7 @@ mod grid;
 use super::*;
 pub(super) use grid::{editor, heading};
 use library::{
-    networks::{self, Mixed, Usage},
+    networks::{self, Mixed, Usage, vlan_id},
     physical_name,
 };
 
@@ -21,14 +21,6 @@ pub(in crate::ui) fn blank(category: Category) -> Preset {
         },
         ..Default::default()
     }
-}
-
-fn vlan_id(value: &str) -> Option<u16> {
-    let digits = value.trim();
-    if !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse().ok().filter(|n| (1..=4094).contains(n))
 }
 
 fn empty(p: &Preset) -> bool {
@@ -85,29 +77,12 @@ fn problem(row: &Preset, local: bool) -> Option<&'static str> {
 fn key(p: &Preset) -> (String, [String; 3], Style) {
     let mut style = p.preview_style().without_markers();
     style.dashed.get_or_insert(false);
-    let fields = if p.category == Category::Physical {
-        ["speed", "medium", "standard"]
-    } else {
-        ["network", "vlan", "subnet"]
-    };
     let name = if p.category == Category::Physical {
         p.name.trim()
     } else {
         ""
     };
-    (
-        name.into(),
-        fields.map(|k| {
-            let value = p.attribute(k).unwrap_or("").trim();
-            if k == "vlan"
-                && let Some(id) = vlan_id(value)
-            {
-                return id.to_string();
-            }
-            value.into()
-        }),
-        style,
-    )
+    (name.into(), networks::drawing_fields(p), style)
 }
 
 pub(in crate::ui) struct Saved {
@@ -586,7 +561,18 @@ impl App {
             );
         }
         let changes = pages.iter().map(|page| page.changes()).sum::<usize>();
+        // Removing the definition via this dialog should not cancel a
+        // partially drawn wire in reconcile(). Keep it as a local setting.
+        let detached = self.lib.style.take_if(|active| {
+            self.view.wire.is_some()
+                && commands
+                    .iter()
+                    .any(|op| matches!(op, Command::DeletePreset { id } if id == active))
+        });
         if !commands.is_empty() && !self.batch(commands) {
+            if detached.is_some() {
+                self.lib.style = detached;
+            }
             if self.dialog.is_none() {
                 wizard.review.clear();
                 self.modal(Dialog::Networks(wizard));
@@ -601,6 +587,8 @@ impl App {
         {
             self.lib.style = Some(id);
             self.lib.wire = WireSettings::default();
+        } else if let Some(id) = detached {
+            self.lib.wire = self.lib.wire.resolved(doc.preset(id).ok());
         }
         if let Some(parent) = wizard.return_to {
             self.modal(*parent);

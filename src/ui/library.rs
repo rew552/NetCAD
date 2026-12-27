@@ -345,6 +345,9 @@ impl App {
     fn selected_category(&self) -> Option<Category> {
         let id = self.single()?;
         let sheet = self.sheet();
+        if sheet.cable(id).is_ok() {
+            return Some(Category::Physical);
+        }
         if let Ok(l) = sheet.link(id) {
             return match l.relation {
                 Relation::Physical => Some(Category::Physical),
@@ -1302,17 +1305,9 @@ impl App {
             let base = self.wire_definition();
             let wire = &self.lib.wire;
             if base.is_some() || !wire.fields.is_empty() || wire.style != Style::default() {
-                let style = wire.preview(base, false);
-                row.style = Style {
-                    stroke: style.stroke,
-                    width: style.width,
-                    dashed: style.dashed,
-                    ..Default::default()
-                };
-                row.attrs.clone_from(&wire.fields);
-                if let Some(p) = base {
-                    p.inherit_attributes(&mut row.attrs);
-                }
+                let settings = wire.resolved(base);
+                row.style = settings.style;
+                row.attrs = settings.fields;
                 if category == Category::Network {
                     row.name = row.attrs.remove("network").unwrap_or_default();
                 }

@@ -3143,3 +3143,81 @@ fn cancelling_conversion_restores_the_selected_cell_text_and_accepts_a_later_com
         assert_eq!(app.edit().snapshot(), before);
     }
 }
+
+#[test]
+fn escape_on_mouse_up_does_not_discard_a_preceding_delete() {
+    let (mut app, ctx, a, b) = selection_pair();
+    assert!(app.set_text("keep".into()));
+    choose_selection(&mut app, &ctx, "オブジェクト選択");
+    let p = app.view.map.unwrap().point(pt(7, 5));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::PointerMoved(p), pointer(p, true)],
+    );
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![
+            pointer(p, false),
+            pressed(Delete, M::NONE),
+            pressed(Escape, M::NONE),
+        ],
+    );
+    assert!(app.sheet().shape(b).is_ok());
+    assert!(!app.view.object_select);
+    assert!(app.sheet().shape(a).is_err());
+    press(&mut app, &ctx, Z, M::COMMAND);
+    assert!(app.sheet().shape(a).is_ok());
+    assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().text, "keep");
+}
+
+#[test]
+fn undo_on_mouse_up_reverts_a_click_placement() {
+    let (mut app, ctx, _, _) = selection_pair();
+    assert!(app.set_text("keep".into()));
+    let before = app.edit().snapshot();
+    app.use_tool(Tool::Draw(Kind::Rectangle));
+    let p = app.view.map.unwrap().point(pt(12, 12));
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![Event::PointerMoved(p), pointer(p, true)],
+    );
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pointer(p, false), pressed(Z, M::COMMAND)],
+    );
+    assert_eq!(app.edit().snapshot(), before);
+    app.history(true);
+    assert_eq!(app.sheet().shapes.len(), 3);
+}
+
+#[test]
+fn escape_after_a_wire_click_only_cancels_an_unfinished_wire() {
+    for finish in [false, true] {
+        let (mut app, ctx, _, _) = selection_pair();
+        app.switch_mode(&ctx, Mode::Logical);
+        app.select_tab_tool(Tool::Link(PathMode::Orthogonal));
+        draw_ui(&mut app, &ctx, vec![]);
+        let map = app.view.map.unwrap();
+        if finish {
+            click(&mut app, &ctx, map.point(pt(7, 5)));
+            assert!(app.view.wire.is_some());
+        }
+        let end = map.point(pt(23, 5));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![Event::PointerMoved(end), pointer(end, true)],
+        );
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![pointer(end, false), pressed(Escape, M::NONE)],
+        );
+        assert_eq!(app.sheet().links.len(), usize::from(finish));
+        assert!(app.view.wire.is_none() && app.tool == Tool::Select);
+    }
+}

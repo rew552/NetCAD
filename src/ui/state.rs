@@ -176,6 +176,25 @@ pub(super) struct WireSettings {
 }
 
 impl WireSettings {
+    /// Keep the drawing values when a wire no longer refers to a definition.
+    pub fn resolved(&self, preset: Option<&Preset>) -> Self {
+        let mut fields = self.fields.clone();
+        if let Some(p) = preset {
+            p.inherit_attributes(&mut fields);
+        }
+        let sample = self.preview(preset, false);
+        Self {
+            physical: preset.map_or(self.physical, |p| p.category == Category::Physical),
+            fields,
+            style: Style {
+                stroke: sample.stroke,
+                width: sample.width,
+                dashed: sample.dashed,
+                ..Default::default()
+            },
+        }
+    }
+
     pub fn preview(&self, preset: Option<&Preset>, lan: bool) -> Style {
         if lan {
             // A shared LAN has its own minimum width, independent of its drops.
@@ -328,15 +347,8 @@ impl PrimaryDrag {
         let pressed = ctx.input(|input| {
             let mut start = None;
             for event in &input.events {
-                if matches!(
-                    event,
-                    eg::Event::Key {
-                        key: eg::Key::Escape,
-                        pressed: true,
-                        ..
-                    }
-                ) {
-                    // Escape cancels the gesture before it, not a later press.
+                if self.end.is_none() && keys::escape(event) {
+                    // Cancel only an unfinished gesture.
                     *self = Self::default();
                     start = None;
                     continue;

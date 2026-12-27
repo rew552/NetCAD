@@ -582,20 +582,27 @@ impl App {
             }
             // A click dismissing the examples menu must not change the
             // selection while the inspector is holding its original draft.
-            if self.view.inline.is_none()
-                && !properties::forms::hold_editor(ui.ctx())
-                && self.view.drop.is_none()
-                && self.pointer(ui, &response, map, &scene, pos)
-                && let Some(events) = after_click
-            {
-                ui.input_mut(|i| i.events.clone_from(&events));
-                self.dispatch_keys(ui.ctx(), events);
-            }
+            let serial = self.edit().serial();
+            let ready = self.view.inline.is_none() && !properties::forms::hold_editor(ui.ctx());
+            let selected =
+                ready && self.view.drop.is_none() && self.pointer(ui, &response, map, &scene, pos);
             if let Some((pos, _)) = self.view.primary.end
                 && let Some(tool) = self.view.drop.take()
                 && zone.contains(pos)
             {
                 self.place(tool, map.snap(pos), None);
+            }
+            if ready && let Some(mut events) = after_click {
+                // Clicks, drags and palette drops can all commit an edit.
+                // Without a target e.g. at the first end of a wire, allow
+                // cancellation but never undo or delete an unrelated item.
+                if !selected && self.edit().serial() == serial {
+                    events.retain(keys::escape);
+                }
+                if !events.is_empty() {
+                    ui.input_mut(|i| i.events.clone_from(&events));
+                    self.dispatch_keys(ui.ctx(), events);
+                }
             }
         }
         if self.view.drag.is_some() && ui.input(|i| !i.pointer.any_down()) {
