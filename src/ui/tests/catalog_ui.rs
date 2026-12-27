@@ -9218,3 +9218,98 @@ fn the_wizard_matches_a_vlan_with_leading_zeroes_to_its_saved_row() {
     let active = definition_table(&app).active;
     assert_eq!(active, id);
 }
+
+#[test]
+fn retyping_the_same_vlan_in_the_inspector_keeps_a_local_subnet_and_history() {
+    for saved in [false, true] {
+        let (mut app, ctx, [a, b, ..]) = wire_fixture();
+        app.switch_mode(&ctx, Mode::Logical);
+        let mut wire = Link::new(a, b);
+        wire.relation = Relation::Network;
+        wire.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+        if saved {
+            let mut preset = net_fixture::network("保守");
+            preset.attrs = [
+                ("vlan".into(), "317".into()),
+                ("subnet".into(), "198.51.100.0/24".into()),
+            ]
+            .into();
+            wire.preset = Some(preset.id);
+            assert!(app.exec(Command::AddPreset { preset }));
+        } else {
+            wire.attrs.insert("vlan".into(), "317".into());
+        }
+        let target = wire.id;
+        assert!(app.exec(Command::AddLink { link: wire }));
+        app.objects(vec![target], None);
+        let before = app.edit().snapshot();
+        let serial = app.edit().serial();
+        let value = label_position(&mut app, &ctx, "VLAN ID", |p| p.x > 1150.);
+        click(&mut app, &ctx, value + vec2(78., 0.));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![
+                pressed(eg::Key::A, eg::Modifiers::COMMAND),
+                eg::Event::Text("０３１７".into()),
+                pressed(eg::Key::Enter, Default::default()),
+            ],
+        );
+        draw_ui(&mut app, &ctx, vec![]);
+        assert_eq!(
+            app.sheet().link(target).unwrap().attrs["subnet"],
+            "192.0.2.0/24"
+        );
+        assert_eq!(app.edit().serial(), serial);
+        assert_eq!(app.edit().snapshot(), before);
+    }
+}
+
+#[test]
+fn retyping_the_same_vlan_in_the_sidebar_keeps_the_subnet_on_the_next_wire() {
+    for parts in [
+        &["０３１７"][..],
+        &["0", "3", "1", "7"][..],
+        &["3", "1", "8"][..],
+    ] {
+        let (mut app, ctx, [a, b, c, d]) = wire_fixture();
+        app.switch_mode(&ctx, Mode::Logical);
+        let mut wire = Link::new(a, b);
+        wire.relation = Relation::Network;
+        wire.attrs = [
+            ("vlan".into(), "317".into()),
+            ("subnet".into(), "192.0.2.0/24".into()),
+        ]
+        .into();
+        assert!(app.exec(Command::AddLink { link: wire }));
+        wire_menu(&mut app, &ctx);
+        click_label(&mut app, &ctx, "192.0.2.0/24", |p| p.x < 240.);
+        wire_details(&mut app, &ctx);
+        let at = label_position(&mut app, &ctx, "VLAN ID", left_diagram);
+        click(&mut app, &ctx, at + vec2(65., 0.));
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![pressed(eg::Key::A, eg::Modifiers::COMMAND)],
+        );
+        for part in parts {
+            draw_ui(&mut app, &ctx, vec![eg::Event::Text((*part).into())]);
+        }
+        draw_ui(
+            &mut app,
+            &ctx,
+            vec![pressed(eg::Key::Enter, Default::default())],
+        );
+        let (from, to) = wire_points(&app, &c, &d);
+        click(&mut app, &ctx, from);
+        click(&mut app, &ctx, to);
+        let next = &app.sheet().links[1];
+        if parts == ["3", "1", "8"] {
+            assert_eq!(next.attrs["vlan"], "318");
+            assert!(!next.attrs.contains_key("subnet"));
+        } else {
+            assert_eq!(next.attrs["vlan"], "317");
+            assert_eq!(next.attrs["subnet"], "192.0.2.0/24");
+        }
+    }
+}

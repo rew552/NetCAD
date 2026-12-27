@@ -551,6 +551,27 @@ fn override_value(attrs: &mut Attributes, preset: Option<&Preset>, key: &str, va
     }
 }
 
+fn edit_vlan(attrs: &mut Attributes, preset: Option<&Preset>, value: &str) {
+    let current = palette::network_value(preset, attrs, "vlan").unwrap_or("");
+    let number = field_value("vlan", value);
+    if number == field_value("vlan", current) {
+        return;
+    }
+    // Switching back to the definition restores its subnet. A different
+    // number must not inherit a subnet from the previous VLAN.
+    let original = preset.and_then(|p| p.attribute("vlan")).unwrap_or("");
+    if number == field_value("vlan", original) {
+        attrs.remove("vlan");
+        attrs.remove("subnet");
+    } else {
+        attrs.insert(
+            "vlan".into(),
+            geometry::halfwidth_digits(value).into_owned(),
+        );
+        override_value(attrs, preset, "subnet", String::new());
+    }
+}
+
 /// This is a draft for a set of matching, unsaved uses on this sheet.
 /// Only an explicit registration creates a new persistent definition.
 #[derive(Clone)]
@@ -717,7 +738,7 @@ pub(in crate::ui) fn fields(
             .push_id(key, |ui| {
                 let field = live.then(|| ui.make_persistent_id(("next-wire", key, *id)));
                 let base = palette::network_value(preset, attrs, key).unwrap_or("");
-                properties::forms::picker(
+                let change = properties::forms::picker(
                     ui,
                     label,
                     base,
@@ -737,22 +758,31 @@ pub(in crate::ui) fn fields(
                         };
                         selected = pick(ui, doc, sheet, key, &current);
                     },
-                )
+                );
+                // The sidebar previews each keystroke. Compare the final
+                // number with the settings at the start of this edit, not
+                // with a partial number that already cleared the subnet.
+                if let Some(field) = field.filter(|_| key == "vlan") {
+                    let start = field.with("initial-network");
+                    if !ui.memory(|m| m.had_focus_last_frame(field)) {
+                        ui.data_mut(|d| d.remove::<Attributes>(start));
+                    }
+                    if change.is_some() {
+                        *attrs = ui.data_mut(|d| {
+                            d.get_temp_mut_or_insert_with(start, || attrs.clone())
+                                .clone()
+                        });
+                    }
+                }
+                change
             })
             .inner;
-        if let Some(mut value) = edit {
+        if let Some(value) = edit {
             if key == "vlan" {
-                value = geometry::halfwidth_digits(&value).into_owned();
-                // A changed number must never inherit the old subnet.
-                let original = preset.and_then(|p| p.attribute(key)).unwrap_or("");
-                if field_value(key, &value) == field_value(key, original) {
-                    value = original.to_owned();
-                    attrs.remove("subnet");
-                } else {
-                    override_value(attrs, preset, "subnet", String::new());
-                }
+                edit_vlan(attrs, preset, &value);
+            } else {
+                override_value(attrs, preset, key, value);
             }
-            override_value(attrs, preset, key, value);
         }
         let Some(pick) = selected else { continue };
         if properties::forms::composing(ui.ctx()) {
