@@ -357,6 +357,8 @@ impl App {
                 self.notify("End　矢印でデータの端へ移動");
             }
             (_, PageUp | PageDown) if cells => self.page(false, key == PageUp, extend),
+            // The last committed link stays selected during continuous wiring.
+            (false, Backspace | Delete) if self.view.wire.is_some() => self.reset_pointer(),
             (true, Backspace) if cells => self.jump_cell(self.active, false),
             (false, Backspace) if cells => self.begin_text(Some(String::new())),
             (false, Delete | Backspace) => self.remove(),

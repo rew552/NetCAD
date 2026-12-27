@@ -1341,6 +1341,15 @@ fn drawing_preset_starts_link() {
         let after_first = app.edit().snapshot();
 
         let (p, q) = wire_points(&app, &c, &d);
+        for key in [eg::Key::Backspace, eg::Key::Delete] {
+            click(&mut app, &ctx, p);
+            assert_eq!(app.view.wire.as_ref(), Some(&c));
+            draw_ui(&mut app, &ctx, vec![pressed(key, Default::default())]);
+            assert_eq!(app.sheet().links.len(), 1, "{mode} {key:?}");
+            check(&app, &a, &b);
+            assert_eq!(app.edit().snapshot(), after_first);
+            assert!(app.edit().wire_preview().is_none());
+        }
         wire_button(&mut app, &ctx, p, true);
         draw_ui(&mut app, &ctx, vec![eg::Event::PointerMoved(q)]);
         draw_ui(

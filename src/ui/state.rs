@@ -690,7 +690,7 @@ impl App {
             self.notice = None;
         }
     }
-    fn reset_pointer(&mut self) {
+    pub(super) fn reset_pointer(&mut self) {
         let _ = self.ws.editor.preview_wire(None);
         self.view.wire_scene = None;
         self.view.drag = None;
