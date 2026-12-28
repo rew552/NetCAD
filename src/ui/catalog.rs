@@ -103,11 +103,16 @@ impl Catalog {
             && (!s.ports.is_empty() || !self.terminal_component(s))
     }
 
-    pub fn icons(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.all.parts[..self.standard].iter().filter_map(|part| {
-            let s = part.drawing.shapes.first()?;
-            (s.kind == Kind::Icon && !s.icon.is_empty()).then_some((s.icon.as_str(), part.name()))
-        })
+    pub fn icons(&self, query: &str) -> impl Iterator<Item = (&str, &str)> {
+        self.all.parts[..self.standard]
+            .iter()
+            .filter_map(move |part| {
+                let s = part.drawing.shapes.first()?;
+                (s.kind == Kind::Icon
+                    && !s.icon.is_empty()
+                    && (query.is_empty() || part.matches(query)))
+                .then_some((s.icon.as_str(), part.name()))
+            })
     }
     pub fn custom(&self, id: Id) -> bool {
         self.all.parts[self.standard..].iter().any(|p| p.id() == id)
@@ -270,6 +275,33 @@ impl Catalog {
             self.product(p.id()).unwrap_or("標準").into()
         }
     }
+    // A saved assembly embeds its stock dependencies. Expanding the search
+    // terms of an otherwise identical icon must not re-key the assembly and
+    // break its favorite. Leave actual edits to the usual conflict handling.
+    fn merge_library(&self, lib: &Collection) -> Result<Collection> {
+        let mut input = std::borrow::Cow::Borrowed(lib);
+        for (i, saved) in lib.parts.iter().enumerate() {
+            if saved.uses != [parts::DiagramUse::Rough] || saved.is_template() {
+                continue;
+            }
+            let Some(stock) = self.generic().iter().find(|p| p.id() == saved.id()) else {
+                continue;
+            };
+            if stock == saved
+                || !saved.aliases.iter().all(|a| stock.aliases.contains(a))
+                || (stock.category != saved.category && !stock.aliases.contains(&saved.category))
+            {
+                continue;
+            }
+            let mut previous = stock.clone();
+            previous.category.clone_from(&saved.category);
+            previous.aliases.clone_from(&saved.aliases);
+            if previous == *saved {
+                input.to_mut().parts[i].clone_from(stock);
+            }
+        }
+        self.all.merged(&input)
+    }
     pub fn load(&mut self, local: &Local) -> Result<()> {
         let Some(path) = local.parts_path() else {
             return Ok(());
@@ -277,7 +309,7 @@ impl Catalog {
         if path.try_exists()? {
             let bytes = storage::bounded_read(&path, MAX_DOCUMENT)?;
             let lib = Collection::decode(&bytes)?;
-            self.all = Arc::new(self.all.merged(&lib)?);
+            self.all = Arc::new(self.merge_library(&lib)?);
             self.revision = Some(storage::hash(&bytes));
         }
         Ok(())
@@ -716,7 +748,7 @@ impl App {
             }
             LibraryAction::Import(lib) => {
                 let before = next.parts.len();
-                next = next.merged(lib)?;
+                next = self.catalog.merge_library(lib)?;
                 let n = next.parts.len() - before;
                 if n == 0 {
                     if let Some(pack) = self.catalog.products.iter().find(|pack| {

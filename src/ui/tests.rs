@@ -759,7 +759,7 @@ fn lines_and_arrows_keep_the_drag_direction_even_on_a_single_axis() {
 fn icon_picker_covers_all_bundled_equipment_without_duplicates() {
     let catalog = Catalog::default();
     let mut keys = std::collections::HashSet::new();
-    for (key, name) in catalog.icons() {
+    for (key, name) in catalog.icons("") {
         assert!(
             !name.is_empty() && keys.insert(key),
             "duplicate or unnamed {key}"

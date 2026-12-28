@@ -6,6 +6,7 @@
 
 - [v0.5.0 のダウンロードと変更点](https://github.com/rew552/NetCAD/releases/tag/v0.5.0)・[保存形式と制約](14-document.md)
 - [標準テンプレート 18 種](parts.md#標準テンプレートを使う)・[製品別の部品集](parts.md#製品別の部品集を使う)
+- [標準アイコン 36 種と検索用の別名](rough-icons.md)・[4 つの作例と出典](diagram-sources.md#標準アイコンで描く4つの構成)
 - [部品集の作成・共有・定義](parts.md)・[ショートカットと確認結果](shortcuts.md)・[編集画面の比較](editor-check.md)
 - [修正版 A の検証と作例](verification-editor.md)・[変更前の検証](verification-0.2.0.md)・[Windows と Excel での受け入れ手順](windows-check.md)
 - 過去のリリース記録　[v0.4.0](https://github.com/rew552/NetCAD/releases/tag/v0.4.0)・[v0.3.0](https://github.com/rew552/NetCAD/releases/tag/v0.3.0)・[v0.2.0](https://github.com/rew552/NetCAD/releases/tag/v0.2.0)・[v0.1.0](https://github.com/rew552/NetCAD/releases/tag/v0.1.0)

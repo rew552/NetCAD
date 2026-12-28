@@ -1706,6 +1706,43 @@ fn hovering_the_legend_button_previews_the_sheet_and_keeps_all_rows_for_insertio
 }
 
 #[test]
+fn rough_icon_search_stays_in_place_at_minimum_window_size() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.switch_mode(&ctx, Mode::Rough);
+    let mut s = Shape::new(Kind::Icon, "拠点間回線", rect(5, 4, 6, 5));
+    s.icon = "cloud".into();
+    assert!(app.exec(Command::AddShape { shape: s.clone() }));
+    app.objects(vec![s.id], None);
+    let draw = |app: &mut App, events| draw_ui_size(app, &ctx, vec2(900., 600.), events);
+    let visible = |app: &mut App, label| {
+        for _ in 0..5 {
+            draw(app, vec![]);
+        }
+        control(&draw(app, vec![]), label, |p| p.x > 630. && p.y > 90.)
+    };
+    let click = |app: &mut App, p| {
+        draw(app, vec![eg::Event::PointerMoved(p), pointer(p, true)]);
+        draw(app, vec![pointer(p, false)]);
+    };
+    let button = visible(&mut app, "クラウド");
+    click(&mut app, button);
+    let field = visible(&mut app, "アイコンを検索");
+    draw(&mut app, vec![eg::Event::Text("MPLS".into())]);
+    let filtered = visible(&mut app, "MPLS");
+    assert!(
+        (field.y - filtered.y).abs() < 2.,
+        "field moved from {field} to {filtered}"
+    );
+    let item = visible(&mut app, "閉域網");
+    assert!(item.y < 590.);
+    click(&mut app, item);
+    s.icon = "private-wan".into();
+    assert_eq!(app.sheet().shape(s.id).unwrap(), &s);
+}
+
+#[test]
 fn more_products_do_not_consume_list_height_and_the_last_is_searchable_at_900px() {
     let ctx = Context::default();
     install(&ctx);

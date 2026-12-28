@@ -25,13 +25,16 @@ static class SampleEdit
         string groupName;
         string movedColumn;
         bool nested;
+        bool icons;
         string wireLabel = null;
         using (var book = SpreadsheetDocument.Open(target, true)) {
             var drawing = Drawing(book);
             var groups = drawing.Descendants<X.GroupShape>();
             var assembly = groups.SingleOrDefault(g => Name(g).StartsWith("Modular SW-01 "));
             nested = assembly != null;
-            var device = assembly ?? groups.Last(g => g.Elements<X.Shape>().Any(s => Name(s).StartsWith("ポート名 ")));
+            icons = book.WorkbookPart.Workbook.Descendants<Sheet>().Any(s => s.Name.Value == "標準アイコン");
+            var device = icons ? groups.Single(g => Name(g).StartsWith("無線制御（WLC） "))
+                : assembly ?? groups.Last(g => g.Elements<X.Shape>().Any(s => Name(s).StartsWith("ポート名 ")));
             groupName = Name(device);
             var ports = device;
             if (nested) {
@@ -42,13 +45,15 @@ static class SampleEdit
                 ports = device.Elements<X.GroupShape>().Single(s => Name(s).StartsWith("Slot 1 "));
                 ports.Elements<X.Shape>().Single(s => Name(s).StartsWith("Slot 1 ")).Descendants<A.Text>().Single().Text = "増設01";
             }
-            var port = ports.Elements<X.Shape>().First(s => Name(s).StartsWith("ポート名 "));
             var label = device.Elements<X.Shape>().Last(s => s.Descendants<A.Text>().Any());
-            if (label == port) throw new InvalidDataException("Missing equipment name");
-            label.Descendants<A.Text>().First().Text = "機器変更";
-            port.Descendants<A.Text>().Single().Text = "試験01";
-            var legend = groups.Single(g => Name(g).StartsWith("凡例 "));
-            legend.Descendants<A.Text>().First().Text = "凡例変更";
+            label.Descendants<A.Text>().First().Text = icons ? "無線制御 02" : "機器変更";
+            if (!icons) {
+                var port = ports.Elements<X.Shape>().First(s => Name(s).StartsWith("ポート名 "));
+                if (label == port) throw new InvalidDataException("Missing equipment name");
+                port.Descendants<A.Text>().Single().Text = "試験01";
+                var legend = groups.Single(g => Name(g).StartsWith("凡例 "));
+                legend.Descendants<A.Text>().First().Text = "凡例変更";
+            }
 
             // Move the device and its children exactly one column as a group.
             var anchor = (X.TwoCellAnchor)device.Parent;
@@ -63,8 +68,16 @@ static class SampleEdit
         var root = Drawing(check);
         var changed = root.Descendants<X.GroupShape>().Single(g => Name(g) == groupName);
         var labels = changed.Descendants<A.Text>().Select(t => t.Text).ToArray();
+        if (((X.TwoCellAnchor)changed.Parent).FromMarker.ColumnId.Text != movedColumn)
+            throw new InvalidDataException("The edited group did not move");
+        if (icons) {
+            if (labels.Single() != "無線制御 02" || !changed.Descendants<A.CustomGeometry>().Any() ||
+                changed.Descendants<X.ConnectionShape>().Any() || changed.Descendants<X.Picture>().Any())
+                throw new InvalidDataException("Icon geometry or editable name lost");
+            Console.WriteLine($"Open XML SDK moved {groupName} and edited its label.");
+            return;
+        }
         if (!labels.Contains("機器変更") || !labels.Contains("試験01") ||
-            ((X.TwoCellAnchor)changed.Parent).FromMarker.ColumnId.Text != movedColumn ||
             !root.Descendants<A.Text>().Any(t => t.Text == "凡例変更"))
             throw new InvalidDataException("The edited group or legend was not preserved");
         if (nested) {

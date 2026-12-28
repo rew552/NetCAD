@@ -34,7 +34,7 @@ def verify(path):
                      "samples/Infrastructure.ncad", "samples/Infrastructure.xlsx",
                      "samples/Modules.ncadlib", "samples/Standard.ncadlib"]:
             assert get(name)
-        for stem in ["NetCAD", "Port-Test", "Infrastructure", "Templates"]:
+        for stem in ["NetCAD", "Port-Test", "Infrastructure", "Templates", "Rough"]:
             doc = json.loads(get(f"samples/{stem}.ncad"))
             assert doc["schemaVersion"] == 3
             names = [s["name"] for s in doc["sheets"]]
@@ -42,6 +42,22 @@ def verify(path):
                 assert book.testzip() is None
                 root = ElementTree.fromstring(book.read("xl/workbook.xml"))
                 assert [s.attrib["name"] for s in root.findall(".//{*}sheet")] == names
+                if stem == "Rough":
+                    assert len(names) == 5 and names[-1] == "標準アイコン"
+                    library = json.loads(get("samples/Standard.ncadlib"))["parts"]
+                    icons = {p["drawing"]["id"]: p["drawing"]["shapes"][0]["icon"] for p in library
+                             if p.get("uses") == ["rough"] and not p.get("template")}
+                    assert len(icons) == len(doc["sheets"][-1]["shapes"]) == 36
+                    assert {s["part"] for s in doc["sheets"][-1]["shapes"]} == set(icons)
+                    for i, sheet in enumerate(doc["sheets"], 1):
+                        xml = ElementTree.fromstring(book.read(f"xl/drawings/drawing{i}.xml"))
+                        groups = xml.findall(".//{*}grpSp")
+                        assert len(groups) == len(sheet["shapes"]) and not xml.findall(".//{*}pic")
+                        assert len(xml.findall(".//{*}cxnSp")) == len(sheet["links"])
+                        for group, shape in zip(groups, sheet["shapes"]):
+                            assert shape["icon"] == icons[shape["part"]]
+                            assert [n.text for n in group.findall(".//{*}t")] == [shape["name"]]
+                            assert group.find(".//{*}custGeom") is not None
             if stem == "Infrastructure":
                 assert names[0] == "冗長ネットワーク"
                 assert {"増設・分岐", "LAG とトランク", "SAS とシェルフ", "NAS 利用", "SAN 利用",

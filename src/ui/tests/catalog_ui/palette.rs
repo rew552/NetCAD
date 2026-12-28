@@ -2,6 +2,220 @@ use super::*;
 use std::collections::HashSet;
 
 #[test]
+fn rough_groups_can_be_opened_from_the_menu_or_heading_and_placed() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Rough);
+    let groups = app.catalog.equipment_groups(&app.catalog.all, Mode::Rough);
+    assert_eq!(
+        groups
+            .iter()
+            .map(|(name, rows)| (*name, rows.len()))
+            .collect::<Vec<_>>(),
+        [
+            ("利用者・拠点", 5),
+            ("ネットワーク", 7),
+            ("回線・クラウド", 4),
+            ("サービス・運用", 5),
+            ("サーバー・仮想化", 5),
+            ("ストレージ", 6),
+            ("ラック・電源", 4)
+        ]
+    );
+    assert_eq!(
+        groups
+            .iter()
+            .flat_map(|(_, ps)| ps.iter().map(|p| p.id()))
+            .collect::<HashSet<_>>()
+            .len(),
+        36
+    );
+    label_position(&mut app, &ctx, "端末", left_diagram);
+    label_position(&mut app, &ctx, "スイッチ", left_diagram);
+    click_label(&mut app, &ctx, "種類で探す", left_diagram);
+    click_label(&mut app, &ctx, "サービス・運用", |p| p.x < 460.);
+    label_position(&mut app, &ctx, "認証サービス", left_diagram);
+    click_label(&mut app, &ctx, "サービス・運用", left_diagram);
+    // Let the closing animation finish before checking the clipped rows.
+    for _ in 0..12 {
+        draw_ui(&mut app, &ctx, vec![]);
+    }
+    assert!(
+        !left_text(&mut app, &ctx)
+            .iter()
+            .any(|t| t == "認証サービス")
+    );
+    click_label(&mut app, &ctx, "サービス・運用", left_diagram);
+    click_label(&mut app, &ctx, "監視", left_diagram);
+    let at = app.view.map.unwrap().point(pt(3, 3));
+    click(&mut app, &ctx, at);
+    assert_eq!(app.sheet().shapes[0].icon, "monitoring");
+    app.history(false);
+    assert!(app.sheet().empty());
+}
+
+#[test]
+fn rough_search_and_old_favorites_keep_their_icon_ids() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Rough);
+    let saved = "ff3f9638-67cd-5b43-8806-315b174af122";
+    app.prefs.favorites.push(format!("part/{saved}"));
+    click_label(&mut app, &ctx, "★", left_diagram);
+    let at = label_position(&mut app, &ctx, "スイッチ", left_diagram);
+    let to = app.view.map.unwrap().point(pt(2, 2));
+    drag_between(&mut app, &ctx, at, to);
+    assert_eq!(app.sheet().shapes[0].part.unwrap().to_string(), saved);
+    click_label(&mut app, &ctx, "図形・機器・配線を検索", left_diagram);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("ＷＬＣ".into())]);
+    click_label(&mut app, &ctx, "無線コントローラー", left_diagram);
+    let at = app.view.map.unwrap().point(pt(13, 2));
+    click(&mut app, &ctx, at);
+    assert_eq!(app.sheet().shapes[1].icon, "wlc");
+    assert_eq!(app.sheet().shapes[0].icon, "switch");
+}
+
+#[test]
+fn saved_assemblies_keep_their_favorite_when_stock_icon_aliases_expand() {
+    let dir = tempdir().unwrap();
+    let (app, _) = isolated(dir.path());
+    let icon = |alias: &str| {
+        app.catalog
+            .generic()
+            .iter()
+            .find(|p| p.aliases.first().is_some_and(|a| a == alias))
+            .unwrap()
+            .id()
+    };
+    let cloud = icon("icon-cloud");
+    let server = icon("icon-server");
+    let mut old = app.catalog.all.subset(&[cloud, server]).unwrap();
+    for p in &mut old.parts {
+        p.aliases.truncate(2);
+        p.aliases.push("アイコン".into());
+        if p.id() == cloud {
+            p.category = "利用者・拠点".into();
+        }
+    }
+    let mut editor = Editor::new();
+    for (i, p) in old.parts.iter().enumerate() {
+        editor
+            .apply(&[Command::PlacePart {
+                part: Box::new(p.clone()),
+                at: Some(pt(2 + i as i32 * 10, 2)),
+                parent: None,
+            }])
+            .unwrap();
+    }
+    let ids = editor
+        .sheet()
+        .shapes
+        .iter()
+        .map(|s| s.id)
+        .collect::<Vec<_>>();
+    let custom =
+        parts::Part::capture(editor.doc(), editor.sheet().id, &ids, "拠点の接続", "自作").unwrap();
+    let favorite = custom.id();
+    old.parts.push(custom);
+    let path = app.local.parts_path().unwrap();
+    storage::Lease::acquire(&path)
+        .unwrap()
+        .save_library(&old, None)
+        .unwrap();
+    let (mut reopened, ctx) = isolated(dir.path());
+    assert!(reopened.catalog.all.get(favorite).is_some());
+    reopened
+        .apply_library(&LibraryAction::Import(old.clone()))
+        .unwrap();
+    assert_eq!(
+        reopened.catalog.all.parts.len(),
+        app.catalog.all.parts.len() + 1
+    );
+    reopened.switch_mode(&ctx, Mode::Rough);
+    reopened.prefs.favorites.push(format!("part/{favorite}"));
+    click_label(&mut reopened, &ctx, "★", left_diagram);
+    click_label(&mut reopened, &ctx, "拠点の接続", left_diagram);
+    let at = reopened.view.map.unwrap().point(pt(3, 3));
+    click(&mut reopened, &ctx, at);
+    assert_eq!(reopened.sheet().shapes.len(), 2);
+    assert!(
+        reopened
+            .sheet()
+            .shapes
+            .iter()
+            .any(|s| s.part == Some(cloud))
+    );
+    assert!(
+        reopened
+            .sheet()
+            .shapes
+            .iter()
+            .any(|s| s.part == Some(server))
+    );
+    assert_eq!(Collection::read(&path).unwrap(), old);
+}
+
+#[test]
+fn importing_personal_icon_aliases_or_artwork_preserves_both_versions() {
+    let dir = tempdir().unwrap();
+    let (mut app, _) = isolated(dir.path());
+    let original = app
+        .catalog
+        .generic()
+        .iter()
+        .find(|p| p.name() == "クラウド" && p.uses == [parts::DiagramUse::Rough])
+        .unwrap()
+        .clone();
+    for change_alias in [true, false] {
+        let mut lib = app.catalog.all.subset(&[original.id()]).unwrap();
+        let edited = &mut lib.parts[0];
+        if change_alias {
+            edited.aliases.push("自社クラウド".into());
+        } else {
+            edited.drawing.shapes[0].icon = "site".into();
+        }
+        let action = LibraryAction::Import(lib);
+        app.apply_library(&action).unwrap();
+        app.apply_library(&action).unwrap();
+    }
+    let (app, _) = isolated(dir.path());
+    assert_eq!(app.catalog.all.get(original.id()), Some(&original));
+    let copies = &app.catalog.all.parts[app.catalog.standard..];
+    assert_eq!(copies.len(), 2);
+    assert!(copies.iter().any(|p| p.matches("自社クラウド")));
+    assert!(copies.iter().any(|p| p.drawing.shapes[0].icon == "site"));
+}
+
+#[test]
+fn rough_picker_search_is_local_and_changes_only_the_device_symbol() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    let mut s = Shape::new(Kind::Device, "境界ルーター", rect(3, 4, 15, 7));
+    s.icon = "router".into();
+    assert!(app.exec(Command::AddShape { shape: s.clone() }));
+    app.objects(vec![s.id], None);
+    let right = |p: Pos2| p.x > 1100. && p.y > 94.;
+    click_label(&mut app, &ctx, "アイコン", right);
+    click_label(&mut app, &ctx, "ルーター", right);
+    click_label(&mut app, &ctx, "アイコンを検索", right);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("ＶＰＮ　ＧＷ".into())]);
+    click_label(&mut app, &ctx, "VPN ゲートウェイ", right);
+    s.icon = "vpn".into();
+    assert_eq!(app.sheet().shape(s.id).unwrap(), &s);
+    assert!(app.lib.query.is_empty());
+    assert!(!eg::Popup::is_any_open(&ctx));
+    click_label(&mut app, &ctx, "VPN ゲートウェイ", right);
+    label_position(&mut app, &ctx, "利用者", right);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Escape, Default::default())],
+    );
+    app.history(false);
+    assert_eq!(app.sheet().shape(s.id).unwrap().icon, "router");
+}
+
+#[test]
 fn a_saved_logical_part_still_drags_from_favorites_and_product_search_stays_local() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());

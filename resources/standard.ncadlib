@@ -1253,7 +1253,7 @@
       }
     },
     {
-      "category": "利用者・拠点", "aliases": ["icon-users","users","アイコン"],
+      "category": "利用者・拠点", "aliases": ["icon-users","users","ユーザー","user","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1267,7 +1267,7 @@
       }
     },
     {
-      "category": "利用者・拠点", "aliases": ["icon-pc","pc","アイコン"],
+      "category": "利用者・拠点", "aliases": ["icon-pc","pc","パソコン","クライアント","client","computer","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1281,7 +1281,7 @@
       }
     },
     {
-      "category": "利用者・拠点", "aliases": ["icon-phone","phone","VoIP","IP電話","アイコン"],
+      "category": "利用者・拠点", "aliases": ["icon-phone","phone","VoIP","IP電話","IP フォン","IP phone","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1295,21 +1295,35 @@
       }
     },
     {
-      "category": "利用者・拠点", "aliases": ["icon-cloud","cloud","アイコン"],
+      "category": "利用者・拠点", "aliases": ["icon-site","site","本社","支店","支社","営業所","オフィス","branch","office","HQ","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
-        "id": "29413c06-b32e-5183-bd09-da82bab54cf3", "name": "クラウド",
+        "id": "9a0ee211-b4c1-5a32-8684-fe9a89ddcf67", "name": "拠点",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "1049e097-e3aa-599b-af06-2aadaae09278","kind": "icon","name": "クラウド","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "cloud","style": {"stroke": "#254E76"}}
+        {"id": "e464fe14-42e4-5be7-9bb6-0fef6370bf99","kind": "icon","name": "拠点","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "site"}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["1049e097-e3aa-599b-af06-2aadaae09278"]
+        "order": ["e464fe14-42e4-5be7-9bb6-0fef6370bf99"]
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-switch","switch","アイコン"],
+      "category": "利用者・拠点", "aliases": ["icon-datacenter","datacenter","DC","IDC","data center","data centre","サーバールーム","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "68b73e03-5468-50ae-a911-f1ad694d6cde", "name": "データセンター",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "fbd98a3c-3a58-52d8-bd08-091fed2f3b92","kind": "icon","name": "データセンター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "datacenter"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["fbd98a3c-3a58-52d8-bd08-091fed2f3b92"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-switch","switch","SW","スイッチングハブ","L2SW","L3SW","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1323,7 +1337,7 @@
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-router","router","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-router","router","ルータ","RT","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1337,7 +1351,7 @@
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-firewall","firewall","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-firewall","firewall","FW","ファイアーウォール","ファイアウォール装置","ファイヤーウォール","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1351,7 +1365,7 @@
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-lb","lb","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-lb","lb","ロードバランサー","load balancer","負荷分散装置","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1365,7 +1379,7 @@
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-ap","ap","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-ap","ap","無線AP","アクセスポイント","access point","Wi-Fi","WiFi","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1379,7 +1393,21 @@
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-onu","onu","光回線","FTTH","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-wlc","wlc","無線 LAN コントローラー","無線LANコントローラー","無線制御","無線LAN制御","無線APコントローラー","wireless LAN controller","WLAN controller","Wi-Fi controller","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "245bd8e9-39ce-55c0-848e-d8cf8f390c5f", "name": "無線コントローラー",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "9071beb5-2a55-540a-8fd4-ad133a7573ba","kind": "icon","name": "無線コントローラー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#135C76"},"icon": "wlc"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["9071beb5-2a55-540a-8fd4-ad133a7573ba"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-onu","onu","光回線","FTTH","光回線終端装置","optical network unit","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1393,7 +1421,133 @@
       }
     },
     {
-      "category": "サーバー・仮想化", "aliases": ["icon-server","server","アイコン"],
+      "category": "回線・クラウド", "aliases": ["icon-internet","internet","公衆網","public internet","公共網","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "f2db065f-53d0-52b9-b03a-92c787b23f86", "name": "インターネット",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "d319bc01-9767-5030-beea-3cc4df909e2f","kind": "icon","name": "インターネット","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#165E86"},"icon": "internet"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["d319bc01-9767-5030-beea-3cc4df909e2f"]
+      }
+    },
+    {
+      "category": "回線・クラウド", "aliases": ["icon-private-wan","private-wan","専用線","閉域ネットワーク","IP-VPN","IPVPN","広域イーサネット","MPLS","private WAN","private network","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "a2e58770-cb7b-5025-b10d-d6261d025081", "name": "閉域網",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "5a0c3500-f809-5292-bb9f-0bfbf41332c7","kind": "icon","name": "閉域網","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#165E86"},"icon": "private-wan"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["5a0c3500-f809-5292-bb9f-0bfbf41332c7"]
+      }
+    },
+    {
+      "category": "回線・クラウド", "aliases": ["icon-vpn","vpn","VPNゲートウェイ","VPN 装置","仮想専用網","VPN GW","VPNGW","VPN gateway","IPsec","トンネル","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "a1c14cf0-0461-57b7-a8a8-6544b6ec1529", "name": "VPN ゲートウェイ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "2cf6d2fb-c672-58a5-821f-e2446606337c","kind": "icon","name": "VPN ゲートウェイ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#165E86"},"icon": "vpn"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["2cf6d2fb-c672-58a5-821f-e2446606337c"]
+      }
+    },
+    {
+      "category": "回線・クラウド", "aliases": ["icon-cloud","cloud","利用者・拠点","クラウドサービス","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "29413c06-b32e-5183-bd09-da82bab54cf3", "name": "クラウド",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "1049e097-e3aa-599b-af06-2aadaae09278","kind": "icon","name": "クラウド","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "cloud","style": {"stroke": "#254E76"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["1049e097-e3aa-599b-af06-2aadaae09278"]
+      }
+    },
+    {
+      "category": "サービス・運用", "aliases": ["icon-auth","auth","認証サーバー","authentication","identity","RADIUS","AAA","802.1X","IdP","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "27074b43-9939-5328-9793-425558911ab6", "name": "認証サービス",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "17139998-bd7c-598e-bc4a-8e4dc29beb6f","kind": "icon","name": "認証サービス","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "auth"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["17139998-bd7c-598e-bc4a-8e4dc29beb6f"]
+      }
+    },
+    {
+      "category": "サービス・運用", "aliases": ["icon-dns","dns","名前解決","ネームサーバー","DNSサーバー","domain name system","name server","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "185fb4b4-6e01-5f8e-9022-fe8ac534a6cd", "name": "DNS",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "18ede9f1-84f6-5476-9b67-dce79cf74043","kind": "icon","name": "DNS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "dns"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["18ede9f1-84f6-5476-9b67-dce79cf74043"]
+      }
+    },
+    {
+      "category": "サービス・運用", "aliases": ["icon-proxy","proxy","プロキシー","リバースプロキシ","プロキシサーバー","reverse proxy","forward proxy","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "0948182d-6be0-589d-ada1-3f86a6ca4a32", "name": "プロキシ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "263faa1e-cc50-5e92-9aae-e26f223b2236","kind": "icon","name": "プロキシ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "proxy"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["263faa1e-cc50-5e92-9aae-e26f223b2236"]
+      }
+    },
+    {
+      "category": "サービス・運用", "aliases": ["icon-monitoring","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "245e7358-d4ec-534b-a2f7-3e6f50216c5e", "name": "監視",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "7d033e85-665d-5738-9c11-6da091a4f3f4","kind": "icon","name": "監視","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "monitoring"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["7d033e85-665d-5738-9c11-6da091a4f3f4"]
+      }
+    },
+    {
+      "category": "サービス・運用", "aliases": ["icon-backup","backup","退避","復元","バックアップサーバー","restore","BKP","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "6adf5cca-ea03-57ea-9767-c149bd4f3f0c", "name": "バックアップ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "2798f217-772a-570c-8a5d-4b588b2b4083","kind": "icon","name": "バックアップ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "backup"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["2798f217-772a-570c-8a5d-4b588b2b4083"]
+      }
+    },
+    {
+      "category": "サーバー・仮想化", "aliases": ["icon-server","server","サーバ","Webサーバー","Web サーバー","Web server","公開サービス","DHCP","アドレス配布","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1407,7 +1561,7 @@
       }
     },
     {
-      "category": "サーバー・仮想化", "aliases": ["icon-hypervisor","hypervisor","アイコン"],
+      "category": "サーバー・仮想化", "aliases": ["icon-hypervisor","hypervisor","ハイパーバイザー","仮想ホスト","virtualization host","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1421,7 +1575,7 @@
       }
     },
     {
-      "category": "サーバー・仮想化", "aliases": ["icon-vswitch","vswitch","アイコン"],
+      "category": "サーバー・仮想化", "aliases": ["icon-vswitch","vswitch","virtual switch","vSW","仮想SW","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1435,7 +1589,7 @@
       }
     },
     {
-      "category": "サーバー・仮想化", "aliases": ["icon-vm","vm","アイコン"],
+      "category": "サーバー・仮想化", "aliases": ["icon-vm","vm","virtual machine","仮想サーバー","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1449,7 +1603,7 @@
       }
     },
     {
-      "category": "サーバー・仮想化", "aliases": ["icon-database","database","アイコン"],
+      "category": "サーバー・仮想化", "aliases": ["icon-database","database","DB","データベースサーバー","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1463,7 +1617,7 @@
       }
     },
     {
-      "category": "ストレージ", "aliases": ["icon-storage","storage","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-storage","storage","ストレージ装置","ディスクアレイ","disk array","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1477,7 +1631,7 @@
       }
     },
     {
-      "category": "ストレージ", "aliases": ["icon-shelf","shelf","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-shelf","shelf","disk shelf","ディスク棚","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1491,7 +1645,7 @@
       }
     },
     {
-      "category": "ストレージ", "aliases": ["icon-volume","volume","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-volume","volume","論理ボリューム","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1505,7 +1659,7 @@
       }
     },
     {
-      "category": "ストレージ", "aliases": ["icon-lun","lun","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-lun","lun","logical unit number","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1519,7 +1673,7 @@
       }
     },
     {
-      "category": "ストレージ", "aliases": ["icon-datastore","datastore","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-datastore","datastore","data store","DS","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1533,7 +1687,7 @@
       }
     },
     {
-      "category": "ストレージ", "aliases": ["icon-share","share","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-share","share","共有フォルダ","file share","共有ディレクトリ","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1547,7 +1701,7 @@
       }
     },
     {
-      "category": "ラック・電源", "aliases": ["icon-rack","rack","アイコン"],
+      "category": "ラック・電源", "aliases": ["icon-rack","rack","サーバーラック","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1561,7 +1715,7 @@
       }
     },
     {
-      "category": "ラック・電源", "aliases": ["icon-patch","patch","アイコン"],
+      "category": "ラック・電源", "aliases": ["icon-patch","patch","patch panel","パッチ盤","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1575,7 +1729,7 @@
       }
     },
     {
-      "category": "ラック・電源", "aliases": ["icon-pdu","pdu","アイコン"],
+      "category": "ラック・電源", "aliases": ["icon-pdu","pdu","電源分配器","power distribution unit","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1589,7 +1743,7 @@
       }
     },
     {
-      "category": "ラック・電源", "aliases": ["icon-ups","ups","アイコン"],
+      "category": "ラック・電源", "aliases": ["icon-ups","ups","無停電電源装置","uninterruptible power supply","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {

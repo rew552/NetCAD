@@ -18,6 +18,67 @@ fn place(e: &mut Editor, part: &Part, at: Point, parent: Option<Id>) -> Id {
 }
 
 #[test]
+fn rough_roles_are_searchable_and_place_only_a_single_editable_icon() {
+    let lib = Library::standard().unwrap();
+    let mut e = Editor::new();
+    for (i, (key, queries)) in [
+        ("site", ["支店", "branch", "office"]),
+        ("datacenter", ["データセンタ", "data center", "DC"]),
+        ("internet", ["公衆網", "Internet", "インターネット"]),
+        ("private-wan", ["閉域網", "private WAN", "MPLS"]),
+        ("vpn", ["仮想専用網", "VPN gateway", "VPN GW"]),
+        ("wlc", ["無線制御", "wireless LAN controller", "WLC"]),
+        ("auth", ["認証", "authentication", "RADIUS"]),
+        ("dns", ["名前解決", "domain name system", "DNS"]),
+        ("proxy", ["リバースプロキシ", "reverse proxy", "プロキシ"]),
+        ("monitoring", ["監視", "monitoring", "NMS"]),
+        ("backup", ["バックアップ", "backup", "復元"]),
+        ("server", ["DHCP", "web server", "Webサーバー"]),
+        ("switch", ["スイッチ", "switch", "SW"]),
+        ("firewall", ["ファイアウォール", "firewall", "FW"]),
+        ("ap", ["アクセスポイント", "access point", "AP"]),
+        ("cloud", ["クラウド", "cloud", "利用者・拠点"]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let alias = format!("icon-{key}");
+        let part = lib
+            .parts
+            .iter()
+            .find(|p| p.aliases.first() == Some(&alias))
+            .unwrap_or_else(|| panic!("missing {alias}"));
+        for q in queries {
+            assert!(part.matches(&format!("アイコン {q}")), "{key} / {q}");
+        }
+        if key == "wlc" {
+            assert!(part.matches("無線LANコントローラー"));
+            assert!(part.matches("アイコン ＷＬＣ"));
+        }
+        assert_eq!(part.uses, [parts::DiagramUse::Rough]);
+        assert!(!part.is_template() && part.additions.is_empty());
+        let id = place(
+            &mut e,
+            part,
+            pt(2 + 8 * (i % 4) as i32, 2 + 7 * (i / 4) as i32),
+            None,
+        );
+        let s = e.sheet().shape(id).unwrap();
+        assert_eq!(
+            (s.kind, s.icon.as_str(), s.part),
+            (Kind::Icon, key, Some(part.id()))
+        );
+        assert!(s.ports.is_empty() && s.asset.is_none());
+        assert_eq!(e.sheet().shapes.len(), i + 1);
+    }
+    assert!(e.sheet().links.is_empty());
+    assert_eq!(
+        storage::decode(&storage::encode(e.doc()).unwrap()).unwrap(),
+        *e.doc()
+    );
+}
+
+#[test]
 fn compact_cards_match_port_pitch_face_out_and_fill_a_row_before_growing_the_host() {
     let lib = Library::standard().unwrap();
     for bottom in [true, false] {

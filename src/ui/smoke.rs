@@ -12,7 +12,7 @@ const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
 const PASTE_PREVIEW: usize = LABELED + 1;
 const PASTE_RESULT: usize = PASTE_PREVIEW + 1;
-const LAST_SCREEN: usize = 193;
+const LAST_SCREEN: usize = 197;
 const WARMUP: u32 = 30;
 const FRAMES: u32 = 120;
 pub(super) struct Capture {
@@ -419,6 +419,7 @@ impl eframe::App for Capture {
                     key(eg::Key::Enter, eg::Modifiers::NONE),
                 ]),
                 178 => input.events.push(eg::Event::Text("100".into())),
+                196 => input.events.push(eg::Event::Text("MPLS".into())),
                 174 => input
                     .events
                     .push(key(eg::Key::Backspace, eg::Modifiers::NONE)),
@@ -429,7 +430,9 @@ impl eframe::App for Capture {
             input.events.push(eg::Event::PointerGone);
         }
         if let Some(pos) = self.pointer {
-            let start = if matches!(self.step, 151 | 179 | 190 | 191) && self.frame > 12 {
+            let start = if matches!(self.step, 151 | 179 | 190 | 191 | 194 | 195 | 197)
+                && self.frame > 12
+            {
                 13
             } else {
                 5
@@ -451,6 +454,9 @@ impl eframe::App for Capture {
                     modifiers: Default::default(),
                 });
             }
+        }
+        if self.step == 197 && self.frame == 20 {
+            input.events.push(eg::Event::Text("VPN GW".into()));
         }
     }
 
@@ -537,32 +543,51 @@ impl eframe::App for Capture {
             (190, 12) => Some("NIC・HBA・増設カード"),
             (191, 12) => Some("論理 IF・VRF"),
             (192, 4) => Some("L3 スイッチと VLAN"),
+            (194, 4) => Some("種類"),
+            (194, 12) => Some("サービス・運用"),
+            (195, 4) => Some("種類で探す"),
+            (195, 12) => Some("回線・クラウド"),
+            (196, 4) => Some("クラウド"),
+            (197, 4) => Some("アイコン"),
+            (197, 12) => Some("ルーター"),
             _ => None,
         };
         if let Some(label) = foreground_action {
             let layers = ctx.memory(|m| m.layer_ids().collect::<Vec<_>>());
-            let at = ctx
-                .graphics(|g| {
-                    layers
-                        .into_iter()
-                        .filter(|id| {
-                            !matches!((self.step, self.frame), (190 | 191, 12))
-                                || id.order == eg::Order::Foreground
-                        })
-                        .filter_map(|id| g.get(id))
-                        .flat_map(|layer| layer.all_entries())
-                        .find_map(|s| {
-                            let eg::Shape::Text(t) = &s.shape else {
-                                return None;
-                            };
-                            let bounds = eg::Rect::from_min_size(t.pos, t.galley.size());
-                            (t.galley.text() == label
-                                && s.clip_rect.contains_rect(bounds)
-                                && (!matches!(self.step, 178 | 179) || bounds.center().x > 195.))
-                                .then(|| bounds.center())
-                        })
-                })
-                .unwrap_or_else(|| panic!("foreground control must fit the window: {label}"));
+            let middle = ctx.content_rect().center().x;
+            let at = ctx.graphics(|g| {
+                layers
+                    .into_iter()
+                    .filter(|id| {
+                        !matches!((self.step, self.frame), (190 | 191 | 194 | 195, 12))
+                            || id.order == eg::Order::Foreground
+                    })
+                    .filter_map(|id| g.get(id))
+                    .flat_map(|layer| layer.all_entries())
+                    .find_map(|s| {
+                        let eg::Shape::Text(t) = &s.shape else {
+                            return None;
+                        };
+                        let bounds = eg::Rect::from_min_size(t.pos, t.galley.size());
+                        (t.galley.text() == label
+                            && s.clip_rect.contains_rect(bounds)
+                            && (!matches!(self.step, 196 | 197) || bounds.center().x > middle)
+                            && (!matches!(self.step, 178 | 179) || bounds.center().x > 195.))
+                            .then(|| bounds.center())
+                    })
+            });
+            // The device section animates open. On a fast display the label
+            // can still be clipped after five frames. Keep checking its bounds.
+            if at.is_none() && (self.step, self.frame) == (197, 12) {
+                let elapsed = ctx.input(|i| i.pointer.time_since_last_click());
+                let duration = ctx.style().animation_time;
+                if elapsed < duration {
+                    ctx.request_repaint_after_secs(duration - elapsed);
+                    return;
+                }
+            }
+            let at =
+                at.unwrap_or_else(|| panic!("foreground control must fit the window: {label}"));
             assert!(ctx.content_rect().contains(at));
             if self.frame != 24 {
                 self.pointer = Some(at);
@@ -631,7 +656,7 @@ impl eframe::App for Capture {
         self.frame += 1;
         let goal = if measuring {
             WARMUP + FRAMES
-        } else if matches!(self.step, 102 | 105 | 177..=180) {
+        } else if matches!(self.step, 102 | 105 | 177..=180 | 194..=197) {
             122
         } else if self.pointer.is_some() {
             34
@@ -686,7 +711,7 @@ impl eframe::App for Capture {
                     );
                     assert!(!self.app.ws.dirty());
                 }
-                177..=180 | 187..=193 => {
+                177..=180 | 187..=197 => {
                     let expected = match self.step {
                         177 => &["3件 / 2シート", "0件 / 0シート"][..],
                         178 => &["100Mbps", "100GbE", "入力値をそのまま使用"][..],
@@ -699,6 +724,21 @@ impl eframe::App for Capture {
                         191 => &["論理 IF・VRF", "VLAN インターフェース", "VRF"][..],
                         192 => &["標準    ·    論理構成図", "8 図形    6 接続"][..],
                         193 => &["製品名で検索", "46 件", "ONTAP", "23 件"][..],
+                        194 => &[
+                            "サービス・運用",
+                            "認証サービス",
+                            "DNS",
+                            "監視",
+                            "バックアップ",
+                        ][..],
+                        195 => &[
+                            "回線・クラウド",
+                            "インターネット",
+                            "閉域網",
+                            "VPN ゲートウェイ",
+                        ][..],
+                        196 => &["MPLS", "閉域網"][..],
+                        197 => &["VPN GW", "VPN ゲートウェイ"][..],
                         _ => unreachable!(),
                     };
                     let layers = ctx.memory(|m| m.layer_ids().collect::<Vec<_>>());
@@ -1202,7 +1242,7 @@ impl eframe::App for Capture {
                         let mut s = Shape::new(
                             Kind::Icon,
                             name,
-                            rect(1 + (i % 5) as i32 * 9, 1 + (i / 5) as i32 * 7, 8, 5),
+                            rect(1 + (i % 6) as i32 * 9, 1 + (i / 6) as i32 * 7, 8, 5),
                         );
                         s.icon = key;
                         s.style = style;
@@ -1454,7 +1494,7 @@ impl eframe::App for Capture {
                     for (i, id) in icons.into_iter().enumerate() {
                         self.app.place_part(
                             id,
-                            pt(2 + (i % 5) as i32 * 8, 2 + (i / 5) as i32 * 6),
+                            pt(2 + (i % 6) as i32 * 8, 2 + (i / 6) as i32 * 6),
                             None,
                         );
                     }
@@ -2155,6 +2195,29 @@ impl eframe::App for Capture {
                     }
                     if self.step == 193 {
                         self.app.lib.home.section = HomeSection::Components;
+                    }
+                }
+                194..=197 => {
+                    self.app = App::default();
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(
+                        if matches!(self.step, 194 | 196) {
+                            vec2(900., 600.)
+                        } else {
+                            vec2(1440., 900.)
+                        },
+                    ));
+                    self.app.prefs.mode = Mode::Rough;
+                    if self.step >= 196 {
+                        let mut shape = if self.step == 196 {
+                            Shape::new(Kind::Icon, "拠点間回線", rect(5, 4, 6, 5))
+                        } else {
+                            self.app.prefs.mode = Mode::Physical;
+                            Shape::new(Kind::Device, "支店ルーター", rect(6, 5, 14, 6))
+                        };
+                        shape.icon = if self.step == 196 { "cloud" } else { "router" }.into();
+                        let id = shape.id;
+                        assert!(self.app.exec(Command::AddShape { shape }));
+                        self.app.objects(vec![id], None);
                     }
                 }
                 _ => {}

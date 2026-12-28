@@ -10,6 +10,18 @@ use std::{
 
 pub const VERSION: u32 = 2;
 
+/// A Japanese IME can commit a Latin abbreviation in full-width characters.
+/// Fold only for lookup, keeping display names and saved definitions intact.
+pub fn search_key(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '！'..='～' => char::from(b'!' + (c as u32 - '！' as u32) as u8),
+            _ => c,
+        })
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 /// Hints for finding a part or example. They never constrain an existing drawing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -356,10 +368,9 @@ impl Part {
             .chain([self.category.as_str()])
             .chain(self.aliases.iter().map(String::as_str))
             .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase();
-        query
-            .to_lowercase()
+            .join(" ");
+        let words = search_key(&words);
+        search_key(query)
             .split_whitespace()
             .all(|q| words.contains(q))
     }

@@ -1227,17 +1227,25 @@ fn rough_icon_artwork_does_not_create_spurious_cables_in_excel() {
     {
         edit.apply(&[PlacePart {
             part: Box::new(part.clone()),
-            at: Some(pt(1 + (i % 5) as i32 * 8, 1 + (i / 5) as i32 * 6)),
+            at: Some(pt(1 + (i % 6) as i32 * 8, 1 + (i / 6) as i32 * 6)),
             parent: None,
         }])
         .unwrap();
     }
-    let sheet = edit.sheet();
-    assert_eq!(sheet.shapes.len(), 25);
+    let doc = storage::decode(&storage::encode(edit.doc()).unwrap()).unwrap();
+    assert_eq!(&doc, edit.doc());
+    let sheet = &doc.sheets[0];
+    assert_eq!(sheet.shapes.len(), 36);
     assert!(sheet.links.is_empty());
-    let data = xlsx(edit.doc()).unwrap();
+    let data = xlsx(&doc).unwrap();
     assert!(data.warnings.is_empty());
     let mut z = ZipArchive::new(Cursor::new(data.bytes)).unwrap();
+    let scene = render(sheet, &doc);
+    compare_drawing(&scene, &doc, &mut z, 1);
+    assert_eq!(
+        png(&scene, &doc).unwrap(),
+        png(&render(edit.sheet(), edit.doc()), edit.doc()).unwrap()
+    );
     let raw = part(&mut z, "xl/drawings/drawing1.xml");
     let xml = roxmltree::Document::parse(&raw).unwrap();
     assert_eq!(count(&xml, "cxnSp"), 0, "the sheet contains no cables");
@@ -1304,11 +1312,22 @@ fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
         "onu",
         "phone",
         "ap",
+        "site",
+        "datacenter",
+        "internet",
+        "private-wan",
+        "vpn",
+        "wlc",
+        "auth",
+        "dns",
+        "proxy",
+        "monitoring",
+        "backup",
     ] {
         assert!(symbols.contains(&key), "missing {key}");
     }
     let doc = Document::default();
-    for size in [16., 24., 32., 94.] {
+    for size in [16., 22., 24., 32., 94.] {
         if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
             let dir = std::path::Path::new(&dir);
             std::fs::create_dir_all(dir).unwrap();
@@ -1319,12 +1338,12 @@ fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
                 bounds: frame(
                     0.,
                     0.,
-                    step * 5. - 12.,
-                    step * symbols.len().div_ceil(5) as f32 - 12.,
+                    step * 6. - 12.,
+                    step * symbols.len().div_ceil(6) as f32 - 12.,
                 ),
             };
             for (i, &key) in symbols.iter().enumerate() {
-                let r = frame((i % 5) as f32 * step, (i / 5) as f32 * step, size, size);
+                let r = frame((i % 6) as f32 * step, (i / 6) as f32 * step, size, size);
                 sheet.cells.extend(symbol(key, r, "#111111"));
             }
             std::fs::write(
@@ -1407,6 +1426,22 @@ fn palette_device_and_export_use_the_same_editable_symbols() {
             parent: None,
         }])
         .unwrap();
+    }
+    // Each standalone symbol can also be chosen on a device, even if no
+    // shipped piece of equipment uses it by default.
+    for (i, p) in catalog
+        .parts
+        .iter()
+        .filter(|p| !p.is_template() && p.uses == [parts::DiagramUse::Rough])
+        .enumerate()
+    {
+        let mut shape = Shape::new(
+            Kind::Device,
+            p.name(),
+            rect(80 + (i % 6) as i32 * 16, 2 + (i / 6) as i32 * 8, 14, 6),
+        );
+        shape.icon.clone_from(&p.drawing.shapes[0].icon);
+        e.apply(&[AddShape { shape }]).unwrap();
     }
     for p in &catalog.parts {
         for shape in &p.drawing.shapes {

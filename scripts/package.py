@@ -115,7 +115,7 @@ def build_package(target, dest, mingw):
         folder = tmp / "NetCAD"
         folder.mkdir()
         for example, subdir in [("icons", "icons"), ("draw", "normal"), ("acceptance", "ports"),
-                                ("infrastructure", "infrastructure")]:
+                                ("infrastructure", "infrastructure"), ("rough", "rough")]:
             run("cargo", "run", "--locked", "--offline", "--no-default-features",
                 "--example", example, "--", tmp / subdir)
         run("cargo", "build", *flags, "--bin", "netcad-cli", env=env)
@@ -139,7 +139,7 @@ def build_package(target, dest, mingw):
         packs.mkdir()
         for library in sorted((ROOT / "resources/libraries").glob("*.ncadlib")):
             shutil.copyfile(library, packs / library.name)
-        for subdir in ("normal", "ports", "infrastructure"):
+        for subdir in ("normal", "ports", "infrastructure", "rough"):
             for f in sorted((tmp / subdir).iterdir()):
                 if f.suffix in (".ncad", ".xlsx", ".ncadlib"):
                     shutil.copyfile(f, samples / f.name)

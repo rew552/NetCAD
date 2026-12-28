@@ -82,7 +82,7 @@ macro_rules! layers {
 
 fn artwork(key: &str) -> &'static [Layer] {
     match key {
-        // Users, endpoints and services.
+        // People, endpoints and sites.
         "users" => layers![
             Mid => "M23 5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z
                     M16 25v-3q0-5 7-5c4 0 8 2 8 5v3Z",
@@ -102,8 +102,17 @@ fn artwork(key: &str) -> &'static [Layer] {
             Paper => "M15 15h3v3h-3Z M20 15h3v3h-3Z M25 15h3v3h-3Z
                       M15 21h3v3h-3Z M20 21h3v3h-3Z M25 21h3v3h-3Z",
         ],
-        "cloud" => layers![
-            Ink => "M8 27C-1 27-1.5 14 6.5 12.5C8 2 22 1 25 12C33.5 13 33.5 27 24 27Z",
+        "site" => layers![
+            Ink => "M2 30V3Q2 2 3 2H17Q18 2 18 3V30H13V24H7V30Z",
+            Mid => "M20 11H29Q30 11 30 12V30H20Z",
+            Paper => "M5 6h3v3H5Z M12 6h3v3H12Z M5 12h3v3H5Z M12 12h3v3H12Z
+                      M5 18h3v3H5Z M12 18h3v3H12Z M23 15h4v3H23Z M23 21h4v3H23Z",
+        ],
+        "datacenter" => layers![
+            Ink => "M1 9L16 1 31 9V12L16 5 1 12Z M3 13H14.5V30H3Z M17.5 13H29V30H17.5Z",
+            Paper => "M5.5 16H12V18.5H5.5Z M5.5 21H12V23.5H5.5Z
+                      M20 16H26.5V18.5H20Z M20 21H26.5V23.5H20Z",
+            Light => "M5.5 26H8V28H5.5Z M20 26H22.5V28H20Z",
         ],
         // Networking. Both switches carry the same two forwarding arrows.
         // Only the hardware switch has a row of physical jacks.
@@ -140,11 +149,64 @@ fn artwork(key: &str) -> &'static [Layer] {
                     M16 15a3 3 0 1 1 0 6a3 3 0 1 1 0-6Z M5 23H27a3.5 3.5 0 0 1 0 7H5a3.5 3.5 0 0 1 0-7Z",
             Paper => "M7 25.5H10V27.5H7Z M12 25.5H15V27.5H12Z",
         ],
+        "wlc" => layers![
+            Ink => "M6 2H26Q28 2 28 4V15Q28 17 26 17H17.5V19H28V23H25V22H17.5V23H14.5V22H7V23H4V19H14.5V17H6Q4 17 4 15V4Q4 2 6 2Z
+                    M1 24H10V30H1Z M12 24H20V30H12Z M22 24H31V30H22Z",
+            Paper => "M7 7Q16-0.5 25 7L23 9.4Q16 3.5 9 9.4Z
+                      M11 11Q16 6.5 21 11L19 13Q16 10.5 13 13Z M14.5 14H17.5V16H14.5Z",
+        ],
         "onu" => layers![
             Ink => "M13 2H24Q27 2 27 5V25H30V29H7V25H10V5Q10 2 13 2Z
                     M1 16C2 16 4 17 4 19V20H10V23H4Q1 23 1 20Z",
             Paper => "M14 6H21V8H14Z M14 10H21V12H14Z M14 14H21V16H14Z",
             Mid => "M5 18H10V24H5Z M10 19H13V23H10Z",
+        ],
+        // A globe, an enclosed network and a locked passage distinguish
+        // transport paths from the cloud at the end of a route.
+        "internet" => layers![
+            Ink => "M16 1a15 15 0 1 1 0 30a15 15 0 1 1 0-30Z",
+            Paper => "M5.5 10Q7.5 6.5 11.5 5Q10 7 9.5 10Z M13 10Q14 5 16 4Q18 5 19 10Z
+                      M22.5 10Q22 7 20.5 5Q24.5 6.5 26.5 10Z
+                      M4.4 13H9Q8.6 16 9 19H4.4Q3.6 16 4.4 13Z M12 13H20V19H12Z
+                      M23 13H27.6Q28.4 16 27.6 19H23Q23.4 16 23 13Z
+                      M5.5 22H9.5Q10 25 11.5 27Q7.5 25.5 5.5 22Z M13 22H19Q18 27 16 28Q14 27 13 22Z
+                      M22.5 22H26.5Q24.5 25.5 20.5 27Q22 25 22.5 22Z",
+        ],
+        "private-wan" => layers![
+            Ink => "M16 1L30 8V24L16 31 2 24V8Z",
+            Paper => "M16 4.5L27 10V22L16 27.5 5 22V10Z",
+            Ink => "M14.5 9H17.5V15L23 18 21.5 20.5 16 17.5 10.5 20.5 9 18 14.5 15Z",
+            Ink => "M16 7a3 3 0 1 1 0 6a3 3 0 1 1 0-6Z M10 17a3 3 0 1 1 0 6a3 3 0 1 1 0-6Z
+                    M22 17a3 3 0 1 1 0 6a3 3 0 1 1 0-6Z",
+        ],
+        "vpn" => layers![
+            Ink => "M7 12V10A9 9 0 0 1 25 10V12Q27 12 27 14V19H31V23H27V27Q27 30 24 30H8Q5 30 5 27V23H1V19H5V14Q5 12 7 12Z",
+            Paper => "M11 12V10A5 5 0 0 1 21 10V12Z M14 21.5A3.5 3.5 0 1 1 18 21.5L19 26H13Z",
+        ],
+        "cloud" => layers![
+            Ink => "M8 27C-1 27-1.5 14 6.5 12.5C8 2 22 1 25 12C33.5 13 33.5 27 24 27Z",
+        ],
+        // Services are shown by function, without a server chassis.
+        "auth" => layers![
+            Ink => "M16 1Q22 5 29 6V13Q29 25 16 31Q3 25 3 13V6Q10 5 16 1Z",
+            Paper => "M7 16L10 13 14 17 22 9 25 12 14 23Z",
+        ],
+        "dns" => layers![
+            Ink => "M13 1A12 12 0 0 1 23.2 19.3L31 27 27 31 19.3 23.2A12 12 0 1 1 13 1Z",
+            Paper => "M13 4a9 9 0 1 1 0 18a9 9 0 1 1 0-18Z",
+            Ink => "M10 6H16V10.5H14.25V12H18.5V15H20V19H14.5V15H16V14H10V15H11.5V19H6V15H7.5V12H11.75V10.5H10Z",
+        ],
+        "proxy" => layers![
+            Ink => "M10 2H22V8H17V13H22V19H17V24H22V30H10V24H15V19H10V13H15V8H10Z",
+            Mid => "M1 8.5H6V5.5L12 10.5 6 15.5V12.5H1Z M20 19.5H25V16.5L31 21.5 25 26.5V23.5H20Z",
+        ],
+        "monitoring" => layers![
+            Ink => "M4 3H28Q31 3 31 6V22Q31 25 28 25H19V27H24V30H8V27H13V25H4Q1 25 1 22V6Q1 3 4 3Z",
+            Paper => "M3 13H9L13 6 18 17 21 10 24 14H29V17H22.5L21.5 15.5 18 23 12.5 12.5 11 16H3Z",
+        ],
+        "backup" => layers![
+            Ink => "M5 6A15 15 0 1 1 1 17H5A11 11 0 1 0 8 9L12 13H1V2Z",
+            Mid => "M15 9.5H18V15.5L23 18.5 21.5 21 15 17Z",
         ],
         // Compute. The host keeps the same chassis as the physical server.
         "server" => layers![

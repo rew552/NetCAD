@@ -43,6 +43,23 @@
 
 - [Cisco のネットワーク記号](https://www.cisco.com/c/en/us/about/brand-center/network-topology-icons.html)と [draw.io のネットワーク図](https://www.drawio.com/docs/diagram-types/network-diagrams/)を参照しました。ルーターは四方向の矢印、スイッチは双方向の転送、ファイアウォールはれんが壁を手掛かりにしています。
 - [NetApp の ESXi ネットワーク図](https://docs.netapp.com/us-en/ontap-select-9171/concept_nw_vsphere_vswitch_config.html)と [Microsoft の仮想スイッチの説明](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/virtual-switch)を参照しました。物理スイッチにはポート列、仮想スイッチには V を添えました。ラフの記号で実際のポート数や外部への接続は指定しません。
-- [NetApp のストレージ階層と ESXi の図](https://docs.netapp.com/us-en/ontap-select-9101/concept_stor_concepts_chars.html)を参考に、装置、棚、論理的な利用先を区別しました。V、VM、DS、LUN を添える表記は NetCAD 独自のものです。[25 種類の原図](media/rough-icons.png)はすべて独自に作成し、ベンダーの図版は収録していません。
+- [NetApp のストレージ階層と ESXi の図](https://docs.netapp.com/us-en/ontap-select-9101/concept_stor_concepts_chars.html)を参考に、装置、棚、論理的な利用先を区別しました。V、VM、DS、LUN を添える表記は NetCAD 独自のものです。[36 種類の原図](media/rough-icons.png)はすべて独自に作成し、ベンダーの図版は収録していません。
 - [Intel の 4 ポート NIC](https://www.intel.com/content/www/us/en/products/sku/184824/intel-ethernet-network-adapter-i350t4-for-ocp-3-0/specifications.html)、[NTT 東日本の回線終端装置の説明](https://flets.com/navigation/column/optical-line-not-connected/)、[Cisco の IP 電話の接続図](https://www.cisco.com/c/en/us/td/docs/voice_ip_comm/cuipph/MPP/8800/english/adminguide/p881_b_8800-mpp-ag.pdf#page=44)を参考に、配線で区別する端点を独立させました。IP 電話はスイッチと PC を接続できる機種の例です。
 - [Microsoft の負荷分散構成](https://learn.microsoft.com/ja-jp/azure/load-balancer/components)にあるフロントエンドとバックエンド、[Cisco の VRF とインターフェース](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9600/software/release/17-15/configuration_guide/rtng/b_1715_rtng_9600_cg/configuring_vrf_lite.pdf#page=15)、[Meraki の SSID と VLAN](https://documentation.meraki.com/Wireless/Design_and_Configure/Configuration_Guides/Client_Addressing_and_Bridging/VLAN_Tagging)を参考に、編集できる論理部品を用意しました。初期値の VLAN 20 は一例です。
+
+## 標準アイコンで描く4つの構成
+
+旧版の 25 種で描いた図と、同じ位置・名前・接続を保って記号を置き換えた図を並べました。図の文字を隠したときに、同じ絵で別の役割を表してしまう箇所を調べました。下の作例は接続や役割を説明するための略図です。製品名、冗長化の詳細や設定値は省きました。
+
+| 用途と参照資料 | 25 種で描いたときの問題 | 採用した図柄と残した図柄 |
+|---|---|---|
+| 社内 LAN と無線認証　[Cisco の 802.1X 構成図（2 ページ）](https://www.cisco.com/c/en/us/support/docs/wireless-mobility/wireless-lan-wlan/201044-802-1x-authentication-with-PEAP-ISE-2-1.pdf#page=2) | [変更前](media/rough-before-1.png)　AP と制御用の WLC が両方ともアンテナになり、認証先は一般のサーバーと同じでした。 | [作例](media/rough-1.png)　AP の電波とコントローラーの分岐を区別し、認証を盾で示しました。端末とスイッチはそのままです。 |
+| 拠点間接続　[Microsoft の ExpressRoute とサイト間 VPN](https://learn.microsoft.com/en-us/azure/architecture/reference-architectures/hybrid-networking/expressroute) | [変更前](media/rough-before-2.png)　主回線、予備回線と接続先がすべて雲で、ルーターと VPN の終端も同じ絵でした。 | [作例](media/rough-2.png)　ビルで拠点を示し、閉域網、インターネット、VPN ゲートウェイを追加しました。上段は閉域経路、下段は VPN の予備経路です。雲は接続先に使います。 |
+| Web 公開　[Microsoft の Traffic Manager と Application Gateway](https://learn.microsoft.com/en-us/azure/architecture/high-availability/traffic-manager-application-gateway) | [変更前](media/rough-before-3.png)　DNS とリバースプロキシを同じサーバーで表したため、名前解決と Web 要求の経路を読み分けにくい状態でした。 | [作例](media/rough-3.png)　1 リージョンに絞り、DNS をブラウザーの下に分け、入口をプロキシで表しました。FW、負荷分散、Web VM と DB は既存の記号です。 |
+| データセンターとクラウド　[Microsoft の DPM・MABS によるバックアップ](https://learn.microsoft.com/en-us/azure/backup/backup-architecture) | [変更前](media/rough-before-4.png)　ラック 1 台を施設の代わりに使い、バックアップと監視はどちらもサーバーでした。 | [作例](media/rough-4.png)　データセンターとバックアップを独立させ、資料で説明される保管先の監視を波形で添えました。ホスト、VM、ローカルのストレージとクラウドは既存の記号です。 |
+
+**別名で探せるようにしたもの**　「DHCP」「アドレス配布」「Web サーバー」「公開サービス」からサーバーを選べます。今回の 4 例にアドレス配布専用の経路はなく、公開先も VM やサーバーで表せるため、専用の絵を増やしませんでした。必要に応じて F2 で役割に合わせた名前にします。
+
+**見送ったもの**　ベンダーごとのゲートウェイや WAF のロゴは使わず、今回の図で必要な中継や防御の役割をプロキシと FW に分けました。参照した図版や素材は同梱していません。追加した 11 種も [NetCAD の描画コード](../src/render/icons.rs)で独自に作図しました。
+
+[作例の生成方法](development.md)・[図柄と検索用の別名](rough-icons.md)

@@ -28,13 +28,8 @@ pub(super) fn diagram_name(diagram: Option<DiagramUse>) -> &'static str {
 }
 
 fn product_key(text: &str) -> String {
-    text.to_lowercase()
+    parts::search_key(text)
         .chars()
-        // Accept full-width product names typed with a Japanese IME.
-        .map(|c| match c {
-            '！'..='～' => char::from(b'!' + (c as u32 - '！' as u32) as u8),
-            _ => c,
-        })
         .filter(|c| !c.is_whitespace() && !matches!(c, '-' | 'ー' | '・'))
         .collect()
 }

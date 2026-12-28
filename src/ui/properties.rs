@@ -437,7 +437,7 @@ impl App {
             self.exec(Command::UpdateShape { shape: edit });
         }
     }
-    fn icon_fields(&self, ui: &mut Ui, s: &Shape, edit: &mut Shape, doc: &Document) {
+    fn icon_fields(&mut self, ui: &mut Ui, s: &Shape, edit: &mut Shape, doc: &Document) {
         let current = s
             .asset
             .and_then(|id| {
@@ -448,56 +448,110 @@ impl App {
             })
             .or_else(|| {
                 self.catalog
-                    .icons()
+                    .icons("")
                     .find(|(k, _)| *k == s.icon)
                     .map(|(_, n)| n)
             })
             .unwrap_or("なし");
-        eg::ComboBox::from_id_salt("icon")
-            .width(ui.available_width() - 4.)
-            .selected_text(current)
-            .show_ui(ui, |ui| {
-                if s.kind == Kind::Device
-                    && ui
-                        .selectable_label(s.icon.is_empty() && s.asset.is_none(), "なし")
-                        .clicked()
-                {
-                    edit.icon.clear();
-                    edit.asset = None;
+        let color = s
+            .style
+            .stroke
+            .as_deref()
+            .filter(|c| *c != "none")
+            .map(rgb)
+            .unwrap_or(INK);
+        let symbol = ui.make_persistent_id("current-symbol");
+        let down = ui.make_persistent_id("icon-menu");
+        let preview = !s.icon.is_empty() && s.asset.is_none();
+        let button = if preview {
+            eg::Button::new((eg::Atom::custom(symbol, Vec2::splat(22.)), current))
+        } else {
+            eg::Button::new(current)
+        }
+        .right_text(eg::Atom::custom(down, Vec2::splat(15.)))
+        .min_size(vec2(ui.available_width() - 4., 30.))
+        .truncate()
+        .atom_ui(ui);
+        if let Some(r) = button.rect(symbol) {
+            part_symbol(ui.painter(), &s.icon, r, color);
+        }
+        if let Some(r) = button.rect(down) {
+            glyph(ui.painter(), Mark::Down, r.center(), 15., MUTED);
+        }
+        if button.response.clicked() {
+            self.lib.icon_query.clear();
+        }
+        eg::Popup::from_toggle_button_response(&button.response)
+            .gap(3.)
+            .close_behavior(eg::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.set_width((button.response.rect.width() - 12.).max(216.));
+                ui.spacing_mut().item_spacing.y = 2.;
+                let field = library::search_box(ui, &mut self.lib.icon_query, "アイコンを検索");
+                if button.response.clicked() {
+                    field.request_focus();
                 }
-                for (key, name) in self.catalog.icons() {
-                    let id = ui.make_persistent_id(("symbol", key));
-                    let row = eg::Button::selectable(
-                        s.icon == key && s.asset.is_none(),
-                        (eg::Atom::custom(id, Vec2::splat(22.)), name),
-                    )
-                    .atom_ui(ui);
-                    if let Some(r) = row.rect(id) {
-                        let color = s
-                            .style
-                            .stroke
-                            .as_deref()
-                            .filter(|c| *c != "none")
-                            .map(rgb)
-                            .unwrap_or(INK);
-                        part_symbol(ui.painter(), key, r, color);
-                    }
-                    if row.response.clicked() {
-                        edit.icon = key.into();
-                        edit.asset = None;
-                        edit.hide_icon = false;
-                    }
-                }
-                for a in &doc.assets {
-                    if ui
-                        .selectable_label(s.asset == Some(a.id), &a.name)
-                        .clicked()
-                    {
-                        edit.asset = Some(a.id);
-                        edit.icon.clear();
-                        edit.hide_icon = false;
-                    }
-                }
+                let query = self.lib.icon_query.trim();
+                // A popup above the button must not flip below it as the
+                // result set shrinks. Keep the search field under the pointer.
+                let below = ui.ctx().content_rect().bottom() - button.response.rect.bottom();
+                eg::ScrollArea::vertical()
+                    .id_salt(("icons", query))
+                    .min_scrolled_height(240.)
+                    .max_height(240.)
+                    .auto_shrink([false, below >= 300.])
+                    .show(ui, |ui| {
+                        let mut found = false;
+                        if query.is_empty()
+                            && s.kind == Kind::Device
+                            && ui
+                                .selectable_label(s.icon.is_empty() && s.asset.is_none(), "なし")
+                                .clicked()
+                        {
+                            edit.icon.clear();
+                            edit.asset = None;
+                            ui.close();
+                        }
+                        for (key, name) in self.catalog.icons(query) {
+                            found = true;
+                            let id = ui.make_persistent_id(("symbol", key));
+                            let row = eg::Button::selectable(
+                                s.icon == key && s.asset.is_none(),
+                                (eg::Atom::custom(id, Vec2::splat(22.)), name),
+                            )
+                            .atom_ui(ui);
+                            if let Some(r) = row.rect(id) {
+                                part_symbol(ui.painter(), key, r, color);
+                            }
+                            if row.response.clicked() && !forms::composing(ui.ctx()) {
+                                edit.icon = key.into();
+                                edit.asset = None;
+                                edit.hide_icon = false;
+                                ui.close();
+                            }
+                        }
+                        let needle = query.to_lowercase();
+                        for a in doc
+                            .assets
+                            .iter()
+                            .filter(|a| a.name.to_lowercase().contains(&needle))
+                        {
+                            found = true;
+                            if ui
+                                .selectable_label(s.asset == Some(a.id), &a.name)
+                                .clicked()
+                                && !forms::composing(ui.ctx())
+                            {
+                                edit.asset = Some(a.id);
+                                edit.icon.clear();
+                                edit.hide_icon = false;
+                                ui.close();
+                            }
+                        }
+                        if !found && !query.is_empty() {
+                            ui.label(subtle("一致するアイコンがありません"));
+                        }
+                    });
             });
         if s.kind == Kind::Device {
             ui.checkbox(&mut edit.hide_icon, "アイコンを隠す");

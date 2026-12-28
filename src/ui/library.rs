@@ -102,14 +102,19 @@ fn swatch(p: &eg::Painter, mode: Mode, tool: Tool, r: eg::Rect, color: Color) {
         _ => {}
     }
 }
-fn section(ui: &mut Ui, label: &str, open: bool, content: impl FnOnce(&mut Ui)) {
+fn section(ui: &mut Ui, label: &str, open: bool, reveal: bool, content: impl FnOnce(&mut Ui)) {
     let section = eg::CollapsingHeader::new(emphasis(label))
         .default_open(open)
+        .open(reveal.then_some(true))
         .id_salt(label)
         .show_unindented(ui, content);
     // Reveal the newly opened choices below the fold. Stop following the
     // header once expansion ends so a user can scroll long lists freely.
-    if !open
+    if reveal {
+        section
+            .header_response
+            .scroll_to_me_animation(Some(eg::Align::TOP), eg::style::ScrollAnimation::none());
+    } else if !open
         && (section.header_response.clicked() || !section.fully_open())
         && let Some(body) = section.body_response
         && eg::collapsing_header::CollapsingState::load(ui.ctx(), section.header_response.id)
@@ -513,7 +518,7 @@ impl App {
         if tools.is_empty() {
             return;
         }
-        section(ui, label, true, |ui| self.tool_grid(ui, tools));
+        section(ui, label, true, false, |ui| self.tool_grid(ui, tools));
     }
     fn tool_grid(&mut self, ui: &mut Ui, tools: &[(Tool, &str)]) {
         // Reserve space for the full connector label, including in favorites.
@@ -670,9 +675,9 @@ impl App {
                 let items = networks::palette(&doc, cat);
                 count += self.preset_choices(ui, cat, &query, items, true);
             }
-            let needle = query.to_lowercase();
+            let needle = parts::search_key(&query);
             hits.sort_by_key(|(p, _)| {
-                let name = p.name().to_lowercase();
+                let name = parts::search_key(p.name());
                 // “ToR” in a template title should outrank “storage” in a tag.
                 let tier = if name.starts_with(&needle) {
                     0
@@ -841,6 +846,16 @@ impl App {
                 for (i, (name, items)) in groups.into_iter().enumerate() {
                     if i > 0 {
                         ui.add_space(5.);
+                    }
+                    if mode == Mode::Rough {
+                        // Keep the first endpoints and network equipment in
+                        // view. A category jump also opens a folded section.
+                        section(ui, name, i < 2, jump == Some(name), |ui| {
+                            for p in items {
+                                self.part_row(ui, p, false);
+                            }
+                        });
+                        continue;
                     }
                     if jump == Some(name) {
                         ui.scroll_to_cursor_animation(

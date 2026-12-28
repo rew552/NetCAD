@@ -32,6 +32,10 @@ def signature(root):
             for n in root.iter() if n.tag.rsplit("}", 1)[-1] in
             ("grpSp", "sp", "cxnSp", "cNvPr", "t", "bodyPr", "stCxn", "endCxn")]
 
+def paths(root):
+    """Compare editable vector paths independently of the layer fill."""
+    return [[(n.tag, n.attrib) for n in g.iter()] for g in root.findall(".//{*}custGeom")]
+
 def expected_boxes(root):
     """Convert absolute EMUs and local group offsets independently of cell anchors."""
     result = {}
@@ -151,6 +155,10 @@ def run(binary, original, folder, validator, paste=False):
         if sheets == ["構成", "表"]:
             # The separate P03 workbook names its first port and legend by ID.
             filled = [next(s for s in shapes if s["name"] == name) for name in ("S103", "S11")]
+        elif "標準アイコン" in sheets:
+            # Recolor the first vector layer of each role, separately from its label.
+            filled = [next(s for s in shapes if s["name"].startswith(prefix))
+                      for prefix in ("wlc ", "auth ")]
         else:
             filled = [next(s for s in shapes if s["name"].startswith(prefix))
                       for prefix in ("ポート区画 ", "凡例枠 ")]
@@ -161,7 +169,9 @@ def run(binary, original, folder, validator, paste=False):
              shapes=[line["shape_id"]], color="#CD2222", width=2)
         saved = call("app_save_document", document_id=before, path=str(target))
         assert saved["saved"] and not saved.get("warnings"), saved
-        after = call("app_open_document", path=str(target))["document_id"]
+        reopened = folder / "reopened.xlsx"
+        reopened.write_bytes(target.read_bytes())
+        after = call("app_open_document", path=str(reopened))["document_id"]
         check_literals(after)
         assert call("xlsx_get_cells", document_id=after, sheet=first, range="A50")["rows"] == [["確認済"]]
         for s in sheets:
@@ -169,7 +179,10 @@ def run(binary, original, folder, validator, paste=False):
             print(f"{len(snapshots[s])} positions match DrawingML and survive edits in {s}")
         with ZipFile(target) as z:
             for index, s in enumerate(sheets, 1):
-                assert signature(drawing(z, index)) == signature(models[s]), f"changed structure in {s}"
+                edited = drawing(z, index)
+                assert signature(edited) == signature(models[s]), f"changed structure in {s}"
+                if "標準アイコン" in sheets:
+                    assert paths(edited) and paths(edited) == paths(models[s]), s
             shapes = {n.find(".//{*}cNvPr").get("name"): n for n in drawing(z, 1).iter()
                       if n.tag.endswith(("}sp", "}cxnSp"))}
             for item in filled:
