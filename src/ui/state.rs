@@ -139,6 +139,7 @@ pub(super) struct Inline {
 pub(super) struct PasteInput {
     pub text: String,
     pub size: Result<(i32, i32)>,
+    pub table: Result<Option<Box<clipboard::Table>>>,
 }
 #[derive(Clone)]
 pub(super) struct Clip {

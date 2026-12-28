@@ -125,6 +125,7 @@ fn worksheet(
     // those gaps as well, without materializing the individual rows.
     write!(out,r#"<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultColWidth="3.42578125" defaultRowHeight="18" customHeight="1"/><cols><col min="1" max="{cols}" width="3.42578125" customWidth="1"/></cols><sheetData>"#).unwrap();
     let mut row = 0;
+    let merged_anchors = styles::merged_anchors(sheet);
     for c in &sheet.cells {
         if row != c.at.y + 1 {
             if row != 0 {
@@ -141,7 +142,7 @@ fn worksheet(
             "「{}」の {name} の改行がExcelの上限（253個）を超えています。複数のセルに分けてください",
             sheet.name
         );
-        let style = styles.index(&c.style)?;
+        let style = styles.index(merged_anchors.get(&c.at).unwrap_or(&c.style))?;
         if c.text.is_empty() {
             write!(out, r#"<c r="{name}" s="{style}"/>"#).unwrap();
         } else {

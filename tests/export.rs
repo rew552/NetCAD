@@ -1957,3 +1957,67 @@ fn a_trunk_frame_leaves_two_editable_excel_wires_and_their_actual_ports_independ
     }
     assert!(!drawing.contains("VLAN 100, 200"));
 }
+
+#[test]
+fn xlsx_merged_anchor_carries_only_complete_matching_edges_for_spreadsheet_copy() {
+    let mut doc = Document::default();
+    let sheet = &mut doc.sheets[0];
+    for x in [1, 4, 7] {
+        let r = rect(x, 1, 2, 2);
+        sheet.merges.push(r);
+        for (i, at) in r.cells().unwrap().enumerate() {
+            let mut style = Style {
+                stroke: Some("#87AAC6".into()),
+                borders: Some([9, 3, 12, 6][i]),
+                ..Default::default()
+            };
+            if x == 4 && i == 3 {
+                style.borders = Some(4);
+            } // Missing lower right segment.
+            if x == 7 && i == 2 {
+                style.stroke = Some("#012345".into());
+            }
+            sheet.cells.push(Cell {
+                at,
+                style,
+                ..Default::default()
+            });
+        }
+    }
+    sheet.cells.sort_by_key(|c| (c.at.y, c.at.x));
+    let mut z = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    let sheet_xml = part(&mut z, "xl/worksheets/sheet1.xml");
+    let styles_xml = part(&mut z, "xl/styles.xml");
+    let sheet = roxmltree::Document::parse(&sheet_xml).unwrap();
+    let styles = roxmltree::Document::parse(&styles_xml).unwrap();
+    let entries = |name| {
+        styles
+            .descendants()
+            .find(|n| n.has_tag_name(name))
+            .unwrap()
+            .children()
+            .filter(|n| n.is_element())
+    };
+    let sides = |name| {
+        let cell = sheet
+            .descendants()
+            .find(|n| n.attribute("r") == Some(name))
+            .unwrap();
+        let xf = entries("cellXfs")
+            .nth(cell.attribute("s").unwrap().parse().unwrap())
+            .unwrap();
+        let border = entries("borders")
+            .nth(xf.attribute("borderId").unwrap().parse().unwrap())
+            .unwrap();
+        border
+            .children()
+            .filter(|n| n.has_attribute("style"))
+            .map(|n| n.tag_name().name())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(sides("B2"), ["left", "right", "top", "bottom"]);
+    assert_eq!(sides("C3"), ["right", "bottom"]);
+    assert_eq!(sides("E2"), ["left", "top", "bottom"]);
+    assert_eq!(sides("H2"), ["left", "right", "top"]);
+    assert_eq!(doc.sheets[0].cell(pt(1, 1)).unwrap().style.borders, Some(9));
+}

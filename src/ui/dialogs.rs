@@ -147,13 +147,24 @@ impl App {
             destination.push_str(&format!(":{}", cell_name(area.last())));
         }
         ui.label(subtle(&format!("貼り付け先　{destination}")));
-        let Some(source) = self.clip.as_ref() else {
+        let source = self.clip.as_ref();
+        let table = input.table.as_ref().ok().and_then(|t| t.as_deref());
+        if source.is_none() && table.is_none() {
             *kind = PasteKind::Text;
             ui.label(emphasis("文字のみ"));
+            if let Err(e) = &input.table {
+                ui.label(subtle(&e.message));
+            }
             ui.label("外部の文字や表は、貼り付け先の書式で取り込みます。");
+            if let Err(e) = self.check_external_paste(area, *kind) {
+                ui.colored_label(DANGER, e.message);
+                return false;
+            }
             return true;
-        };
-        if !source.data.with_cells {
+        }
+        if let Some(source) = source
+            && !source.data.with_cells
+        {
             *kind = PasteKind::All;
             ui.label(emphasis("図形・配線"));
             ui.label(if source.cut {
@@ -164,6 +175,8 @@ impl App {
             return true;
         }
 
+        let cut = source.is_some_and(|s| s.cut);
+        let label_width = if table.is_some() { 156. } else { 116. };
         let shortcuts = !first
             && ui.input(|i| {
                 i.modifiers.is_none() && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
@@ -172,8 +185,14 @@ impl App {
             (
                 PasteKind::All,
                 eg::Key::A,
-                "すべて  (A)",
-                if source.cut {
+                if table.is_some() {
+                    "元の書式を保持  (A)"
+                } else {
+                    "すべて  (A)"
+                },
+                if table.is_some() {
+                    "文字と書式をコピー"
+                } else if cut {
                     "書式や図形も含めて移動"
                 } else {
                     "文字・書式・結合・図形をコピー"
@@ -183,7 +202,7 @@ impl App {
                 PasteKind::Text,
                 eg::Key::V,
                 "文字のみ  (V)",
-                if source.cut {
+                if cut {
                     "切り取り元を残し、文字だけをコピー"
                 } else {
                     "貼り付け先の書式を残す"
@@ -196,7 +215,7 @@ impl App {
                 "文字を残して、色や罫線などを上書き",
             ),
         ] {
-            if choice == PasteKind::Formats && source.cut {
+            if choice == PasteKind::Formats && cut {
                 continue;
             }
             if shortcuts && ui.input(|i| i.key_pressed(key)) {
@@ -213,8 +232,8 @@ impl App {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.set_min_width(ui.available_width());
-                        ui.allocate_ui(vec2(116., 28.), |ui| {
-                            ui.set_min_width(116.);
+                        ui.allocate_ui(vec2(label_width, 28.), |ui| {
+                            ui.set_min_width(label_width);
                             ui.radio_value(kind, choice, label);
                         });
                         ui.label(subtle(detail));
@@ -227,7 +246,29 @@ impl App {
                 *kind = choice;
             }
         }
-        if source.cut {
+        if let Some(table) = table {
+            ui.separator();
+            if !table.data.content.merges.is_empty() {
+                ui.label(if *kind == PasteKind::All {
+                    "元の結合を再現し、範囲内の文字を置き換えます。"
+                } else {
+                    "コピー元のセル結合は作りません。"
+                });
+            }
+            if *kind != PasteKind::Text {
+                ui.label(subtle(
+                    "列幅・行高、表示形式、数式、条件付き書式は取り込みません。",
+                ));
+                if !table.omitted.is_empty() {
+                    ui.label(subtle(&format!("一部を省略します（{}）。", table.omitted)));
+                }
+            }
+            if let Err(e) = self.check_external_paste(area, *kind) {
+                ui.colored_label(DANGER, e.message);
+                return false;
+            }
+        }
+        if cut {
             ui.label(subtle(
                 "書式だけを使う場合は、切り取り元をコピーしてください。",
             ));

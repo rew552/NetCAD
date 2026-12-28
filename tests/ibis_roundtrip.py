@@ -1,4 +1,4 @@
-"""Optional black-box check for an isolated NetCAD workbook, using ibisOffice 0.8.13."""
+"""Black-box checks for isolated NetCAD samples using ibisOffice's local MCP."""
 import argparse
 import json
 import subprocess
@@ -62,7 +62,48 @@ def check_geometry(shapes, expected):
         for key, value in zip(("x", "y", "width", "height"), expected[name]):
             assert abs(shape[key] - value) <= 0.01, (name, key, shape[key], value)
 
-def run(binary, original, folder, validator):
+def check_paste(call, before, sheet, source, target, validator):
+    """Reopen the exported port table from the native pasteboard check."""
+    def read(handle, kind):
+        return call("xlsx_get_cells", document_id=handle, sheet=sheet,
+                    range="B2:M7", kind=kind)["rows"]
+
+    values, styles = read(before, "text"), read(before, "format")
+    assert len(values) == 6 and all(len(row) == 12 for row in values)
+    assert values[2][0] == "0012" and values[3][4] == "管理\n東棟"
+    assert values[3][8] == "" and styles[3][8]["fill"] == "#FEF1B6"
+    assert values[5][8] == "=1+1" and styles[5][4]["italic"]
+    title = styles[0][0]
+    assert title["bold"] and title["fill"] == "#165879" and title["color"] == "#FFFFFF"
+    assert title["horizontal_alignment"] == title["vertical_alignment"] == "center"
+    for edge in ("top", "right", "bottom", "left"):
+        assert title["borders"][edge] == {"style": "thin", "color": "#87AAC6"}
+    assert values[2][4] == "西棟"
+    values[2][4] = "西棟 更新"
+    call("xlsx_set_cells", document_id=before, sheet=sheet, range="F4", values=[[values[2][4]]])
+    saved = call("app_save_document", document_id=before, path=str(target))
+    assert saved["saved"] and not saved.get("warnings"), saved
+    # Use another path so the open document cannot mask a failed save.
+    reopened = target.with_name("reopened.xlsx")
+    reopened.write_bytes(target.read_bytes())
+    after = call("app_open_document", path=str(reopened))["document_id"]
+    assert read(after, "text") == values and read(after, "format") == styles
+    expected = {"B2:M2"} | {f"{left}{row}:{right}{6 if row == 5 else row}"
+                            for left, right in ("BE", "FI", "JM") for row in (3, 4, 5, 7)}
+    for workbook in (source, target):
+        with ZipFile(workbook) as z:
+            xml = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
+            assert {m.get("ref") for m in xml.findall(".//{*}mergeCell")} == expected
+            assert not xml.findall(".//{*}f")
+            assert not any("externalLinks/" in n or n.endswith("vbaProject.bin") for n in z.namelist())
+            for name in z.namelist():
+                if name.endswith(".rels"):
+                    assert all(r.get("TargetMode") != "External" for r in ET.fromstring(z.read(name)))
+    if validator:
+        subprocess.run(["dotnet", validator, source, target], check=True)
+    print("72 cells and 13 merges verified after editing F4 and reopening the workbook")
+
+def run(binary, original, folder, validator, paste=False):
     source = folder / "before.xlsx"
     source.write_bytes(original.read_bytes())
     target = folder / "after.xlsx"
@@ -97,6 +138,10 @@ def run(binary, original, folder, validator):
               "clientInfo": {"name": "NetCAD-test", "version": "1"}})["serverInfo"])
         send(proc, "notifications/initialized", {}, False)
         before = call("app_open_document", path=str(source))["document_id"]
+        if paste:
+            check_paste(call, before, first, source, target, validator)
+            proc.stdin.close()
+            return
         check_literals(before)
         snapshots = {s: items(before, s) for s in sheets}
         for s in sheets:
@@ -138,12 +183,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("workbook", type=Path)
     parser.add_argument("--binary", default="ibisOffice")
+    parser.add_argument("--paste", action="store_true", help="Check Excel-Paste.xlsx from the native UI test")
     parser.add_argument("--validator", type=Path, help="Validate.dll also enables group text and move tests")
     args = parser.parse_args()
     with TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
-        run(args.binary, args.workbook, root, args.validator)
-        if args.validator:
+        run(args.binary, args.workbook, root, args.validator, args.paste)
+        if args.validator and not args.paste:
             edited = root / "sdk-edited.xlsx"
             subprocess.run(["dotnet", args.validator, "--edit-sample", args.workbook, edited], check=True)
             nested = root / "test-edited"

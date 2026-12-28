@@ -1,5 +1,7 @@
 use super::*;
 use eg::{Event, Key::*, Modifiers as M};
+#[path = "excel_paste.rs"]
+mod excel_paste;
 
 fn press(app: &mut App, ctx: &Context, key: eg::Key, mods: M) {
     let mut ev = pressed(key, mods);

@@ -1,5 +1,13 @@
 use super::*;
 mod native;
+mod table;
+pub(super) use table::Table;
+
+struct Snapshot {
+    text: String,
+    html: Result<Vec<u8>>,
+}
+
 // Tests and screenshot runs use an isolated clipboard unless they explicitly
 // supply a private native pasteboard. Only the desktop entry point binds the OS.
 #[derive(Default)]
@@ -8,6 +16,8 @@ pub(super) struct Clipboard {
     window: Option<std::num::NonZeroIsize>,
     #[cfg(any(test, feature = "ui-test"))]
     system: bool,
+    #[cfg(any(test, feature = "ui-test"))]
+    pub(super) table: Option<(String, Vec<u8>)>,
     #[cfg(all(feature = "ui-test", target_os = "macos"))]
     board: Option<objc2::rc::Retained<objc2_app_kit::NSPasteboard>>,
 }
@@ -18,6 +28,50 @@ thread_local! {
 }
 
 impl Clipboard {
+    #[cfg(feature = "ui-test")]
+    pub(super) fn sample_table(text: String, html: &str) -> Self {
+        #[cfg(target_os = "macos")]
+        {
+            use objc2_app_kit::NSPasteboard;
+            use objc2_foundation::{NSData, NSString, ns_string};
+            let board = NSPasteboard::pasteboardWithUniqueName();
+            let writer = NSPasteboard::pasteboardWithName(&board.name());
+            writer.clearContents();
+            assert!(writer.setString_forType(
+                &NSString::from_str(&text),
+                ns_string!("public.utf8-plain-text")
+            ));
+            assert!(writer.setData_forType(
+                Some(&NSData::with_bytes(html.as_bytes())),
+                ns_string!("public.html")
+            ));
+            Self {
+                system: true,
+                board: Some(board),
+                table: None,
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Self {
+                table: Some((text, html.as_bytes().to_vec())),
+                ..Self::default()
+            }
+        }
+    }
+
+    fn external_table(&self) -> Option<Snapshot> {
+        #[cfg(any(test, feature = "ui-test"))]
+        if !self.system {
+            let (text, html) = self.table.as_ref()?;
+            return Some(Snapshot {
+                text: text.clone(),
+                html: Ok(html.clone()),
+            });
+        }
+        self.native_table()
+    }
+
     pub(super) fn system(_cc: &eframe::CreationContext<'_>) -> Self {
         #[cfg(windows)]
         let window = {
@@ -32,6 +86,8 @@ impl Clipboard {
             window,
             #[cfg(any(test, feature = "ui-test"))]
             system: true,
+            #[cfg(any(test, feature = "ui-test"))]
+            table: None,
             #[cfg(all(feature = "ui-test", target_os = "macos"))]
             board: None,
         }
@@ -66,6 +122,7 @@ pub(super) fn check_private_pasteboard() {
         clipboard: Clipboard {
             system: true,
             board: Some(board),
+            table: None,
         },
         ..App::default()
     };
@@ -161,18 +218,31 @@ impl App {
     pub fn choose_paste(&mut self, ctx: &Context, text: Option<String>) {
         self.request_paste = false;
         self.notice = None;
-        if text.is_none() {
+        // Only the explicit chooser imports styles. Pair the text and styles in
+        // one native snapshot, including a single formatted but blank cell.
+        let input = match self.clipboard.external_table() {
+            Some(data) if text.as_ref().is_none_or(|t| *t == data.text) => {
+                Some(self.resolve_paste(data.text, Some(data.html)))
+            }
+            _ => text.map(|s| self.paste_input(s)),
+        };
+        if input.is_none() {
             ctx.send_viewport_cmd(eg::ViewportCommand::RequestPaste);
         }
-        let input = text.map(|s| self.paste_input(s));
         self.modal(Dialog::Paste(PasteKind::All, input));
     }
 
     /// Resolve the clipboard once, before offering any choices. A different
     /// payload invalidates the old selection and pending cut even on cancel.
     pub(super) fn paste_input(&mut self, text: String) -> PasteInput {
-        self.clip
-            .take_if(|c| c.text != text || self.clipboard.generation() != Some(c.generation));
+        self.resolve_paste(text, None)
+    }
+
+    fn resolve_paste(&mut self, mut text: String, html: Option<Result<Vec<u8>>>) -> PasteInput {
+        self.clip.take_if(|c| {
+            html.is_some() || c.text != text || self.clipboard.generation() != Some(c.generation)
+        });
+        let mut table = Ok(None);
         let size = if let Some(source) = &self.clip {
             let area = source.data.area;
             Ok((area.w, area.h))
@@ -180,15 +250,35 @@ impl App {
             Err(Error::invalid(
                 "図形・配線は同じ文書内でコピーし直してください。",
             ))
+        } else if text.len() > tsv::MAX_BYTES {
+            Err(Error::invalid("貼り付けデータは8 MiB以下にしてください"))
         } else {
-            tsv::parse(&text).map(|rows| {
-                (
-                    rows.iter().map(Vec::len).max().unwrap_or(1) as i32,
-                    rows.len() as i32,
-                )
-            })
+            if let Some(bytes) = html {
+                table = bytes.and_then(|raw| table::parse(&raw, &mut text, true));
+            } else if text
+                .strip_suffix('\n')
+                .is_some_and(|s| s.contains(['\n', '\t', '"']))
+                && let Some(Snapshot {
+                    text: plain,
+                    html: Ok(raw),
+                }) = self.clipboard.external_table()
+                && plain == text
+            {
+                // Only recover literal, unquoted separators in ibisOffice text.
+                let _ = table::parse(&raw, &mut text, false);
+            }
+            if let Ok(Some(t)) = &table {
+                Ok((t.data.area.w, t.data.area.h))
+            } else {
+                tsv::parse(&text).map(|rows| {
+                    (
+                        rows.iter().map(Vec::len).max().unwrap_or(1) as i32,
+                        rows.len() as i32,
+                    )
+                })
+            }
         };
-        PasteInput { text, size }
+        PasteInput { text, size, table }
     }
 
     pub fn paste(&mut self, text: String, kind: PasteKind) {
@@ -242,6 +332,20 @@ impl App {
         Ok(area)
     }
 
+    pub(super) fn check_external_paste(&self, area: Rect, kind: PasteKind) -> Result<()> {
+        // A single text value may still be entered into a merged heading.
+        if !(kind == PasteKind::Text && area.w == 1 && area.h == 1)
+            && let Some(m) = self.sheet().merges.iter().find(|m| m.intersects(area))
+        {
+            return Err(Error::invalid(format!(
+                "貼り付け先に結合セル {}:{} があります。",
+                cell_name(m.origin()),
+                cell_name(m.last())
+            )));
+        }
+        Ok(())
+    }
+
     pub(super) fn apply_paste(&mut self, input: PasteInput, kind: PasteKind) {
         let area = match self.paste_area(&input) {
             Ok(area) => area,
@@ -249,6 +353,35 @@ impl App {
         };
         let at = area.origin();
         let source = self.clip.as_ref();
+        if source.is_none()
+            && kind != PasteKind::Text
+            && let Ok(Some(table)) = input.table
+        {
+            if let Err(e) = self.check_external_paste(area, kind) {
+                return self.warn(e);
+            }
+            let op = if kind == PasteKind::Formats {
+                Command::PasteFormats {
+                    from: table.data.area,
+                    cells: table.data.content.cells,
+                    to: at,
+                }
+            } else {
+                Command::Paste {
+                    data: Box::new(table.data),
+                    to: at,
+                }
+            };
+            if self.exec(op) {
+                self.select_range(area);
+                self.notify(if kind == PasteKind::Formats {
+                    "書式だけを貼り付けました"
+                } else {
+                    "文字と書式を貼り付けました"
+                });
+            }
+            return;
+        }
         if kind == PasteKind::Text && source.is_some_and(|c| !c.data.with_cells) {
             self.warn("図形・配線は通常の貼り付けを使ってください");
             return;

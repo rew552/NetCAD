@@ -132,8 +132,10 @@ impl App {
             self.begin_text(Some(String::new()));
             return;
         }
-        let special = ctx.input(|i| i.modifiers.alt && (i.modifiers.ctrl || i.modifiers.command));
-        for event in events {
+        let modifiers = ctx.input(|i| i.modifiers);
+        let special = modifiers.alt && (modifiers.ctrl || modifiers.command);
+        let mut events = events.into_iter().peekable();
+        while let Some(event) = events.next() {
             if self.dialog.is_some() || self.view.inline.is_some() {
                 break;
             }
@@ -163,14 +165,26 @@ impl App {
                     break;
                 }
                 Event::Copy | Event::Cut if special => {}
-                Event::Paste(text) if special => self.choose_paste(ctx, Some(text.clone())),
-                Event::Paste(text)
-                    if ctx.input(|i| {
-                        i.modifiers.shift && (i.modifiers.ctrl || i.modifiers.command)
-                    }) =>
-                {
-                    self.request_paste = false;
-                    self.paste(text.clone(), PasteKind::Text);
+                Event::Paste(text) => {
+                    // winit replaces the V press with Paste. A quick chord can
+                    // also release every modifier before this frame is drawn.
+                    let m = match events.peek() {
+                        Some(Event::Key {
+                            key: Key::V,
+                            pressed: false,
+                            modifiers: m,
+                            ..
+                        }) if m.ctrl || m.command => *m,
+                        _ => modifiers,
+                    };
+                    if (m.ctrl || m.command) && m.alt {
+                        self.choose_paste(ctx, Some(text.clone()));
+                    } else if (m.ctrl || m.command) && m.shift {
+                        self.request_paste = false;
+                        self.paste(text.clone(), PasteKind::Text);
+                    } else {
+                        self.key_event(ctx, event);
+                    }
                 }
                 _ => self.key_event(ctx, event),
             }

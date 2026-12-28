@@ -31,6 +31,9 @@ NetCADを持たない利用者でも、出力したファイルを通常のExcel
 | ブレークアウト | 編集可能な複数線、分岐・端点をケーブル単位でグループ化 |
 | 凡例 | 編集可能なセル・線・図形・文字 |
 
+## 結合セルの罫線
+結合した見出しを ibisOffice でコピーすると、左上セルの書式だけが表に渡り、右辺や下辺が欠ける場合がある。XLSX 出力時は外周の各セルに罫線を残し、右辺・下辺それぞれで全区間の線色・太さ・線種が左上セルの設定と一致するときだけ、その辺を左上にも記録する。途切れた線や異なる色の線を補完しない。元の図面は変更しない。
+
 ## 線の両端
 配線を複数の線分に分けるときも、線端書式を付けるのは最初と最後の端だけとする。DrawingML の [headEnd](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.headend?view=openxml-3.0.1) と [tailEnd](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.tailend?view=openxml-3.0.1) にそれぞれ形状と幅・長さを記録する。「矢印」は `triangle`、「丸」は `oval`、小・中・大は `sm`・`med`・`lg` を用いる。PNG と SVG は画面と同じ描画位置を使う。Excel での見た目と再編集は実機で別途確認する。
 

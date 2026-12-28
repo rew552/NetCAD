@@ -1,6 +1,8 @@
 //! Opt-in native rendering checks. Always isolated, never reads a real document.
 use super::*;
 use std::time::Instant;
+#[path = "../../tests/fixtures/excel.rs"]
+mod excel;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
@@ -8,6 +10,8 @@ const CAMPUS: usize = 181;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
+const PASTE_PREVIEW: usize = LABELED + 1;
+const PASTE_RESULT: usize = PASTE_PREVIEW + 1;
 const WARMUP: u32 = 30;
 const FRAMES: u32 = 120;
 pub(super) struct Capture {
@@ -407,6 +411,7 @@ impl eframe::App for Capture {
         };
         if self.frame == 10 {
             match self.step {
+                PASTE_RESULT => input.events.push(key(eg::Key::Enter, eg::Modifiers::NONE)),
                 173 => input.events.extend([
                     key(eg::Key::A, eg::Modifiers::COMMAND),
                     eg::Event::Text("25GbE".into()),
@@ -447,7 +452,7 @@ impl eframe::App for Capture {
     }
 
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        if self.step > LABELED {
+        if self.step > PASTE_RESULT {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
             return;
         }
@@ -458,7 +463,8 @@ impl eframe::App for Capture {
             }
             self.app.view.offset.x = self.frame.min(WARMUP + FRAMES) as f32 * 3.;
         }
-        if self.step >= COMPOSITE && self.frame < WARMUP + FRAMES {
+        let measuring = (CAMPUS..=LABELED).contains(&self.step);
+        if (COMPOSITE..=LABELED).contains(&self.step) && self.frame < WARMUP + FRAMES {
             // Repaint and edit through the same application actions as the keyboard.
             let zoom = if self.step == COMPOSITE { 0.6 } else { 0.35 };
             let id = self.app.selection.ids()[0];
@@ -476,6 +482,25 @@ impl eframe::App for Capture {
                 4 => self.app.set_zoom(zoom + 0.1, None),
                 _ => self.app.set_zoom(zoom, None),
             }
+        }
+        if self.step == PASTE_RESULT && self.frame == 12 {
+            assert!(self.app.dialog.is_none());
+            let sheet = self.app.sheet();
+            assert_eq!(sheet.cell(pt(1, 3)).unwrap().text, "0012");
+            assert_eq!(sheet.cell(pt(5, 4)).unwrap().text, "管理\n東棟");
+            assert_eq!(
+                sheet.cell(pt(9, 4)).unwrap().style.fill.as_deref(),
+                Some("#FEF1B6")
+            );
+            assert_eq!(sheet.cell(pt(9, 6)).unwrap().text, "=1+1");
+            assert_eq!(sheet.merges.len(), 13);
+            let path = self.dir.join("Excel-Paste.ncad");
+            self.app.ws.save_as(&path, None).unwrap();
+            let doc = storage::read(&path).unwrap().0;
+            assert_eq!(&doc, self.app.edit().doc());
+            export::write(&self.dir.join("Excel-Paste.xlsx"), &doc, 0).unwrap();
+            self.app.cell(pt(0, 0), false);
+            self.app.notice = None;
         }
         self.app.show(ctx);
         let foreground_action = match (self.step, self.frame) {
@@ -570,14 +595,14 @@ impl eframe::App for Capture {
                 self.start.elapsed().as_secs_f64() * 1000.
             );
         }
-        if self.step >= CAMPUS && (WARMUP..WARMUP + FRAMES).contains(&self.frame) {
+        if measuring && (WARMUP..WARMUP + FRAMES).contains(&self.frame) {
             self.gaps
                 .push(tick.duration_since(self.last).as_secs_f64() * 1000.);
             self.work.push(tick.elapsed().as_secs_f64() * 1000.);
         }
         self.last = tick;
         self.frame += 1;
-        let goal = if self.step >= CAMPUS {
+        let goal = if measuring {
             WARMUP + FRAMES
         } else if matches!(self.step, 102 | 105 | 177..=180) {
             122
@@ -660,7 +685,7 @@ impl eframe::App for Capture {
             if self.step == 103 {
                 assert!(eg::Popup::is_any_open(ctx), "definition menu");
             }
-            if self.step >= CAMPUS {
+            if measuring {
                 self.report(ctx);
                 self.gaps.clear();
                 self.work.clear();
@@ -2027,6 +2052,32 @@ impl eframe::App for Capture {
                         Command::AddLink { link }
                     ]));
                     self.app.objects(vec![id], None);
+                }
+                PASTE_PREVIEW => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Table;
+                    self.app.prefs.zoom = 1.6;
+                    self.app.prefs.left = false;
+                    self.app.cell(pt(1, 1), false);
+                    let (text, html) = excel::clipboard();
+                    self.app.clipboard = clipboard::Clipboard::sample_table(text.clone(), html);
+                    let before = self.app.edit().snapshot();
+                    self.app.paste(text, PasteKind::All);
+                    assert_eq!(self.app.selection.range(), Some(rect(1, 1, 12, 6)));
+                    assert!(self.app.sheet().merges.is_empty());
+                    assert_eq!(self.app.sheet().cell(pt(5, 4)).unwrap().text, "管理\n東棟");
+                    assert_eq!(
+                        self.app.sheet().cell(pt(1, 1)).unwrap().style,
+                        Style::default()
+                    );
+                    self.app.history(false);
+                    assert_eq!(self.app.edit().snapshot(), before);
+                    self.app.cell(pt(1, 1), false);
+                    self.app.choose_paste(&Context::default(), None);
+                    assert!(
+                        matches!(&self.app.dialog,Some(Dialog::Paste(_,Some(input))) if matches!(input.table,Ok(Some(_))))
+                    );
                 }
                 COMPOSITE => {
                     self.app = App::default();
