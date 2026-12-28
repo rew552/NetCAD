@@ -1,6 +1,34 @@
 use super::*;
 use std::collections::HashMap;
 
+// A breakout is selected as a whole, but each leg has its own route and ID.
+struct RouteStop<'a> {
+    object: Id,
+    id: Id,
+    branch: Option<usize>,
+    route: &'a Route,
+}
+
+fn routes(sheet: &Sheet) -> impl Iterator<Item = RouteStop<'_>> {
+    sheet
+        .links
+        .iter()
+        .map(|link| RouteStop {
+            object: link.id,
+            id: link.id,
+            branch: None,
+            route: &link.route,
+        })
+        .chain(sheet.breakouts.iter().flat_map(|cable| {
+            cable.ends().enumerate().map(move |(index, leg)| RouteStop {
+                object: cable.id,
+                id: leg.id,
+                branch: Some(index),
+                route: &leg.route,
+            })
+        }))
+}
+
 /// Determine the rectangular block around the cursor without traversing
 /// empty rows down to the worksheet limit.
 fn current_region(sheet: &Sheet, at: Point) -> Option<Rect> {
@@ -42,6 +70,72 @@ fn current_region(sheet: &Sheet, at: Point) -> Option<Rect> {
 }
 
 impl App {
+    pub(super) fn route_status(&self) -> (usize, Option<String>) {
+        let mut count = 0;
+        let mut current = None;
+        for stop in routes(self.sheet()).filter(|s| s.route.unresolved) {
+            count += 1;
+            if self.view.visited_route == Some(stop.id) && self.single() == Some(stop.object) {
+                let name = match stop.branch {
+                    None => "配線".into(),
+                    Some(0) => "分岐配線　入力".into(),
+                    Some(n) => format!("分岐配線　出力 {n}"),
+                };
+                current = Some((name, count));
+            }
+        }
+        (
+            count,
+            current.map(|(name, i)| format!("{name}　{i}/{count}")),
+        )
+    }
+
+    pub(super) fn next_unresolved(&mut self) {
+        if !self.commit_text() {
+            return;
+        }
+        // Resolve against the live sheet, including changes since the last click.
+        // A repaired route can still mark where to resume the scan.
+        let next = self
+            .view
+            .visited_route
+            .and_then(|last| {
+                let mut all = routes(self.sheet());
+                all.find(|s| s.id == last)?;
+                all.find(|s| s.route.unresolved)
+            })
+            .or_else(|| routes(self.sheet()).find(|s| s.route.unresolved));
+        let Some(stop) = next else { return };
+        let (object, id) = (stop.object, stop.id);
+        let mut cells = stop
+            .route
+            .points
+            .iter()
+            .map(|p| rect(p.x.min(COLS - 1), p.y.min(ROWS - 1), 1, 1));
+        let Some(end) = cells.next() else { return };
+        let bounds = cells.fold(end, Rect::union);
+        // The centre of a long, bent route can be entirely empty.
+        let target = if self.view.map.is_some_and(|m| {
+            let size = m.rect(bounds.into()).size();
+            let inspector = if self.prefs.right && !self.view.inspector_open {
+                420.
+            } else {
+                0.
+            };
+            size.x > m.zone.width() - inspector || size.y > m.zone.height()
+        }) {
+            end
+        } else {
+            bounds
+        };
+        self.cancel();
+        self.objects(vec![object], None);
+        self.view.visited_route = Some(id);
+        self.view.fit = false;
+        self.view.jump = Some(target);
+        self.focus = Focus::Canvas;
+    }
+
     pub fn select_range(&mut self, r: Rect) {
         self.cell(r.origin(), false);
         self.cell(r.last(), true);

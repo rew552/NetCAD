@@ -79,8 +79,41 @@ impl PortRow {
             count: group.len().to_string(),
         }
     }
+    /// Keep existing slots, including deliberate duplicates. Only a colliding
+    /// addition needs a spare number from the same generated series.
+    pub fn keep_names(s: &Shape, row: u32, names: &mut [String]) -> bool {
+        let old: Vec<_> = s
+            .ports
+            .iter()
+            .filter(|p| p.row == row)
+            .take(names.len())
+            .collect();
+        let taken: std::collections::HashSet<_> = old.iter().map(|p| p.name.trim()).collect();
+        let (kept, extra) = names.split_at_mut(old.len());
+        let mut spare = kept
+            .iter()
+            .rev()
+            .filter(|name| !taken.contains(name.trim()));
+        let mut adjusted = false;
+        for name in extra {
+            if taken.contains(name.trim()) {
+                // Each collision in the suffix frees at least one slot in
+                // the prefix because the generated series has unique names.
+                name.clone_from(spare.next().expect("unused number in the same row"));
+                adjusted = true;
+            }
+        }
+        for (name, port) in kept.iter_mut().zip(old) {
+            name.clone_from(&port.name);
+        }
+        adjusted
+    }
+
     pub fn update(&self, s: &Shape, row: u32, renumber: bool) -> Result<Vec<Port>> {
-        let names = self.names(true)?;
+        let mut names = self.names(true)?;
+        if !renumber {
+            Self::keep_names(s, row, &mut names);
+        }
         let mut ports = vec![];
         let mut i = 0;
         let mut insert = None;
@@ -95,9 +128,7 @@ impl PortRow {
                 if old_side != self.side {
                     port.side = self.side;
                 }
-                if renumber {
-                    port.name = name.clone();
-                }
+                port.name.clone_from(name);
                 ports.push(port);
                 insert = Some(ports.len());
             }

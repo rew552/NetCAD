@@ -333,17 +333,7 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                 outline.fill.get_or_insert_with(|| tint(color, 0.12));
                 body.add(Primitive::new("セグメント", Geometry::Box, r, outline));
             }
-            // The label of a line has to avoid incoming connections, which
-            // are only known once the whole sheet has been assembled.
-            if !s.thin && !name.is_empty() {
-                body.add(Primitive::text(
-                    "セグメント名",
-                    r,
-                    name,
-                    &face,
-                    if s.vertical { -90 } else { 0 },
-                ));
-            }
+            // Lines and bands share the same VLAN caption in labels::place.
         }
         Kind::Trunk => {
             body.add(Primitive::new("トランク枠", Geometry::Round, r, outline));
@@ -535,6 +525,11 @@ pub fn link(doc: &Document, l: &Link) -> Item {
     }
     let style = l.display_style(doc);
     item.polyline(p, &style);
+    if l.route.unresolved {
+        for part in &mut item.parts {
+            part.unresolved_route = Some(l.id);
+        }
+    }
     let [start, end] = style.markers(l.arrow);
     if let Some(first) = item.parts.first_mut()
         && start.kind != MarkerKind::None
@@ -555,12 +550,14 @@ pub fn breakout(doc: &Document, b: &Breakout) -> Item {
     item.polyline(&b.input.route.points, &input);
     for p in &mut item.parts {
         p.name = "分岐元".into();
+        p.unresolved_route = b.input.route.unresolved.then_some(b.input.id);
     }
     for (index, leg) in b.outputs.iter().enumerate() {
         let first = item.parts.len();
         item.polyline(&leg.route.points, &style);
         for p in &mut item.parts[first..] {
             p.name = format!("分岐先 {}", index + 1);
+            p.unresolved_route = leg.route.unresolved.then_some(leg.id);
         }
     }
     let (w, h) = if b.direction.horizontal() {

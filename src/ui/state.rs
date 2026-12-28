@@ -38,19 +38,13 @@ pub(super) enum Next {
 #[derive(Clone)]
 pub(super) struct CableConfig {
     pub count: usize,
-    pub from: String,
-    pub to: String,
     pub side: Side,
-    pub medium: String,
 }
 impl Default for CableConfig {
     fn default() -> Self {
         Self {
             count: 4,
-            from: "100G".into(),
-            to: "25G".into(),
             side: Side::Bottom,
-            medium: String::new(),
         }
     }
 }
@@ -113,6 +107,7 @@ pub(super) enum Dialog {
     Examples(Box<ExamplePreview>),
     Library(LibraryAction),
     Confirm { message: String, ops: Vec<Command> },
+    Standard(Box<Link>),
     Unsaved(Next),
     Recovery,
     Rename(Id, String),
@@ -124,6 +119,7 @@ pub(super) enum Dialog {
     Bundle(Kind, Vec<Id>, String),
     Cable(CableConfig),
     Paste(PasteKind, Option<PasteInput>),
+    Excel(Vec<Id>),
     Goto(String),
     Space(Axis, i32, i32),
     Help,
@@ -143,9 +139,11 @@ pub(super) struct Inline {
 pub(super) struct PasteInput {
     pub text: String,
     pub size: Result<(i32, i32)>,
+    pub table: Result<Option<Box<clipboard::Table>>>,
 }
 #[derive(Clone)]
 pub(super) struct Clip {
+    pub generation: u64,
     pub source: Id,
     pub sel: Selection,
     pub data: Fragment,
@@ -164,62 +162,6 @@ pub(super) enum ObjectFilter {
     All,
     Devices,
     Links,
-}
-
-/// Only network fields and line stroke, width and dash pattern can
-/// carry across consecutive wires. Endpoints and markers stay local.
-#[derive(Clone, Default, PartialEq, Eq, Hash)]
-pub(super) struct WireSettings {
-    pub physical: bool,
-    pub fields: Attributes,
-    pub style: Style,
-}
-
-impl WireSettings {
-    /// Keep the drawing values when a wire no longer refers to a definition.
-    pub fn resolved(&self, preset: Option<&Preset>) -> Self {
-        let mut fields = self.fields.clone();
-        if let Some(p) = preset {
-            p.inherit_attributes(&mut fields);
-        }
-        let sample = self.preview(preset, false);
-        Self {
-            physical: preset.map_or(self.physical, |p| p.category == Category::Physical),
-            fields,
-            style: Style {
-                stroke: sample.stroke,
-                width: sample.width,
-                dashed: sample.dashed,
-                ..Default::default()
-            },
-        }
-    }
-
-    pub fn preview(&self, preset: Option<&Preset>, lan: bool) -> Style {
-        if lan {
-            // A shared LAN has its own minimum width, independent of its drops.
-            let mut base = Style::lan_line(preset);
-            if self.style.stroke.is_some() {
-                base.stroke.clone_from(&self.style.stroke);
-            }
-            base.dashed = self.style.dashed.or(base.dashed);
-            base
-        } else {
-            preset
-                .map_or_else(
-                    || {
-                        if self.physical {
-                            Relation::Physical
-                        } else {
-                            Relation::Network
-                        }
-                        .line_style(Style::default())
-                    },
-                    Preset::preview_style,
-                )
-                .with(&self.style)
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -246,10 +188,8 @@ pub(super) struct Library {
     pub replace: String,
     pub replacing: bool,
     pub focus_search: bool,
-    pub registered: Option<Id>,
     pub style: Option<Id>,
-    pub wire: WireSettings,
-    pub wire_options: bool,
+    pub registered: Option<Id>,
     pub cable: CableConfig,
     pub legend: Vec<Entry>,
     pub horizontal: bool,
@@ -391,8 +331,21 @@ impl PrimaryDrag {
     }
 }
 
+// Only committed navigation belongs to an inactive sheet. A new document
+// replaces View, even if it happens to have the very same sheet IDs.
+pub(super) struct SheetPosition {
+    offset: Vec2,
+    selection: Selection,
+    pivot: Point,
+    cursor: Point,
+    active: Point,
+    header: Option<Axis>,
+    port: Option<Id>,
+}
+
 #[derive(Default)]
 pub(super) struct View {
+    pub positions: std::collections::HashMap<Id, SheetPosition>,
     pub offset: Vec2,
     pub inspect_cells: bool,
     pub inspector_open: bool,
@@ -402,6 +355,7 @@ pub(super) struct View {
     pub hide_drawings: bool,
     pub object_select: bool,
     pub jump: Option<Rect>,
+    pub visited_route: Option<Id>,
     pub drag: Option<canvas::Gesture>,
     pub wire: Option<Endpoint>,
     pub primary: PrimaryDrag,
@@ -451,6 +405,7 @@ pub(super) struct App {
     pub header: Option<Axis>,
     pub port: Option<Id>,
     pub clip: Option<Clip>,
+    pub clipboard: clipboard::Clipboard,
     pub dialog: Option<Dialog>,
     pub notice: Option<Notice>,
     pub last: Option<(Repeatable, bool)>,
@@ -483,6 +438,7 @@ impl Default for App {
             header: None,
             port: None,
             clip: None,
+            clipboard: clipboard::Clipboard::default(),
             dialog: None,
             notice: None,
             last: None,
@@ -606,6 +562,9 @@ impl App {
                 confirm(op);
             }
             let is_cut = ops.iter().any(|op| matches!(op, Command::Cut { .. }));
+            if is_cut && !self.cut_is_current() {
+                return;
+            }
             let addition = match ops.as_slice() {
                 [
                     Command::PlacePart {
@@ -631,8 +590,45 @@ impl App {
     }
     fn reconcile(&mut self, before: Id) {
         if self.sheet().id != before {
-            self.cell(pt(0, 0), false);
-            self.view.offset = Vec2::ZERO;
+            let sheet = self.sheet().id;
+            self.view.positions.insert(
+                before,
+                SheetPosition {
+                    offset: self.view.offset,
+                    selection: self.selection.clone(),
+                    pivot: self.pivot,
+                    cursor: self.cursor,
+                    active: self.active,
+                    header: self.header,
+                    port: self.port,
+                },
+            );
+            let doc = self.ws.editor.doc();
+            self.view
+                .positions
+                .retain(|id, _| doc.sheet_index(*id).is_ok());
+            self.cancel();
+            self.view.map = None;
+            self.view.hover = None;
+            self.view.jump = None;
+            self.view.visited_route = None;
+            self.view.fit = false;
+            self.view.fitted = None;
+            if let Some(pos) = self.view.positions.remove(&sheet) {
+                self.view.offset = pos.offset;
+                self.selection = pos.selection;
+                self.pivot = pos.pivot;
+                self.cursor = pos.cursor;
+                self.active = pos.active;
+                self.header = pos.header;
+                self.port = pos.port;
+                if self.view.hide_drawings && !self.selection.ids().is_empty() {
+                    self.cell(self.cursor, false);
+                }
+            } else {
+                self.cell(pt(0, 0), false);
+                self.view.offset = Vec2::ZERO;
+            }
             self.lib.find.clear();
             self.lib.expanded.clear();
             self.lib.revealed = None;
@@ -645,8 +641,8 @@ impl App {
             self.request_paste = false;
             self.show_format = false;
             self.view.inspect_cells = false;
-            self.cancel();
-        } else if let Selection::Objects { ids } = &mut self.selection {
+        }
+        if let Selection::Objects { ids } = &mut self.selection {
             let s = self.ws.editor.sheet();
             ids.retain(|id| s.order.contains(id));
             if ids.len() != 1
@@ -666,7 +662,7 @@ impl App {
             self.selection = Selection::cells(m);
         }
         if self.lib.style.is_some() && self.wire_definition().is_none() {
-            self.cancel();
+            self.lib.style = None;
         }
     }
     pub fn history(&mut self, redo: bool) {
@@ -674,7 +670,7 @@ impl App {
             return;
         }
         // Preserve the active selection or wiring tool, not a half-finished drag.
-        if self.view.object_select || self.active_wiring().is_some() || self.manual_wire() {
+        if self.view.object_select || self.active_wiring().is_some() {
             self.reset_pointer();
         } else {
             self.cancel();
@@ -690,7 +686,7 @@ impl App {
             self.notice = None;
         }
     }
-    fn reset_pointer(&mut self) {
+    pub(super) fn reset_pointer(&mut self) {
         let _ = self.ws.editor.preview_wire(None);
         self.view.wire_scene = None;
         self.view.drag = None;
@@ -705,8 +701,6 @@ impl App {
         }
         self.view.inline = None;
         self.lib.style = None;
-        self.lib.wire = WireSettings::default();
-        self.lib.wire_options = false;
         self.extending = false;
         self.end_mode = false;
         self.view.drop = None;
@@ -913,6 +907,7 @@ pub(super) fn confirm(op: &mut Command) {
         SetPorts { confirm, .. }
         | UpdateBreakout { confirm, .. }
         | UpdatePreset { confirm, .. }
+        | AssignDefinition { confirm, .. }
         | Delete { confirm, .. }
         | DeleteSheet { confirm, .. }
         | Space { confirm, .. }

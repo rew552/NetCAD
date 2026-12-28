@@ -31,6 +31,13 @@ pub enum Command {
         ids: Vec<Id>,
         preset: Id,
     },
+    /// Assign a matching wiring definition, or detach it while retaining local formatting.
+    AssignDefinition {
+        ids: Vec<Id>,
+        preset: Option<Id>,
+        #[serde(default)]
+        confirm: bool,
+    },
     AddBreakout {
         cable: Breakout,
     },
@@ -246,28 +253,36 @@ impl State {
         }
         let i = self.current();
         let doc = Arc::make_mut(&mut self.doc);
-        let layout = matches!(
-            c,
+        let layout = match c {
+            Paste { data, .. } => !data.content.order.is_empty(),
+            // Only a band sizes itself to the newly assigned LAN label.
+            AssignDefinition { ids, preset, .. } => doc.sheets[i].shapes.iter().any(|s| {
+                s.kind == Kind::Segment
+                    && !s.thin
+                    && s.show_details
+                    && s.preset != *preset
+                    && ids.contains(&s.id)
+            }),
             AddShape { .. }
-                | UpdateShape { .. }
-                | SetParent { .. }
-                | PlacePart { .. }
-                | PlacePartConnected { .. }
-                | Delete { .. }
-                | Move { .. }
-                | Resize { .. }
-                | AddPorts { .. }
-                | SetPorts { .. }
-                | Copy { .. }
-                | Cut { .. }
-                | Paste { .. }
-                | Space { .. }
-                | Arrange { .. }
-                | Repeat { .. }
-                | Replace { .. }
-                | ApplyPreset { .. }
-                | FormatObjects { .. }
-        );
+            | UpdateShape { .. }
+            | SetParent { .. }
+            | PlacePart { .. }
+            | PlacePartConnected { .. }
+            | Delete { .. }
+            | Move { .. }
+            | Resize { .. }
+            | AddPorts { .. }
+            | SetPorts { .. }
+            | Copy { .. }
+            | Cut { .. }
+            | Space { .. }
+            | Arrange { .. }
+            | Repeat { .. }
+            | Replace { .. }
+            | ApplyPreset { .. }
+            | FormatObjects { .. } => true,
+            _ => false,
+        };
         let rewire = matches!(c, SetPath { .. } | UpdateLink { .. }) && doc.sheets[i].has_taps();
         let previous = (layout || rewire).then(|| routing::Before::new(&doc.sheets[i]));
         let mut auto_link = None;
@@ -315,6 +330,11 @@ impl State {
                 }
             }
             ApplyPreset { ids, preset } => doc.apply_preset(i, ids, *preset)?,
+            AssignDefinition {
+                ids,
+                preset,
+                confirm,
+            } => doc.assign_definition(i, ids, *preset, *confirm)?,
             AddBreakout { cable } => doc.sheets[i].breakout(cable.clone(), true, false)?,
             UpdateBreakout { cable, confirm } => {
                 doc.sheets[i].breakout(cable.clone(), false, *confirm)?
@@ -361,7 +381,14 @@ impl State {
                 doc.inherit_network(&doc.sheets[i], &mut link);
                 doc.sheets[i].upsert_link(link, true)?;
             }
-            UpdateLink { link } => doc.sheets[i].upsert_link(link.clone(), false)?,
+            UpdateLink { link } => {
+                let mut edit = link.clone();
+                if edit.physical_settings_changed(doc.sheets[i].link(edit.id)?) {
+                    let preset = edit.preset.and_then(|id| doc.preset(id).ok());
+                    palette::sync_physical_standard(preset, &mut edit.attrs);
+                }
+                doc.sheets[i].upsert_link(edit, false)?;
+            }
             SetPath { id, mode, via } => {
                 let mut link = doc.sheets[i].link(*id)?.clone();
                 ensure!(

@@ -4,6 +4,12 @@ mod net_fixture;
 
 use tempfile::tempdir;
 
+fn example_app() -> App {
+    let mut app = App::default();
+    app.ws.editor = Editor::from_document(netcad::sample::example_document()).unwrap();
+    app
+}
+
 #[test]
 fn opening_holds_lease_read_only_can_save_copy_and_conflicts_keep_edits() {
     let dir = tempdir().unwrap();
@@ -312,6 +318,34 @@ fn real_widgets_accept_text_cell_range_and_drag() {
 }
 
 #[test]
+fn extending_port_names_avoids_collisions_only_in_the_edited_row() {
+    let mut app = App::default();
+    app.place(Tool::Draw(Kind::Device), pt(2, 2), None);
+    let id = app.single().unwrap();
+    for side in [Side::Top, Side::Bottom] {
+        assert!(app.exec(Command::AddPorts {
+            shape: id,
+            side,
+            prefix: "GE".into(),
+            start: "1/0/01".into(),
+            count: 6,
+        }));
+    }
+    let mut device = app.sheet().shape(id).unwrap().clone();
+    let row = device.ports[0].row;
+    device.ports[0].name = "uplink".into();
+    device.ports.drain(3..5);
+    let mut spec = PortRow::from_shape(&device, row);
+    spec.count = "6".into();
+    let ports = spec.update(&device, row, false).unwrap();
+    assert_eq!(&ports[0..4], &device.ports[0..4]);
+    assert_eq!(&ports[6..], &device.ports[4..]);
+    assert_eq!(ports[4].name, "GE1/0/05");
+    assert_eq!(ports[5].name, "GE1/0/04");
+    assert_eq!(spec.update(&device, row, true).unwrap()[0].name, "GE1/0/01");
+}
+
+#[test]
 fn settings_row_preserves_individual_names_until_explicit_renumber() {
     let mut app = App::default();
     app.place(Tool::Draw(Kind::Device), pt(2, 2), None);
@@ -396,7 +430,6 @@ fn modal_previews_show_and_cancel_without_committing() {
         Dialog::Ports(shape.id, vec![PortRow::default()]),
         Dialog::Networks(dialogs::network_table::Wizard::edit(
             &doc,
-            s,
             doc.presets[0].category,
             doc.presets[0].id,
         )),
@@ -1064,7 +1097,7 @@ fn inspector_does_not_leave_a_child_with_an_invalid_name() {
 }
 
 #[test]
-fn inspector_changes_path_without_undoing_a_vlan_edit() {
+fn inspector_changes_path_without_undoing_a_wire_name_edit() {
     let mut app = App::default();
     let ctx = Context::default();
     install(&ctx);
@@ -1074,12 +1107,12 @@ fn inspector_changes_path_without_undoing_a_vlan_edit() {
         Endpoint::free(9, 1),
         PathMode::Orthogonal,
     );
-    let label = label_position(&mut app, &ctx, "VLAN ID", |p| p.x > 1100.);
+    let label = label_position(&mut app, &ctx, "配線名", |p| p.x > 1100.);
     click(&mut app, &ctx, label + vec2(67., 0.));
     draw_ui(&mut app, &ctx, vec![eg::Event::Text("100".into())]);
     click_label(&mut app, &ctx, "直線", |p| p.x > 1100.);
     let wire = &app.sheet().links[0];
-    assert_eq!(wire.attrs["vlan"], "100");
+    assert_eq!(wire.name, "100");
     assert_eq!(wire.mode, PathMode::Straight);
     assert_eq!(wire.route.points, [pt(3, 2), pt(9, 1)]);
 }
@@ -1490,12 +1523,12 @@ fn hiding_drawings_commits_the_selected_wires_properties() {
         Endpoint::free(13, 3),
         PathMode::Orthogonal,
     );
-    let pos = label_position(&mut app, &ctx, "VLAN ID", |p| p.x > 1100.);
+    let pos = label_position(&mut app, &ctx, "配線名", |p| p.x > 1100.);
     click(&mut app, &ctx, pos + vec2(67., 0.));
     draw_ui(&mut app, &ctx, vec![eg::Event::Text("123".into())]);
     click_label(&mut app, &ctx, "図形 0   配線 1", |p| p.y > 820.);
     assert!(app.view.hide_drawings);
-    assert_eq!(app.sheet().links[0].attrs["vlan"], "123");
+    assert_eq!(app.sheet().links[0].name, "123");
 }
 
 #[test]
@@ -1912,6 +1945,7 @@ fn hiding_a_current_preset_does_not_apply_it_to_new_objects() {
     assert_eq!(app.sheet().shapes[0].preset, Some(id));
 }
 mod catalog_ui;
+mod definitions;
 mod shortcuts;
 
 mod visual;

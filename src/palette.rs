@@ -1,4 +1,4 @@
-//! Built-ins are snapshots inside each new document. Editing one never changes another file.
+//! Wiring definitions and legend entries belong to the document.
 use crate::*;
 use std::collections::{HashMap, HashSet};
 pub const BREAKOUT_PRESETS: [(&str, usize, &str); 7] = [
@@ -11,59 +11,10 @@ pub const BREAKOUT_PRESETS: [(&str, usize, &str); 7] = [
     ("800G", 8, "100G"),
 ];
 
+/// Blank drawings start without definitions. Suggestions in the editor do not
+/// become document data until the user registers them.
 pub fn defaults() -> Vec<Preset> {
-    let mut out = vec![];
-    let mut push = |name: &str, stroke: &str, attrs: &[(&str, &str)]| {
-        out.push(Preset {
-            id: Id::new_v4(),
-            category: Category::Physical,
-            name: name.to_string(),
-            attrs: attrs
-                .iter()
-                .map(|(k, v)| (k.to_string(), v.to_string()))
-                .collect(),
-            style: Style {
-                stroke: Some(stroke.into()),
-                width: Some(2),
-                dashed: Some(false),
-                ..Default::default()
-            },
-            hidden: false,
-        });
-    };
-    for (name, color) in [
-        ("1GbE", "#475569"),
-        ("10GbE", "#1771AB"),
-        ("25GbE", "#07856E"),
-        ("40GbE", "#C1650A"),
-        ("100GbE", "#7F4CAD"),
-        ("200GbE", "#AA215C"),
-        ("400GbE", "#AF502E"),
-        ("800GbE", "#33722C"),
-        ("FC", "#075985"),
-        ("IB", "#6B7280"),
-    ] {
-        push(name, color, &[("speed", name)]);
-    }
-    for (name, speed, medium, standard, color) in [
-        ("SAS A", "12 Gbit/s", "SAS", "SAS-3", "#087985"),
-        ("SAS B", "12 Gbit/s", "SAS", "SAS-3", "#8153A5"),
-        ("1G BASE-T", "1GbE", "銅線", "1000BASE-T", "#475569"),
-        ("1G SX", "1GbE", "MMF", "1000BASE-SX", "#A94209"),
-        ("1G LX", "1GbE", "SMF", "1000BASE-LX", "#A04879"),
-        ("10G DAC", "10GbE", "DAC", "", "#087479"),
-        ("10G SR", "10GbE", "MMF", "10GBASE-SR", "#007875"),
-        ("10G LR", "10GbE", "SMF", "10GBASE-LR", "#3367BF"),
-        ("25G DAC", "25GbE", "DAC", "", "#7052A3"),
-        ("100G AOC", "100GbE", "AOC", "", "#184F7B"),
-    ] {
-        push(
-            name,
-            color,
-            &[("speed", speed), ("medium", medium), ("standard", standard)],
-        );
-    }
-    out
+    Vec::new()
 }
 
 /// An explicit empty value suppresses the definition's default.
@@ -78,7 +29,39 @@ pub fn network_value<'a>(
         .or_else(|| preset?.attribute(key))
 }
 
+/// Suppress the inherited standard while a wire overrides the speed or
+/// medium. A nonempty local standard may be intentional, even in a template.
+pub fn sync_physical_standard(preset: Option<&Preset>, fields: &mut Attributes) {
+    let Some(base) = preset.filter(|p| p.category == Category::Physical) else {
+        return;
+    };
+    if base.attribute("standard").is_none_or(str::is_empty)
+        || fields.get("standard").is_some_and(|s| !s.is_empty())
+    {
+        return;
+    }
+    if ["speed", "medium"].iter().any(|key| {
+        fields
+            .get(*key)
+            .is_some_and(|value| value != base.attribute(key).unwrap_or(""))
+    }) {
+        fields.insert("standard".into(), String::new());
+    } else {
+        fields.remove("standard");
+    }
+}
+
 impl Link {
+    pub fn physical_settings_changed(&self, old: &Link) -> bool {
+        self.relation == Relation::Physical
+            && old.relation == Relation::Physical
+            && self.preset == old.preset
+            && self.attrs.get("standard") == old.attrs.get("standard")
+            && ["speed", "medium"]
+                .iter()
+                .any(|key| self.attrs.get(*key) != old.attrs.get(*key))
+    }
+
     /// Switching layers does not delete the previous values. Only the
     /// active layer supplies defaults to a drawn line and its legend.
     pub fn diagram_preset(&self, doc: &Document) -> Option<Id> {
@@ -97,6 +80,43 @@ impl Link {
             "protocol" | "path" | "lun" => self.relation == Relation::Storage,
             _ => true,
         }
+    }
+}
+
+impl Sheet {
+    /// The active layer determines which definition can be assigned.
+    pub fn definition_target(&self, id: Id) -> Option<(Category, Option<Id>, &Attributes)> {
+        if let Ok(l) = self.link(id) {
+            return match l.relation {
+                Relation::Physical => Some((Category::Physical, l.preset, &l.attrs)),
+                Relation::Network if !l.is_trunk() => Some((Category::Network, l.preset, &l.attrs)),
+                _ => None,
+            };
+        }
+        if let Ok(b) = self.cable(id) {
+            return Some((Category::Physical, b.preset, &b.attrs));
+        }
+        self.shape(id)
+            .ok()
+            .filter(|s| s.kind == Kind::Segment)
+            .map(|s| (Category::Network, s.preset, &s.attrs))
+    }
+
+    /// Count a wire once even if the same ID also appears in its trunk list.
+    pub fn definition_references(&self) -> impl Iterator<Item = Id> + '_ {
+        self.shapes
+            .iter()
+            .flat_map(|s| {
+                s.preset
+                    .into_iter()
+                    .chain(s.entries.iter().filter_map(|e| e.preset))
+            })
+            .chain(self.links.iter().flat_map(|l| {
+                l.preset
+                    .into_iter()
+                    .chain(l.trunk.iter().copied().filter(|id| Some(*id) != l.preset))
+            }))
+            .chain(self.breakouts.iter().filter_map(|b| b.preset))
     }
 }
 
@@ -186,6 +206,13 @@ impl<'a> NetworkLabels<'a> {
             .filter(|source| source.visible)
             .any(|source| {
                 let other = preset(source.preset);
+                if let (Some(a), Some(b)) = (own, other)
+                    && a.category == Category::Network
+                    && b.category == Category::Network
+                    && a.id != b.id
+                {
+                    return false;
+                }
                 ["network", "vlan", "subnet"].iter().all(|k| {
                     network_value(own, fields, k).unwrap_or("").trim()
                         == network_value(other, source.attrs, k).unwrap_or("").trim()
@@ -338,10 +365,26 @@ impl Preset {
         }
     }
 
+    // New combined titles are already descriptive. Keep old aliases separate.
+    pub(crate) fn names_physical_pair(&self) -> bool {
+        let (Some(speed), Some(medium)) = (self.attribute("speed"), self.attribute("medium"))
+        else {
+            return false;
+        };
+        self.category == Category::Physical
+            && !speed.is_empty()
+            && !medium.is_empty()
+            && self.name == format!("{speed} / {medium}")
+    }
+
     pub fn summary(&self) -> String {
         let style = self.preview_style();
         let mut fields = vec![self.name.clone()];
+        let combined = self.names_physical_pair();
         for k in ["vlan", "network", "subnet", "speed", "medium", "standard"] {
+            if combined && matches!(k, "speed" | "medium") {
+                continue;
+            }
             if let Some(value) = self.attrs.get(k).filter(|v| !v.is_empty()) {
                 let label = if k == "vlan" {
                     format!("VLAN {value}")
@@ -406,15 +449,41 @@ impl Document {
     // The same key is printed on links, in the chooser and in the legend.
     // Color is not an identifier, especially on a monochrome printout.
     pub(crate) fn network_key(&self, preset: &Preset) -> Option<String> {
-        let index = self.presets.iter().position(|p| p.id == preset.id)?;
+        if preset.category != Category::Network || !self.presets.iter().any(|p| p.id == preset.id) {
+            return None;
+        }
         let label = preset.short_tag();
+        let others = self
+            .presets
+            .iter()
+            .filter(|p| p.id != preset.id && p.category == Category::Network);
         let numbered = label.trim_start().starts_with('#')
             || label.contains(['\n', '\r', '\t'])
             || label.chars().count() > 12
-            || self.presets[..index].iter().any(|other| {
-                other.category == Category::Network && other.short_tag().trim() == label.trim()
-            });
-        numbered.then(|| format!("#{}", index + 1))
+            || others
+                .clone()
+                .any(|other| other.short_tag().trim() == label.trim());
+        if !numbered {
+            return None;
+        }
+        // Start with four decimal digits of the persistent UUID. Extend only
+        // colliding suffixes. Neither palette order nor physical styles count.
+        let id = preset.id.as_u128();
+        let digits = format!("{id:039}");
+        let mut width = 4;
+        for other in others {
+            let n = other.id.as_u128();
+            if n % 10_000 == id % 10_000 {
+                let shared = digits
+                    .bytes()
+                    .rev()
+                    .zip(format!("{n:039}").bytes().rev())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                width = width.max(shared + 1);
+            }
+        }
+        Some(format!("#{}", &digits[digits.len() - width..]))
     }
     /// The palette draws the qualifier separately so that a long system name
     /// cannot push the distinguishing VLAN out of view.
@@ -488,15 +557,7 @@ impl Document {
     pub fn references(&self, id: Id) -> Vec<String> {
         self.sheets
             .iter()
-            .filter(|s| {
-                s.shapes
-                    .iter()
-                    .any(|x| x.preset == Some(id) || x.entries.iter().any(|e| e.preset == Some(id)))
-                    || s.links
-                        .iter()
-                        .any(|x| x.preset == Some(id) || x.trunk.contains(&id))
-                    || s.breakouts.iter().any(|x| x.preset == Some(id))
-            })
+            .filter(|s| s.definition_references().any(|reference| reference == id))
             .map(|s| s.name.clone())
             .collect()
     }
@@ -511,9 +572,11 @@ impl Document {
     pub fn entry_info(&self, e: &Entry) -> (String, Style) {
         let preset = e.preset.and_then(|id| self.preset(id).ok());
         let attrs = self.attributes(e.preset, &e.attrs);
+        let combined = preset.is_some_and(Preset::names_physical_pair);
+        let overridden = combined && ["speed", "medium"].iter().any(|k| e.attrs.contains_key(*k));
         let mut parts = vec![];
         if let Some(p) = preset {
-            if p.category != Category::Network
+            if p.category != Category::Network && !overridden
                 || e.hide_details
                     && !e.attrs.contains_key("network")
                     && !e.attrs.contains_key("vlan")
@@ -531,6 +594,7 @@ impl Document {
         if !e.hide_details {
             parts.extend(self.network_labels(e.preset, &attrs));
             if parts.is_empty()
+                && !overridden
                 && let Some(p) = preset
             {
                 parts.push(
@@ -542,6 +606,9 @@ impl Document {
                 );
             }
             for k in ["subnet", "speed", "output_speed", "medium", "standard"] {
+                if combined && !overridden && matches!(k, "speed" | "medium") {
+                    continue;
+                }
                 if let Some(v) = attrs.get(k).filter(|s| !s.is_empty() && !parts.contains(s)) {
                     parts.push(match k {
                         "output_speed" => format!("→ {v}"),
@@ -913,6 +980,102 @@ impl Document {
             b.h = b.h.max(size.y);
         }
     }
+    pub(crate) fn assign_definition(
+        &mut self,
+        i: usize,
+        ids: &[Id],
+        preset: Option<Id>,
+        confirm: bool,
+    ) -> Result<()> {
+        let sheet = &self.sheets[i];
+        sheet.require_ids(ids)?;
+        let Some((category, ..)) = sheet.definition_target(ids[0]) else {
+            return Err(Error::invalid(
+                "物理配線または論理配線・LAN を選択してください",
+            ));
+        };
+        if let Some(id) = preset {
+            let p = self.preset(id)?;
+            ensure!(
+                !p.hidden && p.category == category,
+                "配線の種類に合う定義を選択してください"
+            );
+        }
+        // The confirmation covers the entire selection. Gather overrides
+        // before changing any wire and ignore references that stay unchanged.
+        let mut standards = Vec::new();
+        for &id in ids {
+            let target = sheet.definition_target(id);
+            ensure!(
+                target.is_some_and(|(cat, ..)| cat == category),
+                "同じ種類の配線を選択してください"
+            );
+            if !confirm
+                && preset.is_some()
+                && let Some((Category::Physical, old, attrs)) = target
+                && old != preset
+                && let Some(s) = attrs.get("standard").filter(|s| !s.trim().is_empty())
+            {
+                standards.push(s.trim());
+            }
+        }
+        if !standards.is_empty() {
+            let count = standards.len();
+            standards.sort_unstable();
+            standards.dedup();
+            let shown = standards.len().min(5);
+            let mut list = standards[..shown].join("、");
+            if standards.len() > shown {
+                list.push_str(&format!("　ほか {} 種類", standards.len() - shown));
+            }
+            return Err(Error::confirm(format!(
+                "選択した配線の速度・媒体・規格を選んだ定義の値に置き換えます。\n個別規格を置き換える配線　{count} 件\n{list}"
+            )));
+        }
+        let keys: &[&str] = match category {
+            Category::Physical => &["speed", "medium", "standard"],
+            Category::Network => &["network", "vlan", "subnet"],
+            Category::Format => unreachable!(),
+        };
+        let selected: HashSet<_> = ids.iter().copied().collect();
+        let replace = |current: &mut Option<Id>, attrs: &mut Attributes, style: &mut Style| {
+            if *current == preset {
+                return;
+            }
+            let old = current.and_then(|id| self.presets.iter().find(|p| p.id == id));
+            if preset.is_none() {
+                // Leave an inactive layer's reference and legacy local fields alone.
+                if old.is_some_and(|p| p.category == category) {
+                    *current = None;
+                }
+                return;
+            }
+            if let Some(previous) = old.filter(|p| p.category != category) {
+                previous.inherit_attributes(attrs);
+                if previous.category == Category::Format {
+                    *style = previous.style.clone().with(style);
+                }
+            }
+            attrs.retain(|key, _| !keys.contains(&key.as_str()));
+            *current = preset;
+        };
+        let sheet = &mut self.sheets[i];
+        for l in sheet.links.iter_mut().filter(|l| selected.contains(&l.id)) {
+            replace(&mut l.preset, &mut l.attrs, &mut l.style);
+        }
+        for b in sheet
+            .breakouts
+            .iter_mut()
+            .filter(|b| selected.contains(&b.id))
+        {
+            replace(&mut b.preset, &mut b.attrs, &mut b.style);
+        }
+        for s in sheet.shapes.iter_mut().filter(|s| selected.contains(&s.id)) {
+            replace(&mut s.preset, &mut s.attrs, &mut s.style);
+        }
+        Ok(())
+    }
+
     pub(crate) fn apply_preset(&mut self, i: usize, ids: &[Id], preset: Id) -> Result<()> {
         let p = self.preset(preset)?;
         ensure!(!p.hidden, "非表示の定義は再表示してから適用してください");

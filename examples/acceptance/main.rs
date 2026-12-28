@@ -47,7 +47,7 @@ fn connect(s: &Shape, i: usize) -> Endpoint {
     }
 }
 fn verification() -> Result<Document> {
-    let mut e = Editor::new();
+    let mut e = Editor::from_document(netcad::sample::example_document()).unwrap();
     e.apply(&[RenameSheet {
         id: e.sheet().id,
         name: "四面と分岐".into(),

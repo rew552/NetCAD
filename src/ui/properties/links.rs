@@ -163,60 +163,6 @@ pub(super) fn wire_type(ui: &mut Ui, wire: &Link) {
     });
 }
 
-fn physical_fields(ui: &mut Ui, doc: &Document, wire: &mut Link) {
-    let preset = wire.preset.and_then(|id| doc.preset(id).ok());
-    let speed = palette::network_value(preset, &wire.attrs, "speed").unwrap_or("");
-    let mut selected = None;
-    let value = ui
-        .push_id("speed", |ui| {
-            forms::picker(
-                ui,
-                "速度",
-                speed,
-                None,
-                "速度・媒体から選ぶ",
-                str::eq,
-                |ui| {
-                    ui.set_width(214.);
-                    let mut list = doc
-                        .presets
-                        .iter()
-                        .filter(|p| p.category == Category::Physical && !p.hidden)
-                        .peekable();
-                    if list.peek().is_none() {
-                        ui.label(subtle("速度は直接入力できます。"));
-                    }
-                    eg::ScrollArea::vertical().max_height(252.).show(ui, |ui| {
-                        for p in list {
-                            let name = library::preset_caption(doc, p);
-                            let active = wire.preset == Some(p.id)
-                                && PHYS_KEYS.iter().all(|(k, _)| !wire.attrs.contains_key(*k));
-                            if forms::wire_choice(ui, &name, "", &p.preview_style(), active)
-                                .on_hover_text(p.summary())
-                                .clicked()
-                            {
-                                selected = Some(p.id);
-                                ui.close();
-                            }
-                        }
-                    });
-                },
-            )
-        })
-        .inner;
-    if let Some(text) = value {
-        if text == preset.and_then(|p| p.attribute("speed")).unwrap_or("") {
-            wire.attrs.remove("speed");
-        } else {
-            wire.attrs.insert("speed".into(), text);
-        }
-    }
-    forms::attributes(ui, &mut wire.attrs, preset, &PHYS_KEYS[1..]);
-    if let Some(id) = selected {
-        AfterEdit::Preset(id).queue(ui);
-    }
-}
-
 fn wire_summary(ui: &mut Ui, doc: &Document, sheet: &Sheet, edit: &mut Link, attrs: &Attributes) {
     let has = |k| attrs.get(k).is_some_and(|v| !v.trim().is_empty());
     let (vlan, subnet) = (has("vlan"), has("subnet"));
@@ -331,15 +277,32 @@ pub(in crate::ui) fn trunk_shortcut(link: &Link, attributes: &Attributes) -> boo
         || link.relation == Relation::Network
         || attributes.contains_key("vlan")
         || (link.relation == Relation::Physical
-            && (attributes
-                .get("speed")
-                .is_some_and(|v| v.to_ascii_lowercase().ends_with("gbe"))
-                || attributes
-                    .get("standard")
-                    .is_some_and(|v| v.to_ascii_uppercase().contains("BASE-"))
+            && (attributes.get("speed").is_some_and(|v| {
+                let v = v.to_ascii_lowercase();
+                v.ends_with("gbe") || v.contains("base-") || v == "100mbps"
+            }) || attributes
+                .get("standard")
+                .is_some_and(|v| v.to_ascii_uppercase().contains("BASE-"))
                 || PHYS_KEYS
                     .iter()
                     .all(|(k, _)| attributes.get(*k).is_none_or(|v| v.trim().is_empty()))))
+}
+
+// Share only the disclosure state within a drawing tab. Text drafts belong
+// to the individual cable even when switching between a link and a breakout.
+fn cable_information(ui: &mut Ui, mode: Mode, id: Id, attrs: &mut Attributes) {
+    ui.scope_builder(eg::UiBuilder::new().id(("cable-info", mode as u8)), |ui| {
+        group(ui, "ケーブル情報", false, |ui| {
+            ui.push_id(id, |ui| {
+                forms::attributes(
+                    ui,
+                    attrs,
+                    None,
+                    &[("cable_number", "ケーブル番号"), ("notes", "備考")],
+                );
+            });
+        });
+    });
 }
 
 impl App {
@@ -426,9 +389,7 @@ impl App {
         if !flow {
             let preset = l.diagram_preset(doc).and_then(|id| doc.preset(id).ok());
             ui.separator();
-            if focus && !edit.is_trunk() {
-                forms::focus_wire_field(ui);
-            }
+
             let attributes = doc.attributes(edit.preset, &edit.attrs);
             if trunk_shortcut(&edit, &attributes) {
                 ui.horizontal(|ui| {
@@ -460,20 +421,27 @@ impl App {
             match edit.relation {
                 Relation::Network if edit.is_trunk() => {}
                 Relation::Network => {
-                    library::networks::fields(
-                        ui,
-                        doc,
-                        self.sheet(),
-                        &mut edit.preset,
-                        &mut edit.attrs,
-                        &mut edit.style,
-                        false,
-                    );
-                    let selected = edit.preset.and_then(|id| doc.preset(id).ok());
-                    forms::attributes(ui, &mut edit.attrs, selected, &[("subnet", "サブネット")]);
+                    self.definition_picker(ui);
+                    self.individual_values(ui, Category::Network, &edit.attrs);
                 }
-                Relation::Physical => physical_fields(ui, doc, &mut edit),
+                Relation::Physical => {
+                    self.definition_picker(ui);
+                    // A local standard in an older drawing may be intentional.
+                    // Keep its original editor and explicit confirmation available.
+                    if PHYS_KEYS.iter().any(|(k, _)| l.attrs.contains_key(*k))
+                        || preset
+                            .and_then(|p| p.attribute("standard"))
+                            .is_some_and(|v| !v.is_empty())
+                    {
+                        group(ui, "個別値", true, |ui| {
+                            forms::attributes(ui, &mut edit.attrs, preset, PHYS_KEYS);
+                        });
+                    }
+                }
                 Relation::Storage => {
+                    if focus {
+                        forms::focus_wire_field(ui);
+                    }
                     forms::attributes(
                         ui,
                         &mut edit.attrs,
@@ -513,6 +481,17 @@ impl App {
             }
         });
         if !flow {
+            if focus && !edit.is_trunk() && edit.relation != Relation::Storage {
+                forms::focus_wire_field(ui);
+            }
+            if let Some(name) = forms::field(ui, "配線名", &edit.name, false) {
+                edit.name = name;
+            }
+            if edit.relation == Relation::Physical {
+                cable_information(ui, self.prefs.mode, l.id, &mut edit.attrs);
+            } else {
+                forms::attributes(ui, &mut edit.attrs, None, &[("notes", "備考")]);
+            }
             let attributes = doc.attributes(edit.preset, &edit.attrs);
             wire_summary(ui, doc, self.sheet(), &mut edit, &attributes);
             if edit.relation == Relation::Network {
@@ -557,7 +536,14 @@ impl App {
                 );
             }
         });
-        if edit != *l {
+        if edit.physical_settings_changed(l)
+            && edit
+                .attrs
+                .get("standard")
+                .is_some_and(|s| !s.trim().is_empty())
+        {
+            self.modal(Dialog::Standard(Box::new(edit)));
+        } else if edit != *l {
             self.exec(Command::UpdateLink { link: edit });
         }
     }
@@ -643,18 +629,12 @@ impl App {
             }
             forms::side_select(ui, "fan", &mut edit.direction);
         });
-        forms::attributes(
-            ui,
-            &mut edit.attrs,
-            b.preset.and_then(|id| self.edit().doc().preset(id).ok()),
-            &[
-                ("speed", "分岐元"),
-                ("output_speed", "分岐先"),
-                ("medium", "方式"),
-                ("notes", "備考"),
-            ],
-        );
-
+        self.definition_picker(ui);
+        self.individual_values(ui, Category::Physical, &b.attrs);
+        if let Some(v) = b.attrs.get("output_speed").filter(|v| !v.is_empty()) {
+            ui.label(subtle(&format!("分岐先　{v}")));
+        }
+        cable_information(ui, self.prefs.mode, b.id, &mut edit.attrs);
         group(ui, "分岐先の書式", false, |ui| {
             let output = b.display_styles(self.edit().doc()).1;
             let patch = forms::line_fields(ui, &output, false);

@@ -17,15 +17,17 @@ cargo build --locked --offline --release --bins
 cargo run --locked --offline --release --bin netcad
 ```
 
-`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 175 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
+`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 187 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
 
 ```sh
 NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
 ```
 
-画面 114～121 ではトランクと VRF・SVI、配線の待機中と入力中、定義の登録を確認する。122 は許可 VLAN 10 件、123～127 は 5 マス間隔の SVI と独立した枠、128～130 はスイッチと LUN の情報、部品の候補。131～133 は小画面の罫線メニューとホームのフォント選択を確認する。134～135 は同じポートを下面と右面に追加する前の外形と警告を比較する。136～140 はホームのテンプレートと VLAN の複数登録、141～148 は貼り付け形式、VLAN と速度の管理、サイズ選択、コピー通知、外部の表を確認する。149～151 は最小画面のセル右クリックメニュー、機器選択時の貼り付け案内、塗りつぶしの「その他の色」を確認する。152～155 は配線上の速度と VLAN を一括で隠した物理図・論理図、配線選択中の右ペインと最小幅の表示を確認する。156～159 は最小幅で物理・論理の配線欄と右上の「NW定義」から開く各タブ、160～161 は使用中の行の編集と確認、162～165 は候補と配線中の表示、166～170 は空の表、タブ切り替えと両タブの登録確認を検証する。171～174 は大規模な図の更新を測る。比較用の `trunk*.ncad` も出力する。
+画面 114～121 ではトランクと VRF・SVI、配線の待機中と入力中、定義の登録を確認する。122 は許可 VLAN 10 件、123～127 は 5 マス間隔の SVI と独立した枠、128～130 はスイッチと LUN の情報、部品の候補。131～133 は小画面の罫線メニューとホームのフォント選択を確認する。134～135 は同じポートを下面と右面に追加する前の外形と警告を比較する。136～140 はホームのテンプレートと VLAN の複数登録、141～148 は貼り付け形式、VLAN と速度の管理、サイズ選択、コピー通知、外部の表を確認する。149～151 は最小画面のセル右クリックメニュー、機器選択時の貼り付け案内、塗りつぶしの「その他の色」を確認する。152～155 は配線上の速度と VLAN を一括で隠した物理図・論理図、配線選択中の右ペインと最小幅の表示を確認する。156～159 は最小幅で物理・論理の配線欄と右上の「NW定義」から開く各タブ、160～161 は参照中の定義の変更と新規行の確認、162～165 は候補と配線中の表示、166～170 は空の表、タブ切り替えと両タブの登録確認を検証する。171～174 は Excel のシート選択、欠番があるポート行のプレビュー、個別の接続規格の確認、連続配線での仮線取消を検証する。175 はシートに戻ったときの選択と位置、176 は暫定経路の枝と端点の印、177 は文書内の定義の使用数とシート名、178～179 は物理配線の入力候補の検索と展開、180 は個別のケーブル番号と備考を確認する。181～184 は大規模な図の更新を測る。比較用の `trunk*.ncad` も出力する。
 
-[画面試験](../src/ui/smoke.rs)は白紙と合成例だけを使用し、実図面や他アプリの画面を読み取らない。図種ごとの初期表示と編集時の画面は [4 モードの画面](editor-check.md#4-モードの画面)で確認できる。`NETCAD_TEST_OUTPUT` を設定していないと通常起動になる。配布物にこの試験機能は含まれない。
+185～186 は [ibisOffice でコピーした架空のポート表](../tests/fixtures/ibis-office.html)と[対応する文字列](../tests/fixtures/excel.rs)を Mac の試験専用ペーストボードに置く。通常貼り付けと取り消し、形式の選択、書式付き貼り付けを確認し、`Excel-Paste.ncad` を保存して再読込し、`Excel-Paste.xlsx` を出力する。HTML の字句解析は画面版のみで html5gum 0.9.2（MIT）を使用する。
+
+[画面試験](../src/ui/smoke.rs)は白紙と合成例だけを使用し、実図面や他アプリの画面を読み取らない。Mac では専用のペーストボードで同じ文字の再コピーと書式の保持も確認する。図種ごとの初期表示と編集時の画面は [4 モードの画面](editor-check.md#4-モードの画面)で確認できる。`NETCAD_TEST_OUTPUT` を設定していないと通常起動になる。配布物にこの試験機能は含まれない。
 
 ## 基本図形の見本
 
@@ -56,11 +58,12 @@ dotnet "$validator" target/normal-check/NetCAD.xlsx target/ports-check/Port-Test
 dotnet "$validator" --edit-sample target/infra-check/Infrastructure.xlsx target/infra-check/Edited.xlsx
 python3 tests/ibis_roundtrip.py target/normal-check/NetCAD.xlsx --binary "$ibis" --validator "$validator"
 python3 tests/ibis_roundtrip.py target/ports-check/Port-Test.xlsx --binary "$ibis" --validator "$validator"
+python3 tests/ibis_roundtrip.py --paste target/ui-check/Excel-Paste.xlsx --binary "$ibis" --validator "$validator"
 ```
 
 `--edit-sample` は Open XML SDK で「増設・分岐」の本体と内部のカード、ポート、凡例、配線ラベルを編集し、別ファイルに保存して再読込する。Windows 版 Excel の動作確認は [実機手順](windows-check.md) を使う。
 
-[再保存試験](../tests/ibis_roundtrip.py)は合成例専用。試料のコピーを一時ディレクトリに作り、ibisOfficeのローカルMCPをそのディレクトリに限定する。機器グループの移動、文字・塗り・線・セル編集、再保存と座標照合を行う。[Windows版Excelの受け入れ確認](windows-check.md)は別途必要。
+[再保存試験](../tests/ibis_roundtrip.py)は合成例専用。試料のコピーを一時ディレクトリに作り、ibisOfficeのローカルMCPをそのディレクトリに限定する。機器グループの移動、文字・塗り・線・セル編集、再保存と座標照合を行う。外部の表用の `--paste` は Mac 版 ibisOffice 0.8.14 で F4 を編集し、保存・再読込後の値、書式、結合と数式の有無を調べる。[#6 の受け入れ範囲](18-testing.md#外部の表の書式の取り込み)と[製品全体の Windows 版 Excel の検証](windows-check.md)を区別する。
 
 ## 外部操作
 

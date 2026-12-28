@@ -1,13 +1,17 @@
 //! Opt-in native rendering checks. Always isolated, never reads a real document.
 use super::*;
 use std::time::Instant;
+#[path = "../../tests/fixtures/excel.rs"]
+mod excel;
 #[path = "../../tests/fixtures/campus.rs"]
 mod fixture;
 
-const CAMPUS: usize = 171;
+const CAMPUS: usize = 181;
 const COMPOSITE: usize = CAMPUS + 1;
 const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
+const PASTE_PREVIEW: usize = LABELED + 1;
+const PASTE_RESULT: usize = PASTE_PREVIEW + 1;
 const WARMUP: u32 = 30;
 const FRAMES: u32 = 120;
 pub(super) struct Capture {
@@ -24,6 +28,8 @@ pub(super) struct Capture {
 impl Capture {
     pub fn new(dir: PathBuf, start: Instant) -> Self {
         std::fs::create_dir(&dir).expect("Use a new, empty output path");
+        #[cfg(target_os = "macos")]
+        clipboard::check_private_pasteboard();
         Self {
             app: App::default(),
             dir,
@@ -80,20 +86,6 @@ impl Capture {
         let app = &mut self.app;
         *app = App::default();
         app.prefs.mode = Mode::Logical;
-        let id = Id::new_v4();
-        assert!(app.exec(Command::AddPreset {
-            preset: Preset {
-                id,
-                name: "管理系".into(),
-                category: Category::Network,
-                style: Style {
-                    dashed: Some(false),
-                    ..render::stroke("#16803D", 2)
-                },
-                ..Default::default()
-            }
-        }));
-        app.start_connection(id);
         let device = |app: &mut App, name: &str, icon: &str, x, y, side, offset| {
             let mut shape = Shape::new(Kind::Device, name, rect(x, y, 9, 4));
             shape.icon = icon.into();
@@ -108,8 +100,11 @@ impl Capture {
         for (index, (vlan, suffix, y)) in
             [("100", "A", 5), ("200", "B", 19)].into_iter().enumerate()
         {
-            app.lib.wire.fields.insert("vlan".into(), vlan.into());
-            app.lib.wire.fields.insert(
+            let mut preset = dialogs::network_table::blank(Category::Network);
+            preset.name = "管理系".into();
+            preset.style.stroke = Some("#16803D".into());
+            preset.attrs.insert("vlan".into(), vlan.into());
+            preset.attrs.insert(
                 "subnet".into(),
                 if index == 0 {
                     "198.51.100.0/24"
@@ -118,6 +113,9 @@ impl Capture {
                 }
                 .into(),
             );
+            let id = preset.id;
+            assert!(app.exec(Command::AddPreset { preset }));
+            app.start_connection(id);
             let left = device(
                 app,
                 &format!("管理 SW-{suffix}"),
@@ -148,7 +146,6 @@ impl Capture {
             }
         }
         assert_eq!(app.sheet().links.len(), 3);
-        app.lib.wire_options = true;
         app.view.fit = true;
     }
 
@@ -405,11 +402,33 @@ impl eframe::App for Capture {
     // These inputs are local to the synthetic test window. Never move the OS
     // pointer or click other apps. Locate controls using the rendered labels.
     fn raw_input_hook(&mut self, _: &Context, input: &mut eg::RawInput) {
+        let key = |key, modifiers| eg::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        if self.frame == 10 {
+            match self.step {
+                PASTE_RESULT => input.events.push(key(eg::Key::Enter, eg::Modifiers::NONE)),
+                173 => input.events.extend([
+                    key(eg::Key::A, eg::Modifiers::COMMAND),
+                    eg::Event::Text("25GbE".into()),
+                    key(eg::Key::Enter, eg::Modifiers::NONE),
+                ]),
+                178 => input.events.push(eg::Event::Text("100".into())),
+                174 => input
+                    .events
+                    .push(key(eg::Key::Backspace, eg::Modifiers::NONE)),
+                _ => {}
+            }
+        }
         if (106..CAMPUS).contains(&self.step) && self.frame == 1 {
             input.events.push(eg::Event::PointerGone);
         }
         if let Some(pos) = self.pointer {
-            let start = if self.step == 151 && self.frame > 12 {
+            let start = if matches!(self.step, 151 | 179) && self.frame > 12 {
                 13
             } else {
                 5
@@ -433,7 +452,7 @@ impl eframe::App for Capture {
     }
 
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        if self.step > LABELED {
+        if self.step > PASTE_RESULT {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
             return;
         }
@@ -444,7 +463,8 @@ impl eframe::App for Capture {
             }
             self.app.view.offset.x = self.frame.min(WARMUP + FRAMES) as f32 * 3.;
         }
-        if self.step >= COMPOSITE && self.frame < WARMUP + FRAMES {
+        let measuring = (CAMPUS..=LABELED).contains(&self.step);
+        if (COMPOSITE..=LABELED).contains(&self.step) && self.frame < WARMUP + FRAMES {
             // Repaint and edit through the same application actions as the keyboard.
             let zoom = if self.step == COMPOSITE { 0.6 } else { 0.35 };
             let id = self.app.selection.ids()[0];
@@ -463,12 +483,37 @@ impl eframe::App for Capture {
                 _ => self.app.set_zoom(zoom, None),
             }
         }
+        if self.step == PASTE_RESULT && self.frame == 12 {
+            assert!(self.app.dialog.is_none());
+            let sheet = self.app.sheet();
+            assert_eq!(sheet.cell(pt(1, 3)).unwrap().text, "0012");
+            assert_eq!(sheet.cell(pt(5, 4)).unwrap().text, "管理\n東棟");
+            assert_eq!(
+                sheet.cell(pt(9, 4)).unwrap().style.fill.as_deref(),
+                Some("#FEF1B6")
+            );
+            assert_eq!(sheet.cell(pt(9, 6)).unwrap().text, "=1+1");
+            assert_eq!(sheet.merges.len(), 13);
+            let path = self.dir.join("Excel-Paste.ncad");
+            self.app.ws.save_as(&path, None).unwrap();
+            let doc = storage::read(&path).unwrap().0;
+            assert_eq!(&doc, self.app.edit().doc());
+            export::write(&self.dir.join("Excel-Paste.xlsx"), &doc, 0).unwrap();
+            self.app.cell(pt(0, 0), false);
+            self.app.notice = None;
+        }
         self.app.show(ctx);
         let foreground_action = match (self.step, self.frame) {
             (151, 12) => Some("その他の色"),
             (151, 24) => Some("適用"),
             (168, 4) => Some("論理配線"),
             (170, 4) => Some("2件を登録"),
+            (171, 4) => Some("現在のシートのみ"),
+            (175, 4) => Some("Sheet1"),
+            (176, 4) => Some("暫定経路 2"),
+            (178 | 179, 4) => Some("指定なし"),
+            (179, 12) => Some("Ethernet"),
+            (180, 4) => Some("ケーブル情報"),
             _ => None,
         };
         if let Some(label) = foreground_action {
@@ -484,7 +529,9 @@ impl eframe::App for Capture {
                                 return None;
                             };
                             let bounds = eg::Rect::from_min_size(t.pos, t.galley.size());
-                            (t.galley.text() == label && s.clip_rect.contains_rect(bounds))
+                            (t.galley.text() == label
+                                && s.clip_rect.contains_rect(bounds)
+                                && (!matches!(self.step, 178 | 179) || bounds.center().x > 195.))
                                 .then(|| bounds.center())
                         })
                 })
@@ -500,7 +547,7 @@ impl eframe::App for Capture {
         }
         if matches!(
             self.step,
-            96..=103 | 105 | 108 | 109 | 128 | 130 | 131 | 132 | 145 | 151..=153 | 157 | 159 | 162 | 163 | 164
+            96..=103 | 105 | 108 | 109 | 128 | 130 | 131 | 132 | 145 | 151..=153 | 157 | 159 | 162 | 163 | 164 | 173
         ) && self.frame == 4
         {
             let (label, offset) = match self.step {
@@ -510,9 +557,9 @@ impl eframe::App for Capture {
                 151 => ("U", 59.),
                 152 | 153 => ("配線ラベル", 0.),
                 157 | 159 => ("NW定義", 0.),
-                162 => ("速度・媒体を選択", 0.),
-                163 => ("用途・VLANを選択", 0.),
+                103 | 108 | 109 | 162 | 163 => ("指定なし", 0.),
                 164 => ("線を引く", 0.),
+                173 => ("速度", 82.),
                 132 => (render::FONT, 0.),
                 145 => ("14", 25.),
                 128 => ("機器情報", 0.),
@@ -521,10 +568,6 @@ impl eframe::App for Capture {
                 100 => ("オプション", 0.),
                 101 => ("罫線", 0.),
                 102 | 105 => ("凡例を挿入", 0.),
-                // The narrow palette puts the color swatch just before the three styles.
-                103 => ("実線", -48.),
-                108 => ("VLAN ID", 174.),
-                109 => ("用途", 136.),
                 _ => unreachable!(),
             };
 
@@ -539,6 +582,7 @@ impl eframe::App for Capture {
                         (t.galley.text() == label
                             && s.clip_rect.contains(at)
                             && (!(108..=111).contains(&self.step) || at.x < 230.)
+                            && (self.step != 173 || at.x > 650.)
                             && (self.step != 145 || at.y < 95.))
                             .then(|| at + vec2(offset, 0.))
                     })
@@ -551,16 +595,16 @@ impl eframe::App for Capture {
                 self.start.elapsed().as_secs_f64() * 1000.
             );
         }
-        if self.step >= CAMPUS && (WARMUP..WARMUP + FRAMES).contains(&self.frame) {
+        if measuring && (WARMUP..WARMUP + FRAMES).contains(&self.frame) {
             self.gaps
                 .push(tick.duration_since(self.last).as_secs_f64() * 1000.);
             self.work.push(tick.elapsed().as_secs_f64() * 1000.);
         }
         self.last = tick;
         self.frame += 1;
-        let goal = if self.step >= CAMPUS {
+        let goal = if measuring {
             WARMUP + FRAMES
-        } else if matches!(self.step, 102 | 105) {
+        } else if matches!(self.step, 102 | 105 | 177..=180) {
             122
         } else if self.pointer.is_some() {
             34
@@ -585,13 +629,63 @@ impl eframe::App for Capture {
                 assert!(matches!(&self.app.dialog, Some(Dialog::Networks(t)) if t.review.len()==2));
                 assert!(!self.app.ws.dirty());
             }
+            if self.step == 171 {
+                assert!(
+                    matches!(&self.app.dialog, Some(Dialog::Excel(ids)) if ids == &[self.app.sheet().id])
+                );
+            }
+            if self.step == 173 {
+                assert!(
+                    matches!(&self.app.dialog, Some(Dialog::Standard(link)) if link.attrs["speed"] == "25GbE")
+                );
+                assert_eq!(self.app.sheet().links[0].attrs["speed"], "10GbE");
+            }
+            if self.step == 174 {
+                assert!(self.app.view.wire.is_none());
+                assert_eq!(self.app.sheet().links.len(), 6);
+                assert_eq!(self.app.active_wiring().unwrap().name, "25GbE");
+            }
+            match self.step {
+                175 => {
+                    assert_eq!(self.app.index(), 0);
+                    assert_eq!(self.app.active, pt(12, 12));
+                    assert_eq!(self.app.view.offset, vec2(120., 144.));
+                    assert!(!self.app.ws.dirty());
+                }
+                176 => {
+                    assert_eq!(
+                        self.app.route_status(),
+                        (2, Some("分岐配線　出力 1　1/2".into()))
+                    );
+                    assert!(!self.app.ws.dirty());
+                }
+                177..=180 => {
+                    let expected = match self.step {
+                        177 => &["3件 / 2シート", "0件 / 0シート"][..],
+                        178 => &["100Mbps", "100GbE", "入力値をそのまま使用"][..],
+                        179 => &["Ethernet", "10GbE", "25GbE"][..],
+                        _ => &["ケーブル番号", "C-031", "備考"][..],
+                    };
+                    let layers = ctx.memory(|m| m.layer_ids().collect::<Vec<_>>());
+                    for &label in expected {
+                        assert!(ctx.graphics(|g| layers.iter().filter_map(|id|g.get(*id))
+                            .flat_map(|layer|layer.all_entries()).any(|s|matches!(&s.shape,eg::Shape::Text(t)
+                                if t.galley.text()==label && s.clip_rect.contains(t.pos+t.galley.size()*0.5)))),
+                            "screen {} missing {label}",self.step);
+                    }
+                    if matches!(self.step, 178 | 179) {
+                        assert!(self.app.edit().doc().presets.is_empty() && !self.app.ws.dirty());
+                    }
+                }
+                _ => {}
+            }
             if matches!(self.step, 162 | 163) {
                 assert!(eg::Popup::is_any_open(ctx), "wiring picker");
             }
             if self.step == 103 {
-                assert!(eg::Popup::is_any_open(ctx), "line color menu");
+                assert!(eg::Popup::is_any_open(ctx), "definition menu");
             }
-            if self.step >= CAMPUS {
+            if measuring {
                 self.report(ctx);
                 self.gaps.clear();
                 self.work.clear();
@@ -1414,18 +1508,13 @@ impl eframe::App for Capture {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
                     self.app = App::default();
                     self.app.prefs.mode = Mode::Logical;
-                    self.app.start_connection(None);
-                    self.app
-                        .lib
-                        .wire
-                        .fields
-                        .insert("network".into(), "ストレージ系".into());
-                    self.app.lib.wire.style.stroke = Some("#9333EA".into());
-                    self.app
-                        .lib
-                        .wire
-                        .fields
-                        .insert("vlan".into(), "4094".into());
+                    let mut preset = dialogs::network_table::blank(Category::Network);
+                    preset.name = "ストレージ系".into();
+                    preset.style.stroke = Some("#9333EA".into());
+                    preset.attrs.insert("vlan".into(), "4094".into());
+                    let id = preset.id;
+                    assert!(self.app.exec(Command::AddPreset { preset }));
+                    self.app.start_connection(id);
                 }
                 96..=98 => {
                     self.app = App::default();
@@ -1478,13 +1567,8 @@ impl eframe::App for Capture {
                     };
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(width));
                     self.management_networks();
-                    self.app.lib.style = None;
-                    self.app.lib.wire.fields = [
-                        ("network".into(), "監視".into()),
-                        ("vlan".into(), "310".into()),
-                    ]
-                    .into();
-                    self.app.lib.wire.style.stroke = Some("#7741BD".into());
+                    self.app.cancel();
+                    self.app.cell(pt(0, 0), false);
                 }
                 105 => {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
@@ -1524,13 +1608,17 @@ impl eframe::App for Capture {
                         vec2(1440., 900.)
                     }));
                     self.management_networks();
+                    if self.step < 110 {
+                        self.app.cancel();
+                        self.app.cell(pt(0, 0), false);
+                    }
                     if (110..=112).contains(&self.step) {
                         self.app.new_definition(ctx, self.app.definition_category());
                     }
                     if self.step == 111
                         && let Some(Dialog::Networks(wizard)) = &mut self.app.dialog
                     {
-                        wizard.current.active = wizard.current.used[0].draft.id;
+                        wizard.current.active = wizard.current.saved[0].draft.id;
                     }
                     if self.step == 113 {
                         self.app.use_tool(Tool::Select);
@@ -1625,8 +1713,7 @@ impl eframe::App for Capture {
                     }
                     if self.step == 137 || self.step == 140 {
                         self.app.use_tool(Tool::Link(PathMode::Orthogonal));
-                        self.app.lib.wire_options = true;
-                        self.app.lib.wire.style.width = Some(4);
+                        self.app.lib.style = self.app.sheet().links[0].preset;
                     } else if matches!(self.step, 138 | 139) {
                         self.app.new_definition(ctx, Category::Network);
                         let Some(Dialog::Networks(rows)) = &mut self.app.dialog else {
@@ -1670,7 +1757,6 @@ impl eframe::App for Capture {
                             fill: Some("#D5F3F0".into()),
                             ..Default::default()
                         });
-                        // Keep the synthetic copy out of the native clipboard.
                         self.app.copy(&Context::default(), false);
                         if self.step != 146 {
                             self.app.notice = None;
@@ -1759,7 +1845,7 @@ impl eframe::App for Capture {
                         unreachable!()
                     };
                     let t = &mut t.current;
-                    let group = t.used.iter_mut().find(|g| g.ids.len() == 2).unwrap();
+                    let group = &mut t.saved[0];
                     t.active = group.draft.id;
                     group.draft.attrs.insert("vlan".into(), "110".into());
                     let row = &mut t.additions[0];
@@ -1775,7 +1861,15 @@ impl eframe::App for Capture {
                     assert!(
                         matches!(&self.app.dialog,Some(Dialog::Networks(t)) if t.review.len()==2)
                     );
-                    assert_eq!(self.app.sheet().links[0].attrs["vlan"], "100");
+                    assert_eq!(
+                        self.app
+                            .edit()
+                            .doc()
+                            .preset(self.app.sheet().links[0].preset.unwrap())
+                            .unwrap()
+                            .attrs["vlan"],
+                        "100"
+                    );
                 }
                 162..=168 => {
                     self.pointer = None;
@@ -1795,6 +1889,8 @@ impl eframe::App for Capture {
                     }
                     match self.step {
                         165 => {
+                            self.app.ws.editor =
+                                Editor::from_document(sample::example_document()).unwrap();
                             let p = self
                                 .app
                                 .edit()
@@ -1834,6 +1930,154 @@ impl eframe::App for Capture {
                     row.attrs.insert("vlan".into(), "100".into());
                     row.attrs.insert("subnet".into(), "192.0.2.0/24".into());
                     row.style.stroke = Some("#16803D".into());
+                }
+                171 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app = App::default();
+                    self.app.ws = Workspace::example().unwrap();
+                    self.app.sheet_step(1);
+                    self.app.export(ctx, "xlsx");
+                }
+                172..=174 => {
+                    self.app = App::default();
+                    self.app.ws = Workspace::from_example("network").unwrap();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.view.fit = true;
+                    if self.step == 172 {
+                        let core = self
+                            .app
+                            .sheet()
+                            .shapes
+                            .iter()
+                            .find(|s| s.name == "Core-B")
+                            .unwrap();
+                        let id = core.id;
+                        let mut ports = core.ports.clone();
+                        let row = ports.remove(6).row;
+                        assert!(self.app.exec(Command::SetPorts {
+                            shape: id,
+                            ports,
+                            confirm: false
+                        }));
+                        let mut spec =
+                            PortRow::from_shape(self.app.sheet().shape(id).unwrap(), row);
+                        spec.count = "8".into();
+                        self.app.modal(Dialog::EditRow(id, row, spec, false));
+                    } else if self.step == 173 {
+                        self.app.objects(vec![self.app.sheet().links[0].id], None);
+                    } else {
+                        let preset = self
+                            .app
+                            .edit()
+                            .doc()
+                            .presets
+                            .iter()
+                            .find(|p| p.name == "25GbE")
+                            .unwrap()
+                            .id;
+                        self.app.start_connection(preset);
+                        self.app.connect(
+                            Endpoint::free(13, 16),
+                            Endpoint::free(29, 16),
+                            PathMode::Orthogonal,
+                        );
+                        self.app.view.wire = Some(Endpoint::free(13, 20));
+                    }
+                }
+                175 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.cell(pt(12, 12), false);
+                    self.app.view.offset = vec2(120., 144.);
+                    self.app.add_sheet();
+                    self.app.ws.editor.mark_saved();
+                }
+                176 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let mut cable = Breakout::new(pt(126, 97), Side::Bottom, 2, "", "").unwrap();
+                    cable.attrs.clear();
+                    let shape = Shape::new(Kind::Device, "集約スイッチ", rect(123, 101, 6, 4));
+                    assert!(self.app.batch(vec![
+                        Command::AddShape { shape },
+                        Command::AddBreakout { cable }
+                    ]));
+                    self.app.ws.editor.mark_saved();
+                }
+                177 => {
+                    self.management_networks();
+                    let id = self.app.sheet().links[0].preset.unwrap();
+                    self.app.cancel();
+                    self.app.add_sheet();
+                    self.app.start_connection(id);
+                    self.app.connect(
+                        Endpoint::free(3, 5),
+                        Endpoint::free(12, 5),
+                        PathMode::Orthogonal,
+                    );
+                    self.app.cancel();
+                    let mut preset = dialogs::network_table::blank(Category::Network);
+                    preset.name = "予備".into();
+                    assert!(self.app.exec(Command::AddPreset { preset }));
+                    self.app.sheet_step(-1);
+                    self.app.edit_definition(Category::Network, id);
+                }
+                178 | 179 => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 178 {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    self.app.new_definition(ctx, Category::Physical);
+                }
+                180 => {
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Physical;
+                    let mut preset = dialogs::network_table::blank(Category::Physical);
+                    preset.attrs = [
+                        ("speed".into(), "10GbE".into()),
+                        ("medium".into(), "MMF".into()),
+                    ]
+                    .into();
+                    preset.name = library::physical_name(&preset);
+                    let mut link = Link::new(Endpoint::free(3, 10), Endpoint::free(23, 10));
+                    link.preset = Some(preset.id);
+                    link.attrs.insert("cable_number".into(), "C-031".into());
+                    link.attrs.insert("notes".into(), "東棟の幹線".into());
+                    let id = link.id;
+                    assert!(self.app.batch(vec![
+                        Command::AddPreset { preset },
+                        Command::AddLink { link }
+                    ]));
+                    self.app.objects(vec![id], None);
+                }
+                PASTE_PREVIEW => {
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(900., 600.)));
+                    self.app = App::default();
+                    self.app.prefs.mode = Mode::Table;
+                    self.app.prefs.zoom = 1.6;
+                    self.app.prefs.left = false;
+                    self.app.cell(pt(1, 1), false);
+                    let (text, html) = excel::clipboard();
+                    self.app.clipboard = clipboard::Clipboard::sample_table(text.clone(), html);
+                    let before = self.app.edit().snapshot();
+                    self.app.paste(text, PasteKind::All);
+                    assert_eq!(self.app.selection.range(), Some(rect(1, 1, 12, 6)));
+                    assert!(self.app.sheet().merges.is_empty());
+                    assert_eq!(self.app.sheet().cell(pt(5, 4)).unwrap().text, "管理\n東棟");
+                    assert_eq!(
+                        self.app.sheet().cell(pt(1, 1)).unwrap().style,
+                        Style::default()
+                    );
+                    self.app.history(false);
+                    assert_eq!(self.app.edit().snapshot(), before);
+                    self.app.cell(pt(1, 1), false);
+                    self.app.choose_paste(&Context::default(), None);
+                    assert!(
+                        matches!(&self.app.dialog,Some(Dialog::Paste(_,Some(input))) if matches!(input.table,Ok(Some(_))))
+                    );
                 }
                 COMPOSITE => {
                     self.app = App::default();

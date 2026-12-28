@@ -1,9 +1,10 @@
 //! One row per definition. Only the final batch may change the document.
 mod grid;
+mod physical;
 use super::*;
 pub(super) use grid::{editor, heading};
 use library::{
-    networks::{self, Mixed, Usage, vlan_id},
+    networks::{self, vlan_id},
     physical_name,
 };
 
@@ -12,10 +13,7 @@ pub(in crate::ui) fn blank(category: Category) -> Preset {
         id: Id::new_v4(),
         category,
         style: if category == Category::Physical {
-            Style {
-                dashed: Some(false),
-                ..render::stroke("#1771AB", 2)
-            }
+            Style::default()
         } else {
             Relation::Network.line_style(Style::default())
         },
@@ -24,7 +22,9 @@ pub(in crate::ui) fn blank(category: Category) -> Preset {
 }
 
 fn empty(p: &Preset) -> bool {
-    p.name.trim().is_empty() && p.attrs.values().all(|v| v.trim().is_empty())
+    p.name.trim().is_empty()
+        && p.attrs.values().all(|v| v.trim().is_empty())
+        && (p.category != Category::Physical || physical_name(p).is_empty())
 }
 
 fn clean(mut p: Preset) -> Preset {
@@ -48,23 +48,17 @@ fn clean(mut p: Preset) -> Preset {
     p
 }
 
-fn problem(row: &Preset, local: bool) -> Option<&'static str> {
+fn problem(row: &Preset) -> Option<&'static str> {
     if row.category == Category::Physical {
         if empty(row) {
-            return Some("速度・媒体・接続規格のいずれかを入力してください");
+            return Some("速度・規格、メディア、書式のいずれかを指定してください");
         }
         if clean(row.clone()).name.encode_utf16().count() > 256 {
             return Some("名前を256文字以内で入力してください");
         }
     } else {
         let vlan = row.attribute("vlan").unwrap_or("").trim();
-        if vlan.is_empty()
-            && row.name.trim().is_empty()
-            && !(local
-                && row
-                    .attribute("subnet")
-                    .is_some_and(|v| !v.trim().is_empty()))
-        {
+        if vlan.is_empty() && row.name.trim().is_empty() {
             return Some("VLAN ID または用途を入力してください");
         }
         if !vlan.is_empty() && vlan_id(vlan).is_none() {
@@ -85,23 +79,46 @@ fn key(p: &Preset) -> (String, [String; 3], Style) {
     (name.into(), networks::drawing_fields(p), style)
 }
 
+#[derive(Default)]
+struct Usage {
+    count: usize,
+    sheets: Vec<String>,
+}
+
+impl Usage {
+    fn caption(&self) -> String {
+        format!("{}件 / {}シート", self.count, self.sheets.len())
+    }
+}
+
 pub(in crate::ui) struct Saved {
+    usage: Usage,
     initial: Preset,
     remove: bool,
     pub draft: Preset,
 }
 
 impl Saved {
-    fn new(p: &Preset) -> Self {
+    fn new(p: &Preset, usage: Usage) -> Self {
         let mut draft = p.clone();
         // A generated title is a hint, never a second editable value.
         if p.category == Category::Network {
             draft.name = p.network_name().unwrap_or_default().to_owned();
             draft.attrs.remove("network");
-        } else if p.name == physical_name(p) {
+        } else if p.name == physical_name(p)
+            || p.name
+                == properties::PHYS_KEYS
+                    .iter()
+                    .filter_map(|(key, _)| p.attribute(key))
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+        {
             draft.name.clear();
         }
         Self {
+            usage,
             initial: draft.clone(),
             remove: false,
             draft,
@@ -115,7 +132,11 @@ impl Saved {
         // and individually overridden attributes are not part of this table.
         let mut result = original.clone();
         let ready = clean(self.draft.clone());
-        let mut retitle = self.draft.name != self.initial.name;
+        let mut retitle = self.draft.name != self.initial.name
+            || (result.category == Category::Physical
+                && self.initial.name.is_empty()
+                && self.initial.style != self.draft.style
+                && self.draft.attrs.is_empty());
         for &(key, _) in properties::definition_keys(result.category) {
             if key == "network" || self.draft.attrs.get(key) == self.initial.attrs.get(key) {
                 continue;
@@ -145,69 +166,39 @@ pub(in crate::ui) struct Table {
     id: Id,
     pick: bool,
     focus: Option<Id>,
-    // An unfinished wire is either the first new row or an existing row with
-    // the same values. Remember which one across tab and row changes.
-    drawing_seed: Option<Preset>,
     pub query: String,
     pub additions: Vec<Preset>,
-    pub used: Vec<Usage>,
     pub saved: Vec<Saved>,
-    skip_seed: bool,
 }
 
 impl Table {
-    fn load(doc: &Document, sheet: &Sheet, category: Category) -> Self {
-        let mut saved = doc
-            .presets
-            .iter()
-            .filter(|p| !p.hidden && p.category == category)
-            .collect::<Vec<_>>();
-        if category == Category::Physical {
-            saved.sort_by_key(|p| library::is_standard_name(&p.name));
-        }
-        Self {
-            category,
-            id: Id::new_v4(),
-            active: Id::nil(),
-            additions: Vec::new(),
-            pick: false,
-            focus: None,
-            drawing_seed: None,
-            query: String::new(),
-            used: networks::sheet_uses(doc, sheet, category),
-            saved: saved.into_iter().map(Saved::new).collect(),
-            skip_seed: false,
-        }
-    }
-
-    fn new(doc: &Document, sheet: &Sheet, mut row: Preset, pick: bool) -> Self {
-        let mut table = Self::load(doc, sheet, row.category);
-        if row.category == Category::Network {
+    fn new(
+        doc: &Document,
+        mut row: Preset,
+        pick: bool,
+        usage: &mut std::collections::HashMap<Id, Usage>,
+    ) -> Self {
+        let category = row.category;
+        if category == Category::Network {
             row.name = row.network_name().unwrap_or_default().into();
             row.attrs.remove("network");
         }
-        table.active = row.id;
-        table.pick = pick;
-        if pick && table.saved.iter().any(|s| s.draft.id == row.id) {
-            row = blank(table.category);
-        } else if pick && !empty(&row) {
-            let key = networks::drawing_key(&row);
-            let existing = table
-                .used
-                .iter()
-                .map(|u| &u.draft)
-                .chain(table.saved.iter().map(|s| &s.draft))
-                .find(|p| networks::drawing_key(p) == key);
-            if let Some(p) = existing {
-                table.active = p.id;
-                table.drawing_seed = Some(p.clone());
-                row = blank(table.category);
-            } else {
-                table.drawing_seed = Some(row.clone());
-            }
+        let saved = doc
+            .presets
+            .iter()
+            .filter(|p| !p.hidden && p.category == category)
+            .map(|p| Saved::new(p, usage.remove(&p.id).unwrap_or_default()))
+            .collect();
+        Self {
+            category,
+            id: Id::new_v4(),
+            active: row.id,
+            additions: vec![row],
+            pick,
+            focus: None,
+            query: String::new(),
+            saved,
         }
-        table.additions.push(row);
-        table
     }
 
     fn changes(&self) -> usize {
@@ -215,21 +206,10 @@ impl Table {
     }
     fn edits(&self) -> usize {
         self.saved.iter().filter(|p| p.changed()).count()
-            + self.used.iter().filter(|u| u.changed()).count()
     }
 
-    // A wire in progress seeds the registration form. Editing an existing
-    // row alone must not also create a definition for that unfinished wire.
-    fn pending(&self) -> Option<&Preset> {
-        self.drawing_seed.as_ref().filter(|p| {
-            self.additions.first() == Some(p) && (self.skip_seed || self.edits() > 0 || !self.pick)
-        })
-    }
     fn additions(&self) -> impl Iterator<Item = &Preset> {
-        let pending = self.pending();
-        self.additions
-            .iter()
-            .filter(move |p| !empty(p) && pending != Some(*p))
+        self.additions.iter().filter(|p| !empty(p))
     }
 
     fn validate(&self, doc: &Document) -> std::result::Result<(), String> {
@@ -242,7 +222,7 @@ impl Table {
             }
         }
         for item in self.saved.iter().filter(|s| s.changed() && !s.remove) {
-            if let Some(error) = problem(&item.draft, false) {
+            if let Some(error) = problem(&item.draft) {
                 return Err(format!("登録済み「{}」　{error}", describe(&item.initial)));
             }
             let original = doc.preset(item.draft.id).map_err(|e| e.to_string())?;
@@ -250,21 +230,12 @@ impl Table {
                 return Err(format!("「{}」の変更後の設定は登録済みです", original.name));
             }
         }
-        for item in self.used.iter().filter(|s| s.changed()) {
-            if let Some(error) = problem(&item.draft, !item.register) {
-                return Err(format!("使用中「{}」　{error}", describe(&item.original)));
-            }
-            if item.register && !seen.insert(key(&clean(item.draft.clone()))) {
-                return Err("この設定は登録済みです".into());
-            }
-        }
-        let pending = self.pending();
         for (index, row) in self.additions.iter().enumerate() {
-            if empty(row) || pending == Some(row) {
+            if empty(row) {
                 continue;
             }
             let n = index + 1;
-            if let Some(error) = problem(row, false) {
+            if let Some(error) = problem(row) {
                 return Err(format!("新規 {n}　{error}"));
             }
             if !seen.insert(key(&clean(row.clone()))) {
@@ -274,42 +245,29 @@ impl Table {
         Ok(())
     }
 
-    fn review_changes(&self, doc: &Document, sheet: &Sheet, force: bool) -> Vec<[String; 3]> {
+    fn review_changes(&self, doc: &Document, force: bool) -> Vec<[String; 3]> {
         let mut needs_review = force || !self.query.is_empty() && self.edits() > 0;
         let mut lines = vec![];
-        for row in self.used.iter().filter(|r| r.changed()) {
-            needs_review = true;
-            let (before, after) = describe_change(
-                &row.original,
-                &clean(row.draft.clone()),
-                row.pattern_chosen && row.mixed.any(),
-            );
-            let (before, after) = if row.register {
-                (format!("使用中　{before}"), format!("登録済み　{after}"))
-            } else {
-                (before, after)
-            };
-            lines.push([
-                format!("{}（{}件）", sheet.name, row.ids.len()),
-                before,
-                after,
-            ]);
-        }
         for row in self.saved.iter().filter(|r| r.changed()) {
             let Ok(original) = doc.preset(row.draft.id) else {
                 continue;
             };
-            let refs = doc.references(row.draft.id);
-            needs_review |= row.remove || !refs.is_empty();
+            let refs = &row.usage.sheets;
+            needs_review |= row.remove
+                || !refs.is_empty()
+                || original
+                    .attribute("standard")
+                    .is_some_and(|v| !v.is_empty())
+                    && original.attribute("standard") != row.draft.attribute("standard");
             let (before, after) = if row.remove {
                 (describe(original), "削除".into())
             } else {
-                describe_change(original, &row.update(original), false)
+                describe_change(original, &row.update(original))
             };
             let scope = if refs.is_empty() {
                 "登録済み".into()
             } else {
-                format!("参照シート　{}", refs.join("、"))
+                format!("{}\n参照シート　{}", row.usage.caption(), refs.join("、"))
             };
             lines.push([scope, before, after]);
         }
@@ -333,7 +291,15 @@ fn describe(p: &Preset) -> String {
         .trim()
         .to_owned()
     } else {
-        let values = physical_name(p);
+        let values = if p.name.is_empty()
+            || ["speed", "standard", "medium"]
+                .iter()
+                .any(|k| p.attrs.contains_key(*k))
+        {
+            physical_name(p)
+        } else {
+            String::new()
+        };
         if p.name.is_empty() || p.name == values || values.is_empty() {
             if p.name.is_empty() {
                 values
@@ -346,7 +312,7 @@ fn describe(p: &Preset) -> String {
     }
 }
 
-fn describe_change(before: &Preset, after: &Preset, mixed: bool) -> (String, String) {
+fn describe_change(before: &Preset, after: &Preset) -> (String, String) {
     let a = before.preview_style();
     let b = after.preview_style();
     let pattern = |style: &Style| {
@@ -360,25 +326,34 @@ fn describe_change(before: &Preset, after: &Preset, mixed: bool) -> (String, Str
             style.width.unwrap_or(2)
         )
     };
-    let caption = |p: &Preset, style: &Style, old: bool| {
+    let caption = |p: &Preset, style: &Style| {
         let mut parts = vec![describe(p)];
-        if a.stroke != b.stroke {
-            parts.push(style.stroke.clone().unwrap_or_default());
+        if before.style.stroke != after.style.stroke {
+            let color = style.stroke.as_deref().unwrap_or_default();
+            if p.category == Category::Physical {
+                let mode = if p.style.stroke.is_some() {
+                    "手動"
+                } else {
+                    "自動"
+                };
+                parts.push(format!("{mode} {color}"));
+            } else {
+                parts.push(color.to_owned());
+            }
         }
-        if mixed && old {
-            parts.push("線種・線幅が混在".into());
-        } else if mixed || pattern(&a) != pattern(&b) {
+        if pattern(&a) != pattern(&b) {
             parts.push(pattern(style));
         }
         parts.join("　")
     };
-    (caption(before, &a, true), caption(after, &b, false))
+    (caption(before, &a), caption(after, &b))
 }
 
 // Both pages are drafts. A switch changes only the visible page, never the
 // document, the ribbon tab, the current selection or the wire being drawn.
 pub(in crate::ui) struct Wizard {
     pub current: Table,
+    pub(in crate::ui) assign: Option<(Category, Vec<Id>)>,
     switch_tab: bool,
     other: Table,
     pub review: Vec<[String; 3]>,
@@ -395,35 +370,38 @@ fn name(category: Category) -> &'static str {
 }
 
 impl Wizard {
-    pub(in crate::ui) fn new(doc: &Document, sheet: &Sheet, row: Preset, pick: bool) -> Box<Self> {
+    pub(in crate::ui) fn new(doc: &Document, row: Preset, pick: bool) -> Box<Self> {
         let other = if row.category == Category::Physical {
             Category::Network
         } else {
             Category::Physical
         };
+        // Count once per dialog. The document cannot change while it is open.
+        let mut usage = std::collections::HashMap::<Id, Usage>::new();
+        for sheet in &doc.sheets {
+            let mut seen = std::collections::HashSet::new();
+            for id in sheet.definition_references() {
+                let entry = usage.entry(id).or_default();
+                entry.count += 1;
+                if seen.insert(id) {
+                    entry.sheets.push(sheet.name.clone());
+                }
+            }
+        }
         Box::new(Self {
+            assign: None,
             switch_tab: false,
-            current: Table::new(doc, sheet, row, pick),
-            other: Table::new(doc, sheet, blank(other), pick),
+            current: Table::new(doc, row, pick, &mut usage),
+            other: Table::new(doc, blank(other), false, &mut usage),
             review: Vec::new(),
             submit: "登録".into(),
             return_to: None,
         })
     }
 
-    pub(in crate::ui) fn edit(
-        doc: &Document,
-        sheet: &Sheet,
-        category: Category,
-        id: Id,
-    ) -> Box<Self> {
-        let mut wizard = Self::new(doc, sheet, blank(category), false);
-        let table = &mut wizard.current;
-        table.active = table
-            .used
-            .iter()
-            .find(|r| r.ids.contains(&id))
-            .map_or(id, |r| r.draft.id);
+    pub(in crate::ui) fn edit(doc: &Document, category: Category, id: Id) -> Box<Self> {
+        let mut wizard = Self::new(doc, blank(category), false);
+        wizard.current.active = id;
         wizard
     }
 
@@ -435,13 +413,18 @@ impl Wizard {
         }
     }
 
-    fn sync_seed(&mut self) {
-        // Never silently register the untouched wire on a different page.
-        self.other.skip_seed = true;
-        self.current.skip_seed = self.other.changes() > 0;
-    }
-
     fn validate(&self, doc: &Document) -> std::result::Result<(), String> {
+        if let Some((cat, _)) = &self.assign
+            && !self
+                .pages()
+                .iter()
+                .any(|p| p.category == *cat && p.additions().count() == 1)
+        {
+            return Err(format!(
+                "選択に適用する{}の定義を1件入力してください",
+                name(*cat)
+            ));
+        }
         let mut total = doc.presets.len();
         for page in [&self.current, &self.other] {
             if page.changes() == 0 {
@@ -457,9 +440,9 @@ impl Wizard {
             total -= page
                 .saved
                 .iter()
-                .filter(|s| s.remove && doc.references(s.draft.id).is_empty())
+                .filter(|s| s.remove && s.usage.count == 0)
                 .count();
-            total += page.additions().count() + page.used.iter().filter(|u| u.register).count();
+            total += page.additions().count();
         }
         if total > 4096 {
             return Err("文書に登録できる定義は合計4096件までです".into());
@@ -467,12 +450,11 @@ impl Wizard {
         Ok(())
     }
 
-    fn review_changes(&self, doc: &Document, sheet: &Sheet) -> Vec<[String; 3]> {
+    fn review_changes(&self, doc: &Document) -> Vec<[String; 3]> {
         let both = self.pages().iter().all(|p| p.changes() > 0);
         let mut lines = vec![];
         for page in self.pages() {
-            let mut items =
-                page.review_changes(doc, sheet, both || self.other.category == page.category);
+            let mut items = page.review_changes(doc, both || self.other.category == page.category);
             if both || self.other.category == page.category {
                 for [scope, ..] in &mut items {
                     *scope = format!("{}\n{scope}", name(page.category));
@@ -487,15 +469,13 @@ impl Wizard {
 impl App {
     pub(in crate::ui) fn save_table(&mut self, mut wizard: Box<Wizard>) {
         let doc = self.edit().snapshot();
-        let sheet = self.sheet();
-        wizard.sync_seed();
         if let Err(message) = wizard.validate(&doc) {
             self.warn(message);
             self.modal(Dialog::Networks(wizard));
             return;
         }
         if wizard.review.is_empty() {
-            wizard.review = wizard.review_changes(&doc, sheet);
+            wizard.review = wizard.review_changes(&doc);
             if !wizard.review.is_empty() {
                 self.modal(Dialog::Networks(wizard));
                 return;
@@ -513,45 +493,10 @@ impl App {
                 });
             }
         }
-        let revised = commands
-            .iter()
-            .filter_map(|cmd| match cmd {
-                Command::UpdatePreset { preset, .. } => Some((preset.id, preset)),
-                _ => None,
-            })
-            .collect();
-        let mut local = vec![];
-        for item in pages.iter().flat_map(|p| &p.used).filter(|r| r.changed()) {
-            let mut usage = item.clone();
-            usage.draft = clean(usage.draft);
-            local.extend(usage.commands(&doc, sheet, &revised));
-        }
-        commands.extend(local);
-        let registered = pages
-            .iter()
-            .filter(|p| p.category == self.definition_category())
-            .find_map(|p| {
-                p.additions()
-                    .next()
-                    .map(|r| r.id)
-                    .or_else(|| p.used.iter().find(|r| r.register).map(|r| r.draft.id))
-            });
         let mut next = None;
         for page in pages {
-            if page.pick
-                && page.category == self.definition_category()
-                && matches!(self.tool, Tool::Link(_) | Tool::Draw(Kind::Segment))
-            {
-                if let Some(seed) = &page.drawing_seed
-                    && page
-                        .used
-                        .iter()
-                        .any(|r| r.register && r.draft.id == seed.id)
-                {
-                    next = Some(seed.id);
-                } else if page.additions().count() == 1 {
-                    next = page.additions().next().map(|r| r.id);
-                }
+            if page.pick && page.additions().count() == 1 {
+                next = page.additions().next().map(|r| r.id);
             }
             commands.extend(
                 page.additions()
@@ -560,35 +505,31 @@ impl App {
                     .map(|preset| Command::AddPreset { preset }),
             );
         }
+        if let Some((category, ids)) = &wizard.assign {
+            let preset = pages
+                .iter()
+                .find(|p| p.category == *category)
+                .and_then(|p| p.additions().next())
+                .expect("validated assignment");
+            commands.push(Command::AssignDefinition {
+                ids: ids.clone(),
+                preset: Some(preset.id),
+                confirm: false,
+            });
+        }
         let changes = pages.iter().map(|page| page.changes()).sum::<usize>();
-        // Removing the definition via this dialog should not cancel a
-        // partially drawn wire in reconcile(). Keep it as a local setting.
-        let detached = self.lib.style.take_if(|active| {
-            self.view.wire.is_some()
-                && commands
-                    .iter()
-                    .any(|op| matches!(op, Command::DeletePreset { id } if id == active))
-        });
         if !commands.is_empty() && !self.batch(commands) {
-            if detached.is_some() {
-                self.lib.style = detached;
-            }
             if self.dialog.is_none() {
                 wizard.review.clear();
                 self.modal(Dialog::Networks(wizard));
             }
             return;
         }
-        if registered.is_some() {
-            self.lib.registered = registered;
+        if let Some(p) = pages.iter().flat_map(|page| page.additions()).last() {
+            self.lib.registered = Some(p.id);
         }
-        if let Some(id) = next
-            && matches!(self.tool, Tool::Link(_) | Tool::Draw(Kind::Segment))
-        {
+        if let Some(id) = next {
             self.lib.style = Some(id);
-            self.lib.wire = WireSettings::default();
-        } else if let Some(id) = detached {
-            self.lib.wire = self.lib.wire.resolved(doc.preset(id).ok());
         }
         if let Some(parent) = wizard.return_to {
             self.modal(*parent);

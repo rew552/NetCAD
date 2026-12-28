@@ -205,26 +205,50 @@ fn apply(path: &Path, expected: &str, commands: &[Command]) -> Result<Value> {
     };
     Ok(json!({"revision":revision,"diff":changes,"applied":commands.len(),"sheet":e.sheet().id}))
 }
-fn render_file(path: &Path, sheet: usize, kind: &str) -> Result<(String, export::Output)> {
+fn render_file(
+    path: &Path,
+    selection: Option<&[usize]>,
+    kind: &str,
+) -> Result<(String, export::Output)> {
     document_path(path)?;
     let (d, rev) = storage::read(path)?;
+    let Some(numbers) = selection else {
+        return Ok((rev, export::generate(&d, 0, kind)?));
+    };
     ensure!(
-        (1..=d.sheets.len()).contains(&sheet),
+        !numbers.is_empty()
+            && numbers.len() <= d.sheets.len()
+            && numbers.iter().all(|n| (1..=d.sheets.len()).contains(n)),
         "シート番号が範囲外です。1から指定してください"
     );
-    ensure!(
-        kind != "xlsx" || sheet == 1,
-        "XLSX は常に全シートを出力します"
-    );
-    Ok((rev, export::generate(&d, sheet - 1, kind)?))
+    let output = if kind == "xlsx" {
+        let ids: Vec<_> = numbers.iter().map(|n| d.sheets[n - 1].id).collect();
+        export::xlsx_sheets(&d, &ids)?
+    } else {
+        ensure!(numbers.len() == 1, "画像は1シートずつ出力してください");
+        export::generate(&d, numbers[0] - 1, kind)?
+    };
+    Ok((rev, output))
 }
-fn export_file(path: &Path, out: &Path, sheet: usize) -> Result<Value> {
+fn export_file(
+    path: &Path,
+    out: &Path,
+    sheet: Option<usize>,
+    sheets: Option<Vec<usize>>,
+) -> Result<Value> {
     let kind = out
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let (rev, output) = render_file(path, sheet, &kind)?;
+    ensure!(
+        sheets.is_none() || (kind == "xlsx" && sheet.is_none()),
+        "sheets は XLSX 専用です。sheet とは同時に指定できません"
+    );
+    let selection = sheets
+        .as_deref()
+        .or_else(|| sheet.as_ref().map(std::slice::from_ref));
+    let (rev, output) = render_file(path, selection, &kind)?;
     storage::create_output(out, &output.bytes)?;
     Ok(json!({"revision":rev,"bytes":output.bytes.len(),"warnings":output.warnings}))
 }

@@ -125,6 +125,7 @@ fn worksheet(
     // those gaps as well, without materializing the individual rows.
     write!(out,r#"<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultColWidth="3.42578125" defaultRowHeight="18" customHeight="1"/><cols><col min="1" max="{cols}" width="3.42578125" customWidth="1"/></cols><sheetData>"#).unwrap();
     let mut row = 0;
+    let merged_anchors = styles::merged_anchors(sheet);
     for c in &sheet.cells {
         if row != c.at.y + 1 {
             if row != 0 {
@@ -141,7 +142,7 @@ fn worksheet(
             "「{}」の {name} の改行がExcelの上限（253個）を超えています。複数のセルに分けてください",
             sheet.name
         );
-        let style = styles.index(&c.style)?;
+        let style = styles.index(merged_anchors.get(&c.at).unwrap_or(&c.style))?;
         if c.text.is_empty() {
             write!(out, r#"<c r="{name}" s="{style}"/>"#).unwrap();
         } else {
@@ -165,6 +166,27 @@ fn worksheet(
     Ok(out + "</worksheet>")
 }
 pub fn xlsx(doc: &Document) -> Result<Output> {
+    workbook(doc, &doc.sheets.iter().collect::<Vec<_>>())
+}
+
+/// Select before generating any XML, drawings, media, styles or warnings.
+/// Never silently broaden a stale or empty selection to the whole document.
+pub fn xlsx_sheets(doc: &Document, ids: &[Id]) -> Result<Output> {
+    ensure!(!ids.is_empty(), "出力するシートを選んでください。");
+    let selected: HashSet<_> = ids.iter().collect();
+    let sheets: Vec<_> = doc
+        .sheets
+        .iter()
+        .filter(|s| selected.contains(&s.id))
+        .collect();
+    ensure!(
+        sheets.len() == ids.len(),
+        "シートが存在しないか、重複しています"
+    );
+    workbook(doc, &sheets)
+}
+
+fn workbook(doc: &Document, sheets: &[&Sheet]) -> Result<Output> {
     doc.validate()?;
     let mut package = Package(ZipWriter::new(Cursor::new(Vec::new())));
     package.rels(
@@ -182,7 +204,7 @@ pub fn xlsx(doc: &Document) -> Result<Output> {
     let mut styles = styles::Table::default();
     let mut warnings = vec![];
     let mut parts = 0usize;
-    for (idx, sheet) in doc.sheets.iter().enumerate() {
+    for (idx, sheet) in sheets.iter().enumerate() {
         let n = idx + 1;
         let name = sheet_name(&sheet.name, &mut names);
         if name != sheet.name {
@@ -236,8 +258,7 @@ pub fn xlsx(doc: &Document) -> Result<Output> {
             warnings.push(format!("「{name}」には暫定経路があります"));
         }
     }
-    if doc
-        .sheets
+    if sheets
         .iter()
         .any(|s| s.links.iter().any(|l| l.route.points.len() > 2) || !s.breakouts.is_empty())
     {

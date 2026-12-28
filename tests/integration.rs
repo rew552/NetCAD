@@ -125,6 +125,99 @@ fn rpc(dir: &Path, calls: Vec<(&str, Value)>) -> Vec<Value> {
         .collect()
 }
 #[test]
+fn excel_selection_from_cli_and_mcp_omits_unshared_sheets_and_rejects_invalid_lists() {
+    use std::io::Read;
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path();
+    cli(dir, &["sample", "test.ncad"], true);
+    let bytes = fs::read(dir.join("test.ncad")).unwrap();
+    let check = |file: &str, expected: &[&str]| {
+        let mut zip = zip::ZipArchive::new(fs::File::open(dir.join(file)).unwrap()).unwrap();
+        let mut workbook = String::new();
+        zip.by_name("xl/workbook.xml")
+            .unwrap()
+            .read_to_string(&mut workbook)
+            .unwrap();
+        let parsed = roxmltree::Document::parse(&workbook).unwrap();
+        let names: Vec<_> = parsed
+            .descendants()
+            .filter(|e| e.tag_name().name() == "sheet")
+            .map(|e| e.attribute("name").unwrap())
+            .collect();
+        assert_eq!(names, expected);
+        let mut xml = String::new();
+        for i in 0..zip.len() {
+            let mut part = zip.by_index(i).unwrap();
+            if part.name().ends_with(".xml") {
+                part.read_to_string(&mut xml).unwrap();
+            }
+        }
+        // The two core switches are intentionally present in both drawings.
+        assert_eq!(xml.contains("WEB-01"), expected.contains(&"物理構成"));
+        assert_eq!(
+            xml.contains("業務ネットワーク"),
+            expected.contains(&"論理構成")
+        );
+        assert_eq!(xml.contains("作業メモ"), expected.contains(&"作業メモ"));
+        assert_eq!(
+            xml.contains("管理系の VLAN を追記"),
+            expected.contains(&"作業メモ")
+        );
+    };
+    cli(dir, &["export", "test.ncad", "all.xlsx"], true);
+    check("all.xlsx", &["物理構成", "論理構成", "作業メモ"]);
+    cli(
+        dir,
+        &["export", "test.ncad", "one.xlsx", "--sheet", "2"],
+        true,
+    );
+    check("one.xlsx", &["論理構成"]);
+    cli(
+        dir,
+        &["export", "test.ncad", "pair.xlsx", "--sheets", "2,1"],
+        true,
+    );
+    check("pair.xlsx", &["物理構成", "論理構成"]);
+    for input in ["", "1,", "0", "1,4", "2,2"] {
+        cli(
+            dir,
+            &["export", "test.ncad", "bad.xlsx", "--sheets", input],
+            false,
+        );
+        assert!(!dir.join("bad.xlsx").exists());
+    }
+    let r = rpc(
+        dir,
+        vec![
+            (
+                "netcad_export",
+                json!({"path":"test.ncad","output":"two.xlsx","sheets":[2,1]}),
+            ),
+            (
+                "netcad_export",
+                json!({"path":"test.ncad","output":"bad.xlsx","sheets":[]}),
+            ),
+            (
+                "netcad_export",
+                json!({"path":"test.ncad","output":"bad.xlsx","sheet":1,"sheets":[2]}),
+            ),
+            (
+                "netcad_export",
+                json!({"path":"test.ncad","output":"bad.xlsx","sheets":[2,"3"]}),
+            ),
+            (
+                "netcad_export",
+                json!({"path":"test.ncad","output":"bad.png","sheets":[1,2]}),
+            ),
+        ],
+    );
+    check("two.xlsx", &["物理構成", "論理構成"]);
+    assert!(r[3..].iter().all(|v| v["isError"] == true));
+    assert!(!dir.join("bad.xlsx").exists() && !dir.join("bad.png").exists());
+    assert_eq!(fs::read(dir.join("test.ncad")).unwrap(), bytes);
+}
+
+#[test]
 fn mcp_edits_searches_renders_and_exports_in_bound_directory() {
     let dir = tempdir().unwrap();
     let p = dir.path();

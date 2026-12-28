@@ -16,9 +16,12 @@ const USAGE: &str = concat!(
   netcad-cli search 図面.ncad|部品集.ncadlib 検索語
   netcad-cli apply 図面.ncad --revision SHA256 コマンド.json|-
   netcad-cli export 図面.ncad 出力.xlsx|出力.svg|出力.png [--sheet 番号]
+  netcad-cli export 図面.ncad 出力.xlsx --sheets 1,3
   netcad-cli schema
   netcad-cli mcp --root 作業フォルダー
-シート番号は1から。XLSXは全シート。新規作成・出力先には未使用の名前を指定してください。"
+シート番号は1から。省略時はXLSXは全シート、画像は先頭シートです。
+配線ラベルを隠しても、許可VLANはExcelの代替テキストとSVGのタイトルに残ります。
+新規作成・出力先には未使用の名前を指定してください。"
 );
 
 pub fn run(args: Vec<OsString>) -> ExitCode {
@@ -75,14 +78,20 @@ fn dispatch(args: &[OsString], out: &mut impl Write) -> Result<Option<Value>> {
             let commands: Vec<Command> = serde_json::from_slice(&bytes)?;
             apply(path(1), arg(3)?, &commands)?
         }
-        ("export", 3) => export_file(path(1), path(2), 1)?,
-        ("export", 5) if args[3] == "--sheet" => export_file(
-            path(1),
-            path(2),
-            arg(4)?
-                .parse()
-                .map_err(|_| Error::invalid("シート番号が不正です"))?,
-        )?,
+        ("export", 3) => export_file(path(1), path(2), None, None)?,
+        ("export", 5) if args[3] == "--sheet" || args[3] == "--sheets" => {
+            let number = |n: &str| {
+                n.trim()
+                    .parse::<usize>()
+                    .map_err(|_| Error::invalid("シート番号が不正です"))
+            };
+            if args[3] == "--sheet" {
+                export_file(path(1), path(2), Some(number(arg(4)?)?), None)?
+            } else {
+                let numbers = arg(4)?.split(',').map(number).collect::<Result<Vec<_>>>()?;
+                export_file(path(1), path(2), None, Some(numbers))?
+            }
+        }
         _ => return Err(Error::new("usage", USAGE)),
     };
     Ok(Some(output))

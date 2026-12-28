@@ -86,7 +86,11 @@ pub fn run(path: Option<PathBuf>, example: Option<&'static sample::ExampleInfo>)
             if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
                 return Ok(Box::new(smoke::Capture::new(dir.into(), start)));
             }
-            Ok(Box::new(App::init(path, example)))
+            Ok(Box::new(App::init(
+                path,
+                example,
+                clipboard::Clipboard::system(cc),
+            )))
         }),
     )
 }
@@ -311,6 +315,18 @@ impl App {
             }
         }
         self.dialogs(ctx);
+        // TextEdit queues its copy for the end of this frame. Disarm the
+        // pending canvas cut even if the OS refuses that later write.
+        if self.clip.is_some()
+            && self.dialog.is_none()
+            && ctx.output(|o| {
+                o.commands
+                    .iter()
+                    .any(|cmd| matches!(cmd, eg::OutputCommand::CopyText(_)))
+            })
+        {
+            self.clip = None;
+        }
         if !self.quitting
             && let Err(e) = self.local.update(ctx, &self.ws)
         {

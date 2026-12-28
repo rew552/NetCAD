@@ -45,7 +45,6 @@ pub(super) enum Mark {
     Search,
     New,
     Open,
-    Edit,
     Down,
     Fill,
     Stroke,
@@ -379,17 +378,6 @@ pub(super) fn glyph(p: &Painter, mark: Mark, center: Pos2, size: f32, color: Col
                 (5., 9.),
                 (17., 9.),
             ]);
-        }
-        Mark::Edit => {
-            path(&[
-                (3., 13.),
-                (14., 2.),
-                (18., 6.),
-                (7., 17.),
-                (2., 18.),
-                (3., 13.),
-            ]);
-            wire(11., 5., 15., 9.);
         }
         Mark::Down => path(&[(5., 8.), (10., 13.), (15., 8.)]),
         Mark::Fill => {

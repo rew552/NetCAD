@@ -1,5 +1,45 @@
 use super::*;
 use std::collections::HashMap;
+
+// A spreadsheet can copy only the anchor's style for a merged cell
+// (ibisOffice 0.8.14). Mirror a far edge there only if all its segments
+// match. Keep the perimeter cells too, for display and later unmerging.
+pub(super) fn merged_anchors(sheet: &Sheet) -> HashMap<Point, Style> {
+    let mut result = HashMap::new();
+    for &r in &sheet.merges {
+        let Some(anchor) = sheet.cell(r.origin()) else {
+            continue;
+        };
+        let style = &anchor.style;
+        let matching = |at, bit| {
+            sheet.cell(at).is_some_and(|c| {
+                c.style.borders.unwrap_or(0) & bit != 0
+                    && c.style.stroke == style.stroke
+                    && c.style.width == style.width
+                    && c.style.dashed == style.dashed
+            })
+        };
+        let original = style.borders.unwrap_or(0);
+        let mut mask = original;
+        if r.w > 1 && mask & 2 == 0 && (r.y..r.bottom()).all(|y| matching(pt(r.last().x, y), 2)) {
+            mask |= 2;
+        }
+        if r.h > 1 && mask & 4 == 0 && (r.x..r.right()).all(|x| matching(pt(x, r.last().y), 4)) {
+            mask |= 4;
+        }
+        if mask != original {
+            result.insert(
+                anchor.at,
+                Style {
+                    borders: Some(mask),
+                    ..style.clone()
+                },
+            );
+        }
+    }
+    result
+}
+
 #[derive(Default)]
 pub(super) struct Table {
     ids: HashMap<Style, usize>,

@@ -198,9 +198,16 @@ impl App {
         let color = if chosen { BLUE } else { TARGET };
         for part in &item.parts {
             if let Geometry::Line { a, b, .. } = part.geom {
+                let current = chosen
+                    && part.unresolved_route.is_some()
+                    && part.unresolved_route == self.view.visited_route;
                 p.line_segment(
                     [m.xy(a.0, a.1), m.xy(b.0, b.1)],
-                    Stroke::new(6.0_f32, color.gamma_multiply(0.28)),
+                    if current {
+                        Stroke::new(10.0_f32, AMBER.gamma_multiply(0.55))
+                    } else {
+                        Stroke::new(6.0_f32, color.gamma_multiply(0.28))
+                    },
                 );
             }
         }
@@ -381,7 +388,13 @@ impl App {
                     handle(p, m.point(b.junction), color);
                     for leg in b.ends() {
                         if let Some(at) = m.endpoint(s, &leg.end) {
-                            handle(p, at, color);
+                            let visited =
+                                leg.route.unresolved && self.view.visited_route == Some(leg.id);
+                            if visited {
+                                // Unresolved branches may overlap up to the edge of a device.
+                                p.circle_stroke(at, 8., (2., AMBER));
+                            }
+                            handle(p, at, if visited { AMBER } else { color });
                         }
                     }
                 }
@@ -587,7 +600,7 @@ impl App {
             let preset = self
                 .wire_definition()
                 .filter(|p| p.category == Category::Network);
-            let style = self.lib.wire.preview(preset, true);
+            let style = Style::lan_line(preset);
             let color = rgb(style.stroke.as_deref().unwrap_or(render::EDGE));
             let width = f32::from(style.width.unwrap_or(4)) * m.zoom;
             line(

@@ -3,7 +3,7 @@ mod xlsx;
 use crate::{render::render, *};
 use std::path::Path;
 pub use vector::{png, raster, svg};
-pub use xlsx::xlsx;
+pub use xlsx::{xlsx, xlsx_sheets};
 
 #[derive(Debug)]
 pub struct Output {

@@ -137,6 +137,9 @@ fn dist(a: Point, b: Point) -> i32 {
 fn axis_aligned(a: Point, b: Point) -> bool {
     a.x == b.x || a.y == b.y
 }
+fn inside_frame(p: Point, frame: Rect) -> bool {
+    frame.x < p.x && p.x < frame.right() && frame.y < p.y && p.y < frame.bottom()
+}
 fn segments(points: &[Point]) -> impl Iterator<Item = Line> + '_ {
     points.windows(2).map(|w| (w[0], w[1]))
 }
@@ -305,12 +308,7 @@ impl Map {
             .and_then(|id| sheet.shape(*id).ok())
             .map(|s| s.bounds);
         let conflicts = |route: &Route| {
-            let outside = frame.is_some_and(|r| {
-                route
-                    .points
-                    .iter()
-                    .any(|p| p.x <= r.x || p.x >= r.right() || p.y <= r.y || p.y >= r.bottom())
-            });
+            let outside = frame.is_some_and(|r| route.points.iter().any(|&p| !inside_frame(p, r)));
             let shared: i32 = segments(&route.points)
                 .map(|seg| self.shared_length(link.id, seg))
                 .sum();
@@ -374,7 +372,9 @@ impl Map {
                 };
                 let a = sheet.resolve(&start).ok()?;
                 let b = sheet.resolve(&end).ok()?;
-                let route = self.route(link.id, a, b, link.mode, &link.route).ok()?;
+                let route = self
+                    .route(link.id, a, b, link.mode, &link.route, frame)
+                    .ok()?;
                 if route.unresolved || !route.leaves_outward(a.1, b.1) {
                     return None;
                 }
@@ -394,6 +394,7 @@ impl Map {
         b: (Point, Option<Side>),
         mode: PathMode,
         prior: &Route,
+        alternate_frame: Option<Rect>,
     ) -> Result<Route> {
         ensure!(
             a.0.inside()
@@ -452,7 +453,8 @@ impl Map {
             } else {
                 (from, to)
             };
-            let (points, ok) = self.between(id, (from, to), leads, prior, deadline);
+            let (points, ok) =
+                self.between(id, (from, to), leads, prior, deadline, alternate_frame);
             fail |= !ok;
             result.extend(points.into_iter().skip(1));
             from = to;
@@ -480,6 +482,7 @@ impl Map {
         leads: Line,
         prior: &Route,
         deadline: Instant,
+        alternate_frame: Option<Rect>,
     ) -> (Vec<Point>, bool) {
         let fallback = || compact([a, pt(b.x, a.y), b]);
         if self.blocks.iter().any(|r| r.covers(a) || r.covers(b)) {
@@ -493,18 +496,18 @@ impl Map {
         }
         let mut xs = vec![(a.x + b.x) / 2, a.x - 1, a.x + 1, b.x - 1, b.x + 1];
         let mut ys = vec![(a.y + b.y) / 2, a.y - 1, a.y + 1, b.y - 1, b.y + 1];
-        for r in self
+        let blockers = self
             .blocks
             .iter()
             .filter(|r| intersects((a, b), **r))
-            .take(40)
-        {
+            .take(40);
+        for r in blockers.clone() {
             xs.extend([r.x - 1, r.right() + 1]);
             ys.extend([r.y - 1, r.bottom() + 1]);
         }
         let mut best = None;
         let mut score = (i32::MAX, i32::MAX, usize::MAX, i32::MAX, i32::MAX);
-        let mut consider = |path: Vec<Point>| {
+        let mut consider = |best: &mut Option<Vec<Point>>, path: Vec<Point>| {
             // compact removes straight runs. A remaining collinear triple
             // doubles back and would count the same old segment as reused twice.
             // A container has no solid wall to stop a path from turning
@@ -543,21 +546,44 @@ impl Map {
             let cost = (-reused, shared, path.len(), len, on_frame);
             if cost < score {
                 score = cost;
-                best = Some(path);
+                *best = Some(path);
             }
         };
-        consider(fallback());
-        consider(compact([a, pt(a.x, b.y), b]));
+        consider(&mut best, fallback());
+        consider(&mut best, compact([a, pt(a.x, b.y), b]));
         for x in xs {
-            consider(compact([a, pt(x, a.y), pt(x, b.y), b]));
+            consider(&mut best, compact([a, pt(x, a.y), pt(x, b.y), b]));
         }
         for y in ys {
-            consider(compact([a, pt(a.x, y), pt(b.x, y), b]));
+            consider(&mut best, compact([a, pt(a.x, y), pt(b.x, y), b]));
+        }
+        if best.is_none()
+            && let Some(frame) = alternate_frame
+            && inside_frame(a, frame)
+            && inside_frame(b, frame)
+        {
+            // A guest NIC below several rows may need three turns to reach
+            // its switch inside the host. Try each block's own corners before
+            // A* can time out, without a cross product of all rows and columns.
+            for r in blockers {
+                if Instant::now() >= deadline {
+                    break;
+                }
+                for x in [r.x - 1, r.right() + 1] {
+                    for y in [r.y - 1, r.bottom() + 1] {
+                        if !inside_frame(pt(x, y), frame) {
+                            continue;
+                        }
+                        consider(&mut best, compact([a, pt(a.x, y), pt(x, y), pt(x, b.y), b]));
+                        consider(&mut best, compact([a, pt(x, a.y), pt(x, y), pt(b.x, y), b]));
+                    }
+                }
+            }
         }
         if let Some(path) = best {
             return (path, true);
         }
-        // Complex paths which need more than two bends.
+        // No clear path among the bounded candidates.
         match self.search(a, b, leads, deadline) {
             Some(v) => (v, true),
             None => (fallback(), false),
@@ -707,7 +733,7 @@ impl Sheet {
                 } else {
                     &l.route
                 };
-                let mut route = map.route(id, a, b, l.mode, prior)?;
+                let mut route = map.route(id, a, b, l.mode, prior, None)?;
                 // Only the new connection made by PlacePartConnected is free
                 // to change sides. Never move a user's existing anchors.
                 if Some(id) == auto_link
@@ -767,7 +793,7 @@ impl Sheet {
                     let route = if let Some(r) = fan {
                         r
                     } else {
-                        map.route(leg.id, a, joint, PathMode::Orthogonal, &leg.route)?
+                        map.route(leg.id, a, joint, PathMode::Orthogonal, &leg.route, None)?
                     };
                     map.lines.retain(|(id, _)| *id != leg.id);
                     map.record(leg.id, &route);

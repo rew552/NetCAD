@@ -14,6 +14,7 @@ enum Answer {
     Cancel,
     Accept,
     Discard,
+    KeepStandard,
     ManageNetworks,
     Recover(PathBuf),
 }
@@ -23,6 +24,7 @@ impl Dialog {
             Dialog::Examples(_) => ("作例を見る", "別ウィンドウで開く"),
             Dialog::Library(action) => action.title(),
             Dialog::Confirm { .. } => ("変更内容の確認", "続ける"),
+            Dialog::Standard(_) => ("接続規格の確認", "規格を外す"),
             Dialog::Unsaved(_) => ("変更を保存しますか？", "保存"),
             Dialog::Recovery => ("復旧できる図面", "閉じる"),
             Dialog::Rename(..) => ("シート名を変更", "変更"),
@@ -38,6 +40,7 @@ impl Dialog {
             Dialog::Cable(..) => ("ブレークアウト", "配置へ"),
             Dialog::Goto(_) => ("ジャンプ", "移動"),
             Dialog::Paste(..) => ("形式を選択して貼り付け", "貼り付け"),
+            Dialog::Excel(_) => ("Excel に出力", "保存先を選ぶ…"),
             Dialog::Space(_, _, n) => {
                 if *n > 0 {
                     ("行・列の挿入", "挿入")
@@ -67,6 +70,54 @@ pub(super) fn field(ui: &mut Ui, label: &str, value: &mut String, first: bool) -
     .inner
 }
 impl App {
+    fn excel_sheets(&self, ui: &mut Ui, selected: &mut Vec<Id>) -> bool {
+        let sheets = &self.edit().doc().sheets;
+        let current = self.sheet().id;
+        ui.horizontal(|ui| {
+            if ui.button("全シート").clicked() {
+                *selected = sheets.iter().map(|s| s.id).collect();
+            }
+            if ui.button("現在のシートのみ").clicked() {
+                *selected = vec![current];
+            }
+            if ui.button("すべて解除").clicked() {
+                selected.clear();
+            }
+        });
+        ui.add_space(4.);
+        eg::ScrollArea::vertical()
+            .id_salt("excel-sheets")
+            .max_height(206.)
+            .show(ui, |ui| {
+                for sheet in sheets {
+                    ui.horizontal(|ui| {
+                        let mut on = selected.contains(&sheet.id);
+                        if ui.checkbox(&mut on, &sheet.name).changed() {
+                            if on {
+                                selected.push(sheet.id);
+                            } else {
+                                selected.retain(|&id| id != sheet.id);
+                            }
+                        }
+                        if sheet.id == current {
+                            ui.label(subtle("表示中"));
+                        }
+                    });
+                }
+            });
+        ui.separator();
+        ui.label(emphasis(&format!(
+            "出力対象　{} / {} シート",
+            selected.len(),
+            sheets.len()
+        )));
+        if selected.is_empty() {
+            ui.colored_label(DANGER, "出力するシートを選んでください。");
+        }
+        ui.label(subtle("選んだシートだけを元の順序で出力します。配線ラベルを隠しても、トランクの許可 VLAN は図形の代替テキストに残ります。"));
+        !selected.is_empty()
+    }
+
     /// Show only operations the received clipboard payload can support.
     /// The source shown here is the one applied on confirmation.
     fn paste_options(
@@ -96,13 +147,24 @@ impl App {
             destination.push_str(&format!(":{}", cell_name(area.last())));
         }
         ui.label(subtle(&format!("貼り付け先　{destination}")));
-        let Some(source) = self.clip.as_ref() else {
+        let source = self.clip.as_ref();
+        let table = input.table.as_ref().ok().and_then(|t| t.as_deref());
+        if source.is_none() && table.is_none() {
             *kind = PasteKind::Text;
             ui.label(emphasis("文字のみ"));
+            if let Err(e) = &input.table {
+                ui.label(subtle(&e.message));
+            }
             ui.label("外部の文字や表は、貼り付け先の書式で取り込みます。");
+            if let Err(e) = self.check_external_paste(area, *kind) {
+                ui.colored_label(DANGER, e.message);
+                return false;
+            }
             return true;
-        };
-        if !source.data.with_cells {
+        }
+        if let Some(source) = source
+            && !source.data.with_cells
+        {
             *kind = PasteKind::All;
             ui.label(emphasis("図形・配線"));
             ui.label(if source.cut {
@@ -113,6 +175,8 @@ impl App {
             return true;
         }
 
+        let cut = source.is_some_and(|s| s.cut);
+        let label_width = if table.is_some() { 156. } else { 116. };
         let shortcuts = !first
             && ui.input(|i| {
                 i.modifiers.is_none() && !i.events.iter().any(|e| matches!(e, eg::Event::Ime(_)))
@@ -121,8 +185,14 @@ impl App {
             (
                 PasteKind::All,
                 eg::Key::A,
-                "すべて  (A)",
-                if source.cut {
+                if table.is_some() {
+                    "元の書式を保持  (A)"
+                } else {
+                    "すべて  (A)"
+                },
+                if table.is_some() {
+                    "文字と書式をコピー"
+                } else if cut {
                     "書式や図形も含めて移動"
                 } else {
                     "文字・書式・結合・図形をコピー"
@@ -132,7 +202,7 @@ impl App {
                 PasteKind::Text,
                 eg::Key::V,
                 "文字のみ  (V)",
-                if source.cut {
+                if cut {
                     "切り取り元を残し、文字だけをコピー"
                 } else {
                     "貼り付け先の書式を残す"
@@ -145,7 +215,7 @@ impl App {
                 "文字を残して、色や罫線などを上書き",
             ),
         ] {
-            if choice == PasteKind::Formats && source.cut {
+            if choice == PasteKind::Formats && cut {
                 continue;
             }
             if shortcuts && ui.input(|i| i.key_pressed(key)) {
@@ -162,8 +232,8 @@ impl App {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.set_min_width(ui.available_width());
-                        ui.allocate_ui(vec2(116., 28.), |ui| {
-                            ui.set_min_width(116.);
+                        ui.allocate_ui(vec2(label_width, 28.), |ui| {
+                            ui.set_min_width(label_width);
                             ui.radio_value(kind, choice, label);
                         });
                         ui.label(subtle(detail));
@@ -176,7 +246,29 @@ impl App {
                 *kind = choice;
             }
         }
-        if source.cut {
+        if let Some(table) = table {
+            ui.separator();
+            if !table.data.content.merges.is_empty() {
+                ui.label(if *kind == PasteKind::All {
+                    "元の結合を再現し、範囲内の文字を置き換えます。"
+                } else {
+                    "コピー元のセル結合は作りません。"
+                });
+            }
+            if *kind != PasteKind::Text {
+                ui.label(subtle(
+                    "列幅・行高、表示形式、数式、条件付き書式は取り込みません。",
+                ));
+                if !table.omitted.is_empty() {
+                    ui.label(subtle(&format!("一部を省略します（{}）。", table.omitted)));
+                }
+            }
+            if let Err(e) = self.check_external_paste(area, *kind) {
+                ui.colored_label(DANGER, e.message);
+                return false;
+            }
+        }
+        if cut {
             ui.label(subtle(
                 "書式だけを使う場合は、切り取り元をコピーしてください。",
             ));
@@ -242,8 +334,25 @@ impl App {
                     .show(ui, |ui| match &mut dialog {
                         Dialog::Examples(preview) => self.examples_dialog(ui, preview),
                         Dialog::Library(action) => valid = self.library_dialog(ui, action, first),
+                        Dialog::Excel(selected) => valid = self.excel_sheets(ui, selected),
                         Dialog::Confirm { message, .. } => {
                             ui.label(&*message);
+                        }
+                        Dialog::Standard(link) => {
+                            let attrs = self.edit().doc().attributes(link.preset, &link.attrs);
+                            let new = ["speed", "medium"]
+                                .into_iter()
+                                .filter_map(|k| attrs.get(k))
+                                .map(|s| s.trim())
+                                .filter(|s| !s.is_empty())
+                                .collect::<Vec<_>>()
+                                .join(" / ");
+                            ui.label(format!(
+                                "変更後の速度・媒体　{}",
+                                if new.is_empty() { "指定なし" } else { &new }
+                            ));
+                            ui.label("この配線に個別に設定した接続規格を残しますか？");
+                            ui.label(emphasis(&link.attrs["standard"]));
                         }
                         Dialog::Unsaved(_) => {
                             ui.label(format!(
@@ -350,6 +459,11 @@ impl App {
                         if matches!(dialog, Dialog::Unsaved(_)) && ui.button("破棄").clicked() {
                             answer = Answer::Discard;
                         }
+                        if matches!(dialog, Dialog::Standard(_))
+                            && ui.button("規格を残す").clicked()
+                        {
+                            answer = Answer::KeepStandard;
+                        }
                         let cancel = match &dialog {
                             Dialog::Networks(t) if !t.review.is_empty() => "戻る",
                             _ => "キャンセル",
@@ -378,6 +492,11 @@ impl App {
                 }
             }
             Answer::Recover(path) => self.request(Next::Recover(path)),
+            Answer::KeepStandard => {
+                if let Dialog::Standard(link) = dialog {
+                    self.exec(Command::UpdateLink { link: *link });
+                }
+            }
             Answer::Discard => {
                 if let Dialog::Unsaved(next) = dialog {
                     self.proceed(next);
@@ -389,11 +508,15 @@ impl App {
                     wizard.return_to = Some(Box::new(dialog));
                 }
             }
-            Answer::Accept => self.accept(dialog),
+            Answer::Accept => self.accept(ctx, dialog),
         }
     }
-    fn accept(&mut self, dialog: Dialog) {
+    fn accept(&mut self, ctx: &Context, dialog: Dialog) {
         let command = match dialog {
+            Dialog::Excel(selected) => {
+                self.export_to_file(ctx, "xlsx", Some(selected));
+                return;
+            }
             Dialog::Examples(preview) => {
                 if let Err(e) = files::open_example_window(preview.key) {
                     self.warn(format!("作例を開けません。{e}"));
@@ -411,6 +534,19 @@ impl App {
                 self.dialog = Some(dialog);
                 self.confirm_pending();
                 return;
+            }
+            Dialog::Standard(mut link) => {
+                if link
+                    .preset
+                    .and_then(|id| self.edit().doc().preset(id).ok())
+                    .and_then(|p| p.attribute("standard"))
+                    .is_some_and(|s| !s.is_empty())
+                {
+                    link.attrs.insert("standard".into(), String::new());
+                } else {
+                    link.attrs.remove("standard");
+                }
+                Command::UpdateLink { link: *link }
             }
             Dialog::Unsaved(next) => {
                 if self.save(false) {
@@ -489,7 +625,7 @@ impl App {
             }
             Dialog::Cable(config) => {
                 self.lib.cable = config;
-                self.use_tool(Tool::Cable);
+                self.select_drawing_tool(Tool::Cable);
                 return;
             }
             Dialog::Goto(address) => {
@@ -584,7 +720,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "連続配線",
-                "左で速度や用途、VLAN、色を指定すると、同じ設定で続けて配線。Esc で終了",
+                "左で定義を選び「線を引く」を押すと、同じ設定で続けて配線。Esc で終了",
             ),
             (
                 "配線中の操作",
@@ -593,6 +729,14 @@ fn help(ui: &mut Ui) {
             (
                 "NW定義",
                 "右上の「NW定義」で物理配線と論理配線を切り替えて追加・編集",
+            ),
+            (
+                "物理配線",
+                "速度・規格とメディアは定義で選択または直接入力。番号と備考は右の「ケーブル情報」から",
+            ),
+            (
+                "暫定経路",
+                "下の「暫定経路」を押すたびに次の未解決の線や分岐を表示",
             ),
             (
                 "線上の表示",
@@ -608,7 +752,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "一括変更",
-                "「使用中」はこのシートの同じ設定、「登録済み」は定義の参照先を変更。1 本だけなら右で編集",
+                "同種の線を複数選び、右で定義を変更・解除。定義自体の編集は全シートの参照先に反映",
             ),
             ("マイ部品", "「オプション」から「マイ部品」を選択"),
             (
@@ -784,7 +928,7 @@ fn help(ui: &mut Ui) {
             ),
             (
                 "Excel 出力",
-                "「ファイル」から全シートを出力。編集用の原本は .ncad 形式で保存",
+                "「ファイル」で全シート・現在のシート・複数のシートを選択。原本は .ncad 形式で保存",
             ),
         ],
     );

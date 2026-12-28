@@ -847,7 +847,7 @@ fn captured_parts_reserve_exact_preset_ids_before_matching_equivalent_vlans() {
 #[test]
 fn custom_svg_and_definitions_remain_embedded_even_after_id_collisions() {
     use Command::*;
-    let mut source = Document::default();
+    let mut source = netcad::sample::example_document();
     let mut item = Shape::new(Kind::Device, "実験機", rect(3, 2, 14, 2));
     let asset=Asset{id:Id::new_v4(),name:"自作".into(),svg:r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="16" height="12" x="1" y="1"/></svg>"#.into()};
     item.asset = Some(asset.id);
@@ -1389,6 +1389,54 @@ fn every_bundled_connection_choice_routes_without_new_warnings() {
         }
     }
     assert!(checked >= 15);
+}
+
+#[test]
+fn a_new_hyper_v_wire_stays_inside_the_host_when_grid_search_runs_out_of_budget() {
+    let lib = parts::Bundled::load().unwrap().all;
+    let mut e = Editor::new();
+    let host = place(&mut e, named(&lib, "外部（管理共有）"), pt(3, 3), None);
+    let switch = child(e.sheet(), host, "vSwitch 外部");
+    let guest = named(&lib, "VM と Hyper-V 仮想 NIC");
+    let add = connected(
+        guest,
+        host,
+        guest.connection.as_ref().unwrap().source,
+        switch,
+    );
+    for _ in 0..4 {
+        e.apply(std::slice::from_ref(&add)).unwrap();
+    }
+    // Stretch the gap between guest rows beyond the 8,192 grid steps.
+    // This forces the same search failure as a timeout without relying on load.
+    let lower_row = e.sheet().children(host).map(|s| s.bounds.y).max().unwrap();
+    e.apply(&[Command::Space {
+        axis: Axis::Row,
+        at: lower_row,
+        count: 10_000,
+        confirm: false,
+    }])
+    .unwrap();
+    let before = e.snapshot();
+    e.apply(&[add]).unwrap();
+    let sheet = e.sheet();
+    let frame = sheet.shape(host).unwrap().bounds;
+    assert_eq!(sheet.links.len(), before.sheets[0].links.len() + 1);
+    let wire = sheet.links.last().unwrap();
+    assert_eq!(wire.end.owner(), Some(switch));
+    let nic = sheet.shape(wire.start.owner().unwrap()).unwrap();
+    assert!(nic.bounds.y - sheet.shape(switch).unwrap().bounds.bottom() > 8192);
+    assert!(!wire.route.unresolved);
+    assert!(
+        wire.route.points.iter().all(|p| {
+            frame.x < p.x && p.x < frame.right() && frame.y < p.y && p.y < frame.bottom()
+        }),
+        "wire follows the host outline: {:?}",
+        wire.route.points
+    );
+    assert!(sheet.links.starts_with(&before.sheets[0].links));
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
 }
 
 #[test]

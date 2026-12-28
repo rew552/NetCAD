@@ -1,5 +1,7 @@
 use super::*;
 use eg::{Event, Key::*, Modifiers as M};
+#[path = "excel_paste.rs"]
+mod excel_paste;
 
 fn press(app: &mut App, ctx: &Context, key: eg::Key, mods: M) {
     let mut ev = pressed(key, mods);
@@ -1938,6 +1940,123 @@ fn panel_focus_menu_and_object_shortcuts_reach_all_objects_and_respect_text_fiel
 }
 
 #[test]
+fn copying_the_same_text_from_an_inline_field_disarms_a_cut() {
+    for special in [false, true] {
+        let (mut app, ctx) = blank();
+        app.set_text("管理".into());
+        press(&mut app, &ctx, B, M::CTRL);
+        app.copy(&ctx, true);
+        press(&mut app, &ctx, F2, M::NONE);
+        press(&mut app, &ctx, A, M::COMMAND);
+        let output = draw_ui(&mut app, &ctx, vec![Event::Copy]);
+        assert!(
+            output
+                .platform_output
+                .commands
+                .iter()
+                .any(|cmd| matches!(cmd, eg::OutputCommand::CopyText(text) if text == "管理"))
+        );
+        press(&mut app, &ctx, Escape, M::NONE);
+        app.cell(pt(1, 0), false);
+        if special {
+            app.choose_paste(&ctx, Some("管理".into()));
+            draw_ui(&mut app, &ctx, vec![]);
+            press(&mut app, &ctx, Enter, M::NONE);
+        } else {
+            draw_ui(&mut app, &ctx, vec![Event::Paste("管理".into())]);
+        }
+        assert_eq!(app.sheet().cell(pt(0, 0)).unwrap().style.bold, Some(true));
+        let dest = app.sheet().cell(pt(1, 0)).unwrap();
+        assert_eq!(dest.text, "管理");
+        assert_eq!(dest.style.bold, None);
+    }
+}
+
+#[test]
+fn focus_change_alone_preserves_repeated_pastes_and_the_copy_preview() {
+    let (mut app, ctx) = blank();
+    app.set_text("管理".into());
+    press(&mut app, &ctx, B, M::CTRL);
+    app.copy(&ctx, false);
+    for x in [1, 2] {
+        draw_ui(&mut app, &ctx, vec![Event::WindowFocused(false)]);
+        draw_ui(&mut app, &ctx, vec![Event::WindowFocused(true)]);
+        app.cell(pt(x, 0), false);
+        draw_ui(&mut app, &ctx, vec![Event::Paste("管理".into())]);
+        assert_eq!(app.sheet().cell(pt(x, 0)).unwrap().style.bold, Some(true));
+    }
+    app.cell(pt(3, 0), false);
+    app.choose_paste(&ctx, Some("管理".into()));
+    draw_ui(&mut app, &ctx, vec![]);
+    let (mut other, other_ctx) = blank();
+    other.set_text("別の文字".into());
+    other.copy(&other_ctx, false);
+    press(&mut app, &ctx, Enter, M::NONE);
+    let pasted = app.sheet().cell(pt(3, 0)).unwrap();
+    assert_eq!(pasted.text, "管理");
+    assert_eq!(pasted.style.bold, Some(true));
+    app.cell(pt(4, 0), false);
+    draw_ui(&mut app, &ctx, vec![Event::Paste("別の文字".into())]);
+    let pasted = app.sheet().cell(pt(4, 0)).unwrap();
+    assert_eq!(pasted.text, "別の文字");
+    assert_eq!(pasted.style.bold, None);
+}
+
+#[test]
+fn changed_clipboard_during_a_cut_preview_never_deletes_the_source() {
+    let (mut app, ctx) = blank();
+    app.set_text("管理".into());
+    let before = app.edit().snapshot();
+    app.copy(&ctx, true);
+    app.cell(pt(1, 0), false);
+    app.choose_paste(&ctx, Some("管理".into()));
+    draw_ui(&mut app, &ctx, vec![]);
+    let (mut other, other_ctx) = blank();
+    other.set_text("管理".into());
+    other.copy(&other_ctx, false);
+    press(&mut app, &ctx, Enter, M::NONE);
+    assert!(app.sheet().cell(pt(0, 0)).is_some());
+    assert_eq!(app.edit().snapshot(), before);
+    assert!(app.clip.is_none());
+    assert!(app.notice.as_ref().is_some_and(|n| n.error));
+}
+
+#[test]
+fn same_text_from_another_window_keeps_the_source_and_destination_styles() {
+    for cut in [false, true] {
+        for special in [false, true] {
+            let (mut app, ctx) = blank();
+            let (mut other, other_ctx) = blank();
+            app.set_text("管理".into());
+            press(&mut app, &ctx, B, M::CTRL);
+            app.cell(pt(1, 0), false);
+            press(&mut app, &ctx, I, M::CTRL);
+            app.cell(pt(0, 0), false);
+            let before = app.edit().snapshot();
+            app.copy(&ctx, cut);
+            other.set_text("管理".into());
+            other.copy(&other_ctx, false);
+            app.cell(pt(1, 0), false);
+            if special {
+                app.choose_paste(&ctx, Some("管理".into()));
+                draw_ui(&mut app, &ctx, vec![]);
+                press(&mut app, &ctx, Enter, M::NONE);
+            } else {
+                draw_ui(&mut app, &ctx, vec![Event::Paste("管理".into())]);
+            }
+            let dest = app.sheet().cell(pt(1, 0)).unwrap();
+            assert_eq!(dest.text, "管理");
+            assert_eq!(dest.style.italic, Some(true));
+            assert_eq!(dest.style.bold, None);
+            assert_eq!(app.sheet().cell(pt(0, 0)), before.sheets[0].cell(pt(0, 0)));
+            assert!(app.clip.is_none());
+            app.history(false);
+            assert_eq!(app.edit().snapshot(), before);
+        }
+    }
+}
+
+#[test]
 fn paste_special_keys_separate_text_format_and_normal_copy_and_are_undoable() {
     let (mut app, ctx) = blank();
     assert!(app.batch(vec![
@@ -2361,6 +2480,107 @@ fn normalized_clipboard_events_match_shortcuts_and_paste_values_only() {
 }
 
 #[test]
+fn sheet_tabs_list_and_keyboard_restore_each_view_without_editing() {
+    let (mut app, ctx) = blank();
+    let mut doc = sample::example().unwrap();
+    doc.sheets.push(Sheet::new("予備"));
+    doc.sheets[0].name = "物理".into();
+    doc.sheets[1].name = "論理".into();
+    app.ws.editor = Editor::from_document(doc).unwrap();
+    let before = app.edit().snapshot();
+    let device = &before.sheets[0].shapes[0];
+    let port = device.port_layout()[0].id;
+    let offset = vec2(1134.25, 2104.5);
+    app.view.offset = offset;
+    app.objects(vec![device.id], Some(port));
+    draw_ui(&mut app, &ctx, vec![]);
+    press(&mut app, &ctx, PageDown, M::CTRL);
+    assert_eq!(app.view.offset, Vec2::ZERO);
+    assert_eq!(app.active, pt(0, 0));
+    let other = vec2(238.5, 88.);
+    app.view.offset = other;
+    app.cell(pt(22, 23), false);
+    app.cell(pt(19, 20), true);
+    let range = app.selection.clone();
+    let tab = |p: Pos2| p.y > 830.;
+    for route in 0..3 {
+        for _ in 0..3 {
+            for (name, key) in [("物理", PageUp), ("論理", PageDown)] {
+                match route {
+                    0 => click_label(&mut app, &ctx, name, tab),
+                    1 => {
+                        click_label(&mut app, &ctx, "シート", tab);
+                        click_label(&mut app, &ctx, name, |p| p.y < 834.);
+                    }
+                    _ => press(&mut app, &ctx, key, M::CTRL),
+                }
+                draw_ui(&mut app, &ctx, vec![]);
+                assert_eq!(app.sheet().name, name);
+                if key == PageUp {
+                    assert_eq!(app.view.offset, offset);
+                    assert_eq!((app.single(), app.port), (Some(device.id), Some(port)));
+                } else {
+                    assert_eq!(app.view.offset, other);
+                    assert_eq!(app.selection, range);
+                    assert_eq!((app.pivot, app.cursor), (pt(22, 23), pt(19, 20)));
+                    assert_eq!(app.active, pt(22, 23));
+                }
+            }
+        }
+    }
+    assert_eq!(app.edit().snapshot(), before);
+    assert!(!app.ws.dirty() && !app.edit().can_undo() && !app.edit().can_redo());
+}
+
+#[test]
+fn sheet_views_follow_ids_discard_gestures_and_validate_deleted_objects() {
+    let (mut app, _) = blank();
+    let first = app.sheet().id;
+    app.place(Tool::Draw(Kind::Device), pt(40, 50), None);
+    let id = app.single().unwrap();
+    app.cell(pt(37, 44), false);
+    app.objects(vec![id], None);
+    app.view.offset = vec2(770., 850.);
+    app.tool = Tool::Link(PathMode::default());
+    app.view.wire = Some(Endpoint::Free { at: pt(3, 5) });
+    app.view.drag = Some(canvas::Gesture::Move(pt(4, 6)));
+    app.view.jump = Some(rect(55, 60, 1, 1));
+    app.add_sheet();
+    let second = app.sheet().id;
+    assert!(app.view.jump.is_none());
+    assert!(app.exec(Command::RenameSheet {
+        id: first,
+        name: "移動後".into()
+    }));
+    assert!(app.exec(Command::ReorderSheet {
+        id: first,
+        index: 1
+    }));
+    app.sheet_step(1);
+    assert_eq!(app.sheet().name, "移動後");
+    assert_eq!(app.single(), Some(id));
+    assert_eq!(app.view.offset, vec2(770., 850.));
+    assert_eq!(app.tool, Tool::Select);
+    assert!(app.view.wire.is_none() && app.view.drag.is_none());
+    app.sheet_step(-1);
+    assert!(app.batch(vec![
+        Command::SelectSheet { id: first },
+        Command::Delete {
+            ids: vec![id],
+            confirm: true
+        },
+        Command::SelectSheet { id: second },
+    ]));
+    app.sheet_step(1);
+    assert_eq!(app.selection, Selection::cells(rect(37, 44, 1, 1)));
+    app.history(false);
+    assert_eq!(app.sheet().id, second);
+    assert!(app.edit().can_redo());
+    app.sheet_step(1);
+    assert!(app.sheet().shape(id).is_ok() && app.edit().can_redo());
+}
+
+#[test]
 fn input_movement_and_sheet_changes_reset_transient_modes() {
     let (mut app, ctx) = blank();
     for (axis, modifiers) in [(Axis::Row, M::SHIFT), (Axis::Column, M::CTRL)] {
@@ -2525,6 +2745,8 @@ fn pasted_and_moved_assemblies_keep_the_selected_host_ready_for_f2() {
     let original = app.sheet().shape(source).unwrap().clone();
     app.objects(vec![source], None);
     draw_ui(&mut app, &ctx, vec![Event::Copy]);
+    draw_ui(&mut app, &ctx, vec![Event::WindowFocused(false)]);
+    draw_ui(&mut app, &ctx, vec![Event::WindowFocused(true)]);
     app.cell(pt(70, 3), false);
     let data = app.clip.as_ref().unwrap().text.clone();
     draw_ui(&mut app, &ctx, vec![Event::Paste(data)]);
@@ -2576,6 +2798,24 @@ fn moving_a_wired_host_to_another_sheet_keeps_it_selected_after_confirmation() {
     draw_ui(&mut app, &ctx, vec![Event::Paste(data)]);
     assert!(matches!(app.dialog, Some(Dialog::Confirm { .. })));
     assert_eq!(app.edit().snapshot(), before);
+    let (mut other, other_ctx) = blank();
+    other.set_text("別のコピー".into());
+    other.copy(&other_ctx, false);
+    app.confirm_pending();
+    assert!(app.clip.is_none());
+    assert_eq!(
+        app.edit().snapshot(),
+        before,
+        "do not detach wires after another copy"
+    );
+    press(&mut app, &ctx, PageUp, M::CTRL);
+    app.objects(vec![host], None);
+    draw_ui(&mut app, &ctx, vec![Event::Cut]);
+    press(&mut app, &ctx, PageDown, M::CTRL);
+    app.cell(pt(75, 3), false);
+    let data = app.clip.as_ref().unwrap().text.clone();
+    draw_ui(&mut app, &ctx, vec![Event::Paste(data)]);
+    assert!(matches!(app.dialog, Some(Dialog::Confirm { .. })));
     app.confirm_pending();
     assert!(app.clip.is_none());
     let moved = app.single().unwrap();
@@ -2620,12 +2860,13 @@ fn f6_edits_the_visible_wire_field_without_starting_a_label_or_writing_to_a_cell
         assert_eq!(app.focus, Focus::Canvas);
         assert!(app.view.inline.is_none());
         let changed = app.sheet().link(id).unwrap();
-        assert_eq!(
-            changed.attrs.get(key).map(String::as_str),
-            Some(text),
-            "{kind:?}"
-        );
-        assert!(changed.name.is_empty());
+        if kind == Relation::Storage {
+            assert_eq!(changed.attrs.get(key).map(String::as_str), Some(text));
+            assert!(changed.name.is_empty());
+        } else {
+            assert_eq!(changed.name, text);
+            assert!(changed.attrs.is_empty());
+        }
         assert!(app.sheet().cells.is_empty());
     }
 }

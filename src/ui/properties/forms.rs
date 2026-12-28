@@ -31,10 +31,12 @@ pub(in crate::ui) enum AfterEdit {
     AddSheet,
     ToggleInspector,
     Definitions(Option<Category>),
+    DefineSelection(Category),
     FontToggle(Key),
     Relation(Id, Relation),
     Preset(Id),
     ToggleDrawings,
+    NextUnresolved,
     SelectObjects(bool),
     Mode(Mode),
     History(bool),
@@ -276,12 +278,6 @@ pub(in crate::ui) fn text_input(
     response
 }
 
-/// Apply palette input immediately, except for unconfirmed IME text.
-/// A click on the drawing must not turn a phonetic reading into a label.
-pub(in crate::ui) fn live_input(ui: &mut Ui, id: eg::Id, base: &str, width: f32) -> Option<String> {
-    live_field(ui, id, base, width, "任意").1
-}
-
 pub(in crate::ui) fn live_field(
     ui: &mut Ui,
     id: eg::Id,
@@ -337,6 +333,12 @@ impl App {
         let Some(finish) = finish else {
             return Ok(None);
         };
+        if matches!(self.dialog, Some(Dialog::Standard(_))) {
+            // The modal owns the pending edit. Do not restore the old text
+            // field or run the click which caused it to lose focus.
+            ctx.memory_mut(|m| m.stop_text_input());
+            return Err(());
+        }
         if let Some((id, draft)) = finish.draft
             && (draft.composing || self.edit().serial() == before)
         {
@@ -392,11 +394,19 @@ impl App {
                 }
             }
             AfterEdit::ToggleDrawings => self.toggle_drawings(),
+            AfterEdit::NextUnresolved => self.next_unresolved(),
             AfterEdit::AddSheet => self.add_sheet(),
             AfterEdit::ToggleInspector => self.toggle_inspector(),
             AfterEdit::FontToggle(key) => self.font_toggle(key),
-            AfterEdit::Definitions(category) => {
-                self.new_definition(ctx, category.unwrap_or_else(|| self.definition_category()));
+            AfterEdit::Definitions(None) => self.new_definition(ctx, self.definition_category()),
+            AfterEdit::Definitions(Some(cat)) | AfterEdit::DefineSelection(cat) => {
+                if !composing(ctx) && self.commit_text() {
+                    let apply = matches!(action, AfterEdit::DefineSelection(_));
+                    self.show_definitions(dialogs::network_table::blank(cat), !apply);
+                    if apply && let Some(Dialog::Networks(w)) = &mut self.dialog {
+                        w.assign = Some((cat, self.selection.ids().to_vec()));
+                    }
+                }
             }
             AfterEdit::SelectObjects(objects) => self.selection_tool(objects),
             AfterEdit::Mode(mode) => self.switch_mode(ctx, mode),
@@ -590,52 +600,6 @@ fn choice_field(
     }
     None
 }
-/// The drawing tool has live input. An inspector field commits a single
-/// object edit on blur. Both use the same label and drop-down affordance.
-pub(in crate::ui) fn picker(
-    ui: &mut Ui,
-    label: &str,
-    base: &str,
-    live: Option<eg::Id>,
-    hint: &str,
-    same: impl Fn(&str, &str) -> bool,
-    menu: impl FnOnce(&mut Ui),
-) -> Option<String> {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.;
-        ui.add_sized(
-            [if live.is_some() { 53. } else { 59. }, 26.],
-            eg::Label::new(subtle(label)).halign(eg::Align::Min),
-        );
-        let width = (ui.available_width() - 28.).max(40.);
-        let edit = if let Some(id) = live {
-            live_input(ui, id, base, width)
-        } else {
-            ui.allocate_ui_with_layout(
-                vec2(width, 27.),
-                eg::Layout::top_down(eg::Align::Min),
-                |ui| {
-                    ui.set_width(width);
-                    choice_field(ui, "", base, false, &[], "", same)
-                },
-            )
-            .inner
-        };
-        let (r, res) = ui.allocate_exact_size(vec2(25., 26.), eg::Sense::click());
-        if let Some(bg) = control_fill(&res, false) {
-            ui.painter().rect_filled(r, 4., bg);
-        }
-        glyph(ui.painter(), Mark::Down, r.center(), 15., INK);
-        focus_ring(ui.painter(), &res);
-        res.widget_info(|| eg::WidgetInfo::labeled(eg::WidgetType::Button, ui.is_enabled(), hint));
-        eg::Popup::menu(&res).show(menu);
-        res.on_hover_cursor(eg::CursorIcon::PointingHand)
-            .on_hover_text(hint);
-        edit
-    })
-    .inner
-}
-
 /// The same swatch, title and optional subnet in the speed and network menus.
 pub(in crate::ui) fn wire_choice(
     ui: &mut Ui,

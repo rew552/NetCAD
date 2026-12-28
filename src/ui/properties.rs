@@ -403,17 +403,8 @@ impl App {
                     }
                 });
                 group(ui, "ネットワーク", true, |ui| {
-                    library::networks::fields(
-                        ui,
-                        doc,
-                        self.sheet(),
-                        &mut edit.preset,
-                        &mut edit.attrs,
-                        &mut edit.style,
-                        false,
-                    );
-                    let preset = edit.preset.and_then(|id| doc.preset(id).ok());
-                    forms::attributes(ui, &mut edit.attrs, preset, &[("subnet", "サブネット")]);
+                    self.definition_picker(ui);
+                    self.individual_values(ui, Category::Network, &edit.attrs);
                     ui.checkbox(&mut edit.show_details, "VLAN・IPセグメントを表示");
                 });
             }
@@ -512,7 +503,156 @@ impl App {
             ui.checkbox(&mut edit.hide_icon, "アイコンを隠す");
         }
     }
+    fn definition_picker(&self, ui: &mut Ui) {
+        let Some(cat) = self.selected_category() else {
+            return;
+        };
+        let ids = self.selection.ids();
+        let doc = self.edit().doc();
+        // A local subnet, for example, must not hide an inherited VLAN.
+        let (caption_keys, detail_key): (&[&str], _) = if cat == Category::Network {
+            (&["vlan"], "subnet")
+        } else {
+            (&["speed", "medium"], "standard")
+        };
+        let mut current = None;
+        let mut mixed = false;
+        let mut show_caption = true;
+        let mut show_detail = true;
+        for (index, &id) in ids.iter().enumerate() {
+            let Some((_, preset, attrs)) = self.sheet().definition_target(id) else {
+                return;
+            };
+            let assigned = preset
+                .and_then(|id| doc.preset(id).ok())
+                .filter(|p| p.category == cat);
+            if index == 0 {
+                current = assigned;
+            } else if assigned.map(|p| p.id) != current.map(|p| p.id) {
+                mixed = true;
+                break;
+            }
+            if let Some(p) = assigned {
+                let inherited = |key: &str| {
+                    attrs
+                        .get(key)
+                        .is_none_or(|v| v == p.attribute(key).unwrap_or_default())
+                };
+                show_caption &= caption_keys.iter().all(|key| inherited(key));
+                show_detail &= inherited(detail_key);
+            }
+        }
+        let title = if mixed {
+            "複数の定義".to_string()
+        } else if let Some(p) = current {
+            if show_caption {
+                library::preset_caption(doc, p)
+            } else {
+                doc.preset_title(p)
+            }
+        } else {
+            "指定なし".into()
+        };
+        ui.label(subtle(if cat == Category::Physical {
+            "配線定義"
+        } else {
+            "NW定義"
+        }));
+        eg::ComboBox::from_id_salt(("assign-definition", cat))
+            .width(ui.available_width() - 3.)
+            .height(350.)
+            .truncate()
+            .selected_text(&title)
+            .close_behavior(eg::PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                ui.set_width(240.);
+                let choices = library::networks::palette(doc, cat);
+                let query = structure::menu_filter(ui, choices.len(), "定義を検索");
+                if ui
+                    .selectable_label(!mixed && current.is_none(), "指定なし")
+                    .clicked()
+                    && !forms::composing(ui.ctx())
+                {
+                    AfterEdit::apply(
+                        ui,
+                        Command::AssignDefinition {
+                            ids: ids.to_vec(),
+                            preset: None,
+                            confirm: false,
+                        },
+                    );
+                    ui.close();
+                }
+                eg::ScrollArea::vertical()
+                    .scroll_source(eg::scroll_area::ScrollSource {
+                        drag: false,
+                        ..Default::default()
+                    })
+                    .id_salt(("assign-choices", cat, &query))
+                    .max_height(200.)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for p in choices
+                            .into_iter()
+                            .filter(|p| library::preset_match(doc, p, &query))
+                        {
+                            let label = library::preset_caption(doc, p);
+                            let detail = p.attribute("subnet").unwrap_or_default();
+                            if forms::wire_choice(
+                                ui,
+                                &label,
+                                detail,
+                                &p.preview_style(),
+                                !mixed && current.is_some_and(|old| old.id == p.id),
+                            )
+                            .on_hover_text(&label)
+                            .clicked()
+                                && !forms::composing(ui.ctx())
+                            {
+                                AfterEdit::Preset(p.id).queue(ui);
+                                ui.close();
+                            }
+                        }
+                    });
+                ui.separator();
+                if ui.link("＋ 新規定義…").clicked() && !forms::composing(ui.ctx()) {
+                    AfterEdit::DefineSelection(cat).queue(ui);
+                    ui.close();
+                }
+            })
+            .response
+            .on_hover_text(&title);
+        if !mixed
+            && show_detail
+            && let Some(p) = current
+            && let Some(v) = p.attribute(detail_key).filter(|s| !s.is_empty())
+        {
+            ui.label(subtle(v));
+        }
+    }
+
+    fn individual_values(&self, ui: &mut Ui, category: Category, attrs: &Attributes) {
+        let values = definition_keys(category)
+            .iter()
+            .filter_map(|(key, label)| {
+                let value = attrs.get(*key)?;
+                Some(format!(
+                    "{label}  {}",
+                    if value.is_empty() {
+                        "指定なし"
+                    } else {
+                        value
+                    }
+                ))
+            })
+            .collect::<Vec<_>>();
+        if !values.is_empty() {
+            ui.label(subtle(&format!("個別値　{}", values.join("　"))));
+        }
+    }
+
     fn multi_fields(&mut self, ui: &mut Ui, ids: &[Id]) {
+        self.definition_picker(ui);
         let is_grouped = self
             .sheet()
             .groups

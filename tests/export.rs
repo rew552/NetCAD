@@ -16,6 +16,139 @@ fn count(doc: &roxmltree::Document, tag: &str) -> usize {
 }
 
 #[test]
+fn vlan_keys_follow_the_definition_across_reordering_removal_and_export() {
+    let mut editor = Editor::from_document(netcad::sample::example_document()).unwrap();
+    let physical = editor
+        .doc()
+        .presets
+        .iter()
+        .find(|p| p.name == "SAS A")
+        .unwrap()
+        .clone();
+    let mut trunk = Link::new(Endpoint::free(3, 15), Endpoint::free(43, 15));
+    trunk.show_trunk_vlans = true;
+    // Deliberately collide on the first four decimal suffix digits.
+    for (n, y) in [(11234, 3), (21234, 9)] {
+        let id = Id::from_u128(n);
+        let preset = Preset {
+            id,
+            category: Category::Network,
+            name: "同名拠点".into(),
+            attrs: [("vlan".into(), "10".into())].into(),
+            ..Default::default()
+        };
+        let mut link = Link::new(Endpoint::free(3, y), Endpoint::free(43, y));
+        link.preset = Some(id);
+        link.relation = Relation::Network;
+        trunk.trunk.push(id);
+        editor
+            .apply(&[AddPreset { preset }, AddLink { link }])
+            .unwrap();
+    }
+    let long = Preset {
+        id: Id::from_u128(32345),
+        category: Category::Network,
+        name: "東京本社の管理ネットワーク共通".into(),
+        ..Default::default()
+    };
+    editor
+        .apply(&[
+            AddPreset {
+                preset: long.clone(),
+            },
+            AddLink {
+                link: trunk.clone(),
+            },
+        ])
+        .unwrap();
+    let mut legend = Shape::new(Kind::Legend, "凡例", rect(3, 20, 1, 1));
+    legend.entries = editor.doc().legend_candidates(editor.sheet(), &[]);
+    editor.apply(&[AddShape { shape: legend }]).unwrap();
+    let labels = |doc: &Document| {
+        [trunk.trunk[0], trunk.trunk[1], long.id]
+            .map(|id| doc.preset_title(doc.preset(id).unwrap()))
+    };
+    let original = labels(editor.doc());
+    let before = svg(&render(editor.sheet(), editor.doc()), editor.doc()).unwrap();
+    editor.apply(&[DeletePreset { id: physical.id }]).unwrap();
+    assert_eq!(labels(editor.doc()), original);
+    editor.apply(&[AddPreset { preset: physical }]).unwrap();
+    let mut doc = storage::decode(&storage::encode(editor.doc()).unwrap()).unwrap();
+    doc.presets.reverse();
+    assert_eq!(labels(&doc), original);
+    assert_ne!(original[0], original[1]);
+    let sheet = &doc.sheets[0];
+    assert_eq!(svg(&render(sheet, &doc), &doc).unwrap(), before);
+    let mut zip = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    let xml = part(&mut zip, "xl/drawings/drawing1.xml");
+    for (i, title) in original[..2].iter().enumerate() {
+        let key = title.split_whitespace().last().unwrap();
+        assert!(key.starts_with('#'));
+        assert!(link_label(&doc, &sheet.links[i]).contains(key));
+        assert!(trunk_members(&doc, &trunk).contains(key));
+        assert!(
+            sheet.shapes[0]
+                .entries
+                .iter()
+                .any(|e| doc.entry_info(e).0.contains(key))
+        );
+        assert!(before.contains(key) && xml.contains(key));
+    }
+    assert!(original[2].contains('#'));
+}
+
+#[test]
+fn a_lan_and_a_drop_with_different_definitions_identify_the_same_vlan_number() {
+    for (thin, width) in [(true, 28), (false, 28), (false, 4)] {
+        let mut e = Editor::new();
+        let [a, b] = [1415, 9265].map(Id::from_u128);
+        for id in [a, b] {
+            let preset = Preset {
+                id,
+                category: Category::Network,
+                name: "管理".into(),
+                attrs: [("vlan".into(), "10".into())].into(),
+                ..Default::default()
+            };
+            e.apply(&[AddPreset { preset }]).unwrap();
+        }
+        let mut lan = Shape::new(Kind::Segment, "", rect(3, 3, width, 2));
+        lan.thin = thin;
+        lan.show_details = true;
+        lan.preset = Some(a);
+        let x = lan.bounds.x + width / 2;
+        let mut branch = Link::new(lan.anchor_at(pt(x, 5)), Endpoint::free(x, 18));
+        branch.relation = Relation::Network;
+        branch.preset = Some(b);
+        e.apply(&[
+            AddShape { shape: lan.clone() },
+            AddLink {
+                link: branch.clone(),
+            },
+        ])
+        .unwrap();
+        let scene = render(e.sheet(), e.doc());
+        let image = svg(&scene, e.doc()).unwrap();
+        let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+        let xml = part(&mut zip, "xl/drawings/drawing1.xml");
+        for (id, key) in [(lan.id, "#1415"), (branch.id, "#9265")] {
+            let item = scene.items.iter().find(|i| i.id == id).unwrap();
+            if id == lan.id && width == 4 {
+                assert_eq!(e.sheet().shape(id).unwrap().bounds, lan.bounds);
+                assert!(item.parts.iter().any(|p| p.name == "引き出し線"));
+            }
+            assert!(
+                item.parts
+                    .iter()
+                    .any(|p| matches!(&p.geom, Geometry::Text { text, .. } if text.contains(key))),
+                "missing {key}, thin={thin}, width={width}"
+            );
+            assert!(image.contains(key) && xml.contains(key));
+        }
+    }
+}
+
+#[test]
 fn excel_connectors_use_only_real_sites_of_the_target_geometry() {
     let mut e = Editor::new();
     for (index, auto) in [
@@ -385,6 +518,45 @@ fn scene_is_shared_and_cells_overflow_only_to_unoccupied_neighbours() {
 }
 
 #[test]
+fn selected_excel_sheets_reject_stale_ids_and_leave_private_media_out() {
+    let mut e = Editor::new();
+    let asset = Asset {
+        id: Id::new_v4(),
+        name: "社内用".into(),
+        svg: r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>"#.into(),
+    };
+    let mut icon = Shape::new(Kind::Icon, "社内限定", rect(1, 1, 3, 3));
+    icon.asset = Some(asset.id);
+    let first = e.sheet().id;
+    e.apply(&[
+        AddAsset { asset },
+        AddShape { shape: icon },
+        AddSheet {
+            name: "共有用".into(),
+        },
+    ])
+    .unwrap();
+    let second = e.sheet().id;
+    for ids in [vec![], vec![second, second], vec![second, Id::new_v4()]] {
+        assert!(xlsx_sheets(e.doc(), &ids).is_err());
+    }
+    let all = xlsx(e.doc()).unwrap();
+    let both = xlsx_sheets(e.doc(), &[second, first]).unwrap();
+    assert_eq!(both.bytes, all.bytes);
+    assert_eq!(both.warnings, all.warnings);
+    let all = ZipArchive::new(Cursor::new(all.bytes)).unwrap();
+    assert!(all.file_names().any(|n| n.starts_with("xl/media/")));
+    let selected = xlsx_sheets(e.doc(), &[second]).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(selected.bytes)).unwrap();
+    assert!(part(&mut zip, "xl/workbook.xml").contains("共有用"));
+    assert!(
+        !zip.file_names()
+            .any(|n| n.starts_with("xl/media/") || n.starts_with("xl/drawings/"))
+    );
+    assert_eq!(e.sheet().id, second);
+}
+
+#[test]
 fn svg_asset_stays_inside_document_and_is_only_a_picture_in_excel() {
     let mut e = Editor::new();
     let asset=Asset{id:Id::new_v4(),name:"test".into(),svg:r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="navy"/></svg>"#.into()};
@@ -443,7 +615,7 @@ fn adjacent_port_bands_share_each_boundary_exactly_once() {
 
 #[test]
 fn breakout_junction_connections_and_text_are_editable_inside_one_group() {
-    let mut e = Editor::new();
+    let mut e = Editor::from_document(netcad::sample::example_document()).unwrap();
     let mut b = Breakout::new(pt(10, 10), Side::Bottom, 4, "100G", "25G").unwrap();
     b.name = "北棟への分岐 01".into();
     b.preset = Some(e.doc().presets[1].id);
@@ -1835,4 +2007,68 @@ fn a_trunk_frame_leaves_two_editable_excel_wires_and_their_actual_ports_independ
         assert_eq!(sites.len(), 2);
     }
     assert!(!drawing.contains("VLAN 100, 200"));
+}
+
+#[test]
+fn xlsx_merged_anchor_carries_only_complete_matching_edges_for_spreadsheet_copy() {
+    let mut doc = Document::default();
+    let sheet = &mut doc.sheets[0];
+    for x in [1, 4, 7] {
+        let r = rect(x, 1, 2, 2);
+        sheet.merges.push(r);
+        for (i, at) in r.cells().unwrap().enumerate() {
+            let mut style = Style {
+                stroke: Some("#87AAC6".into()),
+                borders: Some([9, 3, 12, 6][i]),
+                ..Default::default()
+            };
+            if x == 4 && i == 3 {
+                style.borders = Some(4);
+            } // Missing lower right segment.
+            if x == 7 && i == 2 {
+                style.stroke = Some("#012345".into());
+            }
+            sheet.cells.push(Cell {
+                at,
+                style,
+                ..Default::default()
+            });
+        }
+    }
+    sheet.cells.sort_by_key(|c| (c.at.y, c.at.x));
+    let mut z = ZipArchive::new(Cursor::new(xlsx(&doc).unwrap().bytes)).unwrap();
+    let sheet_xml = part(&mut z, "xl/worksheets/sheet1.xml");
+    let styles_xml = part(&mut z, "xl/styles.xml");
+    let sheet = roxmltree::Document::parse(&sheet_xml).unwrap();
+    let styles = roxmltree::Document::parse(&styles_xml).unwrap();
+    let entries = |name| {
+        styles
+            .descendants()
+            .find(|n| n.has_tag_name(name))
+            .unwrap()
+            .children()
+            .filter(|n| n.is_element())
+    };
+    let sides = |name| {
+        let cell = sheet
+            .descendants()
+            .find(|n| n.attribute("r") == Some(name))
+            .unwrap();
+        let xf = entries("cellXfs")
+            .nth(cell.attribute("s").unwrap().parse().unwrap())
+            .unwrap();
+        let border = entries("borders")
+            .nth(xf.attribute("borderId").unwrap().parse().unwrap())
+            .unwrap();
+        border
+            .children()
+            .filter(|n| n.has_attribute("style"))
+            .map(|n| n.tag_name().name())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(sides("B2"), ["left", "right", "top", "bottom"]);
+    assert_eq!(sides("C3"), ["right", "bottom"]);
+    assert_eq!(sides("E2"), ["left", "top", "bottom"]);
+    assert_eq!(sides("H2"), ["left", "right", "top"]);
+    assert_eq!(doc.sheets[0].cell(pt(1, 1)).unwrap().style.borders, Some(9));
 }

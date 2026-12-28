@@ -1,6 +1,304 @@
 #[path = "fixtures/network.rs"]
 mod fixture;
 use netcad::{command::Command::*, geometry::*, *};
+
+#[test]
+fn assigning_a_definition_is_scoped_atomic_and_preserves_line_details() {
+    let mut e = Editor::new();
+    let p = Preset {
+        id: Id::new_v4(),
+        category: Category::Physical,
+        name: "専用線".into(),
+        attrs: Attributes::from([("speed".into(), "40GbE".into())]),
+        style: render::stroke("#662233", 3),
+        ..Default::default()
+    };
+    let mut a = Link::new(Endpoint::free(2, 2), Endpoint::free(10, 2));
+    a.name = "配線 A".into();
+    a.attrs = [
+        ("start_interface", "eth0"),
+        ("end_ip", "192.0.2.1"),
+        ("cable_number", "A01"),
+        ("notes", "注記"),
+        ("vlan", "101"),
+    ]
+    .map(|(k, v)| (k.into(), v.into()))
+    .into();
+    a.style.width = Some(6);
+    a.route.via = vec![pt(4, 5)];
+    let mut b = Breakout::new(pt(20, 30), Side::Bottom, 4, "100G", "25G").unwrap();
+    b.output_style.dashed = Some(true);
+    let mut other = Link::new(Endpoint::free(4, 22), Endpoint::free(12, 22));
+    other.preset = Some(p.id);
+    let mut logical = Link::new(Endpoint::free(2, 7), Endpoint::free(10, 7));
+    logical.relation = Relation::Network;
+    e.apply(&[
+        AddPreset { preset: p.clone() },
+        link(&a),
+        AddBreakout { cable: b.clone() },
+        link(&other),
+        link(&logical),
+    ])
+    .unwrap();
+    let original = e.snapshot();
+    let assign = |ids, preset| AssignDefinition {
+        ids,
+        preset,
+        confirm: false,
+    };
+    assert!(
+        e.apply(&[assign(vec![a.id, logical.id], Some(p.id))])
+            .is_err()
+    );
+    assert_eq!(e.snapshot(), original);
+    e.apply(&[assign(vec![a.id, b.id], Some(p.id))]).unwrap();
+    let mut expected = original.sheets[0].link(a.id).unwrap().clone();
+    expected.preset = Some(p.id);
+    assert_eq!(*e.sheet().link(a.id).unwrap(), expected);
+    let mut expected_b = original.sheets[0].cable(b.id).unwrap().clone();
+    expected_b.preset = Some(p.id);
+    expected_b.attrs.remove("speed");
+    assert_eq!(*e.sheet().cable(b.id).unwrap(), expected_b);
+    assert_eq!(
+        e.sheet().link(other.id).unwrap(),
+        original.sheets[0].link(other.id).unwrap()
+    );
+    let saved = e.snapshot();
+    assert_eq!(
+        storage::decode(&storage::encode(e.doc()).unwrap()).unwrap(),
+        *saved
+    );
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), original);
+    assert!(e.redo());
+    e.apply(&[assign(vec![a.id, b.id], None)]).unwrap();
+    expected.preset = None;
+    assert_eq!(*e.sheet().link(a.id).unwrap(), expected);
+    assert!(e.sheet().cable(b.id).unwrap().preset.is_none());
+    assert_eq!(e.sheet().link(other.id).unwrap().preset, Some(p.id));
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), saved);
+}
+
+#[test]
+fn a_directly_entered_standard_is_only_replaced_after_confirmation() {
+    let mut e = Editor::new();
+    let p = Preset {
+        id: Id::new_v4(),
+        category: Category::Physical,
+        name: "光".into(),
+        attrs: Attributes::from([("medium".into(), "SMF".into())]),
+        ..Default::default()
+    };
+    let mut a = Link::new(Endpoint::free(2, 2), Endpoint::free(5, 2));
+    a.attrs.insert("standard".into(), "旧規格".into());
+    let mut b = Breakout::new(pt(20, 30), Side::Bottom, 4, "100G", "25G").unwrap();
+    b.attrs.insert("standard".into(), "分岐の規格".into());
+    e.apply(&[link(&a), AddBreakout { cable: b.clone() }])
+        .unwrap();
+    let before = e.snapshot();
+    let apply = |ids, confirm| {
+        [
+            AddPreset { preset: p.clone() },
+            AssignDefinition {
+                ids,
+                preset: Some(p.id),
+                confirm,
+            },
+        ]
+    };
+    let single = e.apply(&apply(vec![a.id], false)).unwrap_err();
+    assert_eq!(single.code, "confirmation_required");
+    assert!(single.message.contains("旧規格") && !single.message.contains("分岐の規格"));
+    assert_eq!(e.snapshot(), before);
+    let error = e.apply(&apply(vec![a.id, b.id], false)).unwrap_err();
+    assert_eq!(error.code, "confirmation_required");
+    for detail in ["2 件", "旧規格", "分岐の規格"] {
+        assert!(error.message.contains(detail), "{}", error.message);
+    }
+    assert_eq!(e.snapshot(), before);
+    e.apply(&apply(vec![a.id, b.id], true)).unwrap();
+    assert!(!e.sheet().link(a.id).unwrap().attrs.contains_key("standard"));
+    assert!(
+        !e.sheet()
+            .cable(b.id)
+            .unwrap()
+            .attrs
+            .contains_key("standard")
+    );
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn bulk_confirmation_counts_only_replacements_and_lists_distinct_standards() {
+    let mut e = Editor::new();
+    let preset = Preset {
+        id: Id::new_v4(),
+        category: Category::Physical,
+        name: "光".into(),
+        ..Default::default()
+    };
+    let target = preset.id;
+    e.apply(&[AddPreset { preset }]).unwrap();
+    let mut ids = Vec::new();
+    for (y, standard) in (1..).zip(["A", "A", "B", "C", "D", "E", "F", "維持"]) {
+        let mut wire = Link::new(Endpoint::free(1, y), Endpoint::free(5, y));
+        wire.attrs.insert("standard".into(), standard.into());
+        wire.preset = (standard == "維持").then_some(target);
+        ids.push(wire.id);
+        e.apply(&[link(&wire)]).unwrap();
+    }
+    let before = e.snapshot();
+    let err = e
+        .apply(&[AssignDefinition {
+            ids,
+            preset: Some(target),
+            confirm: false,
+        }])
+        .unwrap_err();
+    assert_eq!(err.code, "confirmation_required");
+    assert!(err.message.contains("7 件"));
+    assert!(err.message.contains("A、B、C、D、E"));
+    assert!(err.message.contains("ほか 1 種類"));
+    assert!(!err.message.contains("維持"));
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn assigning_a_definition_to_a_short_lan_band_fits_its_details_in_one_edit() {
+    let mut e = Editor::new();
+    let mut network = fixture::network("管理");
+    network.attrs = [
+        ("vlan".into(), "310".into()),
+        ("subnet".into(), "192.0.2.0/24".into()),
+    ]
+    .into();
+    let mut lan = Shape::new(Kind::Segment, "", rect(1, 5, 2, 1));
+    lan.thin = false;
+    lan.show_details = true;
+    let mut wire = Link::new(Endpoint::free(2, 1), lan.anchor_at(pt(2, 5)));
+    wire.relation = Relation::Network;
+    e.apply(&[
+        AddPreset {
+            preset: network.clone(),
+        },
+        add(&lan),
+        link(&wire),
+    ])
+    .unwrap();
+    let before = e.snapshot();
+    for ids in [vec![lan.id], vec![wire.id, lan.id]] {
+        e.apply(&[AssignDefinition {
+            ids,
+            preset: Some(network.id),
+            confirm: false,
+        }])
+        .unwrap();
+        let band = e.sheet().shape(lan.id).unwrap();
+        assert_eq!(band.preset, Some(network.id));
+        assert!(band.bounds.w > lan.bounds.w);
+        let link = e.sheet().link(wire.id).unwrap();
+        assert_eq!(link.end, wire.end);
+        assert_eq!(link.route, before.sheets[0].link(wire.id).unwrap().route);
+        e.doc().validate().unwrap();
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
+fn assigning_a_lan_and_wire_keeps_local_styles_live_and_counts_the_legend_and_trunk() {
+    let mut e = Editor::new();
+    let mut network = fixture::network("開発");
+    network.attrs.insert("vlan".into(), "311".into());
+    network.style = render::stroke("#112233", 2);
+    let mut lan = Shape::new(Kind::Segment, "共通", rect(1, 5, 18, 1));
+    lan.thin = true;
+    let mut wire = Link::new(Endpoint::free(2, 2), Endpoint::free(12, 2));
+    wire.relation = Relation::Network;
+    wire.style.width = Some(5);
+    wire.attrs.insert("vlan".into(), "220".into());
+    wire.attrs.insert("subnet".into(), "192.0.2.0/24".into());
+    let mut trunk = Link::new(Endpoint::free(3, 12), Endpoint::free(15, 12));
+    trunk.relation = Relation::Network;
+    trunk.trunk = vec![network.id];
+    e.apply(&[
+        AddPreset {
+            preset: network.clone(),
+        },
+        add(&lan),
+        link(&wire),
+        link(&trunk),
+    ])
+    .unwrap();
+    let original = e.snapshot();
+    let assign = |ids| AssignDefinition {
+        ids,
+        preset: Some(network.id),
+        confirm: false,
+    };
+    assert!(e.apply(&[assign(vec![wire.id, trunk.id])]).is_err());
+    assert_eq!(e.snapshot(), original);
+    e.apply(&[assign(vec![wire.id, lan.id])]).unwrap();
+    let w = e.sheet().link(wire.id).unwrap();
+    assert!(w.attrs.is_empty());
+    assert_eq!(w.display_style(e.doc()).width, Some(5));
+    assert_eq!(
+        e.sheet()
+            .shape(lan.id)
+            .unwrap()
+            .display_style(e.doc())
+            .width,
+        Some(4)
+    );
+    let mut legend = Shape::new(Kind::Legend, "凡例", rect(22, 3, 14, 12));
+    legend.entries = e.doc().legend_candidates(e.sheet(), &[wire.id]);
+    assert_eq!(legend.entries.len(), 1);
+    e.apply(&[add(&legend)]).unwrap();
+    assert_eq!(
+        e.sheet()
+            .definition_references()
+            .filter(|id| *id == network.id)
+            .count(),
+        4
+    );
+    // The legacy command hides a referenced definition. It must never delete it.
+    let before_delete = e.snapshot();
+    e.apply(&[DeletePreset { id: network.id }]).unwrap();
+    assert!(e.doc().preset(network.id).unwrap().hidden);
+    assert_eq!(e.doc().sheets, before_delete.sheets);
+    assert!(e.undo());
+    assert_eq!(e.snapshot(), before_delete);
+    network.style = render::stroke("#224466", 3);
+    network.style.dashed = Some(true);
+    e.apply(&[UpdatePreset {
+        preset: network.clone(),
+        confirm: true,
+    }])
+    .unwrap();
+    let style = e.sheet().link(wire.id).unwrap().display_style(e.doc());
+    assert_eq!(style.width, Some(5));
+    assert_eq!(style.dashed, Some(true));
+    assert_eq!(style.stroke, network.style.stroke);
+    assert_eq!(
+        e.sheet()
+            .shape(lan.id)
+            .unwrap()
+            .display_style(e.doc())
+            .width,
+        Some(4)
+    );
+    assert_eq!(
+        storage::decode(&storage::encode(e.doc()).unwrap()).unwrap(),
+        *e.doc()
+    );
+    for _ in 0..3 {
+        assert!(e.undo());
+    }
+    assert_eq!(e.snapshot(), original);
+}
+
 fn dev(name: &str, x: i32, y: i32) -> Shape {
     Shape::new(Kind::Device, name, rect(x, y, 1, 1))
 }
@@ -30,6 +328,57 @@ fn check_orthogonal(ps: &[Point]) {
         ps.windows(2)
             .all(|pair| pair[0].x == pair[1].x || pair[0].y == pair[1].y)
     );
+}
+
+#[test]
+fn editing_speed_or_medium_suppresses_only_an_inherited_standard() {
+    for (key, value) in [("speed", "25GbE"), ("medium", "SMF")] {
+        let mut e = Editor::from_document(netcad::sample::example_document()).unwrap();
+        let preset = e
+            .doc()
+            .presets
+            .iter()
+            .find(|p| p.name == "10G SR")
+            .unwrap()
+            .clone();
+        let mut wire = Link::new(Endpoint::free(1, 1), Endpoint::free(14, 1));
+        wire.relation = Relation::Physical;
+        wire.preset = Some(preset.id);
+        let mut peer = Link::new(Endpoint::free(1, 6), Endpoint::free(14, 6));
+        peer.relation = Relation::Physical;
+        peer.preset = Some(preset.id);
+        e.apply(&[link(&wire), link(&peer)]).unwrap();
+        let before = e.snapshot();
+        let mut edit = e.sheet().link(wire.id).unwrap().clone();
+        edit.attrs.insert(key.into(), value.into());
+        e.apply(&[UpdateLink { link: edit }]).unwrap();
+        let saved = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+        let sheet = &saved.sheets[0];
+        let changed = sheet.link(wire.id).unwrap();
+        assert_eq!(
+            saved.attributes(changed.preset, &changed.attrs)["standard"],
+            ""
+        );
+        assert_eq!(saved.preset(preset.id).unwrap(), &preset);
+        assert_eq!(
+            sheet.link(peer.id).unwrap(),
+            before.sheets[0].link(peer.id).unwrap()
+        );
+        let entries = saved.legend_candidates(sheet, &[wire.id]);
+        let legend = saved.entry_info(&entries[0]).0;
+        assert!(
+            legend.contains(value) && !legend.contains("10GBASE-SR"),
+            "{legend}"
+        );
+        let mut restore = changed.clone();
+        restore.attrs.remove(key);
+        e.apply(&[UpdateLink { link: restore }]).unwrap();
+        assert_eq!(e.snapshot(), before);
+        assert!(e.undo());
+        assert_eq!(e.doc(), &saved);
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
 }
 
 #[test]
@@ -1817,7 +2166,7 @@ fn explicit_straight_section_beats_overlap_cost_and_flags_blockers() {
 
 #[test]
 fn an_explicit_link_definition_takes_priority_and_an_unchanged_save_needs_no_confirmation() {
-    let mut e = Editor::new();
+    let mut e = Editor::from_document(netcad::sample::example_document()).unwrap();
     let mut segment = Shape::new(Kind::Segment, "業務", rect(5, 6, 15, 2));
     segment.preset = Some(fixture::register(&mut e, "業務系"));
     let preset = e
@@ -1933,7 +2282,7 @@ fn trunk_overview_stays_beside_the_wire_and_details_use_only_explicitly_allowed_
 
 #[test]
 fn link_label_includes_meaning() {
-    let mut e = Editor::new();
+    let mut e = Editor::from_document(netcad::sample::example_document()).unwrap();
     let mut l = Link::new(Endpoint::free(1, 5), Endpoint::free(32, 5));
     l.name = "東棟".into();
     l.preset = Some(
@@ -2057,9 +2406,15 @@ fn link_label_ranges_do_not_merge_duplicate_vlans_and_keep_system_names_in_the_l
     e.apply(&ops).unwrap();
     let title = render::link_label(e.doc(), &l);
     assert!(
-        title.contains("VLAN 10–13, 13 #") && !title.contains("開発用"),
+        title.contains("VLAN 10–12, 13 #") && !title.contains("開発用"),
         "{title}"
     );
+    let duplicates: Vec<_> = title
+        .split(", ")
+        .filter(|s| s.starts_with("13 #"))
+        .collect();
+    assert_eq!(duplicates.len(), 2);
+    assert_ne!(duplicates[0], duplicates[1]);
     assert!(
         e.doc()
             .legend_candidates(e.sheet(), &[])
@@ -2509,7 +2864,7 @@ fn network_names_belong_in_the_legend_and_vlan_numbers_on_the_wire() {
 
 #[test]
 fn a_vlan_only_name_is_never_printed_twice_or_kept_after_line_override() {
-    let mut edit = Editor::new();
+    let mut edit = Editor::from_document(netcad::sample::example_document()).unwrap();
     let mut p = numbered_vlan(100);
     p.name = "VLAN 100".into();
     let mut l = Link::new(Endpoint::free(2, 3), Endpoint::free(20, 3));
@@ -2567,15 +2922,10 @@ fn same_system_definitions_can_be_chosen_by_vlan_and_then_by_key() {
         .filter(|p| p.name == "管理系")
         .map(|p| edit.doc().preset_title(p))
         .collect();
-    assert_eq!(
-        &titles[..3],
-        [
-            "管理系  VLAN 未指定",
-            "管理系  VLAN 100",
-            "管理系  VLAN 200"
-        ]
-    );
+    assert_eq!(&titles[..2], ["管理系  VLAN 未指定", "管理系  VLAN 100",]);
+    assert!(titles[2].starts_with("管理系  VLAN 200 #"));
     assert!(titles[3].starts_with("管理系  VLAN 200 #"));
+    assert_ne!(titles[2], titles[3]);
 }
 
 #[test]
@@ -2638,7 +2988,7 @@ fn changing_a_vlan_definition_keeps_generated_titles_and_labels_in_sync() {
 
 #[test]
 fn physical_trunk_legend_tracks_the_definition_and_keeps_local_overrides() {
-    let mut e = Editor::new();
+    let mut e = Editor::from_document(netcad::sample::example_document()).unwrap();
     let mut speed = e
         .doc()
         .presets
@@ -3410,19 +3760,24 @@ fn sheet_edge_intersections_remain_copyable_without_extending_the_cell_range() {
 #[test]
 fn a_blank_document_has_no_network_presets_and_examples_define_only_their_own() {
     let e = Editor::new();
-    assert!(
-        !e.doc()
-            .presets
-            .iter()
-            .any(|p| p.category == Category::Network)
-    );
-    assert!(
-        e.doc()
-            .presets
-            .iter()
-            .any(|p| p.category == Category::Physical && p.name == "10GbE")
-    );
+    assert!(e.doc().presets.is_empty());
+    assert!(Document::default().presets.is_empty());
     let example = netcad::sample::example().unwrap();
+    let legacy = example
+        .presets
+        .iter()
+        .filter(|p| p.category == Category::Physical)
+        .collect::<Vec<_>>();
+    assert_eq!(legacy.len(), 20);
+    assert!(
+        legacy
+            .iter()
+            .any(|p| p.name == "10G SR" && p.attribute("standard") == Some("10GBASE-SR"))
+    );
+    assert_eq!(
+        storage::decode(&storage::encode(&example).unwrap()).unwrap(),
+        example
+    );
     let mut vlans = example
         .presets
         .iter()
@@ -3479,7 +3834,7 @@ fn a_wire_only_shows_the_active_layer_in_the_diagram_and_legend() {
 
 #[test]
 fn storage_usage_hides_trunk_and_speed_but_keeps_them_for_switching_back() {
-    let mut e = Editor::new();
+    let mut e = Editor::from_document(netcad::sample::example_document()).unwrap();
     let vlan = numbered_vlan(317);
     let mut wire = Link::new(Endpoint::free(3, 9), Endpoint::free(30, 9));
     wire.relation = Relation::Physical;
@@ -3988,4 +4343,100 @@ fn trunk_frame_is_a_standalone_shape_at_any_gap_and_never_tracks_a_wire() {
         storage::decode(&storage::encode(&saved).unwrap()).unwrap(),
         *saved
     );
+}
+
+#[test]
+fn physical_values_and_legend_survive_cable_edits_assignment_and_reload() {
+    let mut e = Editor::new();
+    let combined = Preset {
+        id: Id::new_v4(),
+        category: Category::Physical,
+        name: "10GbE / MMF".into(),
+        attrs: [
+            ("speed".into(), "10GbE".into()),
+            ("medium".into(), "MMF".into()),
+        ]
+        .into(),
+        ..Default::default()
+    };
+    let second = Preset {
+        id: Id::new_v4(),
+        category: Category::Physical,
+        name: "25GBASE-SR".into(),
+        attrs: [("speed".into(), "25GBASE-SR".into())].into(),
+        ..Default::default()
+    };
+    let mut ids = vec![];
+    let mut commands = vec![
+        AddPreset {
+            preset: combined.clone(),
+        },
+        AddPreset {
+            preset: second.clone(),
+        },
+    ];
+    for (y, number) in [(2, "A-03"), (6, "A-05")] {
+        let mut l = Link::new(Endpoint::free(2, y), Endpoint::free(25, y));
+        l.attrs.insert("cable_number".into(), number.into());
+        l.attrs.insert("notes".into(), format!("個別 {number}"));
+        ids.push(l.id);
+        commands.push(link(&l));
+    }
+    let mut cable = Breakout::new(pt(30, 20), Side::Right, 4, "", "25GbE").unwrap();
+    cable.attrs.remove("speed");
+    cable.attrs.insert("cable_number".into(), "B-04".into());
+    cable.attrs.insert("notes".into(), "識別用".into());
+    let cable_id = cable.id;
+    ids.push(cable_id);
+    commands.push(AddBreakout { cable });
+    e.apply(&commands).unwrap();
+    let original = e.snapshot();
+    let assign = |preset| AssignDefinition {
+        ids: ids.clone(),
+        preset,
+        confirm: false,
+    };
+    e.apply(&[assign(Some(combined.id))]).unwrap();
+    let legend = e.doc().legend_candidates(e.sheet(), &ids[..2]);
+    assert_eq!(legend.len(), 1);
+    assert!(legend[0].attrs.is_empty());
+    assert_eq!(e.doc().entry_info(&legend[0]).0, "10GbE / MMF");
+    let summary = combined.summary();
+    for key in ["10GbE", "MMF"] {
+        assert_eq!(summary.matches(key).count(), 1);
+    }
+    let mut shape = Shape::new(Kind::Legend, "凡例", rect(4, 12, 18, 8));
+    shape.entries = legend;
+    e.apply(&[add(&shape)]).unwrap();
+    for line in &e.sheet().links {
+        assert_eq!(render::link_label(e.doc(), line), "10 GbE  MMF");
+    }
+    let before_reassign = e.snapshot();
+    for next in [Some(second.id), None] {
+        e.apply(&[assign(next)]).unwrap();
+        let reopened = storage::decode(&storage::encode(e.doc()).unwrap()).unwrap();
+        assert_eq!(reopened, *e.doc());
+        for l in &reopened.sheets[0].links {
+            assert_eq!(l.preset, next);
+            assert_eq!(l.attrs, original.sheets[0].link(l.id).unwrap().attrs);
+            assert_eq!(
+                render::link_label(&reopened, l),
+                if next.is_some() { "25GBASE-SR" } else { "" }
+            );
+        }
+        let b = reopened.sheets[0].cable(cable_id).unwrap();
+        assert_eq!(b.preset, next);
+        assert_eq!(b.attrs, original.sheets[0].cable(cable_id).unwrap().attrs);
+        assert_eq!(
+            b.outputs,
+            original.sheets[0].cable(cable_id).unwrap().outputs
+        );
+        assert_eq!(
+            reopened.sheets[0].shape(shape.id).unwrap().entries,
+            shape.entries
+        );
+        assert_eq!(reopened.presets, original.presets);
+    }
+    assert!(e.undo() && e.undo());
+    assert_eq!(e.snapshot(), before_reassign);
 }

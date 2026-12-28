@@ -1,8 +1,10 @@
 //! Spreadsheet text clipboard, including quoted newlines and doubled quotes.
 use crate::*;
+pub const MAX_BYTES: usize = 8 * 1024 * 1024;
+
 pub fn parse(input: &str) -> Result<Vec<Vec<String>>> {
     ensure!(
-        input.len() <= 8 * 1024 * 1024,
+        input.len() <= MAX_BYTES,
         "貼り付けデータは8 MiB以下にしてください"
     );
     let mut chars = input.chars().peekable();

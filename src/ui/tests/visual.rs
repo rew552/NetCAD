@@ -88,11 +88,8 @@ fn drawing_starts_only_in_the_left_pane_even_when_the_pane_is_closed() {
         for (mode, tools) in [
             (Mode::Table, &[][..]),
             (Mode::Rough, &["矢印でつなぐ"][..]),
-            (Mode::Physical, &["線を引く", "速度・媒体を選択"][..]),
-            (
-                Mode::Logical,
-                &["線を引く", "LANを描く", "用途・VLANを選択"][..],
-            ),
+            (Mode::Physical, &["線を引く", "指定なし"][..]),
+            (Mode::Logical, &["線を引く", "LANを描く", "指定なし"][..]),
         ] {
             app.switch_mode(&ctx, mode);
             for visible in [true, false] {
@@ -109,8 +106,7 @@ fn drawing_starts_only_in_the_left_pane_even_when_the_pane_is_closed() {
                                 | "四角形"
                                 | "矢印でつなぐ"
                                 | "線を引く"
-                                | "速度・媒体を選択"
-                                | "用途・VLANを選択"
+                                | "指定なし"
                                 | "LANを描く"
                                 | "ポート追加"
                                 | "ポートを追加"
@@ -323,6 +319,51 @@ fn mixed_script_labels_use_a_consistent_face() {
         }
     }
     assert!(mismatches.is_empty(), "{mismatches:?}");
+}
+
+#[test]
+fn excel_dialog_lists_the_scope_and_cancel_preserves_the_view_and_document() {
+    let mut app = App {
+        ws: Workspace::example().unwrap(),
+        ..Default::default()
+    };
+    let ctx = Context::default();
+    install(&ctx);
+    app.sheet_step(1);
+    app.cell(pt(3, 4), false);
+    let id = app.sheet().id;
+    let snapshot = app.edit().snapshot();
+    let state = (app.ws.dirty(), app.edit().can_undo(), app.selection.clone());
+    draw_ui(&mut app, &ctx, vec![]);
+    click_label(&mut app, &ctx, "ファイル", |p| p.y < 54.);
+    label_position(&mut app, &ctx, "現在のシート", |p| p.y > 53.);
+    click_label(&mut app, &ctx, "Excel に出力…", |p| p.y > 54.);
+    let modal = |p: Pos2| p.x > 425. && p.y > 120.;
+    label_position(&mut app, &ctx, "出力対象　3 / 3 シート", modal);
+    click_label(&mut app, &ctx, "現在のシートのみ", modal);
+    label_position(&mut app, &ctx, "出力対象　1 / 3 シート", modal);
+    click_label(&mut app, &ctx, "論理構成", modal);
+    label_position(&mut app, &ctx, "出力するシートを選んでください。", modal);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![pressed(eg::Key::Enter, Default::default())],
+    );
+    assert!(app.dialog.is_some() && app.job.is_none());
+    for label in ["論理構成", "物理構成"] {
+        click_label(&mut app, &ctx, label, modal);
+    }
+    label_position(&mut app, &ctx, "出力対象　2 / 3 シート", modal);
+    click_label(&mut app, &ctx, "全シート", modal);
+    label_position(&mut app, &ctx, "出力対象　3 / 3 シート", modal);
+    click_label(&mut app, &ctx, "キャンセル", modal);
+    assert!(app.dialog.is_none() && app.job.is_none());
+    assert_eq!(app.edit().snapshot(), snapshot);
+    assert_eq!(app.sheet().id, id);
+    assert_eq!(
+        (app.ws.dirty(), app.edit().can_undo(), app.selection),
+        state
+    );
 }
 
 #[test]
@@ -573,8 +614,13 @@ fn drawing_from_a_selected_dac_matches_the_rack_design() {
     let original = app.edit().snapshot();
     let map = app.view.map.unwrap();
     let out = paint(&mut app, vec![]);
-    let speed = control(&out, "速度", |p| p.x > 1100.);
-    tap(&mut app, pos2(map.zone.right() + 242., speed.y));
+    let title = library::preset_caption(
+        &original,
+        original
+            .preset(original.sheets[0].link(id).unwrap().preset.unwrap())
+            .unwrap(),
+    );
+    tap(&mut app, control(&out, &title, |p| p.x > 1100.));
     let out = paint(&mut app, vec![]);
     tap(&mut app, control(&out, "25GbE", |p| p.x > 1100.));
     let changed = &app.sheet().links[0];
@@ -592,10 +638,12 @@ fn drawing_from_a_selected_dac_matches_the_rack_design() {
     assert!(map.zone.contains(p) && map.zone.contains(q));
     for cancel in [true, false] {
         let out = paint(&mut app, vec![]);
-        tap(&mut app, control(&out, "速度・媒体を選択", |p| p.x < 270.));
+        tap(&mut app, control(&out, "指定なし", |p| p.x < 270.));
         paint(&mut app, vec![]);
         let out = paint(&mut app, vec![]);
         tap(&mut app, control(&out, "10GbE", |p| p.x < 270.));
+        let out = paint(&mut app, vec![]);
+        tap(&mut app, control(&out, "線を引く", |p| p.x < 270.));
         assert_eq!(app.edit().snapshot(), original);
         tap(&mut app, p);
         assert_eq!(app.view.wire, Some(a.clone()));
@@ -749,11 +797,11 @@ fn examples_start_with_the_current_view_in_a_small_window() {
 fn pressing_toolbar_tabs_and_wiring_rows_is_visible_before_release() {
     let ctx = Context::default();
     install(&ctx);
-    let mut app = App::default();
+    let mut app = example_app();
     app.prefs.mode = Mode::Physical;
     for (label, bar) in [("線を引く", false), ("汎用", true), ("10GbE", false)] {
         if label == "10GbE" {
-            click_label(&mut app, &ctx, "速度・媒体を選択", |p| p.x < 265.);
+            click_label(&mut app, &ctx, "指定なし", |p| p.x < 265.);
         }
         let p = label_position(&mut app, &ctx, label, |p| {
             if bar { p.y < 95. } else { p.x < 265. }
@@ -798,8 +846,9 @@ fn saved_and_exported_diagrams_exclude_transient_wiring_and_selection() {
     let original = app.edit().snapshot();
     let clean = export::generate(&original, 0, "svg").unwrap().bytes;
     app.objects(vec![id], None);
-    click_label(&mut app, &ctx, "速度・媒体を選択", |p| p.x < 265.);
+    click_label(&mut app, &ctx, "指定なし", |p| p.x < 265.);
     click_label(&mut app, &ctx, "10GbE", |p| p.x < 265.);
+    click_label(&mut app, &ctx, "線を引く", |p| p.x < 265.);
     let point = |app: &App, e: &Endpoint| {
         app.view
             .map
@@ -953,7 +1002,12 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
         "leave room to choose equipment while wiring: {initial:?}"
     );
     assert!(initial.contains_key("論理配線"));
-    app.lib.wire.fields.insert("vlan".into(), "200".into());
+    let mut preset = app.edit().doc().preset(p).unwrap().clone();
+    preset.attrs.insert("vlan".into(), "200".into());
+    assert!(app.exec(Command::UpdatePreset {
+        preset,
+        confirm: true
+    }));
     let after = labels(&mut app);
     assert!(
         after
@@ -962,7 +1016,9 @@ fn compact_palette_reveals_the_selected_vlan_without_moving_the_equipment() {
         "{after:?}"
     );
     assert!(
-        after["VLAN 200"] > after["論理配線"],
+        after
+            .iter()
+            .any(|(k, y)| k.contains("200") && *y > after["論理配線"]),
         "the narrow picker keeps the selected ID legible"
     );
     assert!(!after.contains_key("VLAN 210"));
@@ -1013,10 +1069,10 @@ fn long_document_titles_leave_room_for_every_header_action() {
 fn physical_palette_orders_speeds_and_switches_and_jumps_to_storage() {
     let ctx = Context::default();
     install(&ctx);
-    let mut app = App::default();
+    let mut app = example_app();
     app.prefs.mode = Mode::Physical;
     let left = |p: Pos2| p.x < 240. && p.y > 95.;
-    click_label(&mut app, &ctx, "速度・媒体を選択", left);
+    click_label(&mut app, &ctx, "指定なし", left);
     let pos: Vec<_> = [
         "1GbE", "10GbE", "25GbE", "40GbE", "100GbE", "200GbE", "400GbE", "800GbE",
     ]
@@ -1026,7 +1082,7 @@ fn physical_palette_orders_speeds_and_switches_and_jumps_to_storage() {
     for pair in pos.windows(2) {
         assert!(pair[0].y < pair[1].y);
     }
-    click_label(&mut app, &ctx, "速度・媒体を選択", left);
+    click_label(&mut app, &ctx, "指定なし", left);
     let switches: Vec<_> = [
         "スイッチ",
         "24ポートスイッチ",
@@ -1065,7 +1121,7 @@ fn narrow_palette_keeps_inventory_access_and_at_least_four_devices_visible() {
     for name in [
         "線を引く",
         "分岐配線",
-        "速度・媒体を選択",
+        "指定なし",
         "スイッチ",
         "24ポートスイッチ",
         "48ポートスイッチ",
@@ -1449,14 +1505,16 @@ fn compact_network_rows_show_both_vlan_numbers_with_their_subnets() {
     let ctx = Context::default();
     install(&ctx);
     app.switch_mode(&ctx, Mode::Logical);
-    let p = net_fixture::register(&mut app.ws.editor, "管理系");
-    app.start_connection(p);
     for (x, vlan, subnet) in [(1, "100", "198.51.100.0/24"), (10, "200", "203.0.113.0/24")] {
-        app.lib.wire.fields = [
+        let mut preset = net_fixture::network("管理系");
+        preset.attrs = [
             ("vlan".into(), vlan.into()),
             ("subnet".into(), subnet.into()),
         ]
         .into();
+        let id = preset.id;
+        assert!(app.exec(Command::AddPreset { preset }));
+        app.start_connection(id);
         app.connect(
             Endpoint::free(x, 3),
             Endpoint::free(x, 7),
@@ -1470,7 +1528,7 @@ fn compact_network_rows_show_both_vlan_numbers_with_their_subnets() {
         draw(&mut app);
     }
     let out = draw(&mut app);
-    let at = control(&out, "用途・VLANを選択", |p| p.x < 196.);
+    let at = control(&out, "指定なし", |p| p.x < 196.);
     draw_ui_size(
         &mut app,
         &ctx,
@@ -1548,7 +1606,6 @@ fn compact_purpose_menu_can_scroll_to_the_last_saved_name_and_apply_it() {
     let mut app = App::default();
     app.switch_mode(&ctx, Mode::Logical);
     app.start_connection(None);
-    app.lib.wire_options = true;
     for i in 1..=32 {
         let preset = Preset {
             id: Id::new_v4(),
@@ -1558,7 +1615,6 @@ fn compact_purpose_menu_can_scroll_to_the_last_saved_name_and_apply_it() {
         };
         assert!(app.exec(Command::AddPreset { preset }));
     }
-    app.lib.wire.fields.insert("vlan".into(), "200".into());
     let draw = |app: &mut App, events| draw_ui_size(app, &ctx, vec2(900., 600.), events);
     let press = |app: &mut App, at| {
         draw(app, vec![eg::Event::PointerMoved(at), pointer(at, true)]);
@@ -1566,14 +1622,13 @@ fn compact_purpose_menu_can_scroll_to_the_last_saved_name_and_apply_it() {
     };
     draw(&mut app, vec![]);
     let out = draw(&mut app, vec![]);
-    let x = control(&out, "★", |p| p.x < 200.).x;
-    let y = control(&out, "用途", |p| p.x < 85.).y;
-    press(&mut app, pos2(x, y));
+    let at = control(&out, "指定なし", |p| p.x < 200.);
+    press(&mut app, at);
     for _ in 0..4 {
         draw(&mut app, vec![]);
     }
-    let first = control(&draw(&mut app, vec![]), "用途なし", |_| true);
-    let over = first + vec2(25., 60.);
+    let first = control(&draw(&mut app, vec![]), "拠点 01", |_| true);
+    let over = first + vec2(25., 12.);
     for _ in 0..8 {
         draw(
             &mut app,
@@ -1591,14 +1646,14 @@ fn compact_purpose_menu_can_scroll_to_the_last_saved_name_and_apply_it() {
         draw(&mut app, vec![]);
     }
     let last = control(&draw(&mut app, vec![]), "拠点 32", |p| {
-        p.x > x && p.y < 590.
+        p.x < 300. && p.y < 590.
     });
     press(&mut app, last);
+    draw(&mut app, vec![]);
     assert_eq!(
         app.active_wiring().map(|p| p.name.as_str()),
         Some("拠点 32")
     );
-    assert_eq!(app.lib.wire.fields["vlan"], "200");
     assert!(app.sheet().links.is_empty());
 }
 
@@ -1611,10 +1666,11 @@ fn hovering_the_legend_button_previews_the_sheet_and_keeps_all_rows_for_insertio
     app.switch_mode(&ctx, Mode::Logical);
     app.start_connection(None);
     for i in 1..=8 {
-        app.lib
-            .wire
-            .fields
-            .insert("vlan".into(), (100 + i).to_string());
+        let mut preset = net_fixture::network("管理系");
+        preset.attrs.insert("vlan".into(), (100 + i).to_string());
+        let id = preset.id;
+        assert!(app.exec(Command::AddPreset { preset }));
+        app.start_connection(id);
         app.connect(
             Endpoint::free(1, i),
             Endpoint::free(6, i),
@@ -1754,7 +1810,6 @@ fn inspector_formats_both_ends_in_place_without_font_or_definition_sections() {
             "終点に矢印",
             "定義と凡例",
             "備考と凡例の説明",
-            "配線名",
             "文字色",
             "B",
             "I",
