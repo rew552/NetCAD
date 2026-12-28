@@ -1981,17 +1981,24 @@ fn inherited_standard_tracks_inspector_without_reuse_without_creating_a_definiti
     assert!(app.exec(Command::AddLink { link: wire }));
     app.objects(vec![id], None);
     let before = app.edit().snapshot();
+    let inspector = |app: &mut App| labels_in(app, &ctx, |p| p.x > 1100.);
+    assert!(inspector(&mut app).iter().any(|s| s == "10GBASE-SR"));
     edit_physical_field(&mut app, &ctx, "媒体", "SMF");
     assert!(app.dialog.is_none());
     assert_eq!(app.sheet().link(id).unwrap().attrs["standard"], "");
+    assert!(!inspector(&mut app).iter().any(|s| s == "10GBASE-SR"));
     edit_physical_field(&mut app, &ctx, "媒体", "MMF");
     assert_eq!(app.edit().snapshot(), before);
+    assert!(inspector(&mut app).iter().any(|s| s == "10GBASE-SR"));
     edit_physical_field(&mut app, &ctx, "速度", "25GbE");
     assert!(app.dialog.is_none());
     let doc = app.edit().doc();
     let changed = app.sheet().link(id).unwrap();
     assert_eq!(changed.attrs["standard"], "");
     assert!(render::link_label(doc, changed).contains("25 GbE"));
+    let fields = inspector(&mut app);
+    assert!(fields.iter().any(|s| s == "10G SR"));
+    assert!(!fields.iter().any(|s| s == "10GBASE-SR"));
     wire_menu(&mut app, &ctx);
     assert!(!left_text(&mut app, &ctx).iter().any(|s| s == "25GbE MMF"));
     escape(&mut app, &ctx);
@@ -7220,6 +7227,11 @@ fn reselecting_the_same_definition_in_the_inspector_keeps_a_local_subnet_and_his
         let title = before.sheets[0].link(target).unwrap().preset.map_or_else(
             || "指定なし".to_string(),
             |id| library::preset_caption(&before, before.preset(id).unwrap()),
+        );
+        assert!(
+            !labels_in(&mut app, &ctx, right)
+                .iter()
+                .any(|label| label == "198.51.100.0/24")
         );
         let value = label_position(&mut app, &ctx, &title, right);
         click(&mut app, &ctx, value);

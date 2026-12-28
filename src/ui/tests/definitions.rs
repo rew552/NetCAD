@@ -271,7 +271,11 @@ fn right_picker_can_create_one_definition_or_cancel_while_preserving_legacy_deta
     l.attrs.insert("standard".into(), "旧規格".into());
     let id = l.id;
     assert!(app.exec(Command::AddLink { link: l }));
-    app.objects(vec![id], None);
+    let mut second = Link::new(Endpoint::free(2, 6), Endpoint::free(10, 6));
+    second.attrs.insert("standard".into(), "別規格".into());
+    let other = second.id;
+    assert!(app.exec(Command::AddLink { link: second }));
+    app.objects(vec![id, other], None);
     let original = app.edit().snapshot();
     for commit in [false, true] {
         click_label(&mut app, &ctx, "指定なし", right);
@@ -283,14 +287,18 @@ fn right_picker_can_create_one_definition_or_cancel_while_preserving_legacy_deta
             .attrs
             .insert("speed".into(), "40GbE".into());
         click_label(&mut app, &ctx, "登録して適用", dialog);
-        assert!(matches!(app.dialog, Some(Dialog::Confirm { .. })));
+        let Some(Dialog::Confirm { message, .. }) = &app.dialog else {
+            panic!()
+        };
+        assert!(message.contains("旧規格") && message.contains("別規格"));
         assert_eq!(app.edit().snapshot(), original);
         if commit {
             app.confirm_pending();
             assert_eq!(app.edit().doc().presets.len(), 1);
-            let changed = app.sheet().link(id).unwrap();
-            assert_eq!(changed.preset, Some(app.edit().doc().presets[0].id));
-            assert!(!changed.attrs.contains_key("standard"));
+            for changed in &app.sheet().links {
+                assert_eq!(changed.preset, Some(app.edit().doc().presets[0].id));
+                assert!(!changed.attrs.contains_key("standard"));
+            }
             app.history(false);
         } else {
             draw_ui(

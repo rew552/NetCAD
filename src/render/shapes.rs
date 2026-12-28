@@ -333,17 +333,7 @@ pub(super) fn shape(doc: &Document, s: &Shape, marks: &[bundles::Mark]) -> Item 
                 outline.fill.get_or_insert_with(|| tint(color, 0.12));
                 body.add(Primitive::new("セグメント", Geometry::Box, r, outline));
             }
-            // The label of a line has to avoid incoming connections, which
-            // are only known once the whole sheet has been assembled.
-            if !s.thin && !name.is_empty() {
-                body.add(Primitive::text(
-                    "セグメント名",
-                    r,
-                    name,
-                    &face,
-                    if s.vertical { -90 } else { 0 },
-                ));
-            }
+            // Lines and bands share the same VLAN caption in labels::place.
         }
         Kind::Trunk => {
             body.add(Primitive::new("トランク枠", Geometry::Round, r, outline));

@@ -6,7 +6,9 @@ use std::collections::HashMap;
 #[derive(Default)]
 pub(super) struct Rules {
     bytes: usize,
-    selectors: HashMap<String, Format>,
+    selector_count: usize,
+    selectors: HashMap<String, Vec<usize>>,
+    formats: Vec<Format>,
 }
 
 #[derive(Default, Clone)]
@@ -88,8 +90,7 @@ impl Rules {
             let Some((names, declarations)) = block.split_once('{') else {
                 continue;
             };
-            let mut format = Format::default();
-            format.read(declarations);
+            let first = self.selector_count;
             for name in names.split(',').map(str::trim) {
                 let name = name.to_ascii_lowercase();
                 if matches!(name.as_str(), "td" | "th")
@@ -99,15 +100,25 @@ impl Rules {
                         .unwrap_or(&name)
                         .strip_prefix('.')
                         .is_some_and(|class| {
-                            class.len() <= 128
+                            !class.is_empty()
+                                && class.len() <= 128
                                 && class
                                     .chars()
                                     .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
                         })
                 {
-                    self.selectors.entry(name).or_default().apply(&format);
-                    ensure!(self.selectors.len() <= 2048, "書式の種類が多すぎます。");
+                    self.selector_count += 1;
+                    ensure!(self.selector_count <= 2048, "書式の種類が多すぎます。");
+                    self.selectors
+                        .entry(name)
+                        .or_default()
+                        .push(self.formats.len());
                 }
+            }
+            if self.selector_count != first {
+                let mut format = Format::default();
+                format.read(declarations);
+                self.formats.push(format);
             }
         }
         Ok(())
@@ -129,15 +140,26 @@ impl Rules {
             }
         }
         let element = if tag.name == b"th" { "th" } else { "td" };
-        if let Some(base) = self.selectors.get(element) {
-            fmt.apply(base);
+        if let Some(rules) = self.selectors.get(element) {
+            for &index in rules {
+                fmt.apply(&self.formats[index]);
+            }
         }
+        // Within a specificity level, CSS source order wins. A selector
+        // may recur in several rules and a single rule can match twice.
         let classes = attr(tag, b"class").unwrap_or("").to_ascii_lowercase();
+        let classes: BTreeSet<_> = classes.split_ascii_whitespace().collect();
         for prefix in ["", element] {
-            for name in classes.split_ascii_whitespace() {
-                if let Some(rule) = self.selectors.get(&format!("{prefix}.{name}")) {
-                    fmt.apply(rule);
+            let mut matching = Vec::new();
+            for name in &classes {
+                if let Some(rules) = self.selectors.get(&format!("{prefix}.{name}")) {
+                    matching.extend_from_slice(rules);
                 }
+            }
+            matching.sort_unstable();
+            matching.dedup();
+            for index in matching {
+                fmt.apply(&self.formats[index]);
             }
         }
         fmt.read(attr(tag, b"style").unwrap_or(""));
@@ -170,7 +192,12 @@ impl Format {
                 "background" | "background-color" => "塗り",
                 "font" | "font-family" | "font-size" => "フォント・サイズ",
                 "text-align" | "vertical-align" | "white-space" => "配置",
-                _ if name.starts_with("border") => "罫線",
+                // A longhand can invalidate just one side of a shorthand.
+                // The model cannot represent that as a uniform border.
+                _ if name.starts_with("border") => {
+                    self.edges.fill(Some(Edge::Unknown));
+                    return;
+                }
                 _ => "一部の書式",
             });
         }

@@ -253,28 +253,36 @@ impl State {
         }
         let i = self.current();
         let doc = Arc::make_mut(&mut self.doc);
-        let layout = matches!(
-            c,
+        let layout = match c {
+            Paste { data, .. } => !data.content.order.is_empty(),
+            // Only a band sizes itself to the newly assigned LAN label.
+            AssignDefinition { ids, preset, .. } => doc.sheets[i].shapes.iter().any(|s| {
+                s.kind == Kind::Segment
+                    && !s.thin
+                    && s.show_details
+                    && s.preset != *preset
+                    && ids.contains(&s.id)
+            }),
             AddShape { .. }
-                | UpdateShape { .. }
-                | SetParent { .. }
-                | PlacePart { .. }
-                | PlacePartConnected { .. }
-                | Delete { .. }
-                | Move { .. }
-                | Resize { .. }
-                | AddPorts { .. }
-                | SetPorts { .. }
-                | Copy { .. }
-                | Cut { .. }
-                | Paste { .. }
-                | Space { .. }
-                | Arrange { .. }
-                | Repeat { .. }
-                | Replace { .. }
-                | ApplyPreset { .. }
-                | FormatObjects { .. }
-        );
+            | UpdateShape { .. }
+            | SetParent { .. }
+            | PlacePart { .. }
+            | PlacePartConnected { .. }
+            | Delete { .. }
+            | Move { .. }
+            | Resize { .. }
+            | AddPorts { .. }
+            | SetPorts { .. }
+            | Copy { .. }
+            | Cut { .. }
+            | Space { .. }
+            | Arrange { .. }
+            | Repeat { .. }
+            | Replace { .. }
+            | ApplyPreset { .. }
+            | FormatObjects { .. } => true,
+            _ => false,
+        };
         let rewire = matches!(c, SetPath { .. } | UpdateLink { .. }) && doc.sheets[i].has_taps();
         let previous = (layout || rewire).then(|| routing::Before::new(&doc.sheets[i]));
         let mut auto_link = None;

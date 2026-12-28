@@ -351,7 +351,7 @@ impl App {
             .all(|id| {
                 self.sheet()
                     .definition_target(*id)
-                    .is_some_and(|(c, _)| c == cat)
+                    .is_some_and(|(c, ..)| c == cat)
             })
             .then_some(cat)
     }

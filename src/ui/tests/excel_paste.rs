@@ -20,6 +20,16 @@ fn external_paste_preserves_destination_by_default_and_offers_three_choices_on_r
     let at = pt(2, 3);
     let shape = Shape::new(Kind::Device, "機器", rect(2, 3, 5, 3));
     assert!(app.exec(Command::AddShape { shape }));
+    assert!(app.exec(Command::AddLink {
+        link: Link::new(Endpoint::free(2, 9), Endpoint::free(8, 9)),
+    }));
+    // Older documents may contain compact legends. A cell-only paste must
+    // not run the automatic sizing pass for objects elsewhere in the sheet.
+    let mut doc = app.edit().doc().clone();
+    let legend = Shape::new(Kind::Legend, "凡例", rect(10, 10, 1, 1));
+    doc.sheets[0].order.push(legend.id);
+    doc.sheets[0].shapes.push(legend);
+    app.ws.editor = Editor::from_document(doc).unwrap();
     app.cell(at, false);
     assert!(app.set_text("元の文字".into()));
     app.format(Style {
@@ -65,6 +75,7 @@ fn external_paste_preserves_destination_by_default_and_offers_three_choices_on_r
         press(&mut app, &ctx, Enter, M::NONE);
         assert!(app.dialog.is_none());
         assert_eq!(app.sheet().shapes, before.sheets[0].shapes);
+        assert_eq!(app.sheet().links, before.sheets[0].links);
         let cell = app.sheet().cell(at).unwrap();
         if choice == T {
             assert_eq!(cell.text, "元の文字");

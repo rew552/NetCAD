@@ -98,6 +98,57 @@ fn vlan_keys_follow_the_definition_across_reordering_removal_and_export() {
 }
 
 #[test]
+fn a_lan_and_a_drop_with_different_definitions_identify_the_same_vlan_number() {
+    for (thin, width) in [(true, 28), (false, 28), (false, 4)] {
+        let mut e = Editor::new();
+        let [a, b] = [1415, 9265].map(Id::from_u128);
+        for id in [a, b] {
+            let preset = Preset {
+                id,
+                category: Category::Network,
+                name: "管理".into(),
+                attrs: [("vlan".into(), "10".into())].into(),
+                ..Default::default()
+            };
+            e.apply(&[AddPreset { preset }]).unwrap();
+        }
+        let mut lan = Shape::new(Kind::Segment, "", rect(3, 3, width, 2));
+        lan.thin = thin;
+        lan.show_details = true;
+        lan.preset = Some(a);
+        let x = lan.bounds.x + width / 2;
+        let mut branch = Link::new(lan.anchor_at(pt(x, 5)), Endpoint::free(x, 18));
+        branch.relation = Relation::Network;
+        branch.preset = Some(b);
+        e.apply(&[
+            AddShape { shape: lan.clone() },
+            AddLink {
+                link: branch.clone(),
+            },
+        ])
+        .unwrap();
+        let scene = render(e.sheet(), e.doc());
+        let image = svg(&scene, e.doc()).unwrap();
+        let mut zip = ZipArchive::new(Cursor::new(xlsx(e.doc()).unwrap().bytes)).unwrap();
+        let xml = part(&mut zip, "xl/drawings/drawing1.xml");
+        for (id, key) in [(lan.id, "#1415"), (branch.id, "#9265")] {
+            let item = scene.items.iter().find(|i| i.id == id).unwrap();
+            if id == lan.id && width == 4 {
+                assert_eq!(e.sheet().shape(id).unwrap().bounds, lan.bounds);
+                assert!(item.parts.iter().any(|p| p.name == "引き出し線"));
+            }
+            assert!(
+                item.parts
+                    .iter()
+                    .any(|p| matches!(&p.geom, Geometry::Text { text, .. } if text.contains(key))),
+                "missing {key}, thin={thin}, width={width}"
+            );
+            assert!(image.contains(key) && xml.contains(key));
+        }
+    }
+}
+
+#[test]
 fn excel_connectors_use_only_real_sites_of_the_target_geometry() {
     let mut e = Editor::new();
     for (index, auto) in [

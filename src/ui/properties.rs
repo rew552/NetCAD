@@ -509,21 +509,49 @@ impl App {
         };
         let ids = self.selection.ids();
         let doc = self.edit().doc();
-        let target = |id| {
-            self.sheet()
-                .definition_target(id)
-                .and_then(|(_, preset)| preset)
-                .and_then(|id| doc.preset(id).ok())
-                .filter(|p| p.category == cat)
+        // A local subnet, for example, must not hide an inherited VLAN.
+        let (caption_keys, detail_key): (&[&str], _) = if cat == Category::Network {
+            (&["vlan"], "subnet")
+        } else {
+            (&["speed", "medium"], "standard")
         };
-        let current = target(ids[0]);
-        let mixed = ids
-            .iter()
-            .any(|&id| target(id).map(|p| p.id) != current.map(|p| p.id));
+        let mut current = None;
+        let mut mixed = false;
+        let mut show_caption = true;
+        let mut show_detail = true;
+        for (index, &id) in ids.iter().enumerate() {
+            let Some((_, preset, attrs)) = self.sheet().definition_target(id) else {
+                return;
+            };
+            let assigned = preset
+                .and_then(|id| doc.preset(id).ok())
+                .filter(|p| p.category == cat);
+            if index == 0 {
+                current = assigned;
+            } else if assigned.map(|p| p.id) != current.map(|p| p.id) {
+                mixed = true;
+                break;
+            }
+            if let Some(p) = assigned {
+                let inherited = |key: &str| {
+                    attrs
+                        .get(key)
+                        .is_none_or(|v| v == p.attribute(key).unwrap_or_default())
+                };
+                show_caption &= caption_keys.iter().all(|key| inherited(key));
+                show_detail &= inherited(detail_key);
+            }
+        }
         let title = if mixed {
             "複数の定義".to_string()
+        } else if let Some(p) = current {
+            if show_caption {
+                library::preset_caption(doc, p)
+            } else {
+                doc.preset_title(p)
+            }
         } else {
-            current.map_or_else(|| "指定なし".into(), |p| library::preset_caption(doc, p))
+            "指定なし".into()
         };
         ui.label(subtle(if cat == Category::Physical {
             "配線定義"
@@ -594,17 +622,12 @@ impl App {
             })
             .response
             .on_hover_text(&title);
-        if !mixed && let Some(p) = current {
-            if cat == Category::Network
-                && let Some(v) = p.attribute("subnet").filter(|s| !s.is_empty())
-            {
-                ui.label(subtle(v));
-            }
-            if cat == Category::Physical
-                && let Some(v) = p.attribute("standard").filter(|s| !s.is_empty())
-            {
-                ui.label(subtle(v));
-            }
+        if !mixed
+            && show_detail
+            && let Some(p) = current
+            && let Some(v) = p.attribute(detail_key).filter(|s| !s.is_empty())
+        {
+            ui.label(subtle(v));
         }
     }
 

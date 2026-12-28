@@ -117,6 +117,33 @@ fn ibisoffice_boundaries_require_a_full_match_with_the_plain_text() {
 }
 
 #[test]
+fn class_order_in_markup_does_not_override_stylesheet_order_or_specificity() {
+    let html = r#"<style>.a {color:red;font-weight:bold} .b {color:blue} .a {font-style:italic}
+        td.strong {color:green} .low {color:red}</style>
+        <table><tr><td class="b a">1</td><td class="a b">2</td>
+        <td class="strong low">3</td><td class="b a" style="color:red">4</td></tr></table>"#;
+    let table = import(html, "1\t2\t3\t4").unwrap();
+    let style = |x| &table.data.content.cell(pt(x, 0)).unwrap().style;
+    assert_eq!(style(0), style(1));
+    assert_eq!(style(0).color.as_deref(), Some("#0000FF"));
+    assert_eq!((style(0).bold, style(0).italic), (Some(true), Some(true)));
+    assert_eq!(style(2).color.as_deref(), Some("#008000"));
+    assert_eq!(style(3).color.as_deref(), Some("#FF0000"));
+    let repeated = ".a { color:red }".repeat(2049);
+    assert!(import(format!("<style>{repeated}</style>{html}"), "1\t2\t3\t4").is_err());
+}
+
+#[test]
+fn unsupported_border_overrides_do_not_leave_a_misleading_uniform_border() {
+    let html = r#"<table><tr><td style="border:1px solid blue; border-right-color:red; color:blue">1</td></tr></table>"#;
+    let table = import(html, "1").unwrap();
+    let cell = table.data.content.cell(pt(0, 0)).unwrap();
+    assert!(table.omitted.contains("罫線"));
+    assert_eq!(cell.style.borders, None);
+    assert_eq!(cell.style.color.as_deref(), Some("#0000FF"));
+}
+
+#[test]
 fn paste_table_carries_merged_edges_and_skips_conflicting_borders() {
     let html = r#"<table><tr><td rowspan=2 style="border:1.5pt dashed blue; background-color:#fff">01</td>
     <td style="color:red; border:1px solid blue; border-right:1px solid red">02</td></tr>

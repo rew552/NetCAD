@@ -85,21 +85,21 @@ impl Link {
 
 impl Sheet {
     /// The active layer determines which definition can be assigned.
-    pub fn definition_target(&self, id: Id) -> Option<(Category, Option<Id>)> {
+    pub fn definition_target(&self, id: Id) -> Option<(Category, Option<Id>, &Attributes)> {
         if let Ok(l) = self.link(id) {
             return match l.relation {
-                Relation::Physical => Some((Category::Physical, l.preset)),
-                Relation::Network if !l.is_trunk() => Some((Category::Network, l.preset)),
+                Relation::Physical => Some((Category::Physical, l.preset, &l.attrs)),
+                Relation::Network if !l.is_trunk() => Some((Category::Network, l.preset, &l.attrs)),
                 _ => None,
             };
         }
         if let Ok(b) = self.cable(id) {
-            return Some((Category::Physical, b.preset));
+            return Some((Category::Physical, b.preset, &b.attrs));
         }
         self.shape(id)
             .ok()
             .filter(|s| s.kind == Kind::Segment)
-            .map(|s| (Category::Network, s.preset))
+            .map(|s| (Category::Network, s.preset, &s.attrs))
     }
 
     /// Count a wire once even if the same ID also appears in its trunk list.
@@ -206,6 +206,13 @@ impl<'a> NetworkLabels<'a> {
             .filter(|source| source.visible)
             .any(|source| {
                 let other = preset(source.preset);
+                if let (Some(a), Some(b)) = (own, other)
+                    && a.category == Category::Network
+                    && b.category == Category::Network
+                    && a.id != b.id
+                {
+                    return false;
+                }
                 ["network", "vlan", "subnet"].iter().all(|k| {
                     network_value(own, fields, k).unwrap_or("").trim()
                         == network_value(other, source.attrs, k).unwrap_or("").trim()
@@ -982,17 +989,11 @@ impl Document {
     ) -> Result<()> {
         let sheet = &self.sheets[i];
         sheet.require_ids(ids)?;
-        let Some((category, _)) = sheet.definition_target(ids[0]) else {
+        let Some((category, ..)) = sheet.definition_target(ids[0]) else {
             return Err(Error::invalid(
                 "物理配線または論理配線・LAN を選択してください",
             ));
         };
-        ensure!(
-            ids.iter().all(|id| sheet
-                .definition_target(*id)
-                .is_some_and(|(cat, _)| cat == category)),
-            "同じ種類の配線を選択してください"
-        );
         if let Some(id) = preset {
             let p = self.preset(id)?;
             ensure!(
@@ -1000,18 +1001,46 @@ impl Document {
                 "配線の種類に合う定義を選択してください"
             );
         }
+        // The confirmation covers the entire selection. Gather overrides
+        // before changing any wire and ignore references that stay unchanged.
+        let mut standards = Vec::new();
+        for &id in ids {
+            let target = sheet.definition_target(id);
+            ensure!(
+                target.is_some_and(|(cat, ..)| cat == category),
+                "同じ種類の配線を選択してください"
+            );
+            if !confirm
+                && preset.is_some()
+                && let Some((Category::Physical, old, attrs)) = target
+                && old != preset
+                && let Some(s) = attrs.get("standard").filter(|s| !s.trim().is_empty())
+            {
+                standards.push(s.trim());
+            }
+        }
+        if !standards.is_empty() {
+            let count = standards.len();
+            standards.sort_unstable();
+            standards.dedup();
+            let shown = standards.len().min(5);
+            let mut list = standards[..shown].join("、");
+            if standards.len() > shown {
+                list.push_str(&format!("　ほか {} 種類", standards.len() - shown));
+            }
+            return Err(Error::confirm(format!(
+                "選択した配線の速度・媒体・規格を選んだ定義の値に置き換えます。\n個別規格を置き換える配線　{count} 件\n{list}"
+            )));
+        }
         let keys: &[&str] = match category {
             Category::Physical => &["speed", "medium", "standard"],
             Category::Network => &["network", "vlan", "subnet"],
             Category::Format => unreachable!(),
         };
         let selected: HashSet<_> = ids.iter().copied().collect();
-        let replace = |current: &mut Option<Id>,
-                       attrs: &mut Attributes,
-                       style: &mut Style|
-         -> Result<()> {
+        let replace = |current: &mut Option<Id>, attrs: &mut Attributes, style: &mut Style| {
             if *current == preset {
-                return Ok(());
+                return;
             }
             let old = current.and_then(|id| self.presets.iter().find(|p| p.id == id));
             if preset.is_none() {
@@ -1019,15 +1048,7 @@ impl Document {
                 if old.is_some_and(|p| p.category == category) {
                     *current = None;
                 }
-                return Ok(());
-            }
-            if !confirm
-                && category == Category::Physical
-                && let Some(standard) = attrs.get("standard").filter(|s| !s.trim().is_empty())
-            {
-                return Err(Error::confirm(format!(
-                    "選択した配線の個別規格「{standard}」を含む速度・媒体・規格を、選んだ定義の値に置き換えます。"
-                )));
+                return;
             }
             if let Some(previous) = old.filter(|p| p.category != category) {
                 previous.inherit_attributes(attrs);
@@ -1037,21 +1058,20 @@ impl Document {
             }
             attrs.retain(|key, _| !keys.contains(&key.as_str()));
             *current = preset;
-            Ok(())
         };
         let sheet = &mut self.sheets[i];
         for l in sheet.links.iter_mut().filter(|l| selected.contains(&l.id)) {
-            replace(&mut l.preset, &mut l.attrs, &mut l.style)?;
+            replace(&mut l.preset, &mut l.attrs, &mut l.style);
         }
         for b in sheet
             .breakouts
             .iter_mut()
             .filter(|b| selected.contains(&b.id))
         {
-            replace(&mut b.preset, &mut b.attrs, &mut b.style)?;
+            replace(&mut b.preset, &mut b.attrs, &mut b.style);
         }
         for s in sheet.shapes.iter_mut().filter(|s| selected.contains(&s.id)) {
-            replace(&mut s.preset, &mut s.attrs, &mut s.style)?;
+            replace(&mut s.preset, &mut s.attrs, &mut s.style);
         }
         Ok(())
     }

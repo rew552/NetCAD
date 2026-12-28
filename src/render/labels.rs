@@ -445,17 +445,40 @@ impl Layout {
     // Place a subnet once, next to its line. Start near the ends so the
     // middle remains available for devices above and below the segment.
     fn segment(&mut self, doc: &Document, lan: &Shape, item: &mut Item) {
-        let text = lan.central_label(lan.preset.and_then(|id| doc.preset(id).ok()));
+        let preset = lan.preset.and_then(|id| doc.preset(id).ok());
+        let mut text = lan.central_label(preset);
         if text.is_empty() {
             return;
+        }
+        let key = preset
+            .filter(|p| {
+                lan.show_details
+                    && palette::network_value(Some(p), &lan.attrs, "vlan")
+                        .is_some_and(|v| !v.trim().is_empty())
+            })
+            .and_then(|p| doc.network_key(p));
+        if let Some(key) = &key {
+            text.push(' ');
+            text.push_str(key);
         }
         let line = &item.parts[0];
         let rail = line.frame;
         let gap = f32::from(line.style.width.unwrap_or(4)) * 0.5 + 4.;
         let mut face = label(14, false).with(&doc.style(lan.preset, &lan.style));
-        face.wrap = Some(false);
         let size = face.size.unwrap_or(14);
         let length = if lan.vertical { rail.h } else { rail.w };
+        let angle = if lan.vertical { -90 } else { 0 };
+        if !lan.thin {
+            // A second definition can require a key long after the LAN was
+            // drawn. Keep the original geometry and attachments in that case.
+            if key.is_some() && measure(&text, size).w > length {
+                self.leader(item, rail.mid(), "セグメント名", &text, &face);
+            } else {
+                item.add(Primitive::text("セグメント名", rail, text, &face, angle));
+            }
+            return;
+        }
+        face.wrap = Some(false);
         let stacked = text.split_once("  ").map(|(a, b)| format!("{a}\n{b}"));
         for title in std::iter::once(text.as_str()).chain(stacked.as_deref()) {
             let dims = measure(title, size);
@@ -473,13 +496,7 @@ impl Layout {
                         frame(rail.x + along, rail.y + across, dims.w, dims.h)
                     };
                     if self.clear(r, None) {
-                        item.add(Primitive::text(
-                            "セグメント名",
-                            r,
-                            title,
-                            &face,
-                            if lan.vertical { -90 } else { 0 },
-                        ));
+                        item.add(Primitive::text("セグメント名", r, title, &face, angle));
                         self.taken.push(r);
                         return;
                     }
@@ -700,11 +717,7 @@ pub(super) fn place(
                 layout.taken.push(item.parts.last().unwrap().frame);
             }
         }
-        for s in sheet
-            .shapes
-            .iter()
-            .filter(|s| s.kind == Kind::Segment && s.thin)
-        {
+        for s in sheet.shapes.iter().filter(|s| s.kind == Kind::Segment) {
             layout.segment(doc, s, items.get_mut(&s.id).unwrap());
         }
     }

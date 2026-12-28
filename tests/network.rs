@@ -92,28 +92,121 @@ fn a_directly_entered_standard_is_only_replaced_after_confirmation() {
     };
     let mut a = Link::new(Endpoint::free(2, 2), Endpoint::free(5, 2));
     a.attrs.insert("standard".into(), "旧規格".into());
-    e.apply(&[link(&a)]).unwrap();
+    let mut b = Breakout::new(pt(20, 30), Side::Bottom, 4, "100G", "25G").unwrap();
+    b.attrs.insert("standard".into(), "分岐の規格".into());
+    e.apply(&[link(&a), AddBreakout { cable: b.clone() }])
+        .unwrap();
     let before = e.snapshot();
-    let apply = |confirm| {
+    let apply = |ids, confirm| {
         [
             AddPreset { preset: p.clone() },
             AssignDefinition {
-                ids: vec![a.id],
+                ids,
                 preset: Some(p.id),
                 confirm,
             },
         ]
     };
-    assert_eq!(
-        e.apply(&apply(false)).unwrap_err().code,
-        "confirmation_required"
-    );
+    let single = e.apply(&apply(vec![a.id], false)).unwrap_err();
+    assert_eq!(single.code, "confirmation_required");
+    assert!(single.message.contains("旧規格") && !single.message.contains("分岐の規格"));
     assert_eq!(e.snapshot(), before);
-    e.apply(&apply(true)).unwrap();
+    let error = e.apply(&apply(vec![a.id, b.id], false)).unwrap_err();
+    assert_eq!(error.code, "confirmation_required");
+    for detail in ["2 件", "旧規格", "分岐の規格"] {
+        assert!(error.message.contains(detail), "{}", error.message);
+    }
+    assert_eq!(e.snapshot(), before);
+    e.apply(&apply(vec![a.id, b.id], true)).unwrap();
     assert!(!e.sheet().link(a.id).unwrap().attrs.contains_key("standard"));
+    assert!(
+        !e.sheet()
+            .cable(b.id)
+            .unwrap()
+            .attrs
+            .contains_key("standard")
+    );
     assert!(e.undo());
     assert_eq!(e.snapshot(), before);
 }
+
+#[test]
+fn bulk_confirmation_counts_only_replacements_and_lists_distinct_standards() {
+    let mut e = Editor::new();
+    let preset = Preset {
+        id: Id::new_v4(),
+        category: Category::Physical,
+        name: "光".into(),
+        ..Default::default()
+    };
+    let target = preset.id;
+    e.apply(&[AddPreset { preset }]).unwrap();
+    let mut ids = Vec::new();
+    for (y, standard) in (1..).zip(["A", "A", "B", "C", "D", "E", "F", "維持"]) {
+        let mut wire = Link::new(Endpoint::free(1, y), Endpoint::free(5, y));
+        wire.attrs.insert("standard".into(), standard.into());
+        wire.preset = (standard == "維持").then_some(target);
+        ids.push(wire.id);
+        e.apply(&[link(&wire)]).unwrap();
+    }
+    let before = e.snapshot();
+    let err = e
+        .apply(&[AssignDefinition {
+            ids,
+            preset: Some(target),
+            confirm: false,
+        }])
+        .unwrap_err();
+    assert_eq!(err.code, "confirmation_required");
+    assert!(err.message.contains("7 件"));
+    assert!(err.message.contains("A、B、C、D、E"));
+    assert!(err.message.contains("ほか 1 種類"));
+    assert!(!err.message.contains("維持"));
+    assert_eq!(e.snapshot(), before);
+}
+
+#[test]
+fn assigning_a_definition_to_a_short_lan_band_fits_its_details_in_one_edit() {
+    let mut e = Editor::new();
+    let mut network = fixture::network("管理");
+    network.attrs = [
+        ("vlan".into(), "310".into()),
+        ("subnet".into(), "192.0.2.0/24".into()),
+    ]
+    .into();
+    let mut lan = Shape::new(Kind::Segment, "", rect(1, 5, 2, 1));
+    lan.thin = false;
+    lan.show_details = true;
+    let mut wire = Link::new(Endpoint::free(2, 1), lan.anchor_at(pt(2, 5)));
+    wire.relation = Relation::Network;
+    e.apply(&[
+        AddPreset {
+            preset: network.clone(),
+        },
+        add(&lan),
+        link(&wire),
+    ])
+    .unwrap();
+    let before = e.snapshot();
+    for ids in [vec![lan.id], vec![wire.id, lan.id]] {
+        e.apply(&[AssignDefinition {
+            ids,
+            preset: Some(network.id),
+            confirm: false,
+        }])
+        .unwrap();
+        let band = e.sheet().shape(lan.id).unwrap();
+        assert_eq!(band.preset, Some(network.id));
+        assert!(band.bounds.w > lan.bounds.w);
+        let link = e.sheet().link(wire.id).unwrap();
+        assert_eq!(link.end, wire.end);
+        assert_eq!(link.route, before.sheets[0].link(wire.id).unwrap().route);
+        e.doc().validate().unwrap();
+        assert!(e.undo());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
 #[test]
 fn assigning_a_lan_and_wire_keeps_local_styles_live_and_counts_the_legend_and_trunk() {
     let mut e = Editor::new();
