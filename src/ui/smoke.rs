@@ -12,6 +12,7 @@ const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
 const PASTE_PREVIEW: usize = LABELED + 1;
 const PASTE_RESULT: usize = PASTE_PREVIEW + 1;
+const LAST_SCREEN: usize = 193;
 const WARMUP: u32 = 30;
 const FRAMES: u32 = 120;
 pub(super) struct Capture {
@@ -424,11 +425,11 @@ impl eframe::App for Capture {
                 _ => {}
             }
         }
-        if (106..CAMPUS).contains(&self.step) && self.frame == 1 {
+        if ((106..CAMPUS).contains(&self.step) || self.step > PASTE_RESULT) && self.frame == 1 {
             input.events.push(eg::Event::PointerGone);
         }
         if let Some(pos) = self.pointer {
-            let start = if matches!(self.step, 151 | 179) && self.frame > 12 {
+            let start = if matches!(self.step, 151 | 179 | 190 | 191) && self.frame > 12 {
                 13
             } else {
                 5
@@ -436,7 +437,9 @@ impl eframe::App for Capture {
             if self.frame == start {
                 input.events.push(eg::Event::PointerMoved(pos));
             }
-            if !matches!(self.step, 102 | 105) && (start + 1..=start + 2).contains(&self.frame) {
+            if !matches!(self.step, 102 | 105 | 192)
+                && (start + 1..=start + 2).contains(&self.frame)
+            {
                 input.events.push(eg::Event::PointerButton {
                     pos,
                     button: if self.step == 149 {
@@ -452,7 +455,7 @@ impl eframe::App for Capture {
     }
 
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        if self.step > PASTE_RESULT {
+        if self.step > LAST_SCREEN {
             ctx.send_viewport_cmd(eg::ViewportCommand::Close);
             return;
         }
@@ -503,6 +506,20 @@ impl eframe::App for Capture {
             self.app.notice = None;
         }
         self.app.show(ctx);
+        // Hover hints depend on wall time. A fast renderer can otherwise
+        // reach the next capture during egui's post-click suppression.
+        if self.step == 192 {
+            let delay = ctx.style().interaction.tooltip_delay;
+            let remaining = ctx.input(|i| match self.frame {
+                4 => 0.15 - i.pointer.time_since_last_click(),
+                18 => delay + 0.15 - i.pointer.time_since_last_movement(),
+                _ => 0.,
+            });
+            if remaining > 0. {
+                ctx.request_repaint_after_secs(remaining);
+                return;
+            }
+        }
         let foreground_action = match (self.step, self.frame) {
             (151, 12) => Some("その他の色"),
             (151, 24) => Some("適用"),
@@ -514,6 +531,12 @@ impl eframe::App for Capture {
             (178 | 179, 4) => Some("指定なし"),
             (179, 12) => Some("Ethernet"),
             (180, 4) => Some("ケーブル情報"),
+            (188 | 193, 4) => Some("製品"),
+            (189, 4) => Some("部品集"),
+            (190 | 191, 4) => Some("種類で探す"),
+            (190, 12) => Some("NIC・HBA・増設カード"),
+            (191, 12) => Some("論理 IF・VRF"),
+            (192, 4) => Some("L3 スイッチと VLAN"),
             _ => None,
         };
         if let Some(label) = foreground_action {
@@ -522,6 +545,10 @@ impl eframe::App for Capture {
                 .graphics(|g| {
                     layers
                         .into_iter()
+                        .filter(|id| {
+                            !matches!((self.step, self.frame), (190 | 191, 12))
+                                || id.order == eg::Order::Foreground
+                        })
                         .filter_map(|id| g.get(id))
                         .flat_map(|layer| layer.all_entries())
                         .find_map(|s| {
@@ -659,12 +686,20 @@ impl eframe::App for Capture {
                     );
                     assert!(!self.app.ws.dirty());
                 }
-                177..=180 => {
+                177..=180 | 187..=193 => {
                     let expected = match self.step {
                         177 => &["3件 / 2シート", "0件 / 0シート"][..],
                         178 => &["100Mbps", "100GbE", "入力値をそのまま使用"][..],
                         179 => &["Ethernet", "10GbE", "25GbE"][..],
-                        _ => &["ケーブル番号", "C-031", "備考"][..],
+                        180 => &["ケーブル番号", "C-031", "備考"][..],
+                        187 => &["構成テンプレート", "部品集", "製品", "冗長ネットワーク"][..],
+                        188 => &["製品名で検索", "18 件", "Hyper-V", "6 件"][..],
+                        189 => &["Hyper-V ホスト", "Hyper-V・vSphere"][..],
+                        190 => &["NIC・HBA・増設カード", "4ポート NIC", "HBA"][..],
+                        191 => &["論理 IF・VRF", "VLAN インターフェース", "VRF"][..],
+                        192 => &["標準    ·    論理構成図", "8 図形    6 接続"][..],
+                        193 => &["製品名で検索", "46 件", "ONTAP", "23 件"][..],
+                        _ => unreachable!(),
                     };
                     let layers = ctx.memory(|m| m.layer_ids().collect::<Vec<_>>());
                     for &label in expected {
@@ -947,7 +982,7 @@ impl eframe::App for Capture {
                     self.app = App::default();
                     self.app.ws = Workspace::from_example("network").unwrap();
                     self.app.prefs.mode = Mode::Table;
-                    self.app.lib.templates = TemplateGroup::Diagram(parts::DiagramUse::Physical);
+                    self.app.lib.home.diagram = Some(parts::DiagramUse::Physical);
                     self.app.view.fit = true;
                     let id = self.app.sheet().shapes[0].id;
                     self.app.objects(vec![id], None);
@@ -955,7 +990,7 @@ impl eframe::App for Capture {
                 26 => {
                     self.app = App::default();
                     self.app.prefs.mode = Mode::Table;
-                    self.app.lib.templates = TemplateGroup::Diagram(parts::DiagramUse::Physical);
+                    self.app.lib.home.diagram = Some(parts::DiagramUse::Physical);
                     let id = self
                         .app
                         .catalog
@@ -978,14 +1013,15 @@ impl eframe::App for Capture {
                 }
                 27 => {
                     self.app.switch_mode(ctx, Mode::Table);
-                    self.app.lib.templates = TemplateGroup::Product("NetApp ONTAP");
+                    self.app.lib.home.diagram = None;
+                    self.app.lib.home.templates.product = ProductFilter::Product("NetApp ONTAP");
                     ctx.set_zoom_factor(1.5);
                 }
                 28 => {
                     ctx.set_zoom_factor(1.);
                     self.app = App::default();
                     self.app.prefs.mode = Mode::Table;
-                    self.app.lib.templates = TemplateGroup::Diagram(parts::DiagramUse::Logical);
+                    self.app.lib.home.diagram = Some(parts::DiagramUse::Logical);
                     let id = self
                         .app
                         .catalog
@@ -1353,7 +1389,8 @@ impl eframe::App for Capture {
                     assert!(self.app.exec(Command::UpdateShape { shape }));
                     self.app.objects(vec![id], None);
                     self.app.switch_mode(ctx, Mode::Table);
-                    self.app.lib.templates = TemplateGroup::Product("VMware vSphere");
+                    self.app.lib.home.diagram = None;
+                    self.app.lib.home.templates.product = ProductFilter::Product("VMware vSphere");
                     self.app.view.fit = true;
                 }
                 80 | 81 => {
@@ -1473,7 +1510,7 @@ impl eframe::App for Capture {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
                     self.app = App::default();
                     self.app.prefs.mode = Mode::Table;
-                    self.app.lib.templates = TemplateGroup::Diagram(parts::DiagramUse::Logical);
+                    self.app.lib.home.diagram = Some(parts::DiagramUse::Logical);
                     let id = self
                         .app
                         .catalog
@@ -1696,8 +1733,7 @@ impl eframe::App for Capture {
                     if self.step == 136 {
                         self.app = App::default();
                         self.app.switch_mode(ctx, Mode::Table);
-                        self.app.lib.templates =
-                            TemplateGroup::Diagram(parts::DiagramUse::Physical);
+                        self.app.lib.home.diagram = Some(parts::DiagramUse::Physical);
                         let part = self
                             .app
                             .catalog
@@ -2101,6 +2137,25 @@ impl eframe::App for Capture {
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(vec2(1440., 900.)));
                     ctx.set_zoom_factor(1.);
                     self.campus(false);
+                }
+                187..=193 => {
+                    self.app = App::default();
+                    ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(if self.step == 193 {
+                        vec2(900., 600.)
+                    } else {
+                        vec2(1440., 900.)
+                    }));
+                    self.app.prefs.mode = match self.step {
+                        190 => Mode::Physical,
+                        191 => Mode::Logical,
+                        _ => Mode::Table,
+                    };
+                    if matches!(self.step, 188 | 192) {
+                        self.app.lib.home.diagram = Some(parts::DiagramUse::Logical);
+                    }
+                    if self.step == 193 {
+                        self.app.lib.home.section = HomeSection::Components;
+                    }
                 }
                 _ => {}
             }

@@ -896,7 +896,7 @@ fn compact_window_does_not_replace_the_normal_pane_widths() {
     let ctx = Context::default();
     install(&ctx);
     app.switch_mode(&ctx, Mode::Table);
-    app.lib.templates = TemplateGroup::Diagram(parts::DiagramUse::Logical);
+    app.lib.home.diagram = Some(parts::DiagramUse::Logical);
     let mut original = None;
     for size in [vec2(1440., 900.), vec2(900., 600.), vec2(1440., 900.)] {
         for _ in 0..8 {
@@ -1095,7 +1095,7 @@ fn physical_palette_orders_speeds_and_switches_and_jumps_to_storage() {
     .collect();
     assert!(switches.windows(2).all(|p| p[0].y < p[1].y));
     click_label(&mut app, &ctx, "種類で探す", left);
-    click_label(&mut app, &ctx, "ストレージ", |p| {
+    click_label(&mut app, &ctx, "ストレージ機器", |p| {
         p.x < 440. && p.y > 120.
     });
     click_label(&mut app, &ctx, "IP ストレージ", left);
@@ -1703,6 +1703,57 @@ fn hovering_the_legend_button_previews_the_sheet_and_keeps_all_rows_for_insertio
     assert_eq!(draft.entries(), before.legend_candidates(app.sheet(), &[]));
     assert_eq!(draft.entries().len(), 8);
     assert_eq!(*before, *app.edit().doc());
+}
+
+#[test]
+fn more_products_do_not_consume_list_height_and_the_last_is_searchable_at_900px() {
+    let ctx = Context::default();
+    install(&ctx);
+    let mut app = App::default();
+    app.switch_mode(&ctx, Mode::Table);
+    let draw = |app: &mut App, events| draw_ui_size(app, &ctx, vec2(900., 600.), events);
+    let button = |app: &mut App, label| {
+        for _ in 0..4 {
+            draw(app, vec![]);
+        }
+        control(&draw(app, vec![]), label, |p| p.x < 240. && p.y > 100.)
+    };
+    let click = |app: &mut App, p| {
+        draw(app, vec![eg::Event::PointerMoved(p), pointer(p, true)]);
+        draw(app, vec![pointer(p, false)]);
+    };
+    let at = button(&mut app, "冗長ネットワーク");
+    let id = app
+        .catalog
+        .generic()
+        .iter()
+        .find(|p| p.name() == "拠点間 VPN")
+        .unwrap()
+        .id();
+    for name in [
+        "Test A1", "Test A2", "Test A3", "Test A4", "Test A5", "Test A6", "Test A7", "Test A8",
+        "Test A9", "Test B1", "Test B2", "Test B3", "Test B4", "Test B5", "Test B6", "Test B7",
+        "Test B8",
+    ] {
+        app.catalog.products.push(parts::ProductLibrary {
+            name,
+            members: vec![id],
+        });
+    }
+    assert_eq!(at, button(&mut app, "冗長ネットワーク"));
+    let picker = button(&mut app, "製品");
+    click(&mut app, picker);
+    button(&mut app, "製品名で検索");
+    draw(&mut app, vec![eg::Event::Text("Ｔｅｓｔ　Ｂ８".into())]);
+    let option = button(&mut app, "B8");
+    assert!(option.y < 590.);
+    click(&mut app, option);
+    assert_eq!(
+        app.lib.home.templates.product,
+        ProductFilter::Product("Test B8")
+    );
+    button(&mut app, "拠点間 VPN");
+    assert!(app.sheet().empty());
 }
 
 #[test]

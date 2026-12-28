@@ -164,20 +164,50 @@ pub(super) enum ObjectFilter {
     Links,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum TemplateGroup {
-    Diagram(parts::DiagramUse),
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum HomeSection {
+    #[default]
+    Templates,
+    Components,
+}
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum ProductFilter {
+    #[default]
+    All,
+    Standard,
     Product(&'static str),
 }
-impl Default for TemplateGroup {
-    fn default() -> Self {
-        Self::Diagram(parts::DiagramUse::Rough)
+#[derive(Default, Clone, Copy, PartialEq)]
+pub(super) struct HomeList {
+    pub product: ProductFilter,
+    pub selected: Option<Id>,
+}
+#[derive(Default, Clone, Copy, PartialEq)]
+pub(super) struct Home {
+    pub section: HomeSection,
+    pub diagram: Option<parts::DiagramUse>,
+    pub templates: HomeList,
+    pub components: HomeList,
+}
+impl Home {
+    pub fn current(self) -> HomeList {
+        match self.section {
+            HomeSection::Templates => self.templates,
+            HomeSection::Components => self.components,
+        }
+    }
+    pub fn current_mut(&mut self) -> &mut HomeList {
+        match self.section {
+            HomeSection::Templates => &mut self.templates,
+            HomeSection::Components => &mut self.components,
+        }
     }
 }
 
 #[derive(Default)]
 pub(super) struct Library {
-    pub templates: TemplateGroup,
+    pub home: Home,
+    pub product_query: String,
     pub filter: ObjectFilter,
     pub expanded: std::collections::HashSet<Id>,
     pub revealed: Option<Target>,
@@ -726,7 +756,7 @@ impl App {
         self.prefs.mode = mode;
         self.view.inspect_cells = false;
         self.lib = Library {
-            templates: self.lib.templates,
+            home: self.lib.home,
             ..Default::default()
         };
         self.focus = Focus::Canvas;

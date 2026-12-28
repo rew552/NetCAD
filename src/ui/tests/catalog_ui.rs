@@ -1,6 +1,8 @@
 use super::*;
 use parts::Library as Collection;
 
+mod palette;
+
 fn isolated(folder: &Path) -> (App, Context) {
     let mut app = App::default();
     (app.local, app.prefs) = Local::init(folder.to_owned()).unwrap();
@@ -617,6 +619,7 @@ fn product_shelves_offer_direct_placement_and_resolve_the_same_portable_pack() {
         let before = app.edit().snapshot();
         click_label(&mut app, &ctx, "論理構成図", |p| p.y < 54.);
         click_label(&mut app, &ctx, "ホーム", |p| p.y < 55.);
+        click_label(&mut app, &ctx, "製品", left_diagram);
         click_label(&mut app, &ctx, pack.split_once(' ').unwrap().1, |p| {
             p.x < 270.
         });
@@ -654,7 +657,7 @@ fn generic_topology_is_one_click_undoable_with_editable_endpoints() {
     let empty = app.edit().snapshot();
     click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
     click_label(&mut app, &ctx, "ホーム", |p| p.y < 55.);
-    click_label(&mut app, &ctx, "物理構成図", left_diagram);
+    select_home_diagram(&mut app, &ctx, "物理");
     for _ in 0..14 {
         draw_ui(&mut app, &ctx, vec![]);
     }
@@ -684,8 +687,9 @@ fn generic_topology_is_one_click_undoable_with_editable_endpoints() {
     for _ in 0..14 {
         draw_ui(&mut app, &ctx, vec![]);
     }
-    for label in ["vSphere", "汎用", "構成テンプレート"] {
-        click_label(&mut app, &ctx, label, |p| p.x < 270.);
+    select_home_diagram(&mut app, &ctx, "論理");
+    for label in ["製品", "vSphere", "部品集", "構成テンプレート", "汎用"] {
+        click_label(&mut app, &ctx, label, left_diagram);
         assert_eq!(app.edit().snapshot(), saved);
     }
 }
@@ -1656,12 +1660,12 @@ fn home_exposes_templates_and_each_wiring_palette_only_defines_its_own_kind() {
     click_label(&mut app, &ctx, "ホーム", |p| p.y < 54.);
     for label in [
         "構成テンプレート",
+        "部品集",
+        "すべて",
         "汎用",
-        "物理構成図",
-        "論理構成図",
-        "vSphere",
-        "Hyper-V",
-        "ONTAP",
+        "物理",
+        "論理",
+        "製品",
     ] {
         label_position(&mut app, &ctx, label, left_diagram);
     }
@@ -2746,6 +2750,21 @@ fn rough_palette_arrow_connects_icons_follows_moves_and_can_reverse() {
     );
 }
 
+// Diagram names also appear on each row when the list is unfiltered.
+fn select_home_diagram(app: &mut App, ctx: &Context, name: &str) {
+    let picker = label_position(app, ctx, "製品", left_diagram);
+    click_label(app, ctx, name, |p| left_diagram(p) && p.y < picker.y);
+    let expected = match name {
+        "すべて" => None,
+        "汎用" => Some(parts::DiagramUse::Rough),
+        "物理" => Some(parts::DiagramUse::Physical),
+        "論理" => Some(parts::DiagramUse::Logical),
+        _ => unreachable!(),
+    };
+    assert_eq!(app.lib.home.diagram, expected);
+    assert_eq!(app.tool, Tool::Select);
+}
+
 #[test]
 fn home_templates_stay_in_the_same_places_from_every_diagram() {
     let dir = tempdir().unwrap();
@@ -2755,23 +2774,27 @@ fn home_templates_stay_in_the_same_places_from_every_diagram() {
         click_label(&mut app, &ctx, name, |p| p.y < 54.);
         click_label(&mut app, &ctx, "ホーム", |p| p.y < 54.);
         assert_eq!(app.prefs.mode, Mode::Table);
+        let picker = label_position(&mut app, &ctx, "製品", left_diagram);
         let now = [
             "構成テンプレート",
+            "部品集",
+            "すべて",
             "汎用",
-            "物理構成図",
-            "論理構成図",
-            "vSphere",
-            "Hyper-V",
-            "ONTAP",
+            "物理",
+            "論理",
         ]
-        .map(|part| label_position(&mut app, &ctx, part, left_diagram));
+        .map(|part| {
+            label_position(&mut app, &ctx, part, |pos| {
+                left_diagram(pos) && pos.y < picker.y
+            })
+        });
         assert_eq!(*positions.get_or_insert(now), now);
         for (tab, example) in [
-            ("論理構成図", "拠点間 VPN"),
+            ("論理", "拠点間 VPN"),
             ("汎用", "負荷分散と DB"),
-            ("物理構成図", "冗長ネットワーク"),
+            ("物理", "冗長ネットワーク"),
         ] {
-            click_label(&mut app, &ctx, tab, left_diagram);
+            select_home_diagram(&mut app, &ctx, tab);
             label_position(&mut app, &ctx, example, left_diagram);
             assert_eq!(app.prefs.mode, Mode::Table);
         }
@@ -2785,7 +2808,7 @@ fn home_reveals_physical_templates_and_prefers_tor_over_storage() {
     let (mut app, ctx) = isolated(dir.path());
     click_label(&mut app, &ctx, "物理構成図", |p| p.y < 54.);
     click_label(&mut app, &ctx, "ホーム", |p| p.y < 55.);
-    click_label(&mut app, &ctx, "物理構成図", left_diagram);
+    select_home_diagram(&mut app, &ctx, "物理");
     for _ in 0..26 {
         draw_ui(&mut app, &ctx, vec![]);
     }
@@ -3690,15 +3713,12 @@ fn home_opens_named_packs_and_preserves_their_physical_and_logical_templates() {
         app.switch_mode(&ctx, mode);
         click_label(&mut app, &ctx, "ホーム", |p| p.y < 54.);
         assert!(app.prefs.left);
-        for name in [
-            "汎用",
-            "物理構成図",
-            "論理構成図",
-            "vSphere",
-            "Hyper-V",
-            "ONTAP",
-        ] {
+        for name in ["汎用", "物理", "論理", "製品"] {
             label_position(&mut app, &ctx, name, |p| left_diagram(p) && p.y < 350.);
+        }
+        click_label(&mut app, &ctx, "製品", left_diagram);
+        for name in ["vSphere", "Hyper-V", "ONTAP", "標準"] {
+            label_position(&mut app, &ctx, name, |p| p.x < 270.);
         }
         click_label(&mut app, &ctx, pack, |p| p.x < 270.);
         label_position(&mut app, &ctx, title, left_diagram);

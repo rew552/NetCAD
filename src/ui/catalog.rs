@@ -2,13 +2,74 @@
 //! replacement becomes visible to the palette and the inspector.
 use super::*;
 use netcad::parts::{Library as Collection, Part};
+use std::collections::HashMap;
 use std::sync::Arc;
+
+// The first alias is the same key used by the bundled examples. Resolve it
+// only for the shipped catalog. Product packs and saved drawings compare
+// definitions by ID and content, including the original category.
+fn equipment_order(standard: &[Part]) -> HashMap<Id, (&'static str, usize)> {
+    let groups: &[(&str, &[&str])] = &[
+        (
+            "ネットワーク機器",
+            &[
+                "switch",
+                "switch24",
+                "switch48",
+                "poe",
+                "chassis",
+                "router",
+                "firewall",
+                "lb",
+                "logical_switch",
+                "logical_l3",
+                "logical_router",
+                "logical_fw",
+                "logical_lb",
+            ],
+        ),
+        ("論理 IF・VRF", &["svi", "vrf", "logical_nic", "vnic"]),
+        ("回線・無線", &["ap", "onu", "ssid", "wan"]),
+        ("サーバー", &["server", "server_io", "physical_host"]),
+        ("端末", &["pc", "phone"]),
+        ("サーバー・端末", &["logical_server", "logical_pc"]),
+        ("仮想化", &["hypervisor", "bridge", "guest", "vm_adapter"]),
+        ("ストレージ機器", &["ip_storage", "array", "fc", "shelf"]),
+        (
+            "NIC・HBA・増設カード",
+            &["nic", "nic4", "hba", "linecard", "uplink"],
+        ),
+        ("SAS 部品", &["controller", "iomA", "iomB"]),
+        ("ラック・電源", &["rack", "patch", "psu", "pdu", "ups"]),
+        ("ストレージ接続", &["storage", "logical_fc", "iscsi"]),
+        (
+            "ボリューム・共有",
+            &["volume", "lun", "datastore", "nfs", "smb"],
+        ),
+        ("DB・バックアップ", &["db", "backuphost", "repository"]),
+        (
+            "クラウド",
+            &["vpc", "subnet", "instance", "gateway", "endpoint"],
+        ),
+    ];
+    let order: HashMap<_, _> = groups
+        .iter()
+        .flat_map(|&(title, keys)| keys.iter().map(move |&key| (key, title)))
+        .enumerate()
+        .map(|(index, (key, title))| (key, (title, index)))
+        .collect();
+    standard
+        .iter()
+        .filter_map(|p| Some((p.id(), *order.get(p.aliases.first()?.as_str())?)))
+        .collect()
+}
 
 pub(super) struct Catalog {
     pub all: Arc<Collection>,
     pub generic_count: usize,
     pub products: Vec<parts::ProductLibrary>,
     pub standard: usize,
+    equipment: HashMap<Id, (&'static str, usize)>,
     revision: Option<String>,
 }
 impl Default for Catalog {
@@ -22,6 +83,7 @@ impl Default for Catalog {
             generic_count,
             products,
             standard: all.parts.len(),
+            equipment: equipment_order(&all.parts[..generic_count]),
             all: Arc::new(all),
             revision: None,
         }
@@ -52,6 +114,98 @@ impl Catalog {
     }
     pub fn generic(&self) -> &[Part] {
         &self.all.parts[..self.generic_count]
+    }
+    pub fn heading<'a>(&self, part: &'a Part) -> &'a str {
+        self.equipment
+            .get(&part.id())
+            .map_or(&part.category, |&(name, _)| name)
+    }
+
+    pub fn equipment_groups<'a>(
+        &self,
+        all: &'a Collection,
+        mode: Mode,
+    ) -> Vec<(&'a str, Vec<&'a Part>)> {
+        let mut items: Vec<_> = all.parts[..self.generic_count]
+            .iter()
+            .filter(|p| !p.is_template() && p.uses.iter().any(|&u| Mode::from(u) == mode))
+            .collect();
+        // New and uncategorized parts, including the rough icons, retain
+        // their original category and source order.
+        items.sort_by_key(|p| {
+            self.equipment
+                .get(&p.id())
+                .map_or(usize::MAX, |&(_, rank)| rank)
+        });
+        let mut groups: Vec<(&str, Vec<&Part>)> = Vec::new();
+        for part in items {
+            let title = self.heading(part);
+            if let Some(group) = groups.iter_mut().find(|(name, _)| *name == title) {
+                group.1.push(part);
+            } else {
+                groups.push((title, vec![part]));
+            }
+        }
+        groups
+    }
+
+    // A pack can reference a standard component or share one with another
+    // pack. Use its member list for each filter and deduplicate only the union.
+    pub fn home_groups<'a>(
+        &self,
+        all: &'a Collection,
+        section: HomeSection,
+        diagram: Option<parts::DiagramUse>,
+    ) -> Vec<(ProductFilter, Vec<&'a Part>)> {
+        use ProductFilter::*;
+        let eligible = |p: &&Part| match section {
+            HomeSection::Templates => {
+                p.is_template() && diagram.is_none_or(|u| p.uses.contains(&u))
+            }
+            HomeSection::Components => !p.is_template(),
+        };
+        let mut groups = vec![(All, Vec::new())];
+        if section == HomeSection::Templates {
+            let items: Vec<_> = all.parts[..self.generic_count]
+                .iter()
+                .filter(eligible)
+                .collect();
+            if !items.is_empty() {
+                groups.push((Standard, items));
+            }
+        }
+        for pack in &self.products {
+            let items: Vec<_> = pack
+                .members
+                .iter()
+                .filter_map(|&id| all.get(id))
+                .filter(eligible)
+                .collect();
+            if !items.is_empty() {
+                groups.push((Product(pack.name), items));
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        groups[0].1 = groups[1..]
+            .iter()
+            .flat_map(|(_, rows)| rows.iter().copied())
+            .filter(|p| seen.insert(p.id()))
+            .collect();
+        groups
+    }
+
+    fn matches(&self, part: &Part, query: &str) -> bool {
+        if part.matches(query) {
+            return true;
+        }
+        // A full heading is also searchable. Keep short searches such as
+        // "VRF" or "NIC" specific to the part rather than its whole group.
+        let Some(&(heading, _)) = self.equipment.get(&part.id()) else {
+            return false;
+        };
+        let query = query.to_lowercase();
+        let heading = heading.to_lowercase();
+        query.contains(&heading) && part.matches(&query.replace(&heading, " "))
     }
     pub fn product(&self, id: Id) -> Option<&'static str> {
         if self.generic().iter().any(|p| p.id() == id) {
@@ -91,7 +245,7 @@ impl Catalog {
             let filter = rest.join(" ");
             for id in &pack.members {
                 if let Some(p) = all.get(*id)
-                    && p.matches(&filter)
+                    && self.matches(p, &filter)
                     && included.insert(*id)
                 {
                     hits.push((p, Some(pack.name)));
@@ -101,7 +255,7 @@ impl Catalog {
         hits.extend(
             all.parts
                 .iter()
-                .filter(|p| !included.contains(&p.id()) && p.matches(query))
+                .filter(|p| !included.contains(&p.id()) && self.matches(p, query))
                 .map(|p| (p, self.product(p.id()))),
         );
         hits
@@ -113,7 +267,7 @@ impl Catalog {
                 p.id().simple().to_string().get(..6).unwrap()
             )
         } else {
-            self.product(p.id()).unwrap_or("汎用").into()
+            self.product(p.id()).unwrap_or("標準").into()
         }
     }
     pub fn load(&mut self, local: &Local) -> Result<()> {

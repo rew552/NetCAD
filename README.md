@@ -21,7 +21,7 @@ Mac 版はアドホック署名で未公証、Windows 版は未署名です。Wi
 2. 上部の「オプション」→「作例を見る」で縮小図を確認し、1 枚だけ別ウィンドウで試せます。白紙から始めるなら「物理構成図」で左に `モジュール` と入力し、「モジュール式スイッチ」を方眼にドラッグします。
 3. 機器を選ぶと、右に編集欄が開きます。[「部品を追加」](Docs/media/component-switch.png)で「8ポート増設カード」を選びます。同じメニューでタブの切り替えや、部品名・製品名での検索ができます。カードだけを編集するときはカード名、全体を移動するときは本体の見出しをつかみます。
 4. 左の検索を消して別のスイッチを置きます。**「配線定義」を「指定なし」のまま「線を引く」を押し、始点と終点を順にクリック**します。ポート間のドラッグでもつなげます。定義を選んでから描くと、同じ設定で続けて引けます。配線中も、既存の線のドラッグで経路を調整したり、線の途中をクリックして接続したりできます。Esc で配線を終了します。共有ネットワークやデータストアは機器の「接続する」で指定します。
-5. F2 で機器名やセルを編集します。[ホーム](Docs/media/table-empty.png)では左に基本図形・お気に入り・構成テンプレート、右にセルの編集欄が開きます。行と列の挿入・削除は右クリックまたは Ctrl+プラス / Ctrl+マイナスで行います。他のタブでは ⌘1 / Ctrl+1 で開けます。編集用の `.ncad` は ⌘S / Ctrl+S で保存します。[ファイル](Docs/media/file-menu.png) →「Excel に出力…」で XLSX を作成できます。開発版では全シート（初期値）、現在のシート、任意の複数シートから選べます。PNG と SVG は現在のシートが対象です。
+5. F2 で機器名やセルを編集します。[ホーム](Docs/media/table-empty.png)では左に基本図形・お気に入り・構成テンプレート・部品集、右にセルの編集欄が開きます。行と列の挿入・削除は右クリックまたは Ctrl+プラス / Ctrl+マイナスで行います。他のタブでは ⌘1 / Ctrl+1 で開けます。編集用の `.ncad` は ⌘S / Ctrl+S で保存します。[ファイル](Docs/media/file-menu.png) →「Excel に出力…」で XLSX を作成できます。開発版では全シート（初期値）、現在のシート、任意の複数シートから選べます。PNG と SVG は現在のシートが対象です。
 
 **物理配線を分類する**　白紙の図面は登録済みの定義が 0 件です。「配線定義」→「＋ 新規定義…」で[速度・規格とメディア](Docs/10-physical.md#物理配線の定義)を必要な分だけ指定します。[「100」で検索](Docs/media/physical-choices.png)すると「100Mbps」と「100GbE」を選び分けられます。候補にない規格は「入力値をそのまま使用」で登録できます。表示名は「10GbE / MMF」「DAC」のように自動で付きます。ケーブル番号と備考は線を選んで右の[ケーブル情報](Docs/media/cable-details.png)に入力します。
 
@@ -57,9 +57,9 @@ Mac 版はアドホック署名で未公証、Windows 版は未署名です。Wi
 
 **図形を追加する**　左の「基本図形」から「すべての図形」を開きます。矢印、フローチャート、吹き出しなどを選び、キャンバス上でドラッグすると大きさを決められます。図形名は左上で検索できます。アイコンの移動に追従させるには「汎用」で左の「矢印でつなぐ」を使います。
 
-**一式を置いてから調整する**　「ホーム」の左側にある[構成テンプレート](Docs/media/home-templates.png)で図の種類か製品名を選びます。配置後も同じ一覧から選べます。たとえば、物理構成図の「拠点の回線と LAN」には各拠点の回線終端・ルーター・スイッチとケーブル、論理構成図の「拠点間 VPN」にはトンネルと両端の LAN が入っています。[18 種の汎用構成](Docs/parts.md)を `samples/Templates.ncad` と `Templates.xlsx` で見比べられます。
+**一式を置いてから調整する**　「ホーム」の左側にある[構成テンプレート](Docs/media/home-templates.png)で「汎用」「物理」「論理」を選び、「製品」で絞り込めます。配置後も同じ一覧から選べます。たとえば、物理構成図の「拠点の回線と LAN」には各拠点の回線終端・ルーター・スイッチとケーブル、論理構成図の「拠点間 VPN」にはトンネルと両端の LAN が入っています。[18 種の標準構成](Docs/parts.md#標準テンプレートを使う)を `samples/Templates.ncad` と `Templates.xlsx` で見比べられます。
 
-**製品名から始める**　「ホーム」の「構成テンプレート」から [VMware vSphere](resources/libraries/VMware_vSphere.ncadlib)、[Microsoft Hyper-V](resources/libraries/Microsoft_Hyper-V.ncadlib)、[NetApp ONTAP](resources/libraries/NetApp_ONTAP.ncadlib) を開けます。事前のインポートは不要です。検索欄に `vmk`、`Hyper-V 構成`、`ONTAP` と直接入力しても、内部構成や増設候補のある部品を選べます。
+**製品名から始める**　「ホーム」で、構成一式は「構成テンプレート」、ホストや仮想スイッチは[部品集](Docs/media/home-components.png)を開きます。「製品」で [VMware vSphere](resources/libraries/VMware_vSphere.ncadlib)、[Microsoft Hyper-V](resources/libraries/Microsoft_Hyper-V.ncadlib)、[NetApp ONTAP](resources/libraries/NetApp_ONTAP.ncadlib) を選べます。事前のインポートは不要です。検索欄に `vmk`、`Hyper-V 構成`、`ONTAP` と直接入力しても、内部構成や増設候補のある部品を選べます。
 
 [用途と VLAN の画面](Docs/media/management.png) ・ [凡例のプレビュー](Docs/media/legend.png) ・ [上に展開した ESXi](Docs/media/esxi-above.png) ・ [基本図形の一覧](Docs/media/shapes.png)
 

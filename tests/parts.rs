@@ -2120,10 +2120,16 @@ fn svi_and_vrf_are_compact_and_keep_their_addresses_and_wiring_when_regrouped() 
     let a = e.sheet().shape(first).unwrap();
     assert_eq!((a.bounds.w, a.bounds.h), (4, 2));
     assert_eq!(a.central_label(None), "SVI 4094\n.254");
-    let b = e.sheet().shape(second).unwrap();
+    let mut b = e.sheet().shape(second).unwrap().clone();
+    b.attrs.insert("vlan".into(), "220".into());
+    b.attrs.insert("ip".into(), ".253".into());
     let mut l = Link::new(b.anchor_towards(pt(24, 10)), Endpoint::free(24, 10));
     l.relation = Relation::Network;
-    e.apply(&[Command::AddLink { link: l.clone() }]).unwrap();
+    e.apply(&[
+        Command::UpdateShape { shape: b },
+        Command::AddLink { link: l.clone() },
+    ])
+    .unwrap();
     let before = e.snapshot();
     e.apply(&[Command::SetParent {
         id: second,
@@ -2136,6 +2142,8 @@ fn svi_and_vrf_are_compact_and_keep_their_addresses_and_wiring_when_regrouped() 
     );
     assert_eq!(a.bounds.y, b.bounds.y);
     assert!(a.bounds.right() < b.bounds.x);
+    assert_eq!(b.parent, Some(vrf));
+    assert_eq!(b.central_label(None), "SVI 220\n.253");
     assert_eq!(e.sheet().link(l.id).unwrap().start.owner(), Some(second));
     assert_eq!(
         *e.doc(),

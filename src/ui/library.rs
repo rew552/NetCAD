@@ -1,4 +1,5 @@
 mod gallery;
+mod home;
 pub(super) mod networks;
 mod objects;
 mod wiring;
@@ -477,58 +478,6 @@ impl App {
             });
     }
 
-    fn template_tabs(&mut self, ui: &mut Ui) {
-        use parts::DiagramUse::*;
-        let w = (ui.available_width() - 8.) / 3.;
-        let mut tabs = vec![
-            (TemplateGroup::Diagram(Rough), "汎用", "汎用"),
-            (
-                TemplateGroup::Diagram(Physical),
-                if w < 68. { "物理" } else { "物理構成図" },
-                "物理構成図",
-            ),
-            (
-                TemplateGroup::Diagram(Logical),
-                if w < 68. { "論理" } else { "論理構成図" },
-                "論理構成図",
-            ),
-        ];
-        for pack in &self.catalog.products {
-            let label = pack
-                .name
-                .split_once(' ')
-                .map_or(pack.name, |(_, label)| label);
-            tabs.push((TemplateGroup::Product(pack.name), label, pack.name));
-        }
-        ui.spacing_mut().item_spacing.y = 4.;
-        for row in tabs.chunks(3) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.;
-                ui.spacing_mut().button_padding.x = 2.;
-                for &(part, label, hint) in row {
-                    let selected = self.lib.templates == part;
-                    let r = ui
-                        .add_sized(
-                            [w, 30.],
-                            eg::Button::new(
-                                eg::RichText::new(label).size(12.).color(if selected {
-                                    ACCENT
-                                } else {
-                                    INK
-                                }),
-                            )
-                            .selected(selected)
-                            .truncate(),
-                        )
-                        .on_hover_text(hint);
-                    if r.clicked() && !selected {
-                        self.lib.templates = part;
-                    }
-                }
-            });
-        }
-    }
-
     fn palettes(&mut self, ui: &mut Ui) {
         let mode = self.prefs.mode;
         ui.spacing_mut().item_spacing.y = 2.;
@@ -702,7 +651,7 @@ impl App {
             ui.label(subtle("部品は★、図形は右クリックで登録"));
         }
         for p in parts {
-            self.part_row(ui, p);
+            self.part_row(ui, p, false);
         }
         self.tool_grid(ui, &items);
     }
@@ -741,13 +690,13 @@ impl App {
             });
             let mut last = None;
             for (part, pack) in hits {
-                let category = pack.unwrap_or(&part.category);
+                let category = pack.unwrap_or_else(|| self.catalog.heading(part));
                 if last != Some(category) {
                     last = Some(category);
                     ui.add_space(4.);
                     ui.label(emphasis(category));
                 }
-                self.part_row(ui, part);
+                self.part_row(ui, part, false);
                 count += 1;
             }
             let tools: Vec<_> = special
@@ -812,7 +761,7 @@ impl App {
                     self.manage_parts();
                 }
                 for p in &all.parts[self.catalog.standard..] {
-                    self.part_row(ui, p);
+                    self.part_row(ui, p, false);
                 }
             }
             if !self.edit().doc().assets.is_empty() {
@@ -837,80 +786,13 @@ impl App {
             }
         }
         ui.separator();
-        if !palette_header(ui, "構成テンプレート") {
-            return;
-        }
-        self.template_tabs(ui);
-        let all = self.catalog.all.clone();
-        eg::ScrollArea::vertical()
-            .id_salt(("home-templates", self.lib.templates))
-            .scroll_source(eg::scroll_area::ScrollSource {
-                drag: false,
-                ..Default::default()
-            })
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                let name = match self.lib.templates {
-                    TemplateGroup::Diagram(usage) => {
-                        for p in all.parts[..self.catalog.generic_count]
-                            .iter()
-                            .filter(|p| p.is_template() && p.uses.contains(&usage))
-                        {
-                            self.part_row(ui, p);
-                        }
-                        return;
-                    }
-                    TemplateGroup::Product(name) => name,
-                };
-                let Some(pack) = self.catalog.products.iter().find(|p| p.name == name) else {
-                    return;
-                };
-                let members: Vec<_> = pack.members.iter().filter_map(|&id| all.get(id)).collect();
-                for (usage, title) in [
-                    (parts::DiagramUse::Rough, "汎用"),
-                    (parts::DiagramUse::Physical, "物理構成図"),
-                    (parts::DiagramUse::Logical, "論理構成図"),
-                ] {
-                    let mut templates = members
-                        .iter()
-                        .copied()
-                        .filter(|p| p.is_template() && p.uses.contains(&usage))
-                        .peekable();
-                    if templates.peek().is_some() {
-                        section(ui, title, true, |ui| {
-                            for p in templates {
-                                self.part_row(ui, p);
-                            }
-                        });
-                    }
-                }
-                let parts: Vec<_> = members.into_iter().filter(|p| !p.is_template()).collect();
-                if !parts.is_empty() {
-                    section(ui, "単体部品", true, |ui| {
-                        for p in parts {
-                            self.part_row(ui, p);
-                        }
-                    });
-                }
-            });
+        self.home_browser(ui);
     }
 
     fn equipment(&mut self, ui: &mut Ui, label: &str) {
         let all = self.catalog.all.clone();
         let mode = self.prefs.mode;
-        // Source order within a category is the library's display order.
-        // A part appears once, and only for the diagram it was authored for.
-        let mut groups: Vec<(&str, Vec<&parts::Part>)> = vec![];
-        for part in all.parts[..self.catalog.generic_count]
-            .iter()
-            .filter(|p| !p.is_template() && p.uses.iter().any(|&u| Mode::from(u) == mode))
-        {
-            if let Some(group) = groups.iter_mut().find(|(name, _)| *name == part.category) {
-                group.1.push(part);
-            } else {
-                groups.push((&part.category, vec![part]));
-            }
-        }
+        let groups = self.catalog.equipment_groups(&all, mode);
         let id = ui.id().with(("expanded", label));
         let mut jump = None;
         let open = ui
@@ -973,7 +855,7 @@ impl App {
                         (1., LINE),
                     );
                     for p in items {
-                        self.part_row(ui, p);
+                        self.part_row(ui, p, false);
                     }
                 }
                 self.assets(ui, "");
@@ -1231,7 +1113,7 @@ impl App {
 }
 
 impl App {
-    fn part_row(&mut self, ui: &mut Ui, part: &parts::Part) {
+    fn part_row(&mut self, ui: &mut Ui, part: &parts::Part, home: bool) {
         let id = part.id();
         let tool = Tool::Part(id);
         let key = tool.library_key().unwrap();
@@ -1249,29 +1131,55 @@ impl App {
             }
             .unwrap_or(name);
         }
+        let remembered = home && self.lib.home.current().selected == Some(id);
+        let compact = home && ui.available_width() < 185.;
+        let diagram = (home && part.is_template() && self.lib.home.diagram.is_none())
+            .then(|| home::diagram_name(part.uses.first().copied()));
+        let leading = if compact { 29. } else { 35. };
+        let star_width = if compact { 20. } else { 24. };
+        let badge_width = if diagram.is_some() { 26. } else { 0. };
+        let available = (ui.available_width() - leading - star_width).max(24.);
         let mut job = eg::text::LayoutJob::simple_singleline(
             name.into(),
-            FontId::proportional(13.),
+            FontId::proportional(if compact { 12. } else { 13. }),
             if active { ACCENT } else { INK },
         );
-        job.wrap.max_width = (ui.available_width() - 59.).max(24.);
+        job.wrap.max_width = (available - badge_width).max(24.);
         job.wrap.max_rows = 2;
         job.wrap.break_anywhere = false;
         let text = ui.painter().layout_job(job);
+        let source = if custom {
+            self.catalog.source(part)
+        } else if home {
+            self.home_caption(part, false)
+        } else {
+            String::new()
+        };
+        let detail = (!source.is_empty()).then(|| {
+            let mut job =
+                eg::text::LayoutJob::simple_singleline(source, FontId::proportional(10.5), ACCENT);
+            job.wrap.max_width = available;
+            job.wrap.max_rows = 1;
+            ui.painter().layout_job(job)
+        });
+        let inline = home
+            && diagram.is_none()
+            && detail.as_ref().is_some_and(|s| {
+                !s.text().contains('・') && text.size().x + s.size().x + 8. <= available
+            });
         let row_height = if ui.ctx().content_rect().height() < 690. {
             28.
         } else {
             32.
         };
         let title_height = (text.size().y + 8.).max(row_height);
-        let show_source = custom;
-        let source_height = if show_source { 16. } else { 0. };
+        let source_height = if detail.is_some() && !inline { 16. } else { 0. };
 
         let (rect, _) = ui.allocate_exact_size(
             vec2(ui.available_width(), title_height + source_height),
             eg::Sense::hover(),
         );
-        let (main, star) = rect.split_left_right_at_x(rect.right() - 24.);
+        let (main, star) = rect.split_left_right_at_x(rect.right() - star_width);
         let response = ui.interact(
             main,
             ui.id().with(("place", id)),
@@ -1282,6 +1190,13 @@ impl App {
         let hover = response.hovered() || mark.hovered();
         if let Some(fill) = control_fill(&response, active).or_else(|| control_fill(&mark, false)) {
             p.rect_filled(rect, 5., fill);
+        }
+        if remembered && !active {
+            p.rect_filled(
+                eg::Rect::from_min_size(rect.min + vec2(0., 4.), vec2(2., rect.height() - 8.)),
+                1.,
+                ACCENT,
+            );
         }
         focus_ring(p, &response);
         let shape = &part.drawing.shapes[0];
@@ -1296,7 +1211,10 @@ impl App {
                 .map(rgb)
                 .unwrap_or(MUTED)
         };
-        let icon = eg::Rect::from_center_size(main.left_center() + vec2(16., 0.), Vec2::splat(24.));
+        let icon = eg::Rect::from_center_size(
+            main.left_center() + vec2(if compact { 13. } else { 16. }, 0.),
+            Vec2::splat(if compact { 20. } else { 24. }),
+        );
         if !shape.icon.is_empty() {
             part_symbol(p, &shape.icon, icon, color);
         } else if let Some(role) = shape.logical_role {
@@ -1328,30 +1246,34 @@ impl App {
                 color,
             );
         }
-        let x = main.left() + 35.;
+        let x = main.left() + leading;
         p.galley(
             pos2(x, main.top() + (title_height - text.size().y) / 2.),
             text,
             INK,
         );
-        if show_source {
+        if let Some(label) = detail {
+            let at = if inline {
+                main.right_center() - vec2(label.size().x, label.size().y * 0.5)
+            } else {
+                pos2(x, main.bottom() - 10. - label.size().y * 0.5)
+            };
+            p.galley(at, label, ACCENT);
+        }
+        if let Some(kind) = diagram {
             p.text(
-                pos2(x, main.bottom() - 10.),
-                Align2::LEFT_CENTER,
-                self.catalog.source(part),
-                FontId::proportional(10.5),
-                ACCENT,
+                main.right_center(),
+                Align2::RIGHT_CENTER,
+                kind,
+                FontId::proportional(11.),
+                MUTED,
             );
         }
-        if !hover && !saved && (part.is_template() || !shape.ports.is_empty()) {
+        if !home && !hover && !saved && !part.is_template() && !shape.ports.is_empty() {
             p.text(
                 star.center(),
                 Align2::CENTER_CENTER,
-                if part.is_template() {
-                    format!("{}点", part.drawing.shapes.len())
-                } else {
-                    format!("{}P", shape.ports.len())
-                },
+                format!("{}P", shape.ports.len()),
                 FontId::proportional(10.5),
                 MUTED,
             );
@@ -1396,23 +1318,36 @@ impl App {
                 self.prefs.favorites.push(key);
             }
         }
-        if response.clicked() {
+        let drag = self.view.primary.drag_started(&response);
+        if response.clicked() || drag {
             self.use_tool(tool);
-        }
-        if self.view.primary.drag_started(&response) {
-            self.use_tool(tool);
-            self.view.drop = Some(tool);
+            if home {
+                self.lib.home.current_mut().selected = Some(id);
+            }
+            if drag {
+                self.view.drop = Some(tool);
+            }
         }
         response.on_hover_ui(|ui| {
             ui.set_width(268.);
             ui.label(emphasis(name));
-            ui.label(subtle(&format!(
-                "{}    ·    {}",
-                part.category,
-                self.catalog.source(part)
-            )));
+            let caption = if home {
+                self.home_caption(part, true)
+            } else {
+                format!(
+                    "{}    ·    {}",
+                    self.catalog.heading(part),
+                    self.catalog.source(part)
+                )
+            };
+            ui.label(subtle(&caption));
             catalog::preview(ui, part, 154.);
             let d = &part.drawing;
+            ui.label(subtle(&format!(
+                "{} 図形    {} 接続",
+                d.shapes.len(),
+                d.links.len()
+            )));
             let ports: usize = d.shapes.iter().map(|s| s.ports.len()).sum();
             let r = part.bounds();
             ui.label(subtle(&format!(
@@ -1422,13 +1357,6 @@ impl App {
                 ports,
                 part.additions.len()
             )));
-            if part.is_template() {
-                ui.label(subtle(&format!(
-                    "部品 {} 点    接続 {} 本    一括配置後に個別編集",
-                    d.shapes.len(),
-                    d.links.len()
-                )));
-            }
             ui.label(subtle("クリックまたはドラッグで配置"));
         });
     }
