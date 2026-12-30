@@ -347,21 +347,35 @@ impl Catalog {
             self.product(p.id()).unwrap_or("標準").into()
         }
     }
-    // A saved assembly embeds its stock dependencies. Expanding the search
+    // A saved assembly embeds its stock dependencies. Changing the search
     // terms of an otherwise identical icon must not re-key the assembly and
     // break its favorite. Leave actual edits to the usual conflict handling.
     fn merge_library(&self, lib: &Collection) -> Result<Collection> {
+        // Only the original, complete lists from the first vendor packs qualify
+        // when a term was retired. Never discard a user's own additional alias.
+        const PREVIOUS: &str = include_str!("../../resources/previous-icon-aliases.tsv");
         let mut input = std::borrow::Cow::Borrowed(lib);
         for (i, saved) in lib.parts.iter().enumerate() {
             if saved.uses != [parts::DiagramUse::Rough] || saved.is_template() {
                 continue;
             }
-            let Some(stock) = self.generic().iter().find(|p| p.id() == saved.id()) else {
+            let Some(stock) = self.all.parts[..self.standard]
+                .iter()
+                .find(|p| p.id() == saved.id())
+            else {
                 continue;
             };
             if stock == saved
-                || !saved.aliases.iter().all(|a| stock.aliases.contains(a))
                 || (stock.category != saved.category && !stock.aliases.contains(&saved.category))
+            {
+                continue;
+            }
+            let expanded = saved.aliases.iter().all(|a| stock.aliases.contains(a));
+            if !expanded
+                && !(saved.aliases.first() == stock.aliases.first()
+                    && PREVIOUS
+                        .lines()
+                        .any(|row| row.split('\t').eq(saved.aliases.iter().map(String::as_str))))
             {
                 continue;
             }

@@ -1,0 +1,14 @@
+icon-aws:global	aws:global	AWS	aws	Amazon Web Services	アマゾン	AGA	クラウド	cloud	広域負荷分散	global	GSLB	グローバル負荷分散	global load balancing	アイコン
+icon-aws:array	aws:array	AWS	aws	Amazon Web Services	アマゾン	クラウド	cloud	ストレージ制御装置	array	コントローラー	storage controller	SAN	NAS	アイコン
+icon-aws:account	aws:account	AWS	aws	Amazon Web Services	アマゾン	クラウド	cloud	アカウント	account	契約	テナント	プロジェクト	subscription	アイコン
+icon-cisco:sdwan	cisco:sdwan	Cisco	cisco	シスコ	vManage	Catalyst	SD-WAN	SDWAN	software defined WAN	アイコン
+icon-cisco:vpn	cisco:vpn	Cisco	cisco	シスコ	AnyConnect	リモートアクセス	VPN	クライアント	アイコン
+icon-gcp:account	gcp:account	Google Cloud	gcp	GCP	グーグルクラウド	プロジェクト	クラウド	cloud	アカウント	account	契約	テナント	subscription	アイコン
+icon-ms:mobile	ms:mobile	Microsoft	ms	マイクロソフト	MS	MDM	端末管理	スマートフォン	mobile	スマホ	携帯端末	モバイル	smartphone	アイコン
+icon-ms:object	ms:object	Microsoft	ms	マイクロソフト	MS	M365	Office 365	Microsoft365	オンラインストレージ	ストレージ	ファイル	storage	アイコン
+icon-azure:iot	azure:iot	Microsoft Azure	azure	マイクロソフト	アジュール	クラウド	cloud	IoT センサー	iot	モノのインターネット	sensor	センサー	IoT device	アイコン
+icon-azure:account	azure:account	Microsoft Azure	azure	マイクロソフト	アジュール	サブスクリプション	クラウド	cloud	アカウント	account	契約	テナント	プロジェクト	subscription	アイコン
+icon-netapp:server	netapp:server	NetApp	netapp	ネットアップ	ONTAP	SVM	仮想ストレージ	サーバー	サーバ	server	アイコン
+icon-netapp:nic	netapp:nic	NetApp	netapp	ネットアップ	ONTAP	e0a	port	ネットワークインターフェース	NIC	アイコン
+icon-netapp:object	netapp:object	NetApp	netapp	ネットアップ	ONTAP	階層化	ストレージ	ファイル	storage	アイコン
+icon-oci:endpoint	oci:endpoint	Oracle Cloud	oci	OCI	Oracle Cloud Infrastructure	オラクル	SGW	クラウド	cloud	プライベート接続	endpoint	エンドポイント	プライベートエンドポイント	private endpoint	private link	閉域接続	アイコン

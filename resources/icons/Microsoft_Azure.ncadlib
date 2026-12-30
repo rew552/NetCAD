@@ -82,12 +82,12 @@
       "drawing": {"id": "42b3ae09-fb11-51dd-8e16-798557a46564","name": "Azure Front Door","cells": [],"merges": [],"shapes": [{"id": "8db450d1-96c6-5361-9f5a-a26261bfd680","kind": "icon","name": "Azure Front Door","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:cdn"}],"links": [],"breakouts": [],"groups": [],"order": ["8db450d1-96c6-5361-9f5a-a26261bfd680"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:global","azure:global","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","広域負荷分散","global","GSLB","グローバル負荷分散","global load balancing","アイコン"],
+      "category": "公開・配信", "aliases": ["icon-azure:global","azure:global","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","広域負荷分散","global","GSLB","グローバル負荷分散","global load balancing","DNS","名前解決","DNSルーティング","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "2870fe60-3d51-5441-a9ea-78f0fa0d20f2","name": "Traffic Manager","cells": [],"merges": [],"shapes": [{"id": "b28a4c12-7811-50c2-a05a-201820276eeb","kind": "icon","name": "Traffic Manager","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:global"}],"links": [],"breakouts": [],"groups": [],"order": ["b28a4c12-7811-50c2-a05a-201820276eeb"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:l7","azure:l7","Microsoft Azure","azure","マイクロソフト","アジュール","AppGW","App Gateway","クラウド","cloud","L7 ロードバランサー","l7","アプリケーションゲートウェイ","HTTP","負荷分散","ALB","application load balancer","LB","ロードバランサー","アイコン"],
+      "category": "公開・配信", "aliases": ["icon-azure:l7","azure:l7","Microsoft Azure","azure","マイクロソフト","アジュール","AppGW","App Gateway","クラウド","cloud","L7 ロードバランサー","l7","アプリケーションゲートウェイ","HTTP","負荷分散","ALB","application load balancer","LB","ロードバランサー","L4","TCP","TLS","TCP プロキシ","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "a6f770e7-84bd-5b3f-8c5f-2acc1257bf37","name": "Application Gateway","cells": [],"merges": [],"shapes": [{"id": "567cc01d-fc4e-507e-8652-fd6ea01570b4","kind": "icon","name": "Application Gateway","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:l7"}],"links": [],"breakouts": [],"groups": [],"order": ["567cc01d-fc4e-507e-8652-fd6ea01570b4"]}
     },
@@ -167,7 +167,7 @@
       "drawing": {"id": "f2f05ee9-8596-5821-8508-dbd6cb3abffb","name": "Azure Batch","cells": [],"merges": [],"shapes": [{"id": "da6849df-5bdf-5a21-a6bb-b79bb6ca4dff","kind": "icon","name": "Azure Batch","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:jobs"}],"links": [],"breakouts": [],"groups": [],"order": ["da6849df-5bdf-5a21-a6bb-b79bb6ca4dff"]}
     },
     {
-      "category": "ストレージ", "aliases": ["icon-azure:storage","azure:storage","Microsoft Azure","azure","マイクロソフト","アジュール","ストレージアカウント","クラウド","cloud","ストレージ","storage","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-azure:storage","azure:storage","Microsoft Azure","azure","マイクロソフト","アジュール","ストレージアカウント","クラウド","cloud","ストレージ","storage","リソース管理","管理単位","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "3f6bdca7-ebf9-5a59-a37c-9a38c823fcc2","name": "Storage Account","cells": [],"merges": [],"shapes": [{"id": "b2e92fc7-0bb9-590e-a971-633a680554c7","kind": "icon","name": "Storage Account","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:storage"}],"links": [],"breakouts": [],"groups": [],"order": ["b2e92fc7-0bb9-590e-a971-633a680554c7"]}
     },
@@ -257,7 +257,7 @@
       "drawing": {"id": "c5eee4f5-a938-5fd6-9120-c08a349b948c","name": "Logic Apps","cells": [],"merges": [],"shapes": [{"id": "348e4e8b-6412-5762-ae94-76f5a7cc7ceb","kind": "icon","name": "Logic Apps","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:workflow"}],"links": [],"breakouts": [],"groups": [],"order": ["348e4e8b-6412-5762-ae94-76f5a7cc7ceb"]}
     },
     {
-      "category": "連携", "aliases": ["icon-azure:iot","azure:iot","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","IoT センサー","iot","モノのインターネット","sensor","センサー","IoT device","アイコン"],
+      "category": "連携", "aliases": ["icon-azure:iot","azure:iot","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","IoT","モノのインターネット","メッセージ","デバイス接続","双方向通信","IoTハブ","messaging","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "95e39fa4-1db1-5e58-85a2-ce22b4195b91","name": "IoT Hub","cells": [],"merges": [],"shapes": [{"id": "fed995b9-df8d-5908-b4da-784f12bf0bdf","kind": "icon","name": "IoT Hub","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:iot"}],"links": [],"breakouts": [],"groups": [],"order": ["fed995b9-df8d-5908-b4da-784f12bf0bdf"]}
     },
@@ -277,7 +277,7 @@
       "drawing": {"id": "03b3a471-a283-523f-90fd-cd661b7becff","name": "Azure Policy","cells": [],"merges": [],"shapes": [{"id": "89f62727-f0d9-5466-90ff-134140c07931","kind": "icon","name": "Azure Policy","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:policy"}],"links": [],"breakouts": [],"groups": [],"order": ["89f62727-f0d9-5466-90ff-134140c07931"]}
     },
     {
-      "category": "認証・セキュリティ", "aliases": ["icon-azure:directory","azure:directory","Microsoft Azure","azure","マイクロソフト","アジュール","AAD DS","クラウド","cloud","ディレクトリ","認証","ID管理","アイコン"],
+      "category": "認証・セキュリティ", "aliases": ["icon-azure:directory","azure:directory","Microsoft Azure","azure","マイクロソフト","アジュール","AAD DS","クラウド","cloud","ディレクトリ","認証","ID管理","directory","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "75a48cc6-7b1b-58e2-87b7-9f40d37a2c7f","name": "Entra Domain Services","cells": [],"merges": [],"shapes": [{"id": "89f95883-bd07-501b-90c0-1bcfb7bcb36c","kind": "icon","name": "Entra Domain Services","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:directory"}],"links": [],"breakouts": [],"groups": [],"order": ["89f95883-bd07-501b-90c0-1bcfb7bcb36c"]}
     },
@@ -292,7 +292,7 @@
       "drawing": {"id": "d1db4c71-622e-59b1-870e-f586bdd591fc","name": "Availability Zone","cells": [],"merges": [],"shapes": [{"id": "618476cd-6e30-52f6-9dcd-a707eda8a167","kind": "icon","name": "Availability Zone","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:zone"}],"links": [],"breakouts": [],"groups": [],"order": ["618476cd-6e30-52f6-9dcd-a707eda8a167"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-azure:account","azure:account","Microsoft Azure","azure","マイクロソフト","アジュール","サブスクリプション","クラウド","cloud","アカウント","account","契約","テナント","プロジェクト","subscription","アイコン"],
+      "category": "管理・開発", "aliases": ["icon-azure:account","azure:account","Microsoft Azure","azure","マイクロソフト","アジュール","サブスクリプション","クラウド","cloud","契約","リソース管理","管理単位","課金単位","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "dadc4552-1f3d-54af-bf96-f8bddbfb3920","name": "Subscription","cells": [],"merges": [],"shapes": [{"id": "4465bd75-8cfc-58bf-818f-1a22be57f98d","kind": "icon","name": "Subscription","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:account"}],"links": [],"breakouts": [],"groups": [],"order": ["4465bd75-8cfc-58bf-818f-1a22be57f98d"]}
     },

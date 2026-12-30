@@ -1329,6 +1329,22 @@ fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
     check_symbols(&symbols, "symbols", true);
 }
 
+// Compare the actual contours inside the frame, ignoring tint, size and offset.
+fn symbol_outlines(key: &str) -> Vec<Vec<&'static [netcad::autoshape::Vertex]>> {
+    symbol(key, frame(0., 0., 24., 24.), "#111111")
+        .into_iter()
+        .map(|p| {
+            let Geometry::Symbol(art) = p.geom else {
+                panic!("expected editable symbol")
+            };
+            art.contours
+                .iter()
+                .map(|c| c.points.as_slice())
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>()
+}
+
 #[test]
 fn vendor_symbols_keep_their_role_and_frame_at_small_sizes() {
     let lib = parts::Bundled::load().unwrap();
@@ -1337,7 +1353,7 @@ fn vendor_symbols_keep_their_role_and_frame_at_small_sizes() {
         for id in &pack.members {
             let p = lib.all.get(*id).unwrap();
             let icon = &p.drawing.shapes[0];
-            let (_, role) = icon.icon.split_once(':').unwrap();
+            let (prefix, role) = icon.icon.split_once(':').unwrap();
             assert!(
                 lib.all.parts[..lib.generic_count].iter().any(|item| {
                     item.aliases
@@ -1347,9 +1363,15 @@ fn vendor_symbols_keep_their_role_and_frame_at_small_sizes() {
                 "unknown role for {}",
                 icon.icon
             );
+            // A dedicated symbol can have fewer layers than its legacy role.
+            // Compare the plate itself against a shared, unmodified pictogram.
+            let reference = symbol_outlines(&format!("{prefix}:switch"));
+            let plate = reference
+                .strip_suffix(symbol_outlines("switch").as_slice())
+                .unwrap();
+            let actual = symbol_outlines(&icon.icon);
             assert!(
-                symbol(&icon.icon, frame(0., 0., 32., 32.), "#111111").len()
-                    > symbol(role, frame(0., 0., 32., 32.), "#111111").len(),
+                !plate.is_empty() && actual.len() > plate.len() && actual.starts_with(plate),
                 "missing frame for {}",
                 icon.icon
             );
@@ -1358,6 +1380,58 @@ fn vendor_symbols_keep_their_role_and_frame_at_small_sizes() {
     }
     assert_eq!(symbols.len(), 321);
     check_symbols(&symbols, "vendors", false);
+}
+
+#[test]
+fn vendor_symbols_do_not_inherit_unrelated_art_from_their_saved_keys() {
+    for key in [
+        "aws:array",
+        "aws:account",
+        "azure:account",
+        "azure:iot",
+        "gcp:account",
+        "gcp:route",
+        "cisco:sdwan",
+        "cisco:vpn",
+        "ms:mobile",
+        "ms:object",
+        "netapp:server",
+        "netapp:storage",
+        "netapp:object",
+        "oci:endpoint",
+        "vmware:fabric",
+        "vmware:subnet",
+        "vmware:nic",
+        "vmware:route",
+        "vmware:router",
+        "vmware:edge",
+        "ms:cluster",
+        "aws:global",
+        "azure:global",
+        "azure:storage",
+        "cisco:leaf",
+        "cisco:edge",
+        "netapp:nic",
+        "netapp:vnic",
+        "azure:l7",
+        "oci:l7",
+        "oci:l4",
+    ] {
+        let (_, old_role) = key.split_once(':').unwrap();
+        assert!(
+            !symbol_outlines(key).ends_with(&symbol_outlines(old_role)),
+            "{key}"
+        );
+    }
+    assert!(symbol_outlines("azure:instance").ends_with(&symbol_outlines("vm")));
+    assert!(symbol_outlines("aws:route").ends_with(&symbol_outlines("route")));
+    assert!(symbol_outlines("aws:object").ends_with(&symbol_outlines("object")));
+    assert!(symbol_outlines("aws:l7").ends_with(&symbol_outlines("l7")));
+    assert!(symbol_outlines("azure:l4").ends_with(&symbol_outlines("l4")));
+    assert_eq!(
+        symbol_outlines("oci:l7")[1..],
+        symbol_outlines("azure:l7")[1..]
+    );
 }
 
 #[test]

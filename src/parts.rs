@@ -392,15 +392,33 @@ impl Part {
     }
 
     pub fn matches(&self, query: &str) -> bool {
+        // An icon's persistent key (e.g. vmware:subnet for a port group)
+        // is searchable explicitly, but its suffix need not describe its role.
+        let (aliases, identifier) = match (self.aliases.as_slice(), self.drawing.shapes.as_slice())
+        {
+            ([qualified, key, rest @ ..], [shape])
+                if key.contains(':')
+                    && shape.kind == Kind::Icon
+                    && shape.icon == *key
+                    && qualified.strip_prefix("icon-") == Some(key) =>
+            {
+                (rest, Some(qualified))
+            }
+            (all, _) => (all, None),
+        };
         let words = std::iter::once(self.name())
             .chain([self.category.as_str()])
-            .chain(self.aliases.iter().map(String::as_str))
+            .chain(aliases.iter().map(String::as_str))
             .collect::<Vec<_>>()
             .join(" ");
         let words = search_key(&words);
-        search_key(query)
-            .split_whitespace()
-            .all(|q| words.contains(q))
+        search_key(query).split_whitespace().all(|q| {
+            words.contains(q)
+                || identifier.is_some_and(|id| {
+                    (q == "icon" || q.starts_with("icon-") || q.contains(':'))
+                        && search_key(id).contains(q)
+                })
+        })
     }
 
     /// Always embed a full copy. Reuse identical resources, never change a

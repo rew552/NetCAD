@@ -37,7 +37,7 @@
       "drawing": {"id": "5f91f771-70a0-5e6b-87bc-78e01bd724c4","name": "IIS","cells": [],"merges": [],"shapes": [{"id": "a0d5542d-66a2-5ae2-a82c-96511bce262b","kind": "icon","name": "IIS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:web"}],"links": [],"breakouts": [],"groups": [],"order": ["a0d5542d-66a2-5ae2-a82c-96511bce262b"]}
     },
     {
-      "category": "Windows Server", "aliases": ["icon-ms:files","ms:files","Microsoft","ms","マイクロソフト","MS","Windows Server","SMB","DFS","ファイルストレージ","ファイル共有","file storage","アイコン"],
+      "category": "Windows Server", "aliases": ["icon-ms:files","ms:files","Microsoft","ms","マイクロソフト","MS","Windows Server","SMB","DFS","ファイルストレージ","ファイル共有","file storage","files","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "93dbb973-2c74-5cb3-8f21-ed1f0afecf1e","name": "ファイルサーバー","cells": [],"merges": [],"shapes": [{"id": "7525f3e4-f631-5b14-80a9-fe241ab497eb","kind": "icon","name": "ファイルサーバー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:files"}],"links": [],"breakouts": [],"groups": [],"order": ["7525f3e4-f631-5b14-80a9-fe241ab497eb"]}
     },
@@ -67,7 +67,7 @@
       "drawing": {"id": "539d1937-2d25-58f6-a16f-9d1da0ddd5b6","name": "Hyper-V 仮想スイッチ","cells": [],"merges": [],"shapes": [{"id": "b4a970fd-89fe-5c26-8d7b-d56583e65f6a","kind": "icon","name": "Hyper-V 仮想スイッチ","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:vswitch"}],"links": [],"breakouts": [],"groups": [],"order": ["b4a970fd-89fe-5c26-8d7b-d56583e65f6a"]}
     },
     {
-      "category": "Hyper-V", "aliases": ["icon-ms:cluster","ms:cluster","Microsoft","ms","マイクロソフト","MS","Windows Server","WSFC","Hyper-V","failover cluster","クラスター","cluster","アイコン"],
+      "category": "Hyper-V", "aliases": ["icon-ms:cluster","ms:cluster","Microsoft","ms","マイクロソフト","MS","Windows Server","WSFC","Hyper-V","failover cluster","クラスター","cluster","切り替え","待機系","系切替","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "84375e03-55a6-583a-a685-e70a901ac977","name": "フェールオーバー","cells": [],"merges": [],"shapes": [{"id": "58fd1fe1-020c-5c9f-9378-cebecfe601ac","kind": "icon","name": "フェールオーバー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:cluster"}],"links": [],"breakouts": [],"groups": [],"order": ["58fd1fe1-020c-5c9f-9378-cebecfe601ac"]}
     },
@@ -92,7 +92,7 @@
       "drawing": {"id": "5eb6fa2e-7b74-517f-b406-97f0b6ec855a","name": "Entra MFA","cells": [],"merges": [],"shapes": [{"id": "a47638b2-24d9-590a-a5bb-e70455d1e61f","kind": "icon","name": "Entra MFA","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:mfa"}],"links": [],"breakouts": [],"groups": [],"order": ["a47638b2-24d9-590a-a5bb-e70455d1e61f"]}
     },
     {
-      "category": "ID・端末管理", "aliases": ["icon-ms:mobile","ms:mobile","Microsoft","ms","マイクロソフト","MS","MDM","端末管理","スマートフォン","mobile","スマホ","携帯端末","モバイル","smartphone","アイコン"],
+      "category": "ID・端末管理", "aliases": ["icon-ms:mobile","ms:mobile","Microsoft","ms","マイクロソフト","MS","MDM","MAM","端末管理","デバイス管理","アプリ管理","モバイル管理","エンドポイント管理","device management","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "417b02e8-4a41-5e50-b0cc-12d61cddd04c","name": "Intune","cells": [],"merges": [],"shapes": [{"id": "7f22fcd9-c7bc-5245-b9ab-78499fdfab80","kind": "icon","name": "Intune","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:mobile"}],"links": [],"breakouts": [],"groups": [],"order": ["7f22fcd9-c7bc-5245-b9ab-78499fdfab80"]}
     },
@@ -127,7 +127,7 @@
       "drawing": {"id": "eca867cd-8a10-5a93-b1e3-3d8a5903c57d","name": "SharePoint Online","cells": [],"merges": [],"shapes": [{"id": "5c7d25a0-47d7-5cae-aeeb-8c186a1793b5","kind": "icon","name": "SharePoint Online","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:share"}],"links": [],"breakouts": [],"groups": [],"order": ["5c7d25a0-47d7-5cae-aeeb-8c186a1793b5"]}
     },
     {
-      "category": "Microsoft 365", "aliases": ["icon-ms:object","ms:object","Microsoft","ms","マイクロソフト","MS","M365","Office 365","Microsoft365","オンラインストレージ","ストレージ","ファイル","storage","アイコン"],
+      "category": "Microsoft 365", "aliases": ["icon-ms:object","ms:object","Microsoft","ms","マイクロソフト","MS","M365","Office 365","Microsoft365","オンラインストレージ","ストレージ","ファイル同期","ファイル共有","同期フォルダー","file sync","storage","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "8ef430a4-4aca-53a4-9ffc-65fbe71b7ad4","name": "OneDrive","cells": [],"merges": [],"shapes": [{"id": "880eb988-4458-5aba-b0fb-06252457626d","kind": "icon","name": "OneDrive","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:object"}],"links": [],"breakouts": [],"groups": [],"order": ["880eb988-4458-5aba-b0fb-06252457626d"]}
     },

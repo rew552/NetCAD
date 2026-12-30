@@ -2,7 +2,7 @@
   "version": 2,
   "parts": [
     {
-      "category": "vSphere", "aliases": ["icon-vmware:manager","vmware:manager","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vCSA","管理","管理サーバー","management","アイコン"],
+      "category": "vSphere", "aliases": ["icon-vmware:manager","vmware:manager","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vCSA","管理","管理サーバー","management","manager","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "7e5a4626-90ec-5c78-bdcf-b41519d91d99","name": "vCenter Server","cells": [],"merges": [],"shapes": [{"id": "6fdb2ea5-e1d7-597c-884b-72e20d665dc7","kind": "icon","name": "vCenter Server","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:manager"}],"links": [],"breakouts": [],"groups": [],"order": ["6fdb2ea5-e1d7-597c-884b-72e20d665dc7"]}
     },
@@ -27,17 +27,17 @@
       "drawing": {"id": "6e874706-6279-5bc8-9445-b1c8ac30dc52","name": "標準スイッチ","cells": [],"merges": [],"shapes": [{"id": "e9f62792-38aa-552d-a99a-d71c98339709","kind": "icon","name": "標準スイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:vswitch"}],"links": [],"breakouts": [],"groups": [],"order": ["e9f62792-38aa-552d-a99a-d71c98339709"]}
     },
     {
-      "category": "vSphere", "aliases": ["icon-vmware:fabric","vmware:fabric","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vDS","Distributed Switch","仮想スイッチ","vSphere Distributed Switch","アイコン"],
+      "category": "vSphere", "aliases": ["icon-vmware:fabric","vmware:fabric","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vDS","Distributed Switch","仮想スイッチ","vSphere Distributed Switch","分散仮想スイッチ","dvSwitch","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "5e1f8819-14e5-5632-afc3-5b03a3862b9b","name": "分散スイッチ","cells": [],"merges": [],"shapes": [{"id": "3386c7ff-291d-5ed6-9791-02418d075823","kind": "icon","name": "分散スイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:fabric"}],"links": [],"breakouts": [],"groups": [],"order": ["3386c7ff-291d-5ed6-9791-02418d075823"]}
     },
     {
-      "category": "vSphere", "aliases": ["icon-vmware:subnet","vmware:subnet","VMware","vmware","ブイエムウェア","Broadcom","vSphere","port group","dvPortGroup","仮想ネットワーク","アイコン"],
+      "category": "vSphere", "aliases": ["icon-vmware:subnet","vmware:subnet","VMware","vmware","ブイエムウェア","Broadcom","vSphere","port group","dvPortGroup","仮想ネットワーク","仮想ポート","分散ポートグループ","PG","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "68168e81-6311-5c4b-9675-2698ee3646a5","name": "ポートグループ","cells": [],"merges": [],"shapes": [{"id": "0f2c4fbb-0539-5d10-a81f-94d3be3104be","kind": "icon","name": "ポートグループ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:subnet"}],"links": [],"breakouts": [],"groups": [],"order": ["0f2c4fbb-0539-5d10-a81f-94d3be3104be"]}
     },
     {
-      "category": "vSphere", "aliases": ["icon-vmware:nic","vmware:nic","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vmk","VMkernel NIC","ネットワークインターフェース","NIC","アイコン"],
+      "category": "vSphere", "aliases": ["icon-vmware:nic","vmware:nic","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vmk","VMkernel NIC","ネットワークインターフェース","NIC","ホスト仮想NIC","ホスト仮想 NIC","vmknic","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "b3408fc5-0a58-5b2f-9645-68095d882c3e","name": "VMkernel アダプター","cells": [],"merges": [],"shapes": [{"id": "cd40c54f-0ec0-5f51-ae03-e472c17ce621","kind": "icon","name": "VMkernel アダプター","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:nic"}],"links": [],"breakouts": [],"groups": [],"order": ["cd40c54f-0ec0-5f51-ae03-e472c17ce621"]}
     },
@@ -57,7 +57,7 @@
       "drawing": {"id": "5fde2318-7cf4-53b1-a22f-78c139b532e3","name": "NSX Manager","cells": [],"merges": [],"shapes": [{"id": "e7734322-4193-5ee3-a631-8b74888aa8be","kind": "icon","name": "NSX Manager","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:config"}],"links": [],"breakouts": [],"groups": [],"order": ["e7734322-4193-5ee3-a631-8b74888aa8be"]}
     },
     {
-      "category": "NSX", "aliases": ["icon-vmware:edge","vmware:edge","VMware","vmware","ブイエムウェア","Broadcom","エッジ","edge","アイコン"],
+      "category": "NSX", "aliases": ["icon-vmware:edge","vmware:edge","VMware","vmware","ブイエムウェア","Broadcom","エッジ","edge","境界ノード","Edge Node","エッジノード","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "7adf10f7-bb80-57a1-aaa8-c0d4703f1fee","name": "NSX Edge","cells": [],"merges": [],"shapes": [{"id": "a3cbf8ec-34e0-5fd9-bf75-0cd4159fe1d6","kind": "icon","name": "NSX Edge","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:edge"}],"links": [],"breakouts": [],"groups": [],"order": ["a3cbf8ec-34e0-5fd9-bf75-0cd4159fe1d6"]}
     },
@@ -67,12 +67,12 @@
       "drawing": {"id": "e7767bf4-f9a6-544f-a2eb-fcc035432911","name": "NSX Tier-0","cells": [],"merges": [],"shapes": [{"id": "51463c90-60a8-5f23-b3b8-455b041d5c84","kind": "icon","name": "NSX Tier-0","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:router"}],"links": [],"breakouts": [],"groups": [],"order": ["51463c90-60a8-5f23-b3b8-455b041d5c84"]}
     },
     {
-      "category": "NSX", "aliases": ["icon-vmware:route","vmware:route","VMware","vmware","ブイエムウェア","Broadcom","T1","T-1","ゲートウェイ","Tier 1","ルーティング","論理ルーター","gateway","アイコン"],
+      "category": "NSX", "aliases": ["icon-vmware:route","vmware:route","VMware","vmware","ブイエムウェア","Broadcom","T1","T-1","ゲートウェイ","Tier 1","ルーティング","論理ルーター","gateway","router","ルーター","ルータ","RT","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "1283467a-b239-5e4a-bb12-5b15ffa4fe72","name": "NSX Tier-1","cells": [],"merges": [],"shapes": [{"id": "497473da-00e8-50fa-8794-d0a3364af715","kind": "icon","name": "NSX Tier-1","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:route"}],"links": [],"breakouts": [],"groups": [],"order": ["497473da-00e8-50fa-8794-d0a3364af715"]}
     },
     {
-      "category": "NSX", "aliases": ["icon-vmware:vnet","vmware:vnet","VMware","vmware","ブイエムウェア","Broadcom","セグメント","overlay","仮想ネットワーク","論理スイッチ","アイコン"],
+      "category": "NSX", "aliases": ["icon-vmware:vnet","vmware:vnet","VMware","vmware","ブイエムウェア","Broadcom","セグメント","overlay","仮想ネットワーク","論理スイッチ","vnet","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "c3a78418-db8d-5709-acdc-fb717b8ba503","name": "NSX Segment","cells": [],"merges": [],"shapes": [{"id": "49f0dc24-f4cb-5fed-9256-c11dfae83511","kind": "icon","name": "NSX Segment","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["49f0dc24-f4cb-5fed-9256-c11dfae83511"]}
     },

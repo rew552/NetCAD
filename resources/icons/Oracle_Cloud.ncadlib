@@ -2,7 +2,7 @@
   "version": 2,
   "parts": [
     {
-      "category": "ネットワーク", "aliases": ["icon-oci:vnet","oci:vnet","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","Virtual Cloud Network","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-oci:vnet","oci:vnet","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","Virtual Cloud Network","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","vnet","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "69fe9028-8083-5f46-b6fe-dbdc1c5c08b4","name": "VCN","cells": [],"merges": [],"shapes": [{"id": "cf39424f-2c37-54b4-a8e7-d694d0c3290c","kind": "icon","name": "VCN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["cf39424f-2c37-54b4-a8e7-d694d0c3290c"]}
     },
@@ -32,7 +32,7 @@
       "drawing": {"id": "acb5029d-9f8b-5502-9354-ac68bae799e3","name": "NAT Gateway","cells": [],"merges": [],"shapes": [{"id": "94b9c2a5-ffcf-5004-950d-702972c26bdc","kind": "icon","name": "NAT Gateway","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:nat"}],"links": [],"breakouts": [],"groups": [],"order": ["94b9c2a5-ffcf-5004-950d-702972c26bdc"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-oci:endpoint","oci:endpoint","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","SGW","クラウド","cloud","プライベート接続","endpoint","エンドポイント","プライベートエンドポイント","private endpoint","private link","閉域接続","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-oci:endpoint","oci:endpoint","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","SGW","クラウド","cloud","プライベート接続","閉域接続","サービスゲートウェイ","Oracle Services Network","OSN","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "4c443af7-2600-52c6-9b2f-f3df9294061f","name": "Service Gateway","cells": [],"merges": [],"shapes": [{"id": "9e9f0988-40c4-5e02-b9a4-3f873bdc0864","kind": "icon","name": "Service Gateway","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:endpoint"}],"links": [],"breakouts": [],"groups": [],"order": ["9e9f0988-40c4-5e02-b9a4-3f873bdc0864"]}
     },
@@ -62,12 +62,12 @@
       "drawing": {"id": "1d389636-8070-5d5e-8ff3-0ce35fa83fe7","name": "OCI DNS","cells": [],"merges": [],"shapes": [{"id": "156cd9b1-fba8-5d86-8b3f-b80121e78c73","kind": "icon","name": "OCI DNS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:dns"}],"links": [],"breakouts": [],"groups": [],"order": ["156cd9b1-fba8-5d86-8b3f-b80121e78c73"]}
     },
     {
-      "category": "公開・防御", "aliases": ["icon-oci:l7","oci:l7","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","LB","クラウド","cloud","L7 ロードバランサー","l7","アプリケーションゲートウェイ","HTTP","負荷分散","ALB","application load balancer","ロードバランサー","アイコン"],
+      "category": "公開・防御", "aliases": ["icon-oci:l7","oci:l7","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","LB","クラウド","cloud","L7 ロードバランサー","l7","アプリケーションゲートウェイ","HTTP","負荷分散","ALB","application load balancer","ロードバランサー","L4","TCP","HTTPS","リバースプロキシ","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "35ee1b78-e9c6-56b7-9749-4c49029b6305","name": "Load Balancer","cells": [],"merges": [],"shapes": [{"id": "0b47bb9c-3a07-5a66-a196-92f6c8946ee0","kind": "icon","name": "Load Balancer","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:l7"}],"links": [],"breakouts": [],"groups": [],"order": ["0b47bb9c-3a07-5a66-a196-92f6c8946ee0"]}
     },
     {
-      "category": "公開・防御", "aliases": ["icon-oci:l4","oci:l4","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","NLB","クラウド","cloud","L4 ロードバランサー","l4","TCP","負荷分散","network load balancer","LB","ロードバランサー","アイコン"],
+      "category": "公開・防御", "aliases": ["icon-oci:l4","oci:l4","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","NLB","クラウド","cloud","L4 ロードバランサー","l4","TCP","負荷分散","network load balancer","LB","ロードバランサー","L3","UDP","ICMP","パススルー","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "7943df8a-53a6-5c5c-bd09-eb1eb8c32afc","name": "Network Load Balancer","cells": [],"merges": [],"shapes": [{"id": "94b1bcca-58fa-5d62-ac01-e397a8ea2cd1","kind": "icon","name": "Network Load Balancer","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:l4"}],"links": [],"breakouts": [],"groups": [],"order": ["94b1bcca-58fa-5d62-ac01-e397a8ea2cd1"]}
     },
@@ -127,7 +127,7 @@
       "drawing": {"id": "b546b3bf-a2b2-5442-baeb-3e79ba567fea","name": "Block Volume","cells": [],"merges": [],"shapes": [{"id": "e7a08710-7c5f-556d-90ce-a2d4ebb87aa9","kind": "icon","name": "Block Volume","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:block"}],"links": [],"breakouts": [],"groups": [],"order": ["e7a08710-7c5f-556d-90ce-a2d4ebb87aa9"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-oci:files","oci:files","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","アイコン"],
+      "category": "ストレージ・データ", "aliases": ["icon-oci:files","oci:files","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","files","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "facb3afc-c2c3-5ba7-8fce-7e31c872fb2a","name": "File Storage","cells": [],"merges": [],"shapes": [{"id": "503edd47-fc47-504c-8a9d-0a2a5026bfa9","kind": "icon","name": "File Storage","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:files"}],"links": [],"breakouts": [],"groups": [],"order": ["503edd47-fc47-504c-8a9d-0a2a5026bfa9"]}
     },

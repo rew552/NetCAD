@@ -2,7 +2,7 @@
   "version": 2,
   "parts": [
     {
-      "category": "ネットワーク", "aliases": ["icon-aws:vnet","aws:vnet","AWS","aws","Amazon Web Services","アマゾン","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-aws:vnet","aws:vnet","AWS","aws","Amazon Web Services","アマゾン","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","vnet","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "3ddf09f3-b2f0-5f90-b50f-fb354986437c","name": "Amazon VPC","cells": [],"merges": [],"shapes": [{"id": "f53b88af-4437-5577-8bb1-d2af16a5e622","kind": "icon","name": "Amazon VPC","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#A9570F"},"icon": "aws:vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["f53b88af-4437-5577-8bb1-d2af16a5e622"]}
     },
@@ -132,7 +132,7 @@
       "drawing": {"id": "75b86f46-60fb-543f-99f1-bfcafecf7c86","name": "Network Firewall","cells": [],"merges": [],"shapes": [{"id": "efb83edc-7ed1-5409-ae7e-58a81e41ab45","kind": "icon","name": "Network Firewall","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#A9570F"},"icon": "aws:firewall"}],"links": [],"breakouts": [],"groups": [],"order": ["efb83edc-7ed1-5409-ae7e-58a81e41ab45"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-aws:global","aws:global","AWS","aws","Amazon Web Services","アマゾン","AGA","クラウド","cloud","広域負荷分散","global","GSLB","グローバル負荷分散","global load balancing","アイコン"],
+      "category": "公開・配信", "aliases": ["icon-aws:global","aws:global","AWS","aws","Amazon Web Services","アマゾン","AGA","クラウド","cloud","広域負荷分散","global","グローバル負荷分散","通信高速化","経路最適化","アクセラレーター","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "5f931e9b-782c-583a-8453-79a3c355fa1a","name": "Global Accelerator","cells": [],"merges": [],"shapes": [{"id": "18d543dc-bada-5c29-a111-98e86b6b10a8","kind": "icon","name": "Global Accelerator","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#A9570F"},"icon": "aws:global"}],"links": [],"breakouts": [],"groups": [],"order": ["18d543dc-bada-5c29-a111-98e86b6b10a8"]}
     },
@@ -192,7 +192,7 @@
       "drawing": {"id": "ac38f1f1-16be-54ac-a99e-9b5c963be40f","name": "Amazon EBS","cells": [],"merges": [],"shapes": [{"id": "865da89a-6cfd-5155-88fd-827b40b35428","kind": "icon","name": "Amazon EBS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#A9570F"},"icon": "aws:block"}],"links": [],"breakouts": [],"groups": [],"order": ["865da89a-6cfd-5155-88fd-827b40b35428"]}
     },
     {
-      "category": "ストレージ", "aliases": ["icon-aws:files","aws:files","AWS","aws","Amazon Web Services","アマゾン","Elastic File System","クラウド","cloud","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-aws:files","aws:files","AWS","aws","Amazon Web Services","アマゾン","Elastic File System","クラウド","cloud","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","files","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "c79fb239-fe96-53f3-a1bb-5e4de54ac3fa","name": "Amazon EFS","cells": [],"merges": [],"shapes": [{"id": "4cfe22c5-c848-5f75-8f1f-83b92c4b2ee3","kind": "icon","name": "Amazon EFS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#A9570F"},"icon": "aws:files"}],"links": [],"breakouts": [],"groups": [],"order": ["4cfe22c5-c848-5f75-8f1f-83b92c4b2ee3"]}
     },
@@ -212,7 +212,7 @@
       "drawing": {"id": "2a2a9949-683b-5a62-9e1a-310d0e4cab36","name": "AWS Backup","cells": [],"merges": [],"shapes": [{"id": "1c3d9b48-97e6-5e65-a8dd-e710b1fcb5f3","kind": "icon","name": "AWS Backup","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#A9570F"},"icon": "aws:backup"}],"links": [],"breakouts": [],"groups": [],"order": ["1c3d9b48-97e6-5e65-a8dd-e710b1fcb5f3"]}
     },
     {
-      "category": "ストレージ", "aliases": ["icon-aws:array","aws:array","AWS","aws","Amazon Web Services","アマゾン","クラウド","cloud","ストレージ制御装置","array","コントローラー","storage controller","SAN","NAS","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-aws:array","aws:array","AWS","aws","Amazon Web Services","アマゾン","クラウド","cloud","ハイブリッドストレージ","ストレージゲートウェイ","オンプレミス","クラウド接続","hybrid storage","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "c908daa4-b162-5b28-9ec8-17749bcc664e","name": "Storage Gateway","cells": [],"merges": [],"shapes": [{"id": "82e70c5a-f83f-5d83-80f6-31441b6583c9","kind": "icon","name": "Storage Gateway","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#A9570F"},"icon": "aws:array"}],"links": [],"breakouts": [],"groups": [],"order": ["82e70c5a-f83f-5d83-80f6-31441b6583c9"]}
     },
@@ -337,7 +337,7 @@
       "drawing": {"id": "56211329-3bfc-5470-b34d-02ed0581489c","name": "Availability Zone","cells": [],"merges": [],"shapes": [{"id": "f6d8e0fd-ac7d-50cd-888d-4428302f05b2","kind": "icon","name": "Availability Zone","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#A9570F"},"icon": "aws:zone"}],"links": [],"breakouts": [],"groups": [],"order": ["f6d8e0fd-ac7d-50cd-888d-4428302f05b2"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-aws:account","aws:account","AWS","aws","Amazon Web Services","アマゾン","クラウド","cloud","アカウント","account","契約","テナント","プロジェクト","subscription","アイコン"],
+      "category": "管理・開発", "aliases": ["icon-aws:account","aws:account","AWS","aws","Amazon Web Services","アマゾン","クラウド","cloud","アカウント","リソース管理","管理単位","AWSアカウント","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "0e8198dd-bd60-5ce3-aebe-66a79016baf7","name": "AWS Account","cells": [],"merges": [],"shapes": [{"id": "994d987e-5821-5469-9727-45d4473c1c41","kind": "icon","name": "AWS Account","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#A9570F"},"icon": "aws:account"}],"links": [],"breakouts": [],"groups": [],"order": ["994d987e-5821-5469-9727-45d4473c1c41"]}
     },

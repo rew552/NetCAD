@@ -2,6 +2,29 @@
 // recognizable across providers, including in a single-colour export.
 use super::*;
 
+// Keep the same two forwarding arrows and four jacks on each compact switch.
+// Only the face's vertical position changes to leave room for links or a stack.
+macro_rules! switch_face {
+    ($y:literal) => {
+        concat!(
+            "M5 ",
+            $y,
+            "h16v-2l6 3.5-6 3.5v-2H5Z m22 6h-16v-2l-6 3.5 6 3.5v-2h16Z
+             m-22 6.5h4v2.5H5Z m6 0h4v2.5h-4Z m6 0h4v2.5h-4Z m6 0h4v2.5h-4Z"
+        )
+    };
+}
+pub(super) use switch_face;
+
+const SUBNET_BRANCH: &str = "M14 13H18V16H28V22H24V19H18V22H14V19H8V22H4V16H14Z
+                             M2 22H10V30H2Z M12 22H20V30H12Z M22 22H30V30H22Z";
+const SMALL_GLOBE: &str = "M16 0a9 9 0 1 1 0 18a9 9 0 1 1 0-18Z";
+const MERIDIANS: &str = "M10 8Q10.5 5 13 4L12 8Z M14.5 8Q16 -2 17.5 8Z M20 8L19 4Q21.5 5 22 8Z
+                        M10 10Q10.5 13 13 14L12 10Z M14.5 10Q16 20 17.5 10Z M20 10L19 14Q21.5 13 22 10Z";
+// The three outputs stay in the same places for transport and application LBs.
+pub(super) const BALANCE: &str = "M14 14H18V16H28.5V21H31L27 26 23 21H25V19H18V21H20L16 26 12 21H14V19H7V21H9L5 26 1 21H3.5V16H14Z";
+pub(super) const BACKENDS: &str = "M1 27H9V31H1Z M12 27H20V31H12Z M23 27H31V31H23Z";
+
 // These frames identify NetCAD libraries, not official logos. The inset
 // keeps the symbol clear of every cut corner at palette size.
 pub(super) fn frame_for(pack: &str) -> Option<&'static [Layer]> {
@@ -51,21 +74,29 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Mid => "M10 4H22L20 7H12Z M10 28L12 25H20L22 28Z",
         ],
         "building" => layers![
-            Ink => "M2 12L16 2 30 12V16L27 14V30H5V14L2 16Z",
-            Paper => "M9 14H13V18H9Z M19 14H23V18H19Z M13 22H19V30H13Z",
+            Ink => "M4 5H10V1H22V5H28V28H31V31H1V28H4Z",
+            Paper => "M7 8h4v4H7Z M14 8h4v4H14Z M21 8h4v4H21Z
+                      M7 15h4v4H7Z M14 15h4v4H14Z M21 15h4v4H21Z
+                      M7 22h4v4H7Z M14 22h4v9H14Z M21 22h4v4H21Z",
         ],
         // Switching and WAN.
         "core" => layers![
-            Ink => "M16 0L32 16 16 32 0 16Z",
-            Paper => "M16 5L21 11H18V14H21V11L27 16 21 21V18H18V21H21L16 27 11 21H14V18H11V21L5 16 11 11V14H14V11H11Z",
+            Mid => "M2 0H10V6H6V3H2Z M14 0H18V6H14Z M22 0H30V3H26V6H22Z
+                    M2 29H6V26H10V32H2Z M14 26H18V32H14Z M22 26H26V29H30V32H22Z",
+            Ink => "M0 5H32V27H0Z",
+            Paper => switch_face!("9.5"),
         ],
         "stack" => layers![
-            Ink => "M3 2H29V10H3Z M3 12H29V20H3Z M3 22H29V30H3Z",
-            Paper => "M6 5H16V7H6Z M6 15H16V17H6Z M6 25H16V27H6Z M23 4H26V8H23Z M23 14H26V18H23Z M23 24H26V28H23Z",
-            Mid => "M0 5H3V27H0Z M29 5H32V27H29Z",
+            Mid => "M6 1H26V4H6Z M3 6H29V9H3Z",
+            Ink => "M3 11H29Q31 11 31 13V29Q31 31 29 31H3Q1 31 1 29V13Q1 11 3 11Z",
+            Paper => switch_face!("15"),
         ],
         "edge" => layers![
-            Ink => "M3 2H9V30H3Z M12 8H21V2L31 11 21 20V14H12Z M12 22H27V28H12Z",
+            Mid => "M1 1H5V31H1Z",
+            Ink => "M19 4a12 12 0 1 1 0 24a12 12 0 1 1 0-24Z",
+            Paper => "M19 6L23 11H20.5V14H17.5V11H15Z M19 26L15 21H17.5V18H20.5V21H23Z
+                      M7 14.5H12V12L16.5 16 12 20V17.5H7Z M29 14.5H26V12L21.5 16 26 20V17.5H29Z",
+            Ink => "M0 14.5H7V17.5H0Z",
         ],
         "sdwan" => layers![
             Ink => "M1 4H10V13H1Z M1 19H10V28H1Z M22 11H31V21H22Z M10 7H15L22 14V18L14 10H10Z M10 22H14L17 19 20 22 15 26H10Z",
@@ -81,12 +112,14 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Mid => "M9 13H14V17H9Z",
         ],
         "leaf" => layers![
-            Ink => "M2 12H30V22H2Z M5 6L10 1 15 6H12V11H8V6Z M17 6L22 1 27 6H24V11H20V6Z M5 23H9V30H5Z M14 23H18V30H14Z M23 23H27V30H23Z",
-            Paper => "M6 15H26V18H6Z",
+            Ink => "M1 11H31V31H1Z",
+            Ink => "M0 0H10V5H8L14 11H9L3 5H0Z M22 0H32V5H29L23 11H18L24 5H22Z",
+            Paper => switch_face!("15"),
         ],
         "access" => layers![
-            Ink => "M1 6H31V20H1Z M4 23H10V29H4Z M13 23H19V29H13Z M22 23H28V29H22Z",
-            Paper => "M5 10H10V16H5Z M13 10H19V16H13Z M22 10H27V16H22Z",
+            Ink => "M1 1H31V21H1Z",
+            Mid => "M4 21H7V25H10V31H1V25H4Z M14.5 21H17.5V25H20.5V31H11.5V25H14.5Z M25 21H28V25H31V31H22V25H25Z",
+            Paper => switch_face!("5"),
         ],
         // Places and network boundaries.
         "region" => layers![
@@ -97,8 +130,10 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Ink => "M1 1H13V4H4V13H1Z M19 1H31V13H28V4H19Z M28 19H31V31H19V28H28Z M1 19H4V28H13V31H1Z M7 7H14V14H7Z M18 7H25V14H18Z M7 18H14V25H7Z M18 18H25V25H18Z",
         ],
         "dedicated" => layers![
-            Ink => "M1 9H8V23H1Z M24 9H31V23H24Z M8 11H24V15H8Z M8 18H24V22H8Z",
-            Mid => "M10 4H22V7H10Z M10 26H22V29H10Z",
+            Ink => "M0 5H10V27H0Z M22 5H32V27H22Z M10 14H22V18H10Z",
+            Paper => "M3 8H7V11H3Z M3 14H7V17H3Z M3 20H7V24H3Z
+                      M25 8H29V11H25Z M25 14H29V17H25Z M25 20H29V24H25Z",
+            Mid => "M10 11H13V21H10Z M19 11H22V21H19Z",
         ],
         "gateway" => layers![
             Ink => "M3 29V13C3 -3 29 -3 29 13V29H24V13C24 3 8 3 8 13V29Z M11 15H16V10L23 17 16 24V19H11Z",
@@ -119,12 +154,15 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Mid => "M12 21H20V30H12Z",
         ],
         "public" => layers![
-            Ink => "M2 11H11V15H6V27H26V15H21V11H30V31H2Z M8 9L16 1 24 9H18V21H14V9Z",
+            Ink => SUBNET_BRANCH,
+            Ink => "M16 0a7.5 7.5 0 1 1 0 15a7.5 7.5 0 1 1 0-15Z",
+            Paper => "M10.5 6.5Q11 3 14.5 2.5L14 6.5Z M18 6.5L17.5 2.5Q21 3 21.5 6.5Z
+                      M10.5 8.5H14L14.5 12.5Q11 12 10.5 8.5Z M18 8.5H21.5Q21 12 17.5 12.5Z",
         ],
         "private" => layers![
-            Ink => "M3 2H29V30H3Z",
-            Paper => "M8 14H10V11C10 3 22 3 22 11V14H24V25H8Z",
-            Ink => "M13 14V11C13 7 19 7 19 11V14Z M14 17H18V22H14Z",
+            Ink => SUBNET_BRANCH,
+            Ink => "M6 4H26V13H6Z M0 1H3V14H0Z M29 1H32V14H29Z",
+            Paper => "M9 7H15V10H9Z M18 7H23V10H18Z",
         ],
         "peer" => layers![
             Ink => "M2 5H12V15H2Z M20 17H30V27H20Z M14 8H23V4L31 10 23 16V12H14Z M18 20V24H9V28L1 22 9 16V20Z",
@@ -138,21 +176,26 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Paper => "M21 11a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z",
         ],
         "vnic" => layers![
-            Ink => "M1 6H31V24H1Z M8 26H24V30H8Z",
-            Paper => "M5 10H13V20H5Z M15 10H19L22 17 25 10H29L24 21H20Z",
+            Ink => "M1 3H31V24H24V29H8V24H1Z",
+            Paper => "M5 3H9V10H5Z M14 3H18V10H14Z M23 3H27V10H23Z
+                      M8 13H12.5L16 22 19.5 13H24L18.5 26H13.5Z",
         ],
         "ip" => layers![
-            Ink => "M1 7H31V25H1Z",
-            Paper => "M5 15H8V19H5Z M11 15H14V19H11Z M17 15H20V19H17Z M23 15H26V19H23Z",
+            Ink => SMALL_GLOBE,
+            Paper => MERIDIANS,
+            Ink => "M8 20H12V31H8Z M15 20H25V28H18.5V31H15Z",
+            Paper => "M18.5 22.5H22V25.5H18.5Z",
         ],
         "link" => layers![
             Ink => "M10 13L18 5C27 -4 37 9 28 17L22 23 19 20 25 14C30 9 24 4 21 8L13 16Z M22 19L14 27C5 36 -5 23 4 15L10 9 13 12 7 18C2 23 8 28 11 24L19 16Z",
         ],
         // Application delivery.
         "cdn" => layers![
-            Ink => "M16 1L31 9 16 17 1 9Z M1 12L14 19V31L1 24Z M18 19L31 12V24L18 31Z",
-            Paper => "M11 9L16 6 21 9 16 12Z",
-            Mid => "M1 1H6V5H1Z M26 1H31V5H26Z",
+            Ink => "M9 0H18L23 5V14H9Z",
+            Paper => "M12 4H16V6.5H12Z M12 9H20V11.5H12Z",
+            Ink => "M7 11L10 14 6.5 17.5 9 20H1V12L3.5 14.5Z M25 11L28.5 14.5 31 12V20H23L25.5 17.5 22 14Z
+                    M14 16H18V20H21L16 25 11 20H14Z",
+            Mid => "M1 22H9V29H1Z M12 26H20V32H12Z M23 22H31V29H23Z",
         ],
         "waf" => layers![
             Ink => "M1 3H31V29H1Z",
@@ -163,19 +206,24 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Ink => "M8 5L11 9 5 16 11 23 8 27 0 16Z M24 5L32 16 24 27 21 23 27 16 21 9Z M18 2H22L14 30H10Z",
         ],
         "l7" => layers![
-            Ink => "M9 2H23V10H9Z M14 10H18V13H28V21H24V17H18V21H14V17H8V21H4V13H14Z M1 21H10V30H1Z M12 21H20V30H12Z M22 21H31V30H22Z",
-            Paper => "M12 5H20V7H12Z",
+            Ink => "M3 0H29V14H3Z",
+            Paper => "M7 2H10.5V9H15V12H7Z M16 2H26V5L21 12H17L22 5H16Z",
+            Ink => BALANCE,
+            Mid => BACKENDS,
         ],
         "l4" => layers![
-            Ink => "M1 10H9V22H1Z M9 14H13V4H21V8H17V14H21V18H17V24H21V28H13V18H9Z M22 2H31V10H22Z M22 12H31V20H22Z M22 22H31V30H22Z",
+            Ink => "M6 1H9.5V10H14V13H6Z M17 1H20L18 7H21V3H24.5V7H26V10H24.5V13H21V10H15V7Z",
+            Ink => BALANCE,
+            Mid => BACKENDS,
         ],
         "bastion" => layers![
             Ink => "M2 2H8V8H13V2H19V8H24V2H30V13H27V30H19V22C19 18 13 18 13 22V30H5V13H2Z",
             Paper => "M9 12H13V16H9Z M19 12H23V16H19Z",
         ],
         "global" => layers![
-            Ink => "M16 1a10 10 0 1 1 0 20a10 10 0 1 1 0-20Z M3 22H29V30H22V26H10V30H3Z",
-            Paper => "M9 9H13L15 4H17L19 9H23V13H19L17 18H15L13 13H9Z",
+            Ink => SMALL_GLOBE,
+            Paper => MERIDIANS,
+            Ink => "M14 18H18V20H27V25H31L25 31 19 25H23V23H9V25H13L7 31 1 25H5V20H14Z",
         ],
         "ddos" => layers![
             Ink => "M14 2H19V14Q19 21 30 25L28 30Q14 25 14 15Z M2 3H8V1L13 6 8 11V8H2Z M2 14H8V12L13 17 8 22V19H2Z M2 25H9L12 30H2Z",
@@ -203,8 +251,10 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Paper => "M5 7H10V11H5Z M20 22H23V26H20Z M25 16H28V26H25Z",
         ],
         "dhcp" => layers![
-            Ink => "M2 1H30V11H2Z M14 12H18V18H23L16 24 9 18H14Z M2 25H9V31H2Z M13 25H19V31H13Z M23 25H30V31H23Z",
-            Paper => "M5 4H9V8H5Z M12 4H16V8H12Z M19 4H23V8H19Z",
+            Ink => "M1 1H18L25 8.5 18 16H1Z M4 18H8V22H10V19L16 24 10 29V26H4Z
+                    M17 18H32V28H26V30H29V32H20V30H23V28H17Z",
+            Paper => "M4 4H7V13H4Z M9 4H17V10.5H12V13H9Z M19 7H21.5V10H19Z M20 21H29V25H20Z",
+            Ink => "M12 6H14.5V8H12Z",
         ],
         // Access, credentials and security.
         "iam" => layers![
@@ -283,20 +333,27 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Paper => "M5 9H8V23H5Z M11 9H14V23H11Z M18 9H21V23H18Z M24 9H27V23H24Z",
         ],
         "k8s" => layers![
-            Ink => "M16 0L30 8V24L16 32 2 24V8Z",
-            Paper => "M14 5H18V12L24 8 26 12 20 16 26 20 24 24 18 20V27H14V20L8 24 6 20 12 16 6 12 8 8 14 12Z",
-            Ink => "M16 13a3 3 0 1 1 0 6a3 3 0 1 1 0-6Z",
+            Ink => "M1 1H4.5V6L8 1H12L7 7.5 12 14H8L4.5 9V14H1Z
+                    M13 4Q13 1 16 1H19Q22 1 22 4V6L20.5 7.5 22 9V11Q22 14 19 14H16Q13 14 13 11V9L14.5 7.5 13 6Z
+                    M31 4V6.5H27Q25.5 7 28 7.5C33 8 32 14 28 14H23.5V11.5H28Q29 11 27 10.5C22 10 22 4 26 4Z",
+            Paper => "M16 3.5H19V6.5H16Z M16 8.5H19V11.5H16Z",
+            Ink => "M14 16H18V18H28V23H25V21H18V23H14V21H7V23H4V18H14Z
+                    M1 23H10V31H1Z M12 23H20V31H12Z M22 23H31V31H22Z",
         ],
         "pod" => layers![
-            Ink => "M1 16Q1 5 12 5H20Q31 5 31 16Q31 27 20 27H12Q1 27 1 16Z",
-            Paper => "M6 11H14V21H6Z M18 11H26V21H18Z",
+            Ink => "M16 0L31 7V25L16 32 1 25V7Z",
+            Paper => "M16 3.5L28 9V23L16 28.5 4 23V9Z",
+            Ink => "M6 10H26V22H6Z",
+            Paper => "M9 12H12V20H9Z M14.5 12H17.5V20H14.5Z M20 12H23V20H20Z",
         ],
         "registry" => layers![
-            Ink => "M6 1H26V8H6Z M3 10H29V17H3Z M1 19H31V31H1Z",
-            Paper => "M11 22H21V26H11Z",
+            Ink => "M0 4H3V25H29V4H32V31H29V28H3V31H0Z M5 1H27V11H5Z M5 14H27V23H5Z",
+            Paper => "M8 3H11V9H8Z M14.5 3H17.5V9H14.5Z M21 3H24V9H21Z
+                      M8 16H11V21H8Z M14.5 16H17.5V21H14.5Z M21 16H24V21H21Z",
         ],
         "function" => layers![
-            Ink => "M16 1H27L19 13H29L9 31 13 19H3Z",
+            Ink => "M1 26Q6 28 7 23L8.5 15H4L5 10.5H9.5L10 8Q12 -1 22 2L21 6.5Q16 5 15 9L14.5 10.5H19L18 15H13.5L12 24Q10 33 0 30Z",
+            Ink => "M21 12L32 20 21 28Z",
         ],
         "web" => layers![
             Ink => "M1 3H31V29H1Z",
@@ -331,9 +388,11 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Paper => "M11 15H21V19H11Z",
         ],
         "snapshot" => layers![
-            Ink => "M1 8H9L12 3H20L23 8H31V28H1Z",
-            Paper => "M16 10a8 8 0 1 1 0 16a8 8 0 1 1 0-16Z",
-            Ink => "M16 13a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z",
+            Ink => "M1 6C1 0 24 0 24 6V24C24 30 1 30 1 24Z",
+            Paper => "M4 6C4 3 21 3 21 6C21 9 4 9 4 6Z M1 11Q12 16 24 11V14Q12 19 1 14Z",
+            Paper => "M22 10a12 12 0 0 0 -12 12V31H28V10Z",
+            Ink => "M22 12a10 10 0 1 1 0 20a10 10 0 1 1 0-20Z",
+            Paper => "M20.5 15H24V21L28 24 26 27 20.5 23Z",
         ],
         "replica" => layers![
             Ink => "M1 3H13V15H1Z M19 17H31V29H19Z M15 6H27V11H31L25 16 19 11H23V10H15Z M17 26H5V21H1L7 16 13 21H9V22H17Z",
@@ -349,8 +408,10 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Paper => "M7 6C7 4 25 4 25 6C25 9 7 9 7 6Z M7 12H12V17H7Z M15 12H25V17H15Z M7 20H12V25H7Z M15 20H25V25H15Z",
         ],
         "nosql" => layers![
-            Ink => "M1 6L8 2 15 6V14L8 18 1 14Z M17 6L24 2 31 6V14L24 18 17 14Z M9 21L16 17 23 21V28L16 32 9 28Z",
-            Paper => "M5 8H11V12H5Z M21 8H27V12H21Z M13 22H19V26H13Z",
+            Ink => "M1 6C1 0 25 0 25 6V24C25 30 1 30 1 24Z",
+            Paper => "M4 6C4 3 22 3 22 6C22 9 4 9 4 6Z M11 10H26V30H11Z",
+            Ink => "M14 12H24L31 19V31H14Z",
+            Paper => "M23 14L29 20H23Z M17 17H21V20H17Z M17 22H28V24H17Z M17 26H26V28H17Z",
         ],
         "cache" => layers![
             Ink => "M4 6C4 0 28 0 28 6V26C28 32 4 32 4 26Z",
@@ -369,8 +430,8 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Paper => "M13 5a8 8 0 1 1 0 16a8 8 0 1 1 0-16Z",
         ],
         "etl" => layers![
-            Ink => "M1 2H31L19 17V26L12 31V17Z",
-            Paper => "M8 6H24L21 10H11Z",
+            Ink => "M0 2H8V9L11 12 16 7 23 14H26V10L32 16 26 22V18H23L16 25 11 20 8 23V30H0V22H4L9 16 4 10H0Z",
+            Paper => "M16 12L20 16 16 20 12 16Z",
         ],
         "analytics" => layers![
             Ink => "M1 26H31V30H1Z M3 15H9V24H3Z M13 9H19V24H13Z M23 2H29V24H23Z",
@@ -391,7 +452,8 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Ink => "M1 2H10V10H1Z M22 2H31V10H22Z M1 14H31V18H1Z M11 22H21V30H11Z M4 10H8V14H4Z M24 10H28V14H24Z M14 18H18V22H14Z",
         ],
         "stream" => layers![
-            Ink => "M1 7H9L13 2 20 12 23 7H31V11H25L20 18 13 8 11 11H1Z M1 20H9L13 15 20 25 23 20H31V24H25L20 31 13 21 11 24H1Z",
+            Ink => "M1 5H6V10H1Z M9 5H17V10H9Z M4 13.5H10V18.5H4Z M13 13.5H21V18.5H13Z
+                    M1 22H6V27H1Z M9 22H17V27H9Z M18 4H23L32 16 23 28H18L27 16Z",
         ],
         "mail" => layers![
             Ink => "M1 5H31V27H1Z",
@@ -423,7 +485,9 @@ pub(super) fn artwork(key: &str) -> Option<&'static [Layer]> {
             Ink => "M8 1a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z M8 21a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z M24 1a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z M6 11H10V15H17Q22 15 22 11H26Q26 20 17 20H10V21H6Z",
         ],
         "pipeline" => layers![
-            Ink => "M1 7H8L14 16 8 25H1L7 16Z M11 7H18L24 16 18 25H11L17 16Z M21 7H26L32 16 26 25H21L27 16Z",
+            Mid => "M3 10H6V14H10V18H3Z M22 14H29V22H26V18H22Z",
+            Ink => "M0 2H10V11H0Z M16 8a8 8 0 1 1 0 16a8 8 0 1 1 0-16Z M22 21H32V30H22Z",
+            Paper => "M10.5 16L13 13.5 15.5 16 19.5 12 22 14.5 15.5 21Z",
         ],
         // Rack equipment.
         "fiber" => layers![

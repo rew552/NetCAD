@@ -27,6 +27,13 @@ fn cloud_and_vendor_symbols_are_editable_parts_with_searchable_roles() {
         ("Azure オブジェクトストレージ", "Blob Storage"),
         ("Google Cloud コンテナ GKE", "GKE"),
         ("OCI FastConnect", "FastConnect"),
+        ("AWS VNet", "Amazon VPC"),
+        ("VMware Manager", "vCenter Server"),
+        ("Azure Directory", "Entra Domain Services"),
+        ("OCI Files", "File Storage"),
+        ("Azure L4 AppGW", "Application Gateway"),
+        ("OCI L4 HTTP", "Load Balancer"),
+        ("OCI L3 NLB", "Network Load Balancer"),
         ("VMware NSX T0", "NSX Tier-0"),
         ("Microsoft Entra 認証", "Entra ID"),
         ("Cisco 認証", "Cisco ISE"),
@@ -48,6 +55,46 @@ fn cloud_and_vendor_symbols_are_editable_parts_with_searchable_roles() {
         assert!(e.sheet().links.is_empty());
         assert!(e.undo());
         assert!(e.sheet().empty());
+    }
+}
+
+#[test]
+fn vendor_role_search_distinguishes_services_from_devices_and_legacy_keys() {
+    let lib = parts::Bundled::load().unwrap().all;
+    for (key, role, unrelated) in [
+        ("aws:array", "ハイブリッドストレージ", "ストレージ制御装置"),
+        ("aws:account", "AWS アカウント", "プロジェクト"),
+        ("azure:account", "サブスクリプション", "テナント"),
+        ("gcp:account", "プロジェクト", "subscription"),
+        ("gcp:route", "BGP 経路交換", "ルートテーブル"),
+        ("ms:mobile", "デバイス管理", "スマートフォン"),
+        ("ms:object", "ファイル同期", "object"),
+        ("azure:iot", "メッセージ", "センサー"),
+        ("oci:endpoint", "サービスゲートウェイ", "endpoint"),
+        ("netapp:server", "SVM", "サーバー"),
+        ("netapp:storage", "ディスク集合", "ディスクシェルフ"),
+        ("netapp:object", "階層化", "object"),
+        ("cisco:vpn", "VPN クライアント", "VPN ゲートウェイ"),
+        ("cisco:sdwan", "集中管理", "ルーター"),
+        ("vmware:route", "T1 論理ルーター", "ルートテーブル"),
+        ("vmware:subnet", "ポートグループ", "subnet"),
+        ("vmware:fabric", "分散仮想スイッチ", "fabric"),
+        ("vmware:nic", "vmk ホスト仮想NIC", "物理NIC"),
+    ] {
+        let p = lib
+            .parts
+            .iter()
+            .find(|p| {
+                p.aliases
+                    .first()
+                    .is_some_and(|a| a.strip_prefix("icon-") == Some(key))
+            })
+            .unwrap();
+        assert!(p.matches(role), "{key} missing {role}");
+        assert!(!p.matches(unrelated), "{key} matched {unrelated}");
+        assert!(p.matches(key) && p.matches(&format!("icon-{key}")));
+        assert!(p.matches(&format!("ＩＣＯＮ {role}")));
+        assert!(!p.matches(&format!("{key} {unrelated}")));
     }
 }
 

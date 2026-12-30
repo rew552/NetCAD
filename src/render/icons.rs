@@ -86,7 +86,9 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
         (key, 1., 0., 0.)
     };
     let reversed = !result.is_empty();
-    for layer in artwork(role) {
+    // Saved keys predate some of the more specific product pictograms.
+    // Resolve those before falling back to the shared role inside the plate.
+    for layer in products::artwork(key).unwrap_or_else(|| artwork(role)) {
         let paint = match (layer.tone, reversed) {
             (Tone::Ink, false) | (Tone::Paper, true) => ink,
             (Tone::Mid, false) | (Tone::Light, true) => &mid,
@@ -109,6 +111,7 @@ macro_rules! layers {
     }}
 }
 
+mod products;
 mod roles;
 
 fn artwork(key: &str) -> &'static [Layer] {

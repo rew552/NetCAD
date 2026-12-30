@@ -2,7 +2,7 @@
   "version": 2,
   "parts": [
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:vnet","gcp:vnet","Google Cloud","gcp","GCP","グーグルクラウド","VPCネットワーク","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","VPC","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-gcp:vnet","gcp:vnet","Google Cloud","gcp","GCP","グーグルクラウド","VPCネットワーク","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","VPC","vnet","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "40b910ab-124d-5f80-8163-d59854d90ce3","name": "VPC Network","cells": [],"merges": [],"shapes": [{"id": "c9555149-a7ea-5b56-8d1e-bbc6d87aa207","kind": "icon","name": "VPC Network","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["c9555149-a7ea-5b56-8d1e-bbc6d87aa207"]}
     },
@@ -12,7 +12,7 @@
       "drawing": {"id": "949081c5-c22b-5fad-af52-440babb8c47b","name": "Subnet","cells": [],"merges": [],"shapes": [{"id": "18aee155-6b03-53b4-af44-90b8c29bc9dc","kind": "icon","name": "Subnet","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:subnet"}],"links": [],"breakouts": [],"groups": [],"order": ["18aee155-6b03-53b4-af44-90b8c29bc9dc"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:route","gcp:route","Google Cloud","gcp","GCP","グーグルクラウド","BGP","クラウド","cloud","ルーティング","ルーター","routing","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-gcp:route","gcp:route","Google Cloud","gcp","GCP","グーグルクラウド","BGP","クラウド","cloud","ルーティング","ルーター","routing","経路交換","経路広告","動的ルーティング","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "f8c28276-b752-5fc5-9f16-0985b7a191a3","name": "Cloud Router","cells": [],"merges": [],"shapes": [{"id": "edc57650-5b13-581a-a3c0-8734fd2a7da6","kind": "icon","name": "Cloud Router","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:route"}],"links": [],"breakouts": [],"groups": [],"order": ["edc57650-5b13-581a-a3c0-8734fd2a7da6"]}
     },
@@ -237,7 +237,7 @@
       "drawing": {"id": "44910c9e-bc3e-5d27-8838-c5650748f1d6","name": "Cloud Build","cells": [],"merges": [],"shapes": [{"id": "00cf5f31-df11-5c9b-9b35-1c5f3f649c4c","kind": "icon","name": "Cloud Build","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:pipeline"}],"links": [],"breakouts": [],"groups": [],"order": ["00cf5f31-df11-5c9b-9b35-1c5f3f649c4c"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:account","gcp:account","Google Cloud","gcp","GCP","グーグルクラウド","プロジェクト","クラウド","cloud","アカウント","account","契約","テナント","subscription","アイコン"],
+      "category": "認証・管理", "aliases": ["icon-gcp:account","gcp:account","Google Cloud","gcp","GCP","グーグルクラウド","プロジェクト","クラウド","cloud","リソース管理","管理単位","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "f3bcb2fc-d017-5485-b8d7-1e538a32abe7","name": "Project","cells": [],"merges": [],"shapes": [{"id": "f38073b1-c81f-5621-9925-af6a78f7ce37","kind": "icon","name": "Project","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:account"}],"links": [],"breakouts": [],"groups": [],"order": ["f38073b1-c81f-5621-9925-af6a78f7ce37"]}
     },

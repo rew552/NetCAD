@@ -12,17 +12,17 @@
       "drawing": {"id": "2a1a2b06-8fbc-5840-80ac-207746604720","name": "ONTAP Cluster","cells": [],"merges": [],"shapes": [{"id": "4cd2e97c-9355-5808-9dd9-1190ca289255","kind": "icon","name": "ONTAP Cluster","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:cluster"}],"links": [],"breakouts": [],"groups": [],"order": ["4cd2e97c-9355-5808-9dd9-1190ca289255"]}
     },
     {
-      "category": "コントローラー・接続", "aliases": ["icon-netapp:server","netapp:server","NetApp","netapp","ネットアップ","ONTAP","SVM","仮想ストレージ","サーバー","サーバ","server","アイコン"],
+      "category": "コントローラー・接続", "aliases": ["icon-netapp:server","netapp:server","NetApp","netapp","ネットアップ","ONTAP","SVM","仮想ストレージ","ストレージ仮想マシン","Storage Virtual Machine","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "c0cf8880-695a-50e5-a5ec-ae7a1463e0ca","name": "Storage VM","cells": [],"merges": [],"shapes": [{"id": "179c9e61-6302-5d5a-88c6-b080f003a6b8","kind": "icon","name": "Storage VM","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:server"}],"links": [],"breakouts": [],"groups": [],"order": ["179c9e61-6302-5d5a-88c6-b080f003a6b8"]}
     },
     {
-      "category": "コントローラー・接続", "aliases": ["icon-netapp:vnic","netapp:vnic","NetApp","netapp","ネットアップ","ONTAP","LIF","Logical Interface","論理IF","インターフェース","interface","アイコン"],
+      "category": "コントローラー・接続", "aliases": ["icon-netapp:vnic","netapp:vnic","NetApp","netapp","ネットアップ","ONTAP","LIF","Logical Interface","論理IF","インターフェース","interface","論理ポート","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "544557b3-3c1a-5202-b629-5a2e2f0429e4","name": "論理インターフェース","cells": [],"merges": [],"shapes": [{"id": "7f06ecc4-b26c-561e-9c9a-6412d9bf2d98","kind": "icon","name": "論理インターフェース","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:vnic"}],"links": [],"breakouts": [],"groups": [],"order": ["7f06ecc4-b26c-561e-9c9a-6412d9bf2d98"]}
     },
     {
-      "category": "コントローラー・接続", "aliases": ["icon-netapp:nic","netapp:nic","NetApp","netapp","ネットアップ","ONTAP","e0a","port","ネットワークインターフェース","NIC","アイコン"],
+      "category": "コントローラー・接続", "aliases": ["icon-netapp:nic","netapp:nic","NetApp","netapp","ネットアップ","ONTAP","e0a","port","ネットワークインターフェース","物理端子","ネットワークポート","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "2215f47e-54c6-5dbf-98ef-a3104963ae05","name": "物理ポート","cells": [],"merges": [],"shapes": [{"id": "5887d425-2b58-593a-b637-1eadef5ddea4","kind": "icon","name": "物理ポート","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:nic"}],"links": [],"breakouts": [],"groups": [],"order": ["5887d425-2b58-593a-b637-1eadef5ddea4"]}
     },
@@ -37,7 +37,7 @@
       "drawing": {"id": "6114e37d-d67e-5a48-b39a-65390acf656b","name": "FlexVol","cells": [],"merges": [],"shapes": [{"id": "ca7b0f94-2f31-55f8-b046-49e56521da4d","kind": "icon","name": "FlexVol","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:volume"}],"links": [],"breakouts": [],"groups": [],"order": ["ca7b0f94-2f31-55f8-b046-49e56521da4d"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:storage","netapp:storage","NetApp","netapp","ネットアップ","ONTAP","Aggregate","アグリゲート","ストレージ","storage","アイコン"],
+      "category": "データ管理", "aliases": ["icon-netapp:storage","netapp:storage","NetApp","netapp","ネットアップ","ONTAP","Aggregate","アグリゲート","ストレージ","storage","ディスク集合","ローカル階層","ローカルティア","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "69d9af9f-714c-5aae-8d84-84134298fcc3","name": "Local Tier","cells": [],"merges": [],"shapes": [{"id": "a7046369-69b5-50e7-a53c-206f9283a9a2","kind": "icon","name": "Local Tier","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:storage"}],"links": [],"breakouts": [],"groups": [],"order": ["a7046369-69b5-50e7-a53c-206f9283a9a2"]}
     },
@@ -47,7 +47,7 @@
       "drawing": {"id": "fa348f71-7e88-54e0-ba36-2184e64c6a75","name": "ONTAP LUN","cells": [],"merges": [],"shapes": [{"id": "b33fa4fe-5c86-586f-aaf7-86f07baa32e8","kind": "icon","name": "ONTAP LUN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:lun"}],"links": [],"breakouts": [],"groups": [],"order": ["b33fa4fe-5c86-586f-aaf7-86f07baa32e8"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:files","netapp:files","NetApp","netapp","ネットアップ","ONTAP","NFS","SMB","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","アイコン"],
+      "category": "データ管理", "aliases": ["icon-netapp:files","netapp:files","NetApp","netapp","ネットアップ","ONTAP","NFS","SMB","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","files","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "41a23a23-4222-5a37-8d60-2a0e080035ae","name": "NAS 共有","cells": [],"merges": [],"shapes": [{"id": "eba4d251-619a-54ed-8c7b-42368b986fd6","kind": "icon","name": "NAS 共有","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:files"}],"links": [],"breakouts": [],"groups": [],"order": ["eba4d251-619a-54ed-8c7b-42368b986fd6"]}
     },
@@ -62,7 +62,7 @@
       "drawing": {"id": "abcea552-8698-580a-8965-c02f3b1466d4","name": "SnapMirror","cells": [],"merges": [],"shapes": [{"id": "fb30e617-d1d9-59b9-bbbd-af17592f27d4","kind": "icon","name": "SnapMirror","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:replica"}],"links": [],"breakouts": [],"groups": [],"order": ["fb30e617-d1d9-59b9-bbbd-af17592f27d4"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:object","netapp:object","NetApp","netapp","ネットアップ","ONTAP","階層化","ストレージ","ファイル","storage","アイコン"],
+      "category": "データ管理", "aliases": ["icon-netapp:object","netapp:object","NetApp","netapp","ネットアップ","ONTAP","階層化","ストレージ","storage","クラウド階層","ティアリング","データ移動","tiering","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "65b929f5-a31a-55be-bdfe-e1ec287dbd13","name": "FabricPool","cells": [],"merges": [],"shapes": [{"id": "23dd1ee5-66fe-53b1-9a2a-e7fb9ebbc35c","kind": "icon","name": "FabricPool","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:object"}],"links": [],"breakouts": [],"groups": [],"order": ["23dd1ee5-66fe-53b1-9a2a-e7fb9ebbc35c"]}
     },

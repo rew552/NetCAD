@@ -84,12 +84,13 @@ fn rough_search_and_old_favorites_keep_their_icon_ids() {
 }
 
 #[test]
-fn saved_assemblies_keep_their_favorite_when_stock_icon_aliases_expand() {
+fn saved_assemblies_keep_their_favorite_when_stock_icon_aliases_change() {
     let dir = tempdir().unwrap();
     let (app, _) = isolated(dir.path());
     let icon = |alias: &str| {
         app.catalog
-            .generic()
+            .all
+            .parts
             .iter()
             .find(|p| p.aliases.first().is_some_and(|a| a == alias))
             .unwrap()
@@ -97,8 +98,24 @@ fn saved_assemblies_keep_their_favorite_when_stock_icon_aliases_expand() {
     };
     let cloud = icon("icon-cloud");
     let server = icon("icon-server");
-    let mut old = app.catalog.all.subset(&[cloud, server]).unwrap();
+    let intune = icon("icon-ms:mobile");
+    let tier = icon("icon-vmware:route");
+    let mut old = app
+        .catalog
+        .all
+        .subset(&[cloud, server, intune, tier])
+        .unwrap();
     for p in &mut old.parts {
+        if p.id() == intune {
+            p.aliases = "icon-ms:mobile ms:mobile Microsoft ms マイクロソフト MS MDM 端末管理 スマートフォン mobile スマホ 携帯端末 モバイル smartphone アイコン"
+                .split_whitespace().map(str::to_owned).collect();
+            continue;
+        }
+        if p.id() == tier {
+            p.aliases
+                .retain(|a| !matches!(a.as_str(), "router" | "ルーター" | "ルータ" | "RT"));
+            continue;
+        }
         p.aliases.truncate(2);
         p.aliases.push("アイコン".into());
         if p.id() == cloud {
@@ -145,22 +162,45 @@ fn saved_assemblies_keep_their_favorite_when_stock_icon_aliases_expand() {
     click_label(&mut reopened, &ctx, "拠点の接続", left_diagram);
     let at = reopened.view.map.unwrap().point(pt(3, 3));
     click(&mut reopened, &ctx, at);
-    assert_eq!(reopened.sheet().shapes.len(), 2);
-    assert!(
-        reopened
-            .sheet()
-            .shapes
-            .iter()
-            .any(|s| s.part == Some(cloud))
-    );
-    assert!(
-        reopened
-            .sheet()
-            .shapes
-            .iter()
-            .any(|s| s.part == Some(server))
-    );
+    assert_eq!(reopened.sheet().shapes.len(), 4);
+    for id in [cloud, server, intune, tier] {
+        assert!(reopened.sheet().shapes.iter().any(|s| s.part == Some(id)));
+    }
     assert_eq!(Collection::read(&path).unwrap(), old);
+}
+
+#[test]
+fn previously_shipped_vendor_aliases_are_upgraded_but_personal_terms_survive() {
+    let dir = tempdir().unwrap();
+    let (mut app, _) = isolated(dir.path());
+    let mut old = Collection::default();
+    for (_, data) in parts::ICON_LIBRARIES {
+        old.parts.extend(Collection::decode(data).unwrap().parts);
+    }
+    for row in include_str!("../../../../resources/previous-icon-aliases.tsv").lines() {
+        let aliases = row.split('\t').map(str::to_owned).collect::<Vec<_>>();
+        let p = old
+            .parts
+            .iter_mut()
+            .find(|p| p.aliases.first() == aliases.first())
+            .unwrap();
+        p.aliases = aliases;
+    }
+    app.apply_library(&LibraryAction::Import(old.clone()))
+        .unwrap();
+    assert_eq!(app.catalog.all.parts.len(), app.catalog.standard);
+    for p in &mut old.parts {
+        p.aliases.push("個人用の別名".into());
+    }
+    app.apply_library(&LibraryAction::Import(old.clone()))
+        .unwrap();
+    let (reopened, _) = isolated(dir.path());
+    let copies = &reopened.catalog.all.parts[reopened.catalog.standard..];
+    assert_eq!(copies.len(), old.parts.len());
+    for (p, original) in copies.iter().zip(old.parts) {
+        assert_eq!(p.aliases, original.aliases);
+        assert_ne!(p.id(), original.id());
+    }
 }
 
 #[test]
