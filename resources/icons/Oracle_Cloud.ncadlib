@@ -1,0 +1,190 @@
+{
+  "version": 2,
+  "parts": [
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:vnet","oci:vnet","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","Virtual Cloud Network","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "69fe9028-8083-5f46-b6fe-dbdc1c5c08b4","name": "VCN","cells": [],"merges": [],"shapes": [{"id": "cf39424f-2c37-54b4-a8e7-d694d0c3290c","kind": "icon","name": "VCN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["cf39424f-2c37-54b4-a8e7-d694d0c3290c"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:subnet","oci:subnet","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","サブネット","subnet","ネットワーク分割","ネットワークセグメント","segment","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c8f818b4-80ca-5e6e-b3a4-187a4985a5c2","name": "VCN Subnet","cells": [],"merges": [],"shapes": [{"id": "a1678bb0-b20b-551e-941b-879607537553","kind": "icon","name": "VCN Subnet","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:subnet"}],"links": [],"breakouts": [],"groups": [],"order": ["a1678bb0-b20b-551e-941b-879607537553"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:sg","oci:sg","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","NSG","クラウド","cloud","セキュリティグループ","sg","security group","SG","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "dbf84b88-e0a5-5b90-a55e-4d4a4fe02a92","name": "Network Security Group","cells": [],"merges": [],"shapes": [{"id": "8ce6bfd1-8109-5232-9be0-b59500d80749","kind": "icon","name": "Network Security Group","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:sg"}],"links": [],"breakouts": [],"groups": [],"order": ["8ce6bfd1-8109-5232-9be0-b59500d80749"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:acl","oci:acl","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","セキュリティリスト","クラウド","cloud","アクセス制御リスト","acl","ネットワークACL","network ACL","NACL","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "13a5551c-7078-57cf-b459-72abb166f6dd","name": "Security List","cells": [],"merges": [],"shapes": [{"id": "8d86ec52-ec82-5bb3-b0fa-49e05ce02c6e","kind": "icon","name": "Security List","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:acl"}],"links": [],"breakouts": [],"groups": [],"order": ["8d86ec52-ec82-5bb3-b0fa-49e05ce02c6e"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:gateway","oci:gateway","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","インターネットGW","gateway","インターネットゲートウェイ","internet gateway","IGW","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "966aec8d-ef66-5dfc-b207-2216118448c6","name": "Internet Gateway","cells": [],"merges": [],"shapes": [{"id": "dc718b3b-1e52-53e9-973b-b71bc2ff11e1","kind": "icon","name": "Internet Gateway","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:gateway"}],"links": [],"breakouts": [],"groups": [],"order": ["dc718b3b-1e52-53e9-973b-b71bc2ff11e1"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:nat","oci:nat","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","NAT ゲートウェイ","nat","NATGW","NAT gateway","NATゲートウェイ","アドレス変換","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "acb5029d-9f8b-5502-9354-ac68bae799e3","name": "NAT Gateway","cells": [],"merges": [],"shapes": [{"id": "94b9c2a5-ffcf-5004-950d-702972c26bdc","kind": "icon","name": "NAT Gateway","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:nat"}],"links": [],"breakouts": [],"groups": [],"order": ["94b9c2a5-ffcf-5004-950d-702972c26bdc"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:endpoint","oci:endpoint","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","SGW","クラウド","cloud","プライベート接続","endpoint","エンドポイント","プライベートエンドポイント","private endpoint","private link","閉域接続","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "4c443af7-2600-52c6-9b2f-f3df9294061f","name": "Service Gateway","cells": [],"merges": [],"shapes": [{"id": "9e9f0988-40c4-5e02-b9a4-3f873bdc0864","kind": "icon","name": "Service Gateway","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:endpoint"}],"links": [],"breakouts": [],"groups": [],"order": ["9e9f0988-40c4-5e02-b9a4-3f873bdc0864"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:transit","oci:transit","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","DRG","クラウド","cloud","中継ゲートウェイ","transit","ハブ","経路集約","transit gateway","transit hub","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "42bf1033-07ea-5188-b845-59ca82a672af","name": "Dynamic Routing Gateway","cells": [],"merges": [],"shapes": [{"id": "64e2149a-88c2-5f2c-9935-4273bbb5cbb1","kind": "icon","name": "Dynamic Routing Gateway","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:transit"}],"links": [],"breakouts": [],"groups": [],"order": ["64e2149a-88c2-5f2c-9935-4273bbb5cbb1"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:peer","oci:peer","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","LPG","クラウド","cloud","ピアリング","peering","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "eb9e92c8-7571-51dc-a412-0c782e9f4d6e","name": "Local Peering Gateway","cells": [],"merges": [],"shapes": [{"id": "16f7fa50-2db5-5437-8dc3-99972e1b13c0","kind": "icon","name": "Local Peering Gateway","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:peer"}],"links": [],"breakouts": [],"groups": [],"order": ["16f7fa50-2db5-5437-8dc3-99972e1b13c0"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:dedicated","oci:dedicated","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","専用接続","dedicated","専用線","閉域接続","direct connection","leased line","interconnect","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "63356709-e88a-5236-bb53-837a32fe6da6","name": "FastConnect","cells": [],"merges": [],"shapes": [{"id": "791c8537-56c5-5b41-b1d1-63c618472ea4","kind": "icon","name": "FastConnect","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:dedicated"}],"links": [],"breakouts": [],"groups": [],"order": ["791c8537-56c5-5b41-b1d1-63c618472ea4"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-oci:vpn","oci:vpn","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","VPN","仮想専用網","VPN gateway","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "4ab660a9-26f4-5f66-8084-a4b68f70280f","name": "Site-to-Site VPN","cells": [],"merges": [],"shapes": [{"id": "82af7b8e-f818-5b4f-9d05-d7e7c1242165","kind": "icon","name": "Site-to-Site VPN","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:vpn"}],"links": [],"breakouts": [],"groups": [],"order": ["82af7b8e-f818-5b4f-9d05-d7e7c1242165"]}
+    },
+    {
+      "category": "公開・防御", "aliases": ["icon-oci:dns","oci:dns","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","DNS","名前解決","domain name system","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "1d389636-8070-5d5e-8ff3-0ce35fa83fe7","name": "OCI DNS","cells": [],"merges": [],"shapes": [{"id": "156cd9b1-fba8-5d86-8b3f-b80121e78c73","kind": "icon","name": "OCI DNS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:dns"}],"links": [],"breakouts": [],"groups": [],"order": ["156cd9b1-fba8-5d86-8b3f-b80121e78c73"]}
+    },
+    {
+      "category": "公開・防御", "aliases": ["icon-oci:l7","oci:l7","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","LB","クラウド","cloud","L7 ロードバランサー","l7","アプリケーションゲートウェイ","HTTP","負荷分散","ALB","application load balancer","ロードバランサー","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "35ee1b78-e9c6-56b7-9749-4c49029b6305","name": "Load Balancer","cells": [],"merges": [],"shapes": [{"id": "0b47bb9c-3a07-5a66-a196-92f6c8946ee0","kind": "icon","name": "Load Balancer","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:l7"}],"links": [],"breakouts": [],"groups": [],"order": ["0b47bb9c-3a07-5a66-a196-92f6c8946ee0"]}
+    },
+    {
+      "category": "公開・防御", "aliases": ["icon-oci:l4","oci:l4","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","NLB","クラウド","cloud","L4 ロードバランサー","l4","TCP","負荷分散","network load balancer","LB","ロードバランサー","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "7943df8a-53a6-5c5c-bd09-eb1eb8c32afc","name": "Network Load Balancer","cells": [],"merges": [],"shapes": [{"id": "94b1bcca-58fa-5d62-ac01-e397a8ea2cd1","kind": "icon","name": "Network Load Balancer","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:l4"}],"links": [],"breakouts": [],"groups": [],"order": ["94b1bcca-58fa-5d62-ac01-e397a8ea2cd1"]}
+    },
+    {
+      "category": "公開・防御", "aliases": ["icon-oci:api","oci:api","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","API ゲートウェイ","api","APIゲートウェイ","API gateway","API管理","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "314110e0-f992-5eab-880c-cb0fbc316389","name": "API Gateway","cells": [],"merges": [],"shapes": [{"id": "c8cba090-45a7-529e-a450-90def8e35580","kind": "icon","name": "API Gateway","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:api"}],"links": [],"breakouts": [],"groups": [],"order": ["c8cba090-45a7-529e-a450-90def8e35580"]}
+    },
+    {
+      "category": "公開・防御", "aliases": ["icon-oci:waf","oci:waf","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","WAF","Web ファイアウォール","web application firewall","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "73a534d9-7b37-573e-b75d-19554d3645d7","name": "OCI WAF","cells": [],"merges": [],"shapes": [{"id": "63cf0f51-c3ea-513c-a0e8-0dd9fdfa2c14","kind": "icon","name": "OCI WAF","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:waf"}],"links": [],"breakouts": [],"groups": [],"order": ["63cf0f51-c3ea-513c-a0e8-0dd9fdfa2c14"]}
+    },
+    {
+      "category": "公開・防御", "aliases": ["icon-oci:bastion","oci:bastion","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","踏み台","bastion","踏み台サーバー","堡塁","jump host","bastion host","リモート接続","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "8ceeb563-07d2-506a-adb3-294dcc3446db","name": "OCI Bastion","cells": [],"merges": [],"shapes": [{"id": "63266339-a760-5abe-a8ed-a59011831967","kind": "icon","name": "OCI Bastion","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:bastion"}],"links": [],"breakouts": [],"groups": [],"order": ["63266339-a760-5abe-a8ed-a59011831967"]}
+    },
+    {
+      "category": "公開・防御", "aliases": ["icon-oci:firewall","oci:firewall","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","ファイアウォール","firewall","FW","ファイアーウォール","ファイアウォール装置","ファイヤーウォール","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "16aedf2e-80da-5a25-ae51-cda44362ab6d","name": "Network Firewall","cells": [],"merges": [],"shapes": [{"id": "aa017407-251b-5e52-9366-ab578d6e76f2","kind": "icon","name": "Network Firewall","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:firewall"}],"links": [],"breakouts": [],"groups": [],"order": ["aa017407-251b-5e52-9366-ab578d6e76f2"]}
+    },
+    {
+      "category": "コンピュート", "aliases": ["icon-oci:instance","oci:instance","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","コンピュート","instance","仮想サーバー","インスタンス","計算資源","compute","VM","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "bb386841-008b-5cee-bbb4-25719944e861","name": "OCI Compute","cells": [],"merges": [],"shapes": [{"id": "68a2187e-d57a-5a06-9d20-bbf1505d99da","kind": "icon","name": "OCI Compute","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:instance"}],"links": [],"breakouts": [],"groups": [],"order": ["68a2187e-d57a-5a06-9d20-bbf1505d99da"]}
+    },
+    {
+      "category": "コンピュート", "aliases": ["icon-oci:k8s","oci:k8s","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","OKE","クラウド","cloud","Kubernetes","k8s","K8s","コンテナ","オーケストレーション","コンテナ基盤","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "a51a28cd-2d7b-5c2f-b9cd-c7e45c2f980e","name": "OCI Kubernetes Engine","cells": [],"merges": [],"shapes": [{"id": "a9891ad2-6c5c-501c-a528-a1b4f8f723b8","kind": "icon","name": "OCI Kubernetes Engine","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:k8s"}],"links": [],"breakouts": [],"groups": [],"order": ["a9891ad2-6c5c-501c-a528-a1b4f8f723b8"]}
+    },
+    {
+      "category": "コンピュート", "aliases": ["icon-oci:function","oci:function","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","サーバーレス関数","function","関数","FaaS","serverless function","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "77d6022c-fded-5918-9302-02e61cd90a4b","name": "OCI Functions","cells": [],"merges": [],"shapes": [{"id": "6aeeaaf6-e6d5-572b-adfb-6b6a89d0c0b3","kind": "icon","name": "OCI Functions","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:function"}],"links": [],"breakouts": [],"groups": [],"order": ["6aeeaaf6-e6d5-572b-adfb-6b6a89d0c0b3"]}
+    },
+    {
+      "category": "コンピュート", "aliases": ["icon-oci:container","oci:container","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","コンテナ","container","Docker","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "135b7f52-e04b-5a45-8cd0-dd1d73db692b","name": "Container Instances","cells": [],"merges": [],"shapes": [{"id": "ce44949c-e4ec-50b2-80fd-3ab7c01b55d6","kind": "icon","name": "Container Instances","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:container"}],"links": [],"breakouts": [],"groups": [],"order": ["ce44949c-e4ec-50b2-80fd-3ab7c01b55d6"]}
+    },
+    {
+      "category": "コンピュート", "aliases": ["icon-oci:registry","oci:registry","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","OCIR","クラウド","cloud","コンテナレジストリ","registry","イメージ保管","container registry","artifact registry","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "3b3a3169-37f7-5f0d-b87b-aa7fa6199d67","name": "Container Registry","cells": [],"merges": [],"shapes": [{"id": "7dae90eb-94fb-5cd3-ad36-52721f24e5d8","kind": "icon","name": "Container Registry","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:registry"}],"links": [],"breakouts": [],"groups": [],"order": ["7dae90eb-94fb-5cd3-ad36-52721f24e5d8"]}
+    },
+    {
+      "category": "ストレージ・データ", "aliases": ["icon-oci:object","oci:object","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","オブジェクトストレージ","object","バケット","object storage","bucket","オブジェクト ストレージ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c1e70833-3366-5e79-ae41-4a2ed91b5561","name": "Object Storage","cells": [],"merges": [],"shapes": [{"id": "cd38fb37-780b-5e78-91ae-afba7a98026c","kind": "icon","name": "Object Storage","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:object"}],"links": [],"breakouts": [],"groups": [],"order": ["cd38fb37-780b-5e78-91ae-afba7a98026c"]}
+    },
+    {
+      "category": "ストレージ・データ", "aliases": ["icon-oci:block","oci:block","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","ブロックストレージ","block","ディスク","block storage","disk","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "b546b3bf-a2b2-5442-baeb-3e79ba567fea","name": "Block Volume","cells": [],"merges": [],"shapes": [{"id": "e7a08710-7c5f-556d-90ce-a2d4ebb87aa9","kind": "icon","name": "Block Volume","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:block"}],"links": [],"breakouts": [],"groups": [],"order": ["e7a08710-7c5f-556d-90ce-a2d4ebb87aa9"]}
+    },
+    {
+      "category": "ストレージ・データ", "aliases": ["icon-oci:files","oci:files","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "facb3afc-c2c3-5ba7-8fce-7e31c872fb2a","name": "File Storage","cells": [],"merges": [],"shapes": [{"id": "503edd47-fc47-504c-8a9d-0a2a5026bfa9","kind": "icon","name": "File Storage","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:files"}],"links": [],"breakouts": [],"groups": [],"order": ["503edd47-fc47-504c-8a9d-0a2a5026bfa9"]}
+    },
+    {
+      "category": "ストレージ・データ", "aliases": ["icon-oci:archive","oci:archive","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","アーカイブ","archive","長期保管","コールドストレージ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "ef2aa890-3bb2-5444-81c4-47d427f68fb2","name": "Archive Storage","cells": [],"merges": [],"shapes": [{"id": "6dc27ccb-a69a-51cc-8470-5867ab007c37","kind": "icon","name": "Archive Storage","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:archive"}],"links": [],"breakouts": [],"groups": [],"order": ["6dc27ccb-a69a-51cc-8470-5867ab007c37"]}
+    },
+    {
+      "category": "ストレージ・データ", "aliases": ["icon-oci:sql","oci:sql","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","DB System","クラウド","cloud","リレーショナルDB","sql","SQL データベース","RDB","relational database","マネージドDB","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "63e46bdc-8973-5af3-92bf-1976a3795aed","name": "Base Database Service","cells": [],"merges": [],"shapes": [{"id": "7306f804-92ca-5c04-b636-28c5d1c471b0","kind": "icon","name": "Base Database Service","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:sql"}],"links": [],"breakouts": [],"groups": [],"order": ["7306f804-92ca-5c04-b636-28c5d1c471b0"]}
+    },
+    {
+      "category": "ストレージ・データ", "aliases": ["icon-oci:database","oci:database","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","ADB","クラウド","cloud","データベース","database","DB","データベースサーバー","RDB","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "2d5cf357-9cfb-5274-8964-a94a6937aecf","name": "Autonomous Database","cells": [],"merges": [],"shapes": [{"id": "d527b664-b000-5e16-be98-78b8c4637bf9","kind": "icon","name": "Autonomous Database","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:database"}],"links": [],"breakouts": [],"groups": [],"order": ["d527b664-b000-5e16-be98-78b8c4637bf9"]}
+    },
+    {
+      "category": "ストレージ・データ", "aliases": ["icon-oci:warehouse","oci:warehouse","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","ADW","クラウド","cloud","データウェアハウス","warehouse","DWH","data warehouse","分析","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "e545dcfd-8754-5d60-8040-b96fec1f8584","name": "Autonomous Data Warehouse","cells": [],"merges": [],"shapes": [{"id": "e6fc179e-4518-5fd7-a467-5e6cdd99d486","kind": "icon","name": "Autonomous Data Warehouse","bounds": {"x": 0,"y": 0,"w": 12,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:warehouse"}],"links": [],"breakouts": [],"groups": [],"order": ["e6fc179e-4518-5fd7-a467-5e6cdd99d486"]}
+    },
+    {
+      "category": "認証・管理", "aliases": ["icon-oci:iam","oci:iam","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","アクセス管理","ID管理","認証","IAM","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "2f296ec9-2b60-570f-b10b-f672be8226a9","name": "OCI IAM","cells": [],"merges": [],"shapes": [{"id": "402d84d3-272b-5ed6-9f87-b999e51d9489","kind": "icon","name": "OCI IAM","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:iam"}],"links": [],"breakouts": [],"groups": [],"order": ["402d84d3-272b-5ed6-9f87-b999e51d9489"]}
+    },
+    {
+      "category": "認証・管理", "aliases": ["icon-oci:key","oci:key","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","鍵管理","key","暗号化キー","暗号鍵","key management","KMS","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "73d9da8f-5a6a-5726-bfe7-bae39e10a5b2","name": "OCI Vault","cells": [],"merges": [],"shapes": [{"id": "bfd31ce3-00ec-5c63-bf21-60e88048fdef","kind": "icon","name": "OCI Vault","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:key"}],"links": [],"breakouts": [],"groups": [],"order": ["bfd31ce3-00ec-5c63-bf21-60e88048fdef"]}
+    },
+    {
+      "category": "認証・管理", "aliases": ["icon-oci:logs","oci:logs","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","ログ管理","logs","ログ収集","ロギング","logging","syslog","ログ分析","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "1f26a9b4-cd20-5950-8f6e-268cedd078a3","name": "OCI Logging","cells": [],"merges": [],"shapes": [{"id": "4ca4d023-fd1f-5bf0-8915-94bc1317aa34","kind": "icon","name": "OCI Logging","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:logs"}],"links": [],"breakouts": [],"groups": [],"order": ["4ca4d023-fd1f-5bf0-8915-94bc1317aa34"]}
+    },
+    {
+      "category": "認証・管理", "aliases": ["icon-oci:monitoring","oci:monitoring","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","監視","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "b917d590-414a-59db-b5d0-530d7022bb16","name": "OCI Monitoring","cells": [],"merges": [],"shapes": [{"id": "7accc027-2b1e-53d8-ba9b-7a84fa8c36bc","kind": "icon","name": "OCI Monitoring","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:monitoring"}],"links": [],"breakouts": [],"groups": [],"order": ["7accc027-2b1e-53d8-ba9b-7a84fa8c36bc"]}
+    },
+    {
+      "category": "認証・管理", "aliases": ["icon-oci:group","oci:group","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","コンパートメント","クラウド","cloud","リソースグループ","group","リソース管理","組織","resource group","organization","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "2aaf12f9-db13-522d-bff1-f3cfc793c58d","name": "Compartment","cells": [],"merges": [],"shapes": [{"id": "40086159-7be8-5267-ba62-d9f25a90aa4d","kind": "icon","name": "Compartment","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:group"}],"links": [],"breakouts": [],"groups": [],"order": ["40086159-7be8-5267-ba62-d9f25a90aa4d"]}
+    },
+    {
+      "category": "認証・管理", "aliases": ["icon-oci:region","oci:region","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","クラウド","cloud","リージョン","region","地域","cloud region","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "bf860e9e-0c6a-5d7e-8c50-2e8e78d89326","name": "OCI Region","cells": [],"merges": [],"shapes": [{"id": "012f036d-a4dd-5a4c-8f83-37162d1cc120","kind": "icon","name": "OCI Region","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:region"}],"links": [],"breakouts": [],"groups": [],"order": ["012f036d-a4dd-5a4c-8f83-37162d1cc120"]}
+    },
+    {
+      "category": "認証・管理", "aliases": ["icon-oci:zone","oci:zone","Oracle Cloud","oci","OCI","Oracle Cloud Infrastructure","オラクル","可用性ドメイン","クラウド","cloud","ゾーン","可用性ゾーン","zone","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "66ed7d78-6f4c-513b-af6e-3ad583e44ef1","name": "Availability Domain","cells": [],"merges": [],"shapes": [{"id": "fef305c7-19be-5d76-833e-b03a8d60d575","kind": "icon","name": "Availability Domain","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#9B4337"},"icon": "oci:zone"}],"links": [],"breakouts": [],"groups": [],"order": ["fef305c7-19be-5d76-833e-b03a8d60d575"]}
+    }
+  ]
+}

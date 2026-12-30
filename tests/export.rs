@@ -1227,7 +1227,7 @@ fn rough_icon_artwork_does_not_create_spurious_cables_in_excel() {
     {
         edit.apply(&[PlacePart {
             part: Box::new(part.clone()),
-            at: Some(pt(1 + (i % 6) as i32 * 8, 1 + (i / 6) as i32 * 6)),
+            at: Some(pt(1 + (i % 12) as i32 * 8, 1 + (i / 12) as i32 * 6)),
             parent: None,
         }])
         .unwrap();
@@ -1235,7 +1235,7 @@ fn rough_icon_artwork_does_not_create_spurious_cables_in_excel() {
     let doc = storage::decode(&storage::encode(edit.doc()).unwrap()).unwrap();
     assert_eq!(&doc, edit.doc());
     let sheet = &doc.sheets[0];
-    assert_eq!(sheet.shapes.len(), 36);
+    assert_eq!(sheet.shapes.len(), 136);
     assert!(sheet.links.is_empty());
     let data = xlsx(&doc).unwrap();
     assert!(data.warnings.is_empty());
@@ -1326,6 +1326,59 @@ fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
     ] {
         assert!(symbols.contains(&key), "missing {key}");
     }
+    check_symbols(&symbols, "symbols", true);
+}
+
+#[test]
+fn vendor_symbols_keep_their_role_and_frame_at_small_sizes() {
+    let lib = parts::Bundled::load().unwrap();
+    let mut symbols = vec![];
+    for pack in &lib.icons {
+        for id in &pack.members {
+            let p = lib.all.get(*id).unwrap();
+            let icon = &p.drawing.shapes[0];
+            let (_, role) = icon.icon.split_once(':').unwrap();
+            assert!(
+                lib.all.parts[..lib.generic_count].iter().any(|item| {
+                    item.aliases
+                        .first()
+                        .is_some_and(|a| a.strip_prefix("icon-") == Some(role))
+                }),
+                "unknown role for {}",
+                icon.icon
+            );
+            assert!(
+                symbol(&icon.icon, frame(0., 0., 32., 32.), "#111111").len()
+                    > symbol(role, frame(0., 0., 32., 32.), "#111111").len(),
+                "missing frame for {}",
+                icon.icon
+            );
+            symbols.push(icon.icon.as_str());
+        }
+    }
+    assert_eq!(symbols.len(), 321);
+    check_symbols(&symbols, "vendors", false);
+}
+
+#[test]
+fn vendor_captions_fit_their_initial_bounds() {
+    let catalog = parts::Bundled::load().unwrap();
+    let mut too_wide = vec![];
+    for p in catalog.all.parts.iter().skip(catalog.generic_count) {
+        if p.uses != [parts::DiagramUse::Rough] || p.is_template() {
+            continue;
+        }
+        let s = &p.drawing.shapes[0];
+        if geometry::text_width(&s.name, s.style.size.unwrap_or(14)) + 6.
+            > s.bounds.w as f32 * geometry::PITCH
+        {
+            too_wide.push(s.name.as_str());
+        }
+    }
+    assert!(too_wide.is_empty(), "labels outside icon: {too_wide:?}");
+}
+
+fn check_symbols(symbols: &[&str], file: &str, independent_roles: bool) {
     let doc = Document::default();
     for size in [16., 22., 24., 32., 94.] {
         if let Some(dir) = std::env::var_os("NETCAD_TEST_OUTPUT") {
@@ -1338,22 +1391,23 @@ fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
                 bounds: frame(
                     0.,
                     0.,
-                    step * 6. - 12.,
-                    step * symbols.len().div_ceil(6) as f32 - 12.,
+                    step * 12. - 12.,
+                    step * symbols.len().div_ceil(12) as f32 - 12.,
                 ),
             };
             for (i, &key) in symbols.iter().enumerate() {
-                let r = frame((i % 6) as f32 * step, (i / 6) as f32 * step, size, size);
+                let r = frame((i % 12) as f32 * step, (i / 12) as f32 * step, size, size);
                 sheet.cells.extend(symbol(key, r, "#111111"));
             }
             std::fs::write(
-                dir.join(format!("symbols-{size}.png")),
+                dir.join(format!("{file}-{size}.png")),
                 png(&sheet, &doc).unwrap(),
             )
             .unwrap();
         }
         let mut seen: Vec<(&str, Vec<bool>)> = vec![];
-        for &key in &symbols {
+        let mut masks = std::collections::HashMap::new();
+        for &key in symbols {
             let bounds = frame(0., 0., size, size);
             let parts = symbol(key, bounds, "#111111");
             assert!(!parts.is_empty());
@@ -1382,6 +1436,16 @@ fn symbols_are_distinct_without_color_at_palette_and_drawing_size() {
                 ink as f32 > size * size * 0.12,
                 "illegible {key} at {size}px"
             );
+            if !independent_roles {
+                assert!(
+                    (ink as f32) < size * size * 0.92,
+                    "blank plate {key} at {size}px"
+                );
+                if let Some(other) = masks.insert(mask, key) {
+                    panic!("{key} and {other} have the same silhouette at {size}px");
+                }
+                continue;
+            }
             for (other, prior) in &seen {
                 let diff = mask.iter().zip(prior).filter(|(a, b)| a != b).count();
                 assert!(

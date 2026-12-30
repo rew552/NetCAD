@@ -13,13 +13,21 @@ fn rough_groups_can_be_opened_from_the_menu_or_heading_and_placed() {
             .map(|(name, rows)| (*name, rows.len()))
             .collect::<Vec<_>>(),
         [
-            ("利用者・拠点", 5),
-            ("ネットワーク", 7),
-            ("回線・クラウド", 4),
-            ("サービス・運用", 5),
-            ("サーバー・仮想化", 5),
-            ("ストレージ", 6),
-            ("ラック・電源", 4)
+            ("利用者・拠点", 6),
+            ("ネットワーク", 15),
+            ("端末・周辺機器", 5),
+            ("回線・クラウド", 10),
+            ("仮想ネットワーク", 10),
+            ("公開・配信", 8),
+            ("サービス・運用", 11),
+            ("認証・セキュリティ", 11),
+            ("サーバー・仮想化", 11),
+            ("コンテナ・アプリ", 8),
+            ("ストレージ", 13),
+            ("データベース・分析", 9),
+            ("連携・メッセージ", 7),
+            ("管理・開発", 6),
+            ("ラック・電源", 6),
         ]
     );
     assert_eq!(
@@ -28,7 +36,7 @@ fn rough_groups_can_be_opened_from_the_menu_or_heading_and_placed() {
             .flat_map(|(_, ps)| ps.iter().map(|p| p.id()))
             .collect::<HashSet<_>>()
             .len(),
-        36
+        136
     );
     label_position(&mut app, &ctx, "端末", left_diagram);
     label_position(&mut app, &ctx, "スイッチ", left_diagram);
@@ -205,6 +213,24 @@ fn rough_picker_search_is_local_and_changes_only_the_device_symbol() {
     assert!(app.lib.query.is_empty());
     assert!(!eg::Popup::is_any_open(&ctx));
     click_label(&mut app, &ctx, "VPN ゲートウェイ", right);
+    label_position(&mut app, &ctx, "利用者", right);
+    click_label(&mut app, &ctx, "アイコン集", right);
+    draw_ui(
+        &mut app,
+        &ctx,
+        vec![eg::Event::Text("ブイエムウェア".into())],
+    );
+    click_label(&mut app, &ctx, "VMware", right);
+    label_position(&mut app, &ctx, "アイコンを検索", right);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("Ｔ０".into())]);
+    click_label(&mut app, &ctx, "NSX Tier-0", right);
+    s.icon = "vmware:router".into();
+    assert_eq!(app.sheet().shape(s.id).unwrap(), &s);
+    app.history(false);
+    s.icon = "vpn".into();
+    assert_eq!(app.sheet().shape(s.id).unwrap(), &s);
+    click_label(&mut app, &ctx, "VPN ゲートウェイ", right);
+    label_position(&mut app, &ctx, "すべて", right);
     label_position(&mut app, &ctx, "利用者", right);
     draw_ui(
         &mut app,
@@ -652,4 +678,39 @@ fn home_has_two_peer_lists_and_moves_shape_counts_to_the_preview() {
     click_label(&mut app, &ctx, "部品集", left_diagram);
     label_position(&mut app, &ctx, "ONTAP クラスター", left_diagram);
     assert!(app.sheet().empty());
+}
+
+#[test]
+fn vendor_icons_can_be_placed_and_swapped_without_changing_the_part() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Rough);
+    click_label(&mut app, &ctx, "アイコン集", left_diagram);
+    click_label(&mut app, &ctx, "AWS", left_diagram);
+    click_label(&mut app, &ctx, "Amazon VPC", left_diagram);
+    let at = app.view.map.unwrap().point(pt(4, 4));
+    click(&mut app, &ctx, at);
+    let original = app.sheet().shapes[0].clone();
+    assert_eq!(original.icon, "aws:vnet");
+    let right = |p: Pos2| p.x > 1100.;
+    click_label(&mut app, &ctx, "Amazon VPC", right);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("Ｂｌｏｂ".into())]);
+    click_label(&mut app, &ctx, "アイコン集", right);
+    label_position(&mut app, &ctx, "アイコン集を検索", right);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("ａｚｕｒｅ".into())]);
+    click_label(&mut app, &ctx, "Microsoft Azure", right);
+    label_position(&mut app, &ctx, "Microsoft Azure", right);
+    label_position(&mut app, &ctx, "Ｂｌｏｂ", right);
+    click_label(&mut app, &ctx, "Blob Storage", right);
+    let mut expected = original.clone();
+    expected.icon = "azure:object".into();
+    assert_eq!(app.sheet().shapes[0], expected);
+    app.history(false);
+    assert_eq!(app.sheet().shapes[0], original);
+    label_position(&mut app, &ctx, "AWS", left_diagram);
+    click_label(&mut app, &ctx, "アイコン集", left_diagram);
+    draw_ui(&mut app, &ctx, vec![eg::Event::Text("ＧＣＰ".into())]);
+    click_label(&mut app, &ctx, "Google Cloud", left_diagram);
+    label_position(&mut app, &ctx, "Google Cloud", left_diagram);
+    assert_eq!(app.sheet().shapes[0], original);
 }

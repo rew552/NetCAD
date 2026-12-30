@@ -1,5 +1,5 @@
 mod gallery;
-mod home;
+pub(super) mod home;
 pub(super) mod networks;
 mod objects;
 mod wiring;
@@ -676,7 +676,12 @@ impl App {
                 count += self.preset_choices(ui, cat, &query, items, true);
             }
             let needle = parts::search_key(&query);
-            hits.sort_by_key(|(p, _)| {
+            let named_product = self.catalog.products.iter().any(|pack| {
+                pack.name
+                    .split_whitespace()
+                    .any(|word| word.eq_ignore_ascii_case(&needle))
+            });
+            hits.sort_by_cached_key(|(p, _)| {
                 let name = parts::search_key(p.name());
                 // “ToR” in a template title should outrank “storage” in a tag.
                 let tier = if name.starts_with(&needle) {
@@ -688,7 +693,14 @@ impl App {
                 } else {
                     2
                 };
+                // Keep physical/logical parts and templates reachable when a
+                // product or a short substring matches an entire icon pack.
+                let other_icon = (mode != Mode::Rough || named_product)
+                    && p.uses == [parts::DiagramUse::Rough]
+                    && !p.is_template()
+                    && name != needle;
                 (
+                    other_icon,
                     tier,
                     tier != 0 && !p.uses.iter().any(|&u| Mode::from(u) == mode),
                 )
@@ -797,7 +809,16 @@ impl App {
     fn equipment(&mut self, ui: &mut Ui, label: &str) {
         let all = self.catalog.all.clone();
         let mode = self.prefs.mode;
-        let groups = self.catalog.equipment_groups(&all, mode);
+        let pack = if mode == Mode::Rough {
+            self.lib.icon_pack
+        } else {
+            None
+        };
+        let groups = if let Some(name) = pack {
+            self.catalog.vendor_groups(&all, name)
+        } else {
+            self.catalog.equipment_groups(&all, mode)
+        };
         let id = ui.id().with(("expanded", label));
         let mut jump = None;
         let open = ui
@@ -821,11 +842,13 @@ impl App {
                         ),
                     );
                     eg::Popup::menu(&response).show(|ui| {
-                        for (name, _) in &groups {
-                            if menu(ui, name, "") {
-                                jump = Some(*name);
+                        eg::ScrollArea::vertical().max_height(320.).show(ui, |ui| {
+                            for (name, _) in &groups {
+                                if menu(ui, name, "") {
+                                    jump = Some(*name);
+                                }
                             }
-                        }
+                        });
                     });
                 }
                 open
@@ -834,12 +857,29 @@ impl App {
         if !open {
             return;
         }
+        if mode == Mode::Rough {
+            let current = pack.map_or(ProductFilter::Standard, ProductFilter::Product);
+            if let Some(next) = home::picker(
+                ui,
+                &self.catalog.icon_sources(),
+                current,
+                &mut self.lib.product_query,
+                true,
+            ) && next != current
+            {
+                self.lib.icon_pack = match next {
+                    ProductFilter::Product(name) => Some(name),
+                    _ => None,
+                };
+                self.use_tool(Tool::Select);
+            }
+        }
         eg::ScrollArea::vertical()
             .scroll_source(eg::scroll_area::ScrollSource {
                 drag: false,
                 ..Default::default()
             })
-            .id_salt("equipment")
+            .id_salt(("equipment", pack))
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.set_width(ui.available_width() - 6.);
@@ -850,11 +890,17 @@ impl App {
                     if mode == Mode::Rough {
                         // Keep the first endpoints and network equipment in
                         // view. A category jump also opens a folded section.
-                        section(ui, name, i < 2, jump == Some(name), |ui| {
-                            for p in items {
-                                self.part_row(ui, p, false);
-                            }
-                        });
+                        section(
+                            ui,
+                            name,
+                            i == 0 || (pack.is_none() && i == 1),
+                            jump == Some(name),
+                            |ui| {
+                                for p in items {
+                                    self.part_row(ui, p, false);
+                                }
+                            },
+                        );
                         continue;
                     }
                     if jump == Some(name) {
@@ -873,7 +919,9 @@ impl App {
                         self.part_row(ui, p, false);
                     }
                 }
-                self.assets(ui, "");
+                if pack.is_none() {
+                    self.assets(ui, "");
+                }
             });
     }
 

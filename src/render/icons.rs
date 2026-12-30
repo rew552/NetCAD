@@ -49,24 +49,53 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
     };
     let mid = tint(ink, 0.6);
     let light = tint(ink, 0.2);
-    artwork(key)
-        .iter()
-        .map(|layer| {
-            let b = layer.bounds;
-            let paint = match layer.tone {
-                Tone::Ink => ink,
-                Tone::Mid => &mid,
-                Tone::Light => &light,
-                Tone::Paper => "#FFFFFF",
+    let layer_at = |layer: &'static Layer, size: f32, dx: f32, dy: f32, paint: &str| {
+        let b = layer.bounds;
+        Primitive::new(
+            key,
+            Geometry::Symbol(&layer.outline),
+            frame(
+                x + (dx + b.x * size) * k,
+                y + (dy + b.y * size) * k,
+                b.w * size * k,
+                b.h * size * k,
+            ),
+            fill(paint),
+        )
+    };
+    let mut result = Vec::new();
+    let (role, scale, dx, dy) = if let Some((pack, role)) = key.split_once(':')
+        && let Some(plate) = roles::frame_for(pack)
+    {
+        for layer in plate {
+            let paint = if matches!(layer.tone, Tone::Mid) {
+                &mid
+            } else {
+                ink
             };
-            Primitive::new(
-                key,
-                Geometry::Symbol(&layer.outline),
-                frame(x + b.x * k, y + b.y * k, b.w * k, b.h * k),
-                fill(paint),
-            )
-        })
-        .collect()
+            result.push(layer_at(layer, 1., 0., 0., paint));
+        }
+        match pack {
+            "vmware" => (role, 0.72, 6.5, 6.5),
+            "gcp" | "oci" => (role, 0.68, 5.12, 5.12),
+            "ms" | "netapp" => (role, 0.74, 4.16, 2.5),
+            "aws" => (role, 0.70, 4., 7.4),
+            _ => (role, 0.74, 4.16, 4.16),
+        }
+    } else {
+        (key, 1., 0., 0.)
+    };
+    let reversed = !result.is_empty();
+    for layer in artwork(role) {
+        let paint = match (layer.tone, reversed) {
+            (Tone::Ink, false) | (Tone::Paper, true) => ink,
+            (Tone::Mid, false) | (Tone::Light, true) => &mid,
+            (Tone::Light, false) | (Tone::Mid, true) => &light,
+            (Tone::Paper, false) | (Tone::Ink, true) => "#FFFFFF",
+        };
+        result.push(layer_at(layer, scale, dx, dy, paint));
+    }
+    result
 }
 
 // Parse and triangulate each built-in symbol once, on first use. Layer bounds
@@ -79,6 +108,8 @@ macro_rules! layers {
         ART.as_slice()
     }}
 }
+
+mod roles;
 
 fn artwork(key: &str) -> &'static [Layer] {
     match key {
@@ -306,6 +337,6 @@ fn artwork(key: &str) -> &'static [Layer] {
             Ink => "M11 1H21V4H23Q27 4 27 8V27Q27 31 23 31H9Q5 31 5 27V8Q5 4 9 4H11Z",
             Paper => "M18.5 6L10 19H15.2L13.5 29 23 14.5H17Z",
         ],
-        _ => artwork("server"),
+        _ => roles::artwork(key).unwrap_or_else(|| artwork("server")),
     }
 }

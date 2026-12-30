@@ -208,7 +208,11 @@ impl Home {
 pub(super) struct Library {
     pub home: Home,
     pub product_query: String,
+    pub icon_pack: Option<&'static str>,
     pub icon_query: String,
+    pub icon_filter: ProductFilter,
+    pub icon_pack_query: Option<String>,
+    pub focus_icon_query: bool,
     pub filter: ObjectFilter,
     pub expanded: std::collections::HashSet<Id>,
     pub revealed: Option<Target>,

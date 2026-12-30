@@ -1,0 +1,145 @@
+{
+  "version": 2,
+  "parts": [
+    {
+      "category": "Windows Server", "aliases": ["icon-ms:server","ms:server","Microsoft","ms","マイクロソフト","MS","WinServer","サーバー","サーバ","server","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "876c2a9f-bf9f-5262-be1c-4ef005fb0d5e","name": "Windows Server","cells": [],"merges": [],"shapes": [{"id": "3636b484-eae1-57da-9dad-3096f622064e","kind": "icon","name": "Windows Server","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:server"}],"links": [],"breakouts": [],"groups": [],"order": ["3636b484-eae1-57da-9dad-3096f622064e"]}
+    },
+    {
+      "category": "Windows Server", "aliases": ["icon-ms:directory","ms:directory","Microsoft","ms","マイクロソフト","MS","Windows Server","Active Directory","Domain Controller","ドメインコントローラー","DC","ディレクトリ","認証","ID管理","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "a62915d4-5bb1-5a89-ba11-bc9b6c736bcc","name": "AD DS","cells": [],"merges": [],"shapes": [{"id": "342e827c-6f6c-5e05-a99d-bdc8c8fcf858","kind": "icon","name": "AD DS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:directory"}],"links": [],"breakouts": [],"groups": [],"order": ["342e827c-6f6c-5e05-a99d-bdc8c8fcf858"]}
+    },
+    {
+      "category": "Windows Server", "aliases": ["icon-ms:cert","ms:cert","Microsoft","ms","マイクロソフト","MS","Windows Server","CA","証明書サービス","証明書","cert","電子証明書","認証局","certificate","TLS","PKI","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "e70bfc6c-a28a-5d25-be4e-790a2e547662","name": "AD CS","cells": [],"merges": [],"shapes": [{"id": "9403fb7c-539e-54ca-91e5-144d3017f711","kind": "icon","name": "AD CS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:cert"}],"links": [],"breakouts": [],"groups": [],"order": ["9403fb7c-539e-54ca-91e5-144d3017f711"]}
+    },
+    {
+      "category": "Windows Server", "aliases": ["icon-ms:iam","ms:iam","Microsoft","ms","マイクロソフト","MS","Windows Server","フェデレーション","認証","アクセス管理","ID管理","IAM","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c01e872d-45c5-5b67-a474-7a6610bf8c06","name": "AD FS","cells": [],"merges": [],"shapes": [{"id": "bc541796-509e-50b7-aab1-6337b880d9f5","kind": "icon","name": "AD FS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:iam"}],"links": [],"breakouts": [],"groups": [],"order": ["bc541796-509e-50b7-aab1-6337b880d9f5"]}
+    },
+    {
+      "category": "Windows Server", "aliases": ["icon-ms:dns","ms:dns","Microsoft","ms","マイクロソフト","MS","Windows Server","名前解決","DNS","domain name system","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "57a1d1af-de1f-581a-a53c-8775ff067b9a","name": "Windows DNS","cells": [],"merges": [],"shapes": [{"id": "fa9d81a8-0eed-5192-9478-67f7526d7682","kind": "icon","name": "Windows DNS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:dns"}],"links": [],"breakouts": [],"groups": [],"order": ["fa9d81a8-0eed-5192-9478-67f7526d7682"]}
+    },
+    {
+      "category": "Windows Server", "aliases": ["icon-ms:dhcp","ms:dhcp","Microsoft","ms","マイクロソフト","MS","Windows Server","DHCP","dhcp","IPアドレス配布","アドレス配布","dynamic host configuration protocol","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "e4a326af-2ef5-5553-a296-03b62d9098bd","name": "Windows DHCP","cells": [],"merges": [],"shapes": [{"id": "a399f722-d511-5d67-bbb5-58d648d1bf19","kind": "icon","name": "Windows DHCP","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:dhcp"}],"links": [],"breakouts": [],"groups": [],"order": ["a399f722-d511-5d67-bbb5-58d648d1bf19"]}
+    },
+    {
+      "category": "Windows Server", "aliases": ["icon-ms:web","ms:web","Microsoft","ms","マイクロソフト","MS","Internet Information Services","Windows Server","ウェブ","Webアプリ","Web アプリ","Webサーバー","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "5f91f771-70a0-5e6b-87bc-78e01bd724c4","name": "IIS","cells": [],"merges": [],"shapes": [{"id": "a0d5542d-66a2-5ae2-a82c-96511bce262b","kind": "icon","name": "IIS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:web"}],"links": [],"breakouts": [],"groups": [],"order": ["a0d5542d-66a2-5ae2-a82c-96511bce262b"]}
+    },
+    {
+      "category": "Windows Server", "aliases": ["icon-ms:files","ms:files","Microsoft","ms","マイクロソフト","MS","Windows Server","SMB","DFS","ファイルストレージ","ファイル共有","file storage","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "93dbb973-2c74-5cb3-8f21-ed1f0afecf1e","name": "ファイルサーバー","cells": [],"merges": [],"shapes": [{"id": "7525f3e4-f631-5b14-80a9-fe241ab497eb","kind": "icon","name": "ファイルサーバー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:files"}],"links": [],"breakouts": [],"groups": [],"order": ["7525f3e4-f631-5b14-80a9-fe241ab497eb"]}
+    },
+    {
+      "category": "Windows Server", "aliases": ["icon-ms:sql","ms:sql","Microsoft","ms","マイクロソフト","MS","MSSQL","リレーショナルDB","sql","SQL データベース","RDB","relational database","マネージドDB","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "2c2324b5-62cd-574e-bcc4-c7c1b7b0c70c","name": "SQL Server","cells": [],"merges": [],"shapes": [{"id": "fa29f7e7-faf1-549f-a7ff-131503545ed1","kind": "icon","name": "SQL Server","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:sql"}],"links": [],"breakouts": [],"groups": [],"order": ["fa29f7e7-faf1-549f-a7ff-131503545ed1"]}
+    },
+    {
+      "category": "Windows Server", "aliases": ["icon-ms:vdi","ms:vdi","Microsoft","ms","マイクロソフト","MS","RDS","リモートデスクトップ","仮想デスクトップ","virtual desktop","VDI","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "68fb979f-82d5-5b4f-b745-17b5a7623433","name": "Remote Desktop Services","cells": [],"merges": [],"shapes": [{"id": "88f5036d-e5bd-5858-9ab0-66007e8f7f7f","kind": "icon","name": "Remote Desktop Services","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:vdi"}],"links": [],"breakouts": [],"groups": [],"order": ["88f5036d-e5bd-5858-9ab0-66007e8f7f7f"]}
+    },
+    {
+      "category": "Hyper-V", "aliases": ["icon-ms:hypervisor","ms:hypervisor","Microsoft","ms","マイクロソフト","MS","HyperV","Windows Server","仮想化ホスト","hypervisor","ハイパーバイザー","仮想ホスト","virtualization host","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "d07f9eb4-b1ce-503e-a439-cd36dbd262fb","name": "Hyper-V ホスト","cells": [],"merges": [],"shapes": [{"id": "33d656ab-1819-5f95-864d-55fc9f0fbf86","kind": "icon","name": "Hyper-V ホスト","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:hypervisor"}],"links": [],"breakouts": [],"groups": [],"order": ["33d656ab-1819-5f95-864d-55fc9f0fbf86"]}
+    },
+    {
+      "category": "Hyper-V", "aliases": ["icon-ms:vm","ms:vm","Microsoft","ms","マイクロソフト","MS","HyperV","仮想マシン","vm","virtual machine","仮想サーバー","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "2b8159b5-dace-5777-8bc2-970df0770e67","name": "Hyper-V VM","cells": [],"merges": [],"shapes": [{"id": "e9c04212-1727-5ef2-8b2a-8c936f28c4ba","kind": "icon","name": "Hyper-V VM","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:vm"}],"links": [],"breakouts": [],"groups": [],"order": ["e9c04212-1727-5ef2-8b2a-8c936f28c4ba"]}
+    },
+    {
+      "category": "Hyper-V", "aliases": ["icon-ms:vswitch","ms:vswitch","Microsoft","ms","マイクロソフト","MS","HyperV","vSwitch","仮想スイッチ","vswitch","virtual switch","vSW","仮想SW","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "539d1937-2d25-58f6-a16f-9d1da0ddd5b6","name": "Hyper-V 仮想スイッチ","cells": [],"merges": [],"shapes": [{"id": "b4a970fd-89fe-5c26-8d7b-d56583e65f6a","kind": "icon","name": "Hyper-V 仮想スイッチ","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:vswitch"}],"links": [],"breakouts": [],"groups": [],"order": ["b4a970fd-89fe-5c26-8d7b-d56583e65f6a"]}
+    },
+    {
+      "category": "Hyper-V", "aliases": ["icon-ms:cluster","ms:cluster","Microsoft","ms","マイクロソフト","MS","Windows Server","WSFC","Hyper-V","failover cluster","クラスター","cluster","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "84375e03-55a6-583a-a685-e70a901ac977","name": "フェールオーバー","cells": [],"merges": [],"shapes": [{"id": "58fd1fe1-020c-5c9f-9378-cebecfe601ac","kind": "icon","name": "フェールオーバー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:cluster"}],"links": [],"breakouts": [],"groups": [],"order": ["58fd1fe1-020c-5c9f-9378-cebecfe601ac"]}
+    },
+    {
+      "category": "Hyper-V", "aliases": ["icon-ms:replica","ms:replica","Microsoft","ms","マイクロソフト","MS","HyperV","レプリケーション","replica","遠隔複製","レプリカ","replication","DR","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "97440261-723a-503d-8a5d-9b73798c49fc","name": "Hyper-V Replica","cells": [],"merges": [],"shapes": [{"id": "03408340-d19e-5620-b8a3-b2d2a9dc1722","kind": "icon","name": "Hyper-V Replica","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:replica"}],"links": [],"breakouts": [],"groups": [],"order": ["03408340-d19e-5620-b8a3-b2d2a9dc1722"]}
+    },
+    {
+      "category": "Hyper-V", "aliases": ["icon-ms:migration","ms:migration","Microsoft","ms","マイクロソフト","MS","Hyper-V","live migration","移行","migration","マイグレーション","ライブ移行","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "3f731a18-540d-5e02-8c19-83d7d1278826","name": "ライブマイグレーション","cells": [],"merges": [],"shapes": [{"id": "61948e4c-0661-5b7d-858b-c5923a7419cf","kind": "icon","name": "ライブマイグレーション","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:migration"}],"links": [],"breakouts": [],"groups": [],"order": ["61948e4c-0661-5b7d-858b-c5923a7419cf"]}
+    },
+    {
+      "category": "ID・端末管理", "aliases": ["icon-ms:auth","ms:auth","Microsoft","ms","マイクロソフト","MS","Azure AD","AAD","認証","ID","Microsoft Entra ID","Azure","AzureAD","認証サービス","authentication","identity","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c1fe3d21-80fa-5d3c-9c90-e7f831c53a97","name": "Entra ID","cells": [],"merges": [],"shapes": [{"id": "ecdfa58b-cdb6-5c2b-a065-aebeb1971589","kind": "icon","name": "Entra ID","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:auth"}],"links": [],"breakouts": [],"groups": [],"order": ["ecdfa58b-cdb6-5c2b-a065-aebeb1971589"]}
+    },
+    {
+      "category": "ID・端末管理", "aliases": ["icon-ms:mfa","ms:mfa","Microsoft","ms","マイクロソフト","MS","多要素認証","mfa","二要素認証","MFA","2FA","ワンタイムパスワード","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "5eb6fa2e-7b74-517f-b406-97f0b6ec855a","name": "Entra MFA","cells": [],"merges": [],"shapes": [{"id": "a47638b2-24d9-590a-a5bb-e70455d1e61f","kind": "icon","name": "Entra MFA","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:mfa"}],"links": [],"breakouts": [],"groups": [],"order": ["a47638b2-24d9-590a-a5bb-e70455d1e61f"]}
+    },
+    {
+      "category": "ID・端末管理", "aliases": ["icon-ms:mobile","ms:mobile","Microsoft","ms","マイクロソフト","MS","MDM","端末管理","スマートフォン","mobile","スマホ","携帯端末","モバイル","smartphone","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "417b02e8-4a41-5e50-b0cc-12d61cddd04c","name": "Intune","cells": [],"merges": [],"shapes": [{"id": "7f22fcd9-c7bc-5245-b9ab-78499fdfab80","kind": "icon","name": "Intune","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:mobile"}],"links": [],"breakouts": [],"groups": [],"order": ["7f22fcd9-c7bc-5245-b9ab-78499fdfab80"]}
+    },
+    {
+      "category": "ID・端末管理", "aliases": ["icon-ms:detect","ms:detect","Microsoft","ms","マイクロソフト","MS","MDE","脅威検知","セキュリティ","threat detection","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "7d81f301-ce4f-52da-afec-0f007ce60662","name": "Defender for Endpoint","cells": [],"merges": [],"shapes": [{"id": "eb19e5b8-1676-5521-bcde-5769e748f03e","kind": "icon","name": "Defender for Endpoint","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:detect"}],"links": [],"breakouts": [],"groups": [],"order": ["eb19e5b8-1676-5521-bcde-5769e748f03e"]}
+    },
+    {
+      "category": "ID・端末管理", "aliases": ["icon-ms:manager","ms:manager","Microsoft","ms","マイクロソフト","MS","MECM","SCCM","管理","管理サーバー","management","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "bfb5c8b3-ea1f-544d-ade7-25e136d2f502","name": "Configuration Manager","cells": [],"merges": [],"shapes": [{"id": "a4ffe842-1f69-5c1f-9dc7-f7daca8a3996","kind": "icon","name": "Configuration Manager","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:manager"}],"links": [],"breakouts": [],"groups": [],"order": ["a4ffe842-1f69-5c1f-9dc7-f7daca8a3996"]}
+    },
+    {
+      "category": "ID・端末管理", "aliases": ["icon-ms:laptop","ms:laptop","Microsoft","ms","マイクロソフト","MS","クライアント","ノートPC","laptop","ノートパソコン","ラップトップ","notebook","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "295a0379-d4c9-5b48-844f-d4adfaa8109b","name": "Windows 11","cells": [],"merges": [],"shapes": [{"id": "bd5d6e8e-8481-5b0d-a574-0eb5add418a4","kind": "icon","name": "Windows 11","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:laptop"}],"links": [],"breakouts": [],"groups": [],"order": ["bd5d6e8e-8481-5b0d-a574-0eb5add418a4"]}
+    },
+    {
+      "category": "Microsoft 365", "aliases": ["icon-ms:chat","ms:chat","Microsoft","ms","マイクロソフト","MS","M365","Office 365","Microsoft365","コラボレーション","チャット","chat","会議","メッセージ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "3e1b4923-993a-5946-b09a-a39a648561ca","name": "Teams","cells": [],"merges": [],"shapes": [{"id": "42b3eba3-6f9f-5f55-b193-31a24eef4baa","kind": "icon","name": "Teams","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:chat"}],"links": [],"breakouts": [],"groups": [],"order": ["42b3eba3-6f9f-5f55-b193-31a24eef4baa"]}
+    },
+    {
+      "category": "Microsoft 365", "aliases": ["icon-ms:mail","ms:mail","Microsoft","ms","マイクロソフト","MS","M365","Office 365","Microsoft365","EXO","メール","mail","メールサーバー","SMTP","メール配信","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "869b69af-d2a4-5d61-adf4-f5fd9887a27f","name": "Exchange Online","cells": [],"merges": [],"shapes": [{"id": "7a0fc836-b2a9-545e-a005-9f5c07cd6417","kind": "icon","name": "Exchange Online","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:mail"}],"links": [],"breakouts": [],"groups": [],"order": ["7a0fc836-b2a9-545e-a005-9f5c07cd6417"]}
+    },
+    {
+      "category": "Microsoft 365", "aliases": ["icon-ms:share","ms:share","Microsoft","ms","マイクロソフト","MS","M365","Office 365","Microsoft365","SPO","共有フォルダー","share","共有フォルダ","file share","共有ディレクトリ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "eca867cd-8a10-5a93-b1e3-3d8a5903c57d","name": "SharePoint Online","cells": [],"merges": [],"shapes": [{"id": "5c7d25a0-47d7-5cae-aeeb-8c186a1793b5","kind": "icon","name": "SharePoint Online","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:share"}],"links": [],"breakouts": [],"groups": [],"order": ["5c7d25a0-47d7-5cae-aeeb-8c186a1793b5"]}
+    },
+    {
+      "category": "Microsoft 365", "aliases": ["icon-ms:object","ms:object","Microsoft","ms","マイクロソフト","MS","M365","Office 365","Microsoft365","オンラインストレージ","ストレージ","ファイル","storage","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "8ef430a4-4aca-53a4-9ffc-65fbe71b7ad4","name": "OneDrive","cells": [],"merges": [],"shapes": [{"id": "880eb988-4458-5aba-b0fb-06252457626d","kind": "icon","name": "OneDrive","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:object"}],"links": [],"breakouts": [],"groups": [],"order": ["880eb988-4458-5aba-b0fb-06252457626d"]}
+    },
+    {
+      "category": "Microsoft 365", "aliases": ["icon-ms:analytics","ms:analytics","Microsoft","ms","マイクロソフト","MS","Microsoft Fabric","M365","データ分析","analytics","クエリ","BI","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "1d5c8ad6-1e5b-5363-88e9-6e6f134354df","name": "Power BI","cells": [],"merges": [],"shapes": [{"id": "6de733d5-c865-52c9-91dd-ce728cdd96dc","kind": "icon","name": "Power BI","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:analytics"}],"links": [],"breakouts": [],"groups": [],"order": ["6de733d5-c865-52c9-91dd-ce728cdd96dc"]}
+    },
+    {
+      "category": "Microsoft 365", "aliases": ["icon-ms:workflow","ms:workflow","Microsoft","ms","マイクロソフト","MS","Power Platform","ワークフロー","workflow","オーケストレーション","自動化","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "e8b8189f-8c57-5a07-b36c-e12695e64e03","name": "Power Automate","cells": [],"merges": [],"shapes": [{"id": "9fd1ebd3-b48b-5bc3-a6f8-214c41aa3373","kind": "icon","name": "Power Automate","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#534F9F"},"icon": "ms:workflow"}],"links": [],"breakouts": [],"groups": [],"order": ["9fd1ebd3-b48b-5bc3-a6f8-214c41aa3373"]}
+    }
+  ]
+}

@@ -43,7 +43,7 @@
 
 - [Cisco のネットワーク記号](https://www.cisco.com/c/en/us/about/brand-center/network-topology-icons.html)と [draw.io のネットワーク図](https://www.drawio.com/docs/diagram-types/network-diagrams/)を参照しました。ルーターは四方向の矢印、スイッチは双方向の転送、ファイアウォールはれんが壁を手掛かりにしています。
 - [NetApp の ESXi ネットワーク図](https://docs.netapp.com/us-en/ontap-select-9171/concept_nw_vsphere_vswitch_config.html)と [Microsoft の仮想スイッチの説明](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/virtual-switch)を参照しました。物理スイッチにはポート列、仮想スイッチには V を添えました。ラフの記号で実際のポート数や外部への接続は指定しません。
-- [NetApp のストレージ階層と ESXi の図](https://docs.netapp.com/us-en/ontap-select-9101/concept_stor_concepts_chars.html)を参考に、装置、棚、論理的な利用先を区別しました。V、VM、DS、LUN を添える表記は NetCAD 独自のものです。[36 種類の原図](media/rough-icons.png)はすべて独自に作成し、ベンダーの図版は収録していません。
+- [NetApp のストレージ階層と ESXi の図](https://docs.netapp.com/us-en/ontap-select-9101/concept_stor_concepts_chars.html)を参考に、装置、棚、論理的な利用先を区別しました。V、VM、DS、LUN を添える表記は NetCAD 独自のものです。[当初の 36 種類](media/rough-icons-36.png)はすべて独自に作成し、ベンダーの図版は収録していません。
 - [Intel の 4 ポート NIC](https://www.intel.com/content/www/us/en/products/sku/184824/intel-ethernet-network-adapter-i350t4-for-ocp-3-0/specifications.html)、[NTT 東日本の回線終端装置の説明](https://flets.com/navigation/column/optical-line-not-connected/)、[Cisco の IP 電話の接続図](https://www.cisco.com/c/en/us/td/docs/voice_ip_comm/cuipph/MPP/8800/english/adminguide/p881_b_8800-mpp-ag.pdf#page=44)を参考に、配線で区別する端点を独立させました。IP 電話はスイッチと PC を接続できる機種の例です。
 - [Microsoft の負荷分散構成](https://learn.microsoft.com/ja-jp/azure/load-balancer/components)にあるフロントエンドとバックエンド、[Cisco の VRF とインターフェース](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9600/software/release/17-15/configuration_guide/rtng/b_1715_rtng_9600_cg/configuring_vrf_lite.pdf#page=15)、[Meraki の SSID と VLAN](https://documentation.meraki.com/Wireless/Design_and_Configure/Configuration_Guides/Client_Addressing_and_Bridging/VLAN_Tagging)を参考に、編集できる論理部品を用意しました。初期値の VLAN 20 は一例です。
 
@@ -58,8 +58,24 @@
 | Web 公開　[Microsoft の Traffic Manager と Application Gateway](https://learn.microsoft.com/en-us/azure/architecture/high-availability/traffic-manager-application-gateway) | [変更前](media/rough-before-3.png)　DNS とリバースプロキシを同じサーバーで表したため、名前解決と Web 要求の経路を読み分けにくい状態でした。 | [作例](media/rough-3.png)　1 リージョンに絞り、DNS をブラウザーの下に分け、入口をプロキシで表しました。FW、負荷分散、Web VM と DB は既存の記号です。 |
 | データセンターとクラウド　[Microsoft の DPM・MABS によるバックアップ](https://learn.microsoft.com/en-us/azure/backup/backup-architecture) | [変更前](media/rough-before-4.png)　ラック 1 台を施設の代わりに使い、バックアップと監視はどちらもサーバーでした。 | [作例](media/rough-4.png)　データセンターとバックアップを独立させ、資料で説明される保管先の監視を波形で添えました。ホスト、VM、ローカルのストレージとクラウドは既存の記号です。 |
 
-**別名で探せるようにしたもの**　「DHCP」「アドレス配布」「Web サーバー」「公開サービス」からサーバーを選べます。今回の 4 例にアドレス配布専用の経路はなく、公開先も VM やサーバーで表せるため、専用の絵を増やしませんでした。必要に応じて F2 で役割に合わせた名前にします。
+**最初の 4 例で別名を選んだ理由**　「DHCP」「アドレス配布」「Web サーバー」「公開サービス」からサーバーを選べます。今回の 4 例にアドレス配布専用の経路はなく、公開先も VM やサーバーで表せるため、当初は専用の絵を増やしませんでした。クラウドや Windows Server も扱う今回の拡充では、DHCP と Web アプリの図柄を追加しました。旧来の別名は保持しています。
 
 **見送ったもの**　ベンダーごとのゲートウェイや WAF のロゴは使わず、今回の図で必要な中継や防御の役割をプロキシと FW に分けました。参照した図版や素材は同梱していません。追加した 11 種も [NetCAD の描画コード](../src/render/icons.rs)で独自に作図しました。
 
-[作例の生成方法](development.md)・[図柄と検索用の別名](rough-icons.md)
+## クラウドと仮想化のアイコン
+
+従来の 36 種では、インターネット側の配信と内部の負荷分散、仮想ネットワークとサブネット、ファイルとオブジェクトの保管を描き分けにくい場面がありました。[draw.io の AWS ライブラリ](https://www.drawio.com/docs/diagram-types/aws-diagrams/)のように作図対象から候補を絞れるよう、NetCAD では「アイコン集」を切り替えます。標準では役割を、製品別ではその役割を担うサービスを選べます。
+
+| 作例と参照資料 | 以前の代用と今回の描き分け |
+|---|---|
+| [AWS の Web 配信](media/rough-5.png)　[CloudFront の配信元](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistS3AndCustomOrigins.html) | 配信と中継をプロキシの絵で兼用せず、CDN と L7 負荷分散を区別しました。DNS の問い合わせ、静的ファイルの S3、アプリケーションの ALB を別の枝にしました。 |
+| [Azure のハブとスポーク](media/rough-6.png)　[ハブとスポーク](https://learn.microsoft.com/en-us/azure/architecture/networking/architecture/hub-spoke)・[プライベートエンドポイント](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview) | クラウドの雲を 1 個置くだけでは区別できない VNet、ピアリング、サービスの接続先を示しました。ハブとスポークは同じ VNet の図柄で、名前を変えています。 |
+| [Google Cloud の VPC 接続](media/rough-7.png)　[Cloud Run とプライベートネットワーク](https://docs.cloud.google.com/run/docs/securing/private-networking) | VM とコンテナ実行環境を分け、VPC から接続する計算資源とキャッシュも区別しました。外部の負荷分散にはAWS でも使う L7 の図柄を共用します。 |
+| [Oracle Cloud の閉域接続](media/rough-8.png)　[OCI ネットワークの構成要素](https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/overview.htm) | 閉域網と雲でまとめていた範囲に、専用接続、中継ゲートウェイ、仮想ネットワークとサブネットを追加しました。物理回線の冗長化や経路表の設定は省いています。 |
+| [VMware NSX の階層ルーティング](media/rough-9.png)　[NSX の論理経路](https://blogs.vmware.com/networkvirtualization/2018/02/nsx-t-multi-tiered-routing-architecture.html/) | 上流と Tier-0 は同じルーターの絵を枠で分け、Tier-1 とセグメントは経路表と仮想ネットワークの絵を使います。管理系の機器は転送経路に含めていません。 |
+
+**収録範囲**　名称と分類の確認には [AWS](https://aws.amazon.com/products/)、[Azure](https://azure.microsoft.com/en-us/products/)、[Google Cloud](https://cloud.google.com/products)、[Microsoft 365](https://www.microsoft.com/en-us/microsoft-365/products-apps-services)、[Hyper-V](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/overview)、[Cisco のキャンパス設計](https://www.cisco.com/c/en/us/td/docs/solutions/CVD/Campus/cisco-sda-design-guide.pdf#page=6)、[NetApp ONTAP](https://docs.netapp.com/us-en/ontap/concepts/index.html) も参照しました。製品の全型番、契約プランやバージョン違いは収録していません。図の線は説明用で、各製品の導入手順や設定の検証結果を表しません。
+
+**図柄の出所**　[AWS の記号一覧](https://aws.amazon.com/architecture/icons/)、[Azure の記号一覧](https://learn.microsoft.com/en-us/azure/architecture/icons/)、[Google Cloud の記号一覧](https://cloud.google.com/icons?hl=en)は、対象とするサービスの検討に使いました。[第17章](17-nonfunctional.md)に従い、各社の配布ファイルやロゴは取り込んでいません。標準の図柄と 8 種の枠は [NetCAD の描画処理](../src/render/icons.rs)と[役割別の原図](../src/render/icons/roles.rs)で作図します。初期色は NetCAD で選んだものです。
+
+[作例の生成方法](development.md)・[アイコン集と検索用の別名](rough-icons.md)

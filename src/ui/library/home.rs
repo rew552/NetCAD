@@ -1,9 +1,9 @@
-//! Two entry points share a product picker, but keep independent navigation.
+//! Templates, components and icons share a selector and keep independent lists.
 use super::*;
 use parts::DiagramUse;
 
 impl ProductFilter {
-    fn name(self) -> &'static str {
+    pub(in crate::ui) fn name(self) -> &'static str {
         match self {
             Self::All => "すべて",
             Self::Standard => "標準",
@@ -34,12 +34,27 @@ fn product_key(text: &str) -> String {
         .collect()
 }
 
-fn picker(
+pub(in crate::ui) fn source_button(
     ui: &mut Ui,
-    groups: &[(ProductFilter, Vec<&parts::Part>)],
     current: ProductFilter,
-    query: &mut String,
-) -> Option<ProductFilter> {
+    icons: bool,
+) -> eg::Response {
+    let compact = icons && ui.available_width() < 205.;
+    let (caption, label, offset) = if compact {
+        // Keep Microsoft and Microsoft Azure distinguishable at 900 px.
+        (
+            "アイコン集",
+            current
+                .name()
+                .strip_prefix("Microsoft ")
+                .unwrap_or(current.name()),
+            73.,
+        )
+    } else if icons {
+        ("アイコン集", current.name(), 78.)
+    } else {
+        ("製品", current.label(), 44.)
+    };
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), 29.), eg::Sense::click());
     let p = ui.painter_at(rect);
@@ -53,16 +68,20 @@ fn picker(
     p.text(
         rect.left_center() + vec2(8., 0.),
         Align2::LEFT_CENTER,
-        "製品",
+        caption,
         FontId::proportional(12.),
         MUTED,
     );
-    let mut label = eg::text::LayoutJob::simple_singleline(current.label().into(), bold(12.5), INK);
-    label.wrap.max_width = rect.width() - 68.;
+    let mut label = eg::text::LayoutJob::simple_singleline(
+        label.into(),
+        bold(if compact { 11.5 } else { 12.5 }),
+        INK,
+    );
+    label.wrap.max_width = rect.width() - offset - 24.;
     label.wrap.max_rows = 1;
     let text = p.layout_job(label);
     p.galley(
-        rect.left_center() + vec2(44., -text.size().y / 2.),
+        rect.left_center() + vec2(offset, -text.size().y / 2.),
         text,
         INK,
     );
@@ -78,10 +97,71 @@ fn picker(
         eg::WidgetInfo::labeled(
             eg::WidgetType::ComboBox,
             ui.is_enabled(),
-            format!("製品 {}", current.name()),
+            format!("{caption} {}", current.name()),
         )
     });
-    let response = response.on_hover_cursor(eg::CursorIcon::PointingHand);
+    response
+        .on_hover_cursor(eg::CursorIcon::PointingHand)
+        .on_hover_text(current.name())
+}
+
+pub(in crate::ui) fn source_list(
+    ui: &mut Ui,
+    groups: &[(ProductFilter, usize)],
+    current: ProductFilter,
+    query: &str,
+    icons: bool,
+) -> Option<ProductFilter> {
+    let key = product_key(query);
+    let mut found = false;
+    for &(source, count) in groups {
+        let aliases = match source.name() {
+            "AWS" => "amazon アマゾン",
+            "Google Cloud" => "gcp グーグルクラウド",
+            "Oracle Cloud" => "oci オラクル",
+            "Microsoft Azure" => "msazure マイクロソフト アジュール",
+            "Microsoft" => "ms マイクロソフト",
+            "VMware" => "ブイエムウェア",
+            "Cisco" => "シスコ",
+            "NetApp" => "ネットアップ",
+            _ => "",
+        };
+        if !product_key(source.name()).contains(&key) && !product_key(aliases).contains(&key) {
+            continue;
+        }
+        found = true;
+        let name = if icons { source.name() } else { source.label() };
+        let button = eg::Button::new(name)
+            .shortcut_text(format!("{count} 件"))
+            .selected(source == current)
+            .truncate();
+        if ui
+            .add_sized([ui.available_width(), 28.], button)
+            .on_hover_text(source.name())
+            .clicked()
+            && !properties::forms::composing(ui.ctx())
+        {
+            return Some(source);
+        }
+    }
+    if !found {
+        ui.label(subtle(if icons {
+            "該当するアイコン集がありません"
+        } else {
+            "該当する製品がありません"
+        }));
+    }
+    None
+}
+
+pub(super) fn picker(
+    ui: &mut Ui,
+    groups: &[(ProductFilter, usize)],
+    current: ProductFilter,
+    query: &mut String,
+    icons: bool,
+) -> Option<ProductFilter> {
+    let response = source_button(ui, current, icons);
     if response.clicked() {
         query.clear();
     }
@@ -90,8 +170,16 @@ fn picker(
         .gap(3.)
         .close_behavior(eg::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-            ui.set_width(rect.width().max(210.) - 12.);
-            let search = search_box(ui, query, "製品名で検索");
+            ui.set_width(response.rect.width().max(210.) - 12.);
+            let search = search_box(
+                ui,
+                query,
+                if icons {
+                    "アイコン集を検索"
+                } else {
+                    "製品名で検索"
+                },
+            );
             if response.clicked() {
                 search.request_focus();
             }
@@ -103,27 +191,9 @@ fn picker(
                 .min_scrolled_height(224.)
                 .max_height(224.)
                 .show(ui, |ui| {
-                    let mut matches = groups
-                        .iter()
-                        .filter(|(source, _)| product_key(source.name()).contains(&key))
-                        .peekable();
-                    if matches.peek().is_none() {
-                        ui.label(subtle("該当する製品がありません"));
-                    }
-                    for (source, rows) in matches {
-                        let button = eg::Button::new(source.label())
-                            .shortcut_text(format!("{} 件", rows.len()))
-                            .selected(*source == current)
-                            .truncate();
-                        if ui
-                            .add_sized([ui.available_width(), 28.], button)
-                            .on_hover_text(source.name())
-                            .clicked()
-                            && !properties::forms::composing(ui.ctx())
-                        {
-                            choice = Some(*source);
-                            ui.close();
-                        }
+                    choice = source_list(ui, groups, current, query, icons);
+                    if choice.is_some() {
+                        ui.close();
                     }
                 });
         });
@@ -190,8 +260,17 @@ impl App {
         };
         let groups = self.catalog.home_groups(&all, home.section, diagram);
         let list = home.current_mut();
-        if let Some(product) = picker(ui, &groups, list.product, &mut self.lib.product_query)
-            && product != list.product
+        let counts = groups
+            .iter()
+            .map(|(source, items)| (*source, items.len()))
+            .collect::<Vec<_>>();
+        if let Some(product) = picker(
+            ui,
+            &counts,
+            list.product,
+            &mut self.lib.product_query,
+            false,
+        ) && product != list.product
         {
             *list = HomeList {
                 product,

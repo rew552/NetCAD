@@ -448,9 +448,9 @@ impl App {
             })
             .or_else(|| {
                 self.catalog
-                    .icons("")
-                    .find(|(k, _)| *k == s.icon)
-                    .map(|(_, n)| n)
+                    .icons(ProductFilter::All, "")
+                    .find(|(_, k, _)| *k == s.icon)
+                    .map(|(_, _, n)| n)
             })
             .unwrap_or("なし");
         let color = s
@@ -480,6 +480,8 @@ impl App {
         }
         if button.response.clicked() {
             self.lib.icon_query.clear();
+            self.lib.icon_filter = ProductFilter::All;
+            self.lib.icon_pack_query = None;
         }
         eg::Popup::from_toggle_button_response(&button.response)
             .gap(3.)
@@ -487,20 +489,42 @@ impl App {
             .show(|ui| {
                 ui.set_width((button.response.rect.width() - 12.).max(216.));
                 ui.spacing_mut().item_spacing.y = 2.;
-                let field = library::search_box(ui, &mut self.lib.icon_query, "アイコンを検索");
-                if button.response.clicked() {
-                    field.request_focus();
+                let filter = self.lib.icon_filter;
+                let toggle = library::home::source_button(ui, filter, true).clicked();
+                if toggle {
+                    self.lib.icon_pack_query = self.lib.icon_pack_query.is_none().then(String::new);
                 }
-                let query = self.lib.icon_query.trim();
+                let choosing = self.lib.icon_pack_query.is_some();
+                let (query, hint) = if let Some(name) = &mut self.lib.icon_pack_query {
+                    (name, "アイコン集を検索")
+                } else {
+                    (&mut self.lib.icon_query, "アイコンを検索")
+                };
+                let field = library::search_box(ui, query, hint);
+                if button.response.clicked() || toggle || self.lib.focus_icon_query {
+                    field.request_focus();
+                    self.lib.focus_icon_query = false;
+                }
+                let query = query.trim();
                 // A popup above the button must not flip below it as the
                 // result set shrinks. Keep the search field under the pointer.
                 let below = ui.ctx().content_rect().bottom() - button.response.rect.bottom();
-                eg::ScrollArea::vertical()
-                    .id_salt(("icons", query))
-                    .min_scrolled_height(240.)
-                    .max_height(240.)
+                let height = if below >= 355. { 260. } else { 209. };
+                let next = eg::ScrollArea::vertical()
+                    .id_salt(("icons", query, filter, choosing))
+                    .min_scrolled_height(height)
+                    .max_height(height)
                     .auto_shrink([false, below >= 300.])
                     .show(ui, |ui| {
+                        // Keep source selection in this popup so changing the
+                        // library does not close the inspector or erase a query.
+                        if choosing {
+                            let mut groups = self.catalog.icon_sources();
+                            let total =
+                                groups.iter().map(|(_, n)| n).sum::<usize>() + doc.assets.len();
+                            groups.insert(0, (ProductFilter::All, total));
+                            return library::home::source_list(ui, &groups, filter, query, true);
+                        }
                         let mut found = false;
                         if query.is_empty()
                             && s.kind == Kind::Device
@@ -512,7 +536,12 @@ impl App {
                             edit.asset = None;
                             ui.close();
                         }
-                        for (key, name) in self.catalog.icons(query) {
+                        let mut heading = None;
+                        for (source, key, name) in self.catalog.icons(filter, query) {
+                            if filter == ProductFilter::All && heading != Some(source) {
+                                ui.label(subtle(source.name()));
+                                heading = Some(source);
+                            }
                             found = true;
                             let id = ui.make_persistent_id(("symbol", key));
                             let row = eg::Button::selectable(
@@ -520,7 +549,9 @@ impl App {
                                 (eg::Atom::custom(id, Vec2::splat(22.)), name),
                             )
                             .atom_ui(ui);
-                            if let Some(r) = row.rect(id) {
+                            if let Some(r) = row.rect(id)
+                                && ui.is_rect_visible(r)
+                            {
                                 part_symbol(ui.painter(), key, r, color);
                             }
                             if row.response.clicked() && !forms::composing(ui.ctx()) {
@@ -531,11 +562,9 @@ impl App {
                             }
                         }
                         let needle = query.to_lowercase();
-                        for a in doc
-                            .assets
-                            .iter()
-                            .filter(|a| a.name.to_lowercase().contains(&needle))
-                        {
+                        for a in doc.assets.iter().filter(|a| {
+                            filter == ProductFilter::All && a.name.to_lowercase().contains(&needle)
+                        }) {
                             found = true;
                             if ui
                                 .selectable_label(s.asset == Some(a.id), &a.name)
@@ -551,7 +580,14 @@ impl App {
                         if !found && !query.is_empty() {
                             ui.label(subtle("一致するアイコンがありません"));
                         }
-                    });
+                        None
+                    })
+                    .inner;
+                if let Some(source) = next {
+                    self.lib.icon_filter = source;
+                    self.lib.icon_pack_query = None;
+                    self.lib.focus_icon_query = true;
+                }
             });
         if s.kind == Kind::Device {
             ui.checkbox(&mut edit.hide_icon, "アイコンを隠す");

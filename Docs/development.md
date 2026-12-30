@@ -17,7 +17,7 @@ cargo build --locked --offline --release --bins
 cargo run --locked --offline --release --bin netcad
 ```
 
-`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 198 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
+`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 204 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
 
 ```sh
 NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
@@ -27,7 +27,7 @@ NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --feat
 
 185～186 は [ibisOffice でコピーした架空のポート表](../tests/fixtures/ibis-office.html)と[対応する文字列](../tests/fixtures/excel.rs)を Mac の試験専用ペーストボードに置く。通常貼り付けと取り消し、形式の選択、書式付き貼り付けを確認し、`Excel-Paste.ncad` を保存して再読込し、`Excel-Paste.xlsx` を出力する。HTML の字句解析は画面版のみで html5gum 0.9.2（MIT）を使用する。
 
-187～193 はホームの初期表示、論理テンプレートの製品選択、部品集、物理と論理の「種類で探す」からの移動、テンプレートのプレビュー、900 × 600 の部品集の製品選択を確認する。194～195 は汎用で「サービス・運用」「回線・クラウド」への移動、196～197 は 900 × 600 のアイコンで `MPLS`、標準幅の機器で `VPN GW` を検索したときの候補を確認する。
+187～193 はホームの初期表示、論理テンプレートの製品選択、部品集、物理と論理の「種類で探す」からの移動、テンプレートのプレビュー、900 × 600 の部品集の製品選択を確認する。194～195 は汎用で「サービス・運用」「回線・クラウド」への移動、196～197 は 900 × 600 のアイコンで `MPLS`、標準幅の機器で `VPN GW` を検索したときの候補を確認する。198～203 はアイコン集、AWS と Azure の切り替え、オブジェクトストレージの横断検索、NSX と全角の OCI を確認する。
 
 [画面試験](../src/ui/smoke.rs)は白紙と合成例だけを使用し、実図面や他アプリの画面を読み取らない。Mac では専用のペーストボードで同じ文字の再コピーと書式の保持も確認する。図種ごとの初期表示と編集時の画面は [4 モードの画面](editor-check.md#4-モードの画面)で確認できる。`NETCAD_TEST_OUTPUT` を設定していないと通常起動になる。配布物にこの試験機能は含まれない。
 
@@ -48,10 +48,10 @@ cargo run --locked --offline --no-default-features --example draw -- target/norm
 cargo run --locked --offline --no-default-features --example acceptance -- target/ports-check
 cargo run --locked --offline --no-default-features --example infrastructure -- target/infra-check
 cargo run --locked --offline --no-default-features --example rough -- target/rough-check
-NETCAD_TEST_OUTPUT=target/symbols cargo test --locked --offline --no-default-features --test export symbols_are_distinct
+NETCAD_TEST_OUTPUT=target/symbols cargo test --locked --offline --no-default-features --test export -- symbols_are_distinct vendor_
 ```
 
-汎用の `rough` は [4 構成と標準アイコン一覧](rough-icons.md)を 5 シートの `Rough.ncad` に保存し、読み直して同じ内容であることを検査する。`Rough.xlsx` と各シートの PNG・SVG も生成する。`symbols_are_distinct` は白黒で 16、22、24、32、94 px の見本を出力する。
+汎用の `rough` は [9 構成と 9 つのアイコン一覧](rough-icons.md)を 18 シートの `Rough.ncad` に保存し、読み直して同じ内容であることを検査する。`Rough.xlsx` と各シートの PNG・SVG も生成する。`symbols_are_distinct` と `vendor_symbols` は白黒で 16、22、24、32、94 px の見本を出力する。
 
 通常例と四面・48ポートの検証例が、それぞれ編集用 .ncad、XLSX、シート別PNGで作られる。通常例にはSVGも含む。追加の14シート作例には Infrastructure.ncad、Infrastructure.xlsx、Modules.ncadlib、各シートのPNGとSVGが含まれる。Templates.ncad と Templates.xlsx には汎用の構成テンプレート全 18 種が 1 シートずつ入る。作例とテンプレートの PNG・SVG を開き、[図の狙い](parts.md)と照合する。次のオプション検査は.NET 10 SDK、Microsoft Open XML SDK 3.3.0、[ibisOffice 0.8.13](https://github.com/ibisjp/ibis-office/tree/v0.8.13) を使用した。ibisOfficeは実行ファイルの場所を指定する。
 

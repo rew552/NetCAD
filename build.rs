@@ -2,7 +2,11 @@
 use std::{env, fmt::Write, fs, io, path::PathBuf};
 
 fn main() -> io::Result<()> {
-    let dir = "resources/libraries";
+    embed("resources/libraries", "libraries.rs")?;
+    embed("resources/icons", "icons.rs")
+}
+
+fn embed(dir: &str, output: &str) -> io::Result<()> {
     println!("cargo:rerun-if-changed={dir}");
     let mut files = Vec::new();
     for entry in fs::read_dir(dir)? {
@@ -29,7 +33,7 @@ fn main() -> io::Result<()> {
     }
     list.push(']');
     fs::write(
-        PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("libraries.rs"),
+        PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(output),
         list,
     )
 }

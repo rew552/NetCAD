@@ -1,0 +1,140 @@
+{
+  "version": 2,
+  "parts": [
+    {
+      "category": "vSphere", "aliases": ["icon-vmware:manager","vmware:manager","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vCSA","管理","管理サーバー","management","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "7e5a4626-90ec-5c78-bdcf-b41519d91d99","name": "vCenter Server","cells": [],"merges": [],"shapes": [{"id": "6fdb2ea5-e1d7-597c-884b-72e20d665dc7","kind": "icon","name": "vCenter Server","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:manager"}],"links": [],"breakouts": [],"groups": [],"order": ["6fdb2ea5-e1d7-597c-884b-72e20d665dc7"]}
+    },
+    {
+      "category": "vSphere", "aliases": ["icon-vmware:hypervisor","vmware:hypervisor","VMware","vmware","ブイエムウェア","Broadcom","vSphere","ESX","ホスト","仮想化ホスト","hypervisor","ハイパーバイザー","仮想ホスト","virtualization host","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "d376a6b4-e9b3-5933-ba90-c816f57ba317","name": "ESXi","cells": [],"merges": [],"shapes": [{"id": "1e5d3922-0fbc-5d9f-811d-d8f17b11c9b8","kind": "icon","name": "ESXi","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:hypervisor"}],"links": [],"breakouts": [],"groups": [],"order": ["1e5d3922-0fbc-5d9f-811d-d8f17b11c9b8"]}
+    },
+    {
+      "category": "vSphere", "aliases": ["icon-vmware:cluster","vmware:cluster","VMware","vmware","ブイエムウェア","Broadcom","DRS","HA","クラスター","cluster","クラスタ","可用性","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "2e2681fb-4742-5a21-8f7e-39dad85bba7f","name": "vSphere Cluster","cells": [],"merges": [],"shapes": [{"id": "ac33e300-5c1d-5e80-8a01-4c8e7211f140","kind": "icon","name": "vSphere Cluster","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:cluster"}],"links": [],"breakouts": [],"groups": [],"order": ["ac33e300-5c1d-5e80-8a01-4c8e7211f140"]}
+    },
+    {
+      "category": "vSphere", "aliases": ["icon-vmware:vm","vmware:vm","VMware","vmware","ブイエムウェア","Broadcom","ゲスト","仮想マシン","vm","virtual machine","仮想サーバー","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "d8abed2b-ad46-570f-96c8-b613826c7e2f","name": "vSphere VM","cells": [],"merges": [],"shapes": [{"id": "6ecc064e-3942-5306-939e-a2151ce33f57","kind": "icon","name": "vSphere VM","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:vm"}],"links": [],"breakouts": [],"groups": [],"order": ["6ecc064e-3942-5306-939e-a2151ce33f57"]}
+    },
+    {
+      "category": "vSphere", "aliases": ["icon-vmware:vswitch","vmware:vswitch","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vSS","vSwitch","仮想SW","仮想スイッチ","vswitch","virtual switch","vSW","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "6e874706-6279-5bc8-9445-b1c8ac30dc52","name": "標準スイッチ","cells": [],"merges": [],"shapes": [{"id": "e9f62792-38aa-552d-a99a-d71c98339709","kind": "icon","name": "標準スイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:vswitch"}],"links": [],"breakouts": [],"groups": [],"order": ["e9f62792-38aa-552d-a99a-d71c98339709"]}
+    },
+    {
+      "category": "vSphere", "aliases": ["icon-vmware:fabric","vmware:fabric","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vDS","Distributed Switch","仮想スイッチ","vSphere Distributed Switch","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "5e1f8819-14e5-5632-afc3-5b03a3862b9b","name": "分散スイッチ","cells": [],"merges": [],"shapes": [{"id": "3386c7ff-291d-5ed6-9791-02418d075823","kind": "icon","name": "分散スイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:fabric"}],"links": [],"breakouts": [],"groups": [],"order": ["3386c7ff-291d-5ed6-9791-02418d075823"]}
+    },
+    {
+      "category": "vSphere", "aliases": ["icon-vmware:subnet","vmware:subnet","VMware","vmware","ブイエムウェア","Broadcom","vSphere","port group","dvPortGroup","仮想ネットワーク","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "68168e81-6311-5c4b-9675-2698ee3646a5","name": "ポートグループ","cells": [],"merges": [],"shapes": [{"id": "0f2c4fbb-0539-5d10-a81f-94d3be3104be","kind": "icon","name": "ポートグループ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:subnet"}],"links": [],"breakouts": [],"groups": [],"order": ["0f2c4fbb-0539-5d10-a81f-94d3be3104be"]}
+    },
+    {
+      "category": "vSphere", "aliases": ["icon-vmware:nic","vmware:nic","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vmk","VMkernel NIC","ネットワークインターフェース","NIC","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "b3408fc5-0a58-5b2f-9645-68095d882c3e","name": "VMkernel アダプター","cells": [],"merges": [],"shapes": [{"id": "cd40c54f-0ec0-5f51-ae03-e472c17ce621","kind": "icon","name": "VMkernel アダプター","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:nic"}],"links": [],"breakouts": [],"groups": [],"order": ["cd40c54f-0ec0-5f51-ae03-e472c17ce621"]}
+    },
+    {
+      "category": "vSphere", "aliases": ["icon-vmware:vnic","vmware:vnic","VMware","vmware","ブイエムウェア","Broadcom","vSphere","vNIC","VMXNET3","仮想 NIC","vnic","仮想NIC","virtual NIC","network interface","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "e9dac5b2-40ba-5fe7-885b-4d3364ecead8","name": "仮想アダプター","cells": [],"merges": [],"shapes": [{"id": "4a70c512-7462-57ed-8a33-fd12bf840b48","kind": "icon","name": "仮想アダプター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:vnic"}],"links": [],"breakouts": [],"groups": [],"order": ["4a70c512-7462-57ed-8a33-fd12bf840b48"]}
+    },
+    {
+      "category": "vSphere", "aliases": ["icon-vmware:migration","vmware:migration","VMware","vmware","ブイエムウェア","Broadcom","vSphere","移行","migration","マイグレーション","ライブ移行","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "af1b52de-403f-54b2-b182-c5fd5cde30ae","name": "vMotion","cells": [],"merges": [],"shapes": [{"id": "84f55f74-9f66-5028-818b-fb1568a94738","kind": "icon","name": "vMotion","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:migration"}],"links": [],"breakouts": [],"groups": [],"order": ["84f55f74-9f66-5028-818b-fb1568a94738"]}
+    },
+    {
+      "category": "NSX", "aliases": ["icon-vmware:config","vmware:config","VMware","vmware","ブイエムウェア","Broadcom","構成管理","config","設定","運用管理","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "5fde2318-7cf4-53b1-a22f-78c139b532e3","name": "NSX Manager","cells": [],"merges": [],"shapes": [{"id": "e7734322-4193-5ee3-a631-8b74888aa8be","kind": "icon","name": "NSX Manager","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:config"}],"links": [],"breakouts": [],"groups": [],"order": ["e7734322-4193-5ee3-a631-8b74888aa8be"]}
+    },
+    {
+      "category": "NSX", "aliases": ["icon-vmware:edge","vmware:edge","VMware","vmware","ブイエムウェア","Broadcom","エッジ","edge","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "7adf10f7-bb80-57a1-aaa8-c0d4703f1fee","name": "NSX Edge","cells": [],"merges": [],"shapes": [{"id": "a3cbf8ec-34e0-5fd9-bf75-0cd4159fe1d6","kind": "icon","name": "NSX Edge","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:edge"}],"links": [],"breakouts": [],"groups": [],"order": ["a3cbf8ec-34e0-5fd9-bf75-0cd4159fe1d6"]}
+    },
+    {
+      "category": "NSX", "aliases": ["icon-vmware:router","vmware:router","VMware","vmware","ブイエムウェア","Broadcom","T0","T-0","ゲートウェイ","Tier 0","ルーター","router","ルータ","RT","論理ルーター","gateway","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "e7767bf4-f9a6-544f-a2eb-fcc035432911","name": "NSX Tier-0","cells": [],"merges": [],"shapes": [{"id": "51463c90-60a8-5f23-b3b8-455b041d5c84","kind": "icon","name": "NSX Tier-0","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:router"}],"links": [],"breakouts": [],"groups": [],"order": ["51463c90-60a8-5f23-b3b8-455b041d5c84"]}
+    },
+    {
+      "category": "NSX", "aliases": ["icon-vmware:route","vmware:route","VMware","vmware","ブイエムウェア","Broadcom","T1","T-1","ゲートウェイ","Tier 1","ルーティング","論理ルーター","gateway","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "1283467a-b239-5e4a-bb12-5b15ffa4fe72","name": "NSX Tier-1","cells": [],"merges": [],"shapes": [{"id": "497473da-00e8-50fa-8794-d0a3364af715","kind": "icon","name": "NSX Tier-1","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:route"}],"links": [],"breakouts": [],"groups": [],"order": ["497473da-00e8-50fa-8794-d0a3364af715"]}
+    },
+    {
+      "category": "NSX", "aliases": ["icon-vmware:vnet","vmware:vnet","VMware","vmware","ブイエムウェア","Broadcom","セグメント","overlay","仮想ネットワーク","論理スイッチ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c3a78418-db8d-5709-acdc-fb717b8ba503","name": "NSX Segment","cells": [],"merges": [],"shapes": [{"id": "49f0dc24-f4cb-5fed-9256-c11dfae83511","kind": "icon","name": "NSX Segment","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["49f0dc24-f4cb-5fed-9256-c11dfae83511"]}
+    },
+    {
+      "category": "NSX", "aliases": ["icon-vmware:firewall","vmware:firewall","VMware","vmware","ブイエムウェア","Broadcom","NSX","DFW","分散ファイアウォール","ファイアウォール","firewall","FW","ファイアーウォール","ファイアウォール装置","ファイヤーウォール","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "54a5cf0a-93cf-5b2b-86ba-cee95ec4c75f","name": "分散FW","cells": [],"merges": [],"shapes": [{"id": "8e886833-99ab-546e-9d82-0a9257ad66b7","kind": "icon","name": "分散FW","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:firewall"}],"links": [],"breakouts": [],"groups": [],"order": ["8e886833-99ab-546e-9d82-0a9257ad66b7"]}
+    },
+    {
+      "category": "NSX", "aliases": ["icon-vmware:gateway-fw","vmware:gateway-fw","VMware","vmware","ブイエムウェア","Broadcom","NSX","GFW","ゲートウェイファイアウォール","境界ファイアウォール","gateway-fw","境界FW","gateway firewall","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "ee457c3e-c8e8-5f36-b51b-1e4708198c0c","name": "Gateway Firewall","cells": [],"merges": [],"shapes": [{"id": "4a1ef6c8-64a4-5591-b0f7-4e178d8951c1","kind": "icon","name": "Gateway Firewall","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:gateway-fw"}],"links": [],"breakouts": [],"groups": [],"order": ["4a1ef6c8-64a4-5591-b0f7-4e178d8951c1"]}
+    },
+    {
+      "category": "NSX", "aliases": ["icon-vmware:lb","vmware:lb","VMware","vmware","ブイエムウェア","Broadcom","NSX ALB","負荷分散","lb","ロードバランサー","load balancer","負荷分散装置","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "69b33b5d-9c46-5a53-858f-ae2beaa5961b","name": "Avi Load Balancer","cells": [],"merges": [],"shapes": [{"id": "30c89eb9-dd9f-5417-936b-5c9020bc8d43","kind": "icon","name": "Avi Load Balancer","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:lb"}],"links": [],"breakouts": [],"groups": [],"order": ["30c89eb9-dd9f-5417-936b-5c9020bc8d43"]}
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-vmware:storage","vmware:storage","VMware","vmware","ブイエムウェア","Broadcom","仮想SAN","ストレージ","storage","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "230e46f8-0099-55c2-b1d6-6eca6ab71b55","name": "vSAN","cells": [],"merges": [],"shapes": [{"id": "ffb6bbcc-68a9-5431-82d5-b9c607f33528","kind": "icon","name": "vSAN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:storage"}],"links": [],"breakouts": [],"groups": [],"order": ["ffb6bbcc-68a9-5431-82d5-b9c607f33528"]}
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-vmware:datastore","vmware:datastore","VMware","vmware","ブイエムウェア","Broadcom","vSphere","データストア","datastore","data store","DS","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "082ec304-a23a-5536-9603-e30893ff247f","name": "VMFS","cells": [],"merges": [],"shapes": [{"id": "59adc814-ff1f-52bc-84bb-1ab6e5d2011f","kind": "icon","name": "VMFS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:datastore"}],"links": [],"breakouts": [],"groups": [],"order": ["59adc814-ff1f-52bc-84bb-1ab6e5d2011f"]}
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-vmware:volume","vmware:volume","VMware","vmware","ブイエムウェア","Broadcom","Virtual Volumes","ボリューム","volume","論理ボリューム","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "506bc5af-bde0-54dd-8964-3352d0c092a8","name": "vVols","cells": [],"merges": [],"shapes": [{"id": "f043e3d2-9e08-5b5e-bc6b-d80225982c14","kind": "icon","name": "vVols","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:volume"}],"links": [],"breakouts": [],"groups": [],"order": ["f043e3d2-9e08-5b5e-bc6b-d80225982c14"]}
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-vmware:replica","vmware:replica","VMware","vmware","ブイエムウェア","Broadcom","レプリケーション","replica","遠隔複製","レプリカ","replication","DR","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "43927aa6-8a60-5a26-bf5d-fec08302c9f0","name": "vSphere Replication","cells": [],"merges": [],"shapes": [{"id": "a6569656-b0e4-5530-8a57-032b4b5e7461","kind": "icon","name": "vSphere Replication","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:replica"}],"links": [],"breakouts": [],"groups": [],"order": ["a6569656-b0e4-5530-8a57-032b4b5e7461"]}
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-vmware:snapshot","vmware:snapshot","VMware","vmware","ブイエムウェア","Broadcom","vSphere","スナップショット","snapshot","世代管理","復旧時点","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "8672b3d1-e7b5-5cd2-b8ac-ed29b819de91","name": "VM Snapshot","cells": [],"merges": [],"shapes": [{"id": "41e8e79d-2e79-5f29-a94b-4c82f517f5cf","kind": "icon","name": "VM Snapshot","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:snapshot"}],"links": [],"breakouts": [],"groups": [],"order": ["41e8e79d-2e79-5f29-a94b-4c82f517f5cf"]}
+    },
+    {
+      "category": "クラウド基盤", "aliases": ["icon-vmware:cloud","vmware:cloud","VMware","vmware","ブイエムウェア","Broadcom","VCF","クラウド","cloud","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "12217fcc-a2ee-5498-86cb-27429652ec1f","name": "Cloud Foundation","cells": [],"merges": [],"shapes": [{"id": "d859d1a4-52de-52ac-9eb6-2ba9cd972935","kind": "icon","name": "Cloud Foundation","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:cloud"}],"links": [],"breakouts": [],"groups": [],"order": ["d859d1a4-52de-52ac-9eb6-2ba9cd972935"]}
+    },
+    {
+      "category": "クラウド基盤", "aliases": ["icon-vmware:k8s","vmware:k8s","VMware","vmware","ブイエムウェア","Broadcom","VKS","Tanzu","Kubernetes","k8s","K8s","コンテナ","オーケストレーション","クラウド","コンテナ基盤","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c42aa2d2-082f-5322-ac25-710c1d457f9b","name": "vSphere Kubernetes Service","cells": [],"merges": [],"shapes": [{"id": "6dc089e4-6879-534a-b309-05175ee3d2d8","kind": "icon","name": "vSphere Kubernetes Service","bounds": {"x": 0,"y": 0,"w": 12,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:k8s"}],"links": [],"breakouts": [],"groups": [],"order": ["6dc089e4-6879-534a-b309-05175ee3d2d8"]}
+    },
+    {
+      "category": "クラウド基盤", "aliases": ["icon-vmware:monitoring","vmware:monitoring","VMware","vmware","ブイエムウェア","Broadcom","Aria Operations","監視","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "f9f6be26-8a73-5d9f-9054-3fcb737678a5","name": "VCF Operations","cells": [],"merges": [],"shapes": [{"id": "65d79d75-c98a-58a4-b4a8-81beb2b845ce","kind": "icon","name": "VCF Operations","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:monitoring"}],"links": [],"breakouts": [],"groups": [],"order": ["65d79d75-c98a-58a4-b4a8-81beb2b845ce"]}
+    },
+    {
+      "category": "クラウド基盤", "aliases": ["icon-vmware:workflow","vmware:workflow","VMware","vmware","ブイエムウェア","Broadcom","Aria Automation","ワークフロー","workflow","オーケストレーション","自動化","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "e2aa10b0-106a-58cb-a272-d454af6536c6","name": "VCF Automation","cells": [],"merges": [],"shapes": [{"id": "69e6d051-9e06-50cb-827b-b42d4645da77","kind": "icon","name": "VCF Automation","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#166D7A"},"icon": "vmware:workflow"}],"links": [],"breakouts": [],"groups": [],"order": ["69e6d051-9e06-50cb-827b-b42d4645da77"]}
+    }
+  ]
+}

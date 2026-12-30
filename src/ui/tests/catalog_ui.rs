@@ -719,7 +719,7 @@ fn shared_vm_is_discoverable_by_product_or_short_name_without_duplicate_entries(
     assert_eq!(app.sheet().shapes[0].name, "vmk0");
     let placed = app.edit().snapshot();
     let count = app.catalog.all.parts.len();
-    for &(name, data) in parts::PRODUCT_LIBRARIES {
+    for &(name, data) in parts::PRODUCT_LIBRARIES.iter().chain(parts::ICON_LIBRARIES) {
         let incoming = Collection::decode(data).unwrap();
         app.apply_library(&LibraryAction::Import(incoming)).unwrap();
         assert_eq!(app.lib.query, name);

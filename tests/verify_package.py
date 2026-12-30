@@ -13,6 +13,7 @@ def verify(path):
     if not __debug__:
         raise RuntimeError("Package verification needs Python assertions. Disable -O and PYTHONOPTIMIZE.")
     path = Path(path)
+    resources = Path(__file__).resolve().parents[1] / "resources"
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     assert path.with_suffix(".zip.sha256").read_text().split() == [digest, path.name]
     with ZipFile(path) as z:
@@ -43,12 +44,25 @@ def verify(path):
                 root = ElementTree.fromstring(book.read("xl/workbook.xml"))
                 assert [s.attrib["name"] for s in root.findall(".//{*}sheet")] == names
                 if stem == "Rough":
-                    assert len(names) == 5 and names[-1] == "標準アイコン"
-                    library = json.loads(get("samples/Standard.ncadlib"))["parts"]
-                    icons = {p["drawing"]["id"]: p["drawing"]["shapes"][0]["icon"] for p in library
-                             if p.get("uses") == ["rough"] and not p.get("template")}
-                    assert len(icons) == len(doc["sheets"][-1]["shapes"]) == 36
-                    assert {s["part"] for s in doc["sheets"][-1]["shapes"]} == set(icons)
+                    assert len(names) == 18 and names[9] == "標準アイコン"
+                    libraries = {"標準アイコン": json.loads(get("samples/Standard.ncadlib"))}
+                    for file in sorted((resources / "icons").glob("*.ncadlib")):
+                        data = get("samples/icons/" + file.name)
+                        assert data == file.read_bytes()
+                        libraries[file.stem.replace("_", " ")] = json.loads(data)
+                    assert names[9:] == list(libraries)
+                    icons = {}
+                    for sheet in doc["sheets"][9:]:
+                        library = libraries[sheet["name"]]
+                        entries = {p["drawing"]["id"]: p["drawing"]["shapes"][0]["icon"]
+                                   for p in library["parts"]
+                                   if p.get("uses") == ["rough"] and not p.get("template")}
+                        assert len(entries) == len(sheet["shapes"])
+                        assert {s["part"] for s in sheet["shapes"]} == set(entries)
+                        assert not (icons.keys() & entries.keys())
+                        icons.update(entries)
+                    assert len(doc["sheets"][9]["shapes"]) == 136
+                    assert len(icons) == len(set(icons.values())) == 457
                     for i, sheet in enumerate(doc["sheets"], 1):
                         xml = ElementTree.fromstring(book.read(f"xl/drawings/drawing{i}.xml"))
                         groups = xml.findall(".//{*}grpSp")
@@ -71,7 +85,7 @@ def verify(path):
                     for field in ("shapes", "links", "breakouts"):
                         assert len(s[field]) == len(t[field])
                     assert all(not link["route"]["unresolved"] for link in s["links"])
-        standard = Path(__file__).resolve().parents[1] / "resources/standard.ncadlib"
+        standard = resources / "standard.ncadlib"
         assert get("samples/Standard.ncadlib") == standard.read_bytes()
         libraries = sorted((standard.parent / "libraries").glob("*.ncadlib"))
         assert libraries

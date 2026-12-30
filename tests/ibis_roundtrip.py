@@ -164,6 +164,15 @@ def run(binary, original, folder, validator, paste=False):
                       for prefix in ("ポート区画 ", "凡例枠 ")]
         call("xlsx_set_fill", document_id=before, sheet=first,
              shapes=[s["shape_id"] for s in filled], color="#DAC218")
+        # Exercise one editable frame per vendor, as well as the standard
+        # artwork above. Keep older samples without vendor sheets usable.
+        frames = {}
+        if "標準アイコン" in sheets:
+            for title in sheets[sheets.index("標準アイコン") + 1:]:
+                frame = next(s for s in snapshots[title] if ":" in s["name"])
+                call("xlsx_set_fill", document_id=before, sheet=title,
+                     shapes=[frame["shape_id"]], color="#145B83")
+                frames[title] = frame["name"]
         call("xlsx_set_cells", document_id=before, sheet=first, range="A50", values=[["確認済"]])
         call("xlsx_set_line", document_id=before, sheet=first,
              shapes=[line["shape_id"]], color="#CD2222", width=2)
@@ -181,6 +190,10 @@ def run(binary, original, folder, validator, paste=False):
             for index, s in enumerate(sheets, 1):
                 edited = drawing(z, index)
                 assert signature(edited) == signature(models[s]), f"changed structure in {s}"
+                if s in frames:
+                    frame = next(sp for sp in edited.findall(".//{*}sp")
+                                 if sp.find(".//{*}cNvPr").get("name") == frames[s])
+                    assert frame.find("{*}spPr/{*}solidFill/{*}srgbClr").get("val").upper() == "145B83", s
                 if "標準アイコン" in sheets:
                     assert paths(edited) and paths(edited) == paths(models[s]), s
             shapes = {n.find(".//{*}cNvPr").get("name"): n for n in drawing(z, 1).iter()

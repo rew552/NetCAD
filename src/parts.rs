@@ -34,6 +34,7 @@ pub enum DiagramUse {
 /// These are ordinary, self-contained .ncadlib files. Only the palette uses
 /// the display name and member list. Drawing commands never check the vendor.
 pub const PRODUCT_LIBRARIES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/libraries.rs"));
+pub const ICON_LIBRARIES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
 pub struct ProductLibrary {
     pub name: &'static str,
@@ -44,6 +45,7 @@ pub struct Bundled {
     pub all: Library,
     pub generic_count: usize,
     pub products: Vec<ProductLibrary>,
+    pub icons: Vec<ProductLibrary>,
 }
 
 impl Bundled {
@@ -67,10 +69,36 @@ impl Bundled {
             });
             all = all.merged(&lib)?;
         }
+        // Icon packs contain only standalone drawings. Keep them out of
+        // equipment and template filters, and never shadow a stock part.
+        let mut ids: HashSet<_> = all.parts.iter().map(Part::id).collect();
+        let mut icons = Vec::new();
+        for &(name, bytes) in ICON_LIBRARIES {
+            let lib = Library::decode(bytes)?;
+            ensure!(
+                !lib.parts.is_empty()
+                    && lib.parts.iter().all(|p| {
+                        p.uses == [DiagramUse::Rough]
+                            && !p.is_template()
+                            && p.drawing.shapes.len() == 1
+                            && p.drawing.shapes[0].kind == Kind::Icon
+                            && p.drawing.links.is_empty()
+                            && p.dependencies().next().is_none()
+                            && ids.insert(p.id())
+                    }),
+                "アイコン集「{name}」の定義または識別子を確認してください"
+            );
+            icons.push(ProductLibrary {
+                name,
+                members: lib.parts.iter().map(Part::id).collect(),
+            });
+            all.parts.extend(lib.parts);
+        }
         Ok(Self {
             all,
             generic_count,
             products,
+            icons,
         })
     }
 }

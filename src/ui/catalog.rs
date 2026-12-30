@@ -68,6 +68,8 @@ pub(super) struct Catalog {
     pub all: Arc<Collection>,
     pub generic_count: usize,
     pub products: Vec<parts::ProductLibrary>,
+    icons: Vec<parts::ProductLibrary>,
+    icon_index: Vec<(ProductFilter, usize)>,
     pub standard: usize,
     equipment: HashMap<Id, (&'static str, usize)>,
     revision: Option<String>,
@@ -78,10 +80,37 @@ impl Default for Catalog {
             all,
             generic_count,
             products,
+            icons,
         } = parts::Bundled::load().expect("validated bundled libraries");
+        // Built-in parts keep their indices across library imports. Both
+        // selectors use this order and never include user drawings here.
+        let icon_index = all
+            .parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, part)| {
+                let shape = part.drawing.shapes.first()?;
+                if shape.kind != Kind::Icon || shape.icon.is_empty() {
+                    return None;
+                }
+                let source = if i < generic_count {
+                    ProductFilter::Standard
+                } else {
+                    ProductFilter::Product(
+                        icons
+                            .iter()
+                            .find(|pack| pack.members.contains(&part.id()))?
+                            .name,
+                    )
+                };
+                Some((source, i))
+            })
+            .collect();
         Self {
+            icon_index,
             generic_count,
             products,
+            icons,
             standard: all.parts.len(),
             equipment: equipment_order(&all.parts[..generic_count]),
             all: Arc::new(all),
@@ -103,17 +132,52 @@ impl Catalog {
             && (!s.ports.is_empty() || !self.terminal_component(s))
     }
 
-    pub fn icons(&self, query: &str) -> impl Iterator<Item = (&str, &str)> {
-        self.all.parts[..self.standard]
-            .iter()
-            .filter_map(move |part| {
-                let s = part.drawing.shapes.first()?;
-                (s.kind == Kind::Icon
-                    && !s.icon.is_empty()
-                    && (query.is_empty() || part.matches(query)))
-                .then_some((s.icon.as_str(), part.name()))
-            })
+    pub fn icon_sources(&self) -> Vec<(ProductFilter, usize)> {
+        let mut groups = vec![(
+            ProductFilter::Standard,
+            self.icon_index
+                .iter()
+                .take_while(|(source, _)| *source == ProductFilter::Standard)
+                .count(),
+        )];
+        groups.extend(
+            self.icons
+                .iter()
+                .map(|pack| (ProductFilter::Product(pack.name), pack.members.len())),
+        );
+        groups
     }
+
+    pub fn icons(
+        &self,
+        filter: ProductFilter,
+        query: &str,
+    ) -> impl Iterator<Item = (ProductFilter, &str, &str)> {
+        self.icon_index.iter().filter_map(move |&(source, i)| {
+            if filter != ProductFilter::All && source != filter {
+                return None;
+            }
+            let p = &self.all.parts[i];
+            (query.is_empty() || p.matches(query)).then_some((
+                source,
+                p.drawing.shapes[0].icon.as_str(),
+                p.name(),
+            ))
+        })
+    }
+    pub fn vendor_groups<'a>(
+        &self,
+        all: &'a Collection,
+        pack: &'static str,
+    ) -> Vec<(&'a str, Vec<&'a Part>)> {
+        self.by_heading(
+            self.icon_index
+                .iter()
+                .filter(|(source, _)| *source == ProductFilter::Product(pack))
+                .map(|&(_, i)| &all.parts[i]),
+        )
+    }
+
     pub fn custom(&self, id: Id) -> bool {
         self.all.parts[self.standard..].iter().any(|p| p.id() == id)
     }
@@ -142,6 +206,13 @@ impl Catalog {
                 .get(&p.id())
                 .map_or(usize::MAX, |&(_, rank)| rank)
         });
+        self.by_heading(items)
+    }
+
+    fn by_heading<'a>(
+        &self,
+        items: impl IntoIterator<Item = &'a Part>,
+    ) -> Vec<(&'a str, Vec<&'a Part>)> {
         let mut groups: Vec<(&str, Vec<&Part>)> = Vec::new();
         for part in items {
             let title = self.heading(part);
@@ -218,6 +289,7 @@ impl Catalog {
         }
         self.products
             .iter()
+            .chain(&self.icons)
             .find(|pack| pack.members.contains(&id))
             .map(|pack| pack.name)
     }
@@ -751,10 +823,16 @@ impl App {
                 next = self.catalog.merge_library(lib)?;
                 let n = next.parts.len() - before;
                 if n == 0 {
-                    if let Some(pack) = self.catalog.products.iter().find(|pack| {
-                        pack.members.len() == lib.parts.len()
-                            && pack.members.iter().all(|&id| lib.get(id).is_some())
-                    }) {
+                    if let Some(pack) = self
+                        .catalog
+                        .products
+                        .iter()
+                        .chain(&self.catalog.icons)
+                        .find(|pack| {
+                            pack.members.len() == lib.parts.len()
+                                && pack.members.iter().all(|&id| lib.get(id).is_some())
+                        })
+                    {
                         self.prefs.left = true;
                         self.lib.panel = Panel::Parts;
                         self.lib.parts = Parts::All;

@@ -18,6 +18,40 @@ fn place(e: &mut Editor, part: &Part, at: Point, parent: Option<Id>) -> Id {
 }
 
 #[test]
+fn cloud_and_vendor_symbols_are_editable_parts_with_searchable_roles() {
+    let lib = parts::Bundled::load().unwrap().all;
+    for (query, name) in [
+        ("クラウド 仮想ネットワーク", "仮想ネットワーク"),
+        ("専用接続 アイコン", "専用接続"),
+        ("ＡＷＳ　オブジェクトストレージ", "Amazon S3"),
+        ("Azure オブジェクトストレージ", "Blob Storage"),
+        ("Google Cloud コンテナ GKE", "GKE"),
+        ("OCI FastConnect", "FastConnect"),
+        ("VMware NSX T0", "NSX Tier-0"),
+        ("Microsoft Entra 認証", "Entra ID"),
+        ("Cisco 認証", "Cisco ISE"),
+        ("NetApp レプリケーション", "SnapMirror"),
+    ] {
+        let part = lib
+            .parts
+            .iter()
+            .find(|p| p.name() == name && p.uses == [parts::DiagramUse::Rough] && p.matches(query))
+            .unwrap_or_else(|| panic!("missing {name} for {query}"));
+        assert_eq!(part.uses, [parts::DiagramUse::Rough]);
+        assert!(!part.is_template() && part.additions.is_empty());
+        let mut e = Editor::new();
+        let id = place(&mut e, part, pt(2, 2), None);
+        let shape = e.sheet().shape(id).unwrap();
+        assert_eq!(shape.name, name);
+        assert_eq!(shape.kind, Kind::Icon);
+        assert!(shape.ports.is_empty() && shape.asset.is_none());
+        assert!(e.sheet().links.is_empty());
+        assert!(e.undo());
+        assert!(e.sheet().empty());
+    }
+}
+
+#[test]
 fn rough_roles_are_searchable_and_place_only_a_single_editable_icon() {
     let lib = Library::standard().unwrap();
     let mut e = Editor::new();
@@ -1029,7 +1063,7 @@ fn standard_stands_alone_and_each_product_library_is_portable() {
         assert!(!base.parts.iter().any(|p| p.name() == name), "{name}");
     }
     let mut combined = base.clone();
-    for (title, bytes) in parts::PRODUCT_LIBRARIES {
+    for (title, bytes) in parts::PRODUCT_LIBRARIES.iter().chain(parts::ICON_LIBRARIES) {
         let pack = Library::decode(bytes).unwrap();
         let independent = Library::default().merged(&pack).unwrap();
         assert_eq!(independent, pack);

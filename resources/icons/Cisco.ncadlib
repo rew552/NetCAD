@@ -1,0 +1,110 @@
+{
+  "version": 2,
+  "parts": [
+    {
+      "category": "キャンパス", "aliases": ["icon-cisco:switch","cisco:switch","Cisco","cisco","シスコ","C9300","アクセススイッチ","スイッチ","switch","SW","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "43d1e44d-9365-53d1-84b5-e0a28b9914d5","name": "Catalyst 9300","cells": [],"merges": [],"shapes": [{"id": "44c6e3c0-7ca3-56c5-810b-24fda7829431","kind": "icon","name": "Catalyst 9300","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:switch"}],"links": [],"breakouts": [],"groups": [],"order": ["44c6e3c0-7ca3-56c5-810b-24fda7829431"]}
+    },
+    {
+      "category": "キャンパス", "aliases": ["icon-cisco:core","cisco:core","Cisco","cisco","シスコ","C9500","コアスイッチ","core","バックボーン","core switch","コアSW","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "bd694f37-d8f2-59e6-9f92-fac91f430e08","name": "Catalyst 9500","cells": [],"merges": [],"shapes": [{"id": "7b4e8472-b2d3-5f44-8c0a-be997d89e803","kind": "icon","name": "Catalyst 9500","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:core"}],"links": [],"breakouts": [],"groups": [],"order": ["7b4e8472-b2d3-5f44-8c0a-be997d89e803"]}
+    },
+    {
+      "category": "キャンパス", "aliases": ["icon-cisco:stack","cisco:stack","Cisco","cisco","シスコ","Catalyst","スイッチスタック","stack","スタック","stacking","仮想シャーシ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "06db24da-1734-52d3-a712-e40ac8a79621","name": "StackWise","cells": [],"merges": [],"shapes": [{"id": "ef0d898d-ea46-5509-bb44-ae29e5ff4368","kind": "icon","name": "StackWise","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:stack"}],"links": [],"breakouts": [],"groups": [],"order": ["ef0d898d-ea46-5509-bb44-ae29e5ff4368"]}
+    },
+    {
+      "category": "キャンパス", "aliases": ["icon-cisco:router","cisco:router","Cisco","cisco","シスコ","C8000","WAN","ルーター","router","ルータ","RT","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "4c103de2-740b-5544-9861-7067ebe30fc0","name": "Catalyst 8000","cells": [],"merges": [],"shapes": [{"id": "a87a9369-2657-57d2-9a5a-80f2de1ebf34","kind": "icon","name": "Catalyst 8000","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:router"}],"links": [],"breakouts": [],"groups": [],"order": ["a87a9369-2657-57d2-9a5a-80f2de1ebf34"]}
+    },
+    {
+      "category": "キャンパス", "aliases": ["icon-cisco:manager","cisco:manager","Cisco","cisco","シスコ","DNA Center","管理","管理サーバー","management","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "39b9fe47-153b-525a-bd77-2b67be95378b","name": "Catalyst Center","cells": [],"merges": [],"shapes": [{"id": "9cfde77d-9c65-5610-a206-529ffbaddc52","kind": "icon","name": "Catalyst Center","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:manager"}],"links": [],"breakouts": [],"groups": [],"order": ["9cfde77d-9c65-5610-a206-529ffbaddc52"]}
+    },
+    {
+      "category": "キャンパス", "aliases": ["icon-cisco:sdwan","cisco:sdwan","Cisco","cisco","シスコ","vManage","Catalyst","SD-WAN","SDWAN","software defined WAN","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "4a4b5965-2035-5630-a34c-207c0bb973b4","name": "SD-WAN Manager","cells": [],"merges": [],"shapes": [{"id": "ed40637c-b674-5e72-b712-8af63557dd80","kind": "icon","name": "SD-WAN Manager","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:sdwan"}],"links": [],"breakouts": [],"groups": [],"order": ["ed40637c-b674-5e72-b712-8af63557dd80"]}
+    },
+    {
+      "category": "キャンパス", "aliases": ["icon-cisco:auth","cisco:auth","Cisco","cisco","シスコ","認証","Identity Services Engine","認証サービス","authentication","identity","RADIUS","802.1X","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "8f8abb41-33c1-5174-b7ff-815579907e8f","name": "Cisco ISE","cells": [],"merges": [],"shapes": [{"id": "342362fa-e3fd-513b-8b9d-6727fed0a9ff","kind": "icon","name": "Cisco ISE","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:auth"}],"links": [],"breakouts": [],"groups": [],"order": ["342362fa-e3fd-513b-8b9d-6727fed0a9ff"]}
+    },
+    {
+      "category": "無線・セキュリティ", "aliases": ["icon-cisco:ap","cisco:ap","Cisco","cisco","シスコ","無線AP","アクセスポイント","無線 LAN","Wi-Fi","無線 AP","ap","access point","WiFi","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "417de781-4feb-5a6d-8c0e-58a1649f6b1e","name": "Catalyst AP","cells": [],"merges": [],"shapes": [{"id": "8ee93142-8633-5c99-9dc9-15d3e5da3803","kind": "icon","name": "Catalyst AP","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:ap"}],"links": [],"breakouts": [],"groups": [],"order": ["8ee93142-8633-5c99-9dc9-15d3e5da3803"]}
+    },
+    {
+      "category": "無線・セキュリティ", "aliases": ["icon-cisco:wlc","cisco:wlc","Cisco","cisco","シスコ","C9800","無線LAN","WLC","無線コントローラー","wlc","無線 LAN コントローラー","無線LANコントローラー","無線制御","無線LAN制御","無線APコントローラー","wireless LAN controller","WLAN controller","Wi-Fi controller","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "9e67659e-c9a0-5aa4-9cb8-9bb18ac63718","name": "Catalyst 9800","cells": [],"merges": [],"shapes": [{"id": "d0cd1e66-2159-573c-b8cf-134d2ce687f5","kind": "icon","name": "Catalyst 9800","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:wlc"}],"links": [],"breakouts": [],"groups": [],"order": ["d0cd1e66-2159-573c-b8cf-134d2ce687f5"]}
+    },
+    {
+      "category": "無線・セキュリティ", "aliases": ["icon-cisco:firewall","cisco:firewall","Cisco","cisco","シスコ","Firepower","FTD","ASA","ファイアウォール","firewall","FW","ファイアーウォール","ファイアウォール装置","ファイヤーウォール","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "fda5e0af-470b-505a-a352-4ee8d6a61362","name": "Secure Firewall","cells": [],"merges": [],"shapes": [{"id": "256e5d15-7e7e-50e2-bde3-50ac23d17333","kind": "icon","name": "Secure Firewall","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:firewall"}],"links": [],"breakouts": [],"groups": [],"order": ["256e5d15-7e7e-50e2-bde3-50ac23d17333"]}
+    },
+    {
+      "category": "無線・セキュリティ", "aliases": ["icon-cisco:vpn","cisco:vpn","Cisco","cisco","シスコ","AnyConnect","リモートアクセス","VPN","クライアント","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "886545b6-cf79-50ef-8290-e4fc2f44fe00","name": "Secure Client","cells": [],"merges": [],"shapes": [{"id": "5f5a631d-a9dc-5d49-a96d-f9c9050293a5","kind": "icon","name": "Secure Client","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:vpn"}],"links": [],"breakouts": [],"groups": [],"order": ["5f5a631d-a9dc-5d49-a96d-f9c9050293a5"]}
+    },
+    {
+      "category": "無線・セキュリティ", "aliases": ["icon-cisco:dns","cisco:dns","Cisco","cisco","シスコ","DNS","名前解決","domain name system","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "6c3cdbe7-7666-5246-874d-e1c9b7455614","name": "Umbrella","cells": [],"merges": [],"shapes": [{"id": "b572ccce-82cd-5283-b5a5-4008d4102513","kind": "icon","name": "Umbrella","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:dns"}],"links": [],"breakouts": [],"groups": [],"order": ["b572ccce-82cd-5283-b5a5-4008d4102513"]}
+    },
+    {
+      "category": "無線・セキュリティ", "aliases": ["icon-cisco:mfa","cisco:mfa","Cisco","cisco","シスコ","多要素認証","mfa","二要素認証","MFA","2FA","ワンタイムパスワード","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "3508f04c-37d0-5af9-9482-db2fe5aeb9c4","name": "Duo","cells": [],"merges": [],"shapes": [{"id": "0ba66b5b-f20b-5773-9738-a742c3b8aebe","kind": "icon","name": "Duo","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:mfa"}],"links": [],"breakouts": [],"groups": [],"order": ["0ba66b5b-f20b-5773-9738-a742c3b8aebe"]}
+    },
+    {
+      "category": "データセンター", "aliases": ["icon-cisco:fabric","cisco:fabric","Cisco","cisco","シスコ","Application Centric Infrastructure","ファブリック","fabric","ネットワークファブリック","spine leaf","スパイン","リーフ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "84b3bc84-5003-5c15-80c3-72f83f32cd4b","name": "Cisco ACI","cells": [],"merges": [],"shapes": [{"id": "84c1978c-cd3d-52f5-b234-607451b44e79","kind": "icon","name": "Cisco ACI","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:fabric"}],"links": [],"breakouts": [],"groups": [],"order": ["84c1978c-cd3d-52f5-b234-607451b44e79"]}
+    },
+    {
+      "category": "データセンター", "aliases": ["icon-cisco:vswitch","cisco:vswitch","Cisco","cisco","シスコ","仮想スイッチ","vswitch","virtual switch","vSW","仮想SW","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "82ae6b05-4624-562d-a30e-9d44df421b3a","name": "Nexus 1000V","cells": [],"merges": [],"shapes": [{"id": "ae489b38-1833-554b-bad3-989fa6b080b7","kind": "icon","name": "Nexus 1000V","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:vswitch"}],"links": [],"breakouts": [],"groups": [],"order": ["ae489b38-1833-554b-bad3-989fa6b080b7"]}
+    },
+    {
+      "category": "データセンター", "aliases": ["icon-cisco:leaf","cisco:leaf","Cisco","cisco","シスコ","N9K","データセンタースイッチ","リーフスイッチ","leaf","ToR","leaf switch","ラック内スイッチ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "eab5f96a-b243-5f63-8d3a-323735fcaef6","name": "Nexus 9000","cells": [],"merges": [],"shapes": [{"id": "5b748291-2b6e-5125-9626-f3eb1c4fd3be","kind": "icon","name": "Nexus 9000","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:leaf"}],"links": [],"breakouts": [],"groups": [],"order": ["5b748291-2b6e-5125-9626-f3eb1c4fd3be"]}
+    },
+    {
+      "category": "データセンター", "aliases": ["icon-cisco:server","cisco:server","Cisco","cisco","シスコ","サーバー","サーバ","server","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c3b7edd2-dac4-529c-ae3b-e3f03e5a1e69","name": "Cisco UCS","cells": [],"merges": [],"shapes": [{"id": "737571ab-a798-528b-9d61-6c54ea6d1280","kind": "icon","name": "Cisco UCS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:server"}],"links": [],"breakouts": [],"groups": [],"order": ["737571ab-a798-528b-9d61-6c54ea6d1280"]}
+    },
+    {
+      "category": "Meraki", "aliases": ["icon-cisco:edge","cisco:edge","Cisco","cisco","シスコ","セキュリティアプライアンス","エッジ","edge","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "929c2fe2-8f2c-5d41-b178-a7fd77062dc0","name": "Meraki MX","cells": [],"merges": [],"shapes": [{"id": "3a6da9e6-a371-5f19-90da-996af219b3c0","kind": "icon","name": "Meraki MX","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:edge"}],"links": [],"breakouts": [],"groups": [],"order": ["3a6da9e6-a371-5f19-90da-996af219b3c0"]}
+    },
+    {
+      "category": "Meraki", "aliases": ["icon-cisco:access","cisco:access","Cisco","cisco","シスコ","LANスイッチ","アクセススイッチ","access","access switch","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "50c1f700-b5f7-5d16-bf83-09648e97810f","name": "Meraki MS","cells": [],"merges": [],"shapes": [{"id": "ef530f6c-90ab-5a12-8255-54a5b47a5d61","kind": "icon","name": "Meraki MS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:access"}],"links": [],"breakouts": [],"groups": [],"order": ["ef530f6c-90ab-5a12-8255-54a5b47a5d61"]}
+    },
+    {
+      "category": "Meraki", "aliases": ["icon-cisco:iot","cisco:iot","Cisco","cisco","シスコ","センサー","IoT センサー","iot","モノのインターネット","sensor","IoT device","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "f771548b-d24f-520f-a1ca-71c2356f6f25","name": "Meraki MT","cells": [],"merges": [],"shapes": [{"id": "3b9a12f9-e7a0-50ac-897b-aabe4dc7103d","kind": "icon","name": "Meraki MT","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:iot"}],"links": [],"breakouts": [],"groups": [],"order": ["3b9a12f9-e7a0-50ac-897b-aabe4dc7103d"]}
+    },
+    {
+      "category": "Meraki", "aliases": ["icon-cisco:camera","cisco:camera","Cisco","cisco","シスコ","カメラ","監視カメラ","camera","IPカメラ","ネットワークカメラ","CCTV","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c4427f26-53d7-569b-9eab-b46584fae279","name": "Meraki MV","cells": [],"merges": [],"shapes": [{"id": "29caa0e4-81ac-5008-a0f8-ce12d9fc5dce","kind": "icon","name": "Meraki MV","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#15577E"},"icon": "cisco:camera"}],"links": [],"breakouts": [],"groups": [],"order": ["29caa0e4-81ac-5008-a0f8-ce12d9fc5dce"]}
+    }
+  ]
+}

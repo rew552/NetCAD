@@ -12,7 +12,7 @@ const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
 const PASTE_PREVIEW: usize = LABELED + 1;
 const PASTE_RESULT: usize = PASTE_PREVIEW + 1;
-const LAST_SCREEN: usize = 197;
+const LAST_SCREEN: usize = 203;
 const WARMUP: u32 = 30;
 const FRAMES: u32 = 120;
 pub(super) struct Capture {
@@ -420,6 +420,9 @@ impl eframe::App for Capture {
                 ]),
                 178 => input.events.push(eg::Event::Text("100".into())),
                 196 => input.events.push(eg::Event::Text("MPLS".into())),
+                200 => input
+                    .events
+                    .push(eg::Event::Text("オブジェクトストレージ".into())),
                 174 => input
                     .events
                     .push(key(eg::Key::Backspace, eg::Modifiers::NONE)),
@@ -430,8 +433,10 @@ impl eframe::App for Capture {
             input.events.push(eg::Event::PointerGone);
         }
         if let Some(pos) = self.pointer {
-            let start = if matches!(self.step, 151 | 179 | 190 | 191 | 194 | 195 | 197)
-                && self.frame > 12
+            let start = if matches!(
+                self.step,
+                151 | 179 | 190 | 191 | 194 | 195 | 197 | 199 | 201 | 203
+            ) && self.frame > 12
             {
                 13
             } else {
@@ -455,8 +460,12 @@ impl eframe::App for Capture {
                 });
             }
         }
-        if self.step == 197 && self.frame == 20 {
-            input.events.push(eg::Event::Text("VPN GW".into()));
+        if self.frame == 20 {
+            match self.step {
+                197 => input.events.push(eg::Event::Text("VPN GW".into())),
+                203 => input.events.push(eg::Event::Text("ＯＣＩ".into())),
+                _ => {}
+            }
         }
     }
 
@@ -547,9 +556,14 @@ impl eframe::App for Capture {
             (194, 12) => Some("サービス・運用"),
             (195, 4) => Some("種類で探す"),
             (195, 12) => Some("回線・クラウド"),
-            (196, 4) => Some("クラウド"),
+            (196 | 203, 4) => Some("クラウド"),
+            (203, 12) => Some("アイコン集"),
             (197, 4) => Some("アイコン"),
             (197, 12) => Some("ルーター"),
+            (198 | 199 | 201, 4) => Some("アイコン集"),
+            (199, 12) => Some("AWS"),
+            (200, 4) => Some("Amazon S3"),
+            (201, 12) => Some("Microsoft Azure"),
             _ => None,
         };
         if let Some(label) = foreground_action {
@@ -559,8 +573,10 @@ impl eframe::App for Capture {
                 layers
                     .into_iter()
                     .filter(|id| {
-                        !matches!((self.step, self.frame), (190 | 191 | 194 | 195, 12))
-                            || id.order == eg::Order::Foreground
+                        !matches!(
+                            (self.step, self.frame),
+                            (190 | 191 | 194 | 195 | 199 | 201, 12)
+                        ) || id.order == eg::Order::Foreground
                     })
                     .filter_map(|id| g.get(id))
                     .flat_map(|layer| layer.all_entries())
@@ -571,7 +587,8 @@ impl eframe::App for Capture {
                         let bounds = eg::Rect::from_min_size(t.pos, t.galley.size());
                         (t.galley.text() == label
                             && s.clip_rect.contains_rect(bounds)
-                            && (!matches!(self.step, 196 | 197) || bounds.center().x > middle)
+                            && (!matches!(self.step, 196 | 197 | 200 | 203)
+                                || bounds.center().x > middle)
                             && (!matches!(self.step, 178 | 179) || bounds.center().x > 195.))
                             .then(|| bounds.center())
                     })
@@ -656,7 +673,7 @@ impl eframe::App for Capture {
         self.frame += 1;
         let goal = if measuring {
             WARMUP + FRAMES
-        } else if matches!(self.step, 102 | 105 | 177..=180 | 194..=197) {
+        } else if matches!(self.step, 102 | 105 | 177..=180 | 194..=LAST_SCREEN) {
             122
         } else if self.pointer.is_some() {
             34
@@ -711,7 +728,7 @@ impl eframe::App for Capture {
                     );
                     assert!(!self.app.ws.dirty());
                 }
-                177..=180 | 187..=197 => {
+                177..=180 | 187..=LAST_SCREEN => {
                     let expected = match self.step {
                         177 => &["3件 / 2シート", "0件 / 0シート"][..],
                         178 => &["100Mbps", "100GbE", "入力値をそのまま使用"][..],
@@ -739,6 +756,12 @@ impl eframe::App for Capture {
                         ][..],
                         196 => &["MPLS", "閉域網"][..],
                         197 => &["VPN GW", "VPN ゲートウェイ"][..],
+                        198 => &["アイコン集を検索", "AWS", "Google Cloud", "Microsoft Azure"][..],
+                        199 => &["AWS", "Amazon VPC", "Security Group", "Route Table"][..],
+                        200 => &["オブジェクトストレージ", "AWS", "Amazon S3", "Google Cloud"][..],
+                        201 => &["Azure", "Azure VNet", "Azure Subnet"][..],
+                        202 => &["VMware", "NSX Tier-0", "NSX Tier-1", "NSX Segment"][..],
+                        203 => &["ＯＣＩ", "Oracle Cloud", "37 件"][..],
                         _ => unreachable!(),
                     };
                     let layers = ctx.memory(|m| m.layer_ids().collect::<Vec<_>>());
@@ -2197,24 +2220,47 @@ impl eframe::App for Capture {
                         self.app.lib.home.section = HomeSection::Components;
                     }
                 }
-                194..=197 => {
+                194..=LAST_SCREEN => {
                     self.app = App::default();
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(
-                        if matches!(self.step, 194 | 196) {
+                        if matches!(self.step, 194 | 196 | 198 | 201 | 203) {
                             vec2(900., 600.)
                         } else {
                             vec2(1440., 900.)
                         },
                     ));
                     self.app.prefs.mode = Mode::Rough;
-                    if self.step >= 196 {
-                        let mut shape = if self.step == 196 {
+                    if self.step == 202 {
+                        self.app.lib.query = "NSX".to_owned();
+                    }
+                    if matches!(self.step, 196 | 197 | 200 | 203) {
+                        let mut shape = if self.step == 200 {
+                            let mut icon = self
+                                .app
+                                .catalog
+                                .all
+                                .parts
+                                .iter()
+                                .find(|p| p.name() == "Amazon S3")
+                                .unwrap()
+                                .drawing
+                                .shapes[0]
+                                .clone();
+                            icon.name = "静的ファイル".into();
+                            icon.bounds = rect(5, 4, 6, 5);
+                            icon
+                        } else if matches!(self.step, 196 | 203) {
                             Shape::new(Kind::Icon, "拠点間回線", rect(5, 4, 6, 5))
                         } else {
                             self.app.prefs.mode = Mode::Physical;
                             Shape::new(Kind::Device, "支店ルーター", rect(6, 5, 14, 6))
                         };
-                        shape.icon = if self.step == 196 { "cloud" } else { "router" }.into();
+                        shape.icon = match self.step {
+                            196 | 203 => "cloud",
+                            200 => "aws:object",
+                            _ => "router",
+                        }
+                        .into();
                         let id = shape.id;
                         assert!(self.app.exec(Command::AddShape { shape }));
                         self.app.objects(vec![id], None);
