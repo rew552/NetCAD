@@ -13,21 +13,14 @@ fn rough_groups_can_be_opened_from_the_menu_or_heading_and_placed() {
             .map(|(name, rows)| (*name, rows.len()))
             .collect::<Vec<_>>(),
         [
-            ("利用者・拠点", 6),
-            ("ネットワーク", 15),
-            ("端末・周辺機器", 5),
-            ("回線・クラウド", 10),
-            ("仮想ネットワーク", 10),
-            ("公開・配信", 8),
-            ("サービス・運用", 11),
-            ("認証・セキュリティ", 11),
-            ("サーバー・仮想化", 11),
-            ("コンテナ・アプリ", 8),
+            ("利用者・端末", 8),
+            ("ネットワーク", 40),
+            ("認証・セキュリティ", 15),
+            ("サーバー・仮想化", 10),
             ("ストレージ", 13),
-            ("データベース・分析", 9),
-            ("連携・メッセージ", 7),
-            ("管理・開発", 6),
-            ("ラック・電源", 6),
+            ("アプリ・データ", 25),
+            ("運用・開発", 13),
+            ("拠点・設備", 12),
         ]
     );
     assert_eq!(
@@ -41,19 +34,15 @@ fn rough_groups_can_be_opened_from_the_menu_or_heading_and_placed() {
     label_position(&mut app, &ctx, "端末", left_diagram);
     label_position(&mut app, &ctx, "スイッチ", left_diagram);
     click_label(&mut app, &ctx, "種類で探す", left_diagram);
-    click_label(&mut app, &ctx, "サービス・運用", |p| p.x < 460.);
-    label_position(&mut app, &ctx, "認証サービス", left_diagram);
-    click_label(&mut app, &ctx, "サービス・運用", left_diagram);
+    click_label(&mut app, &ctx, "運用・開発", |p| p.x < 460.);
+    label_position(&mut app, &ctx, "ログ管理", left_diagram);
+    click_label(&mut app, &ctx, "運用・開発", left_diagram);
     // Let the closing animation finish before checking the clipped rows.
     for _ in 0..12 {
         draw_ui(&mut app, &ctx, vec![]);
     }
-    assert!(
-        !left_text(&mut app, &ctx)
-            .iter()
-            .any(|t| t == "認証サービス")
-    );
-    click_label(&mut app, &ctx, "サービス・運用", left_diagram);
+    assert!(!left_text(&mut app, &ctx).iter().any(|t| t == "ログ管理"));
+    click_label(&mut app, &ctx, "運用・開発", left_diagram);
     click_label(&mut app, &ctx, "監視", left_diagram);
     let at = app.view.map.unwrap().point(pt(3, 3));
     click(&mut app, &ctx, at);
@@ -98,24 +87,8 @@ fn saved_assemblies_keep_their_favorite_when_stock_icon_aliases_change() {
     };
     let cloud = icon("icon-cloud");
     let server = icon("icon-server");
-    let intune = icon("icon-ms:mobile");
-    let tier = icon("icon-vmware:route");
-    let mut old = app
-        .catalog
-        .all
-        .subset(&[cloud, server, intune, tier])
-        .unwrap();
+    let mut old = app.catalog.all.subset(&[cloud, server]).unwrap();
     for p in &mut old.parts {
-        if p.id() == intune {
-            p.aliases = "icon-ms:mobile ms:mobile Microsoft ms マイクロソフト MS MDM 端末管理 スマートフォン mobile スマホ 携帯端末 モバイル smartphone アイコン"
-                .split_whitespace().map(str::to_owned).collect();
-            continue;
-        }
-        if p.id() == tier {
-            p.aliases
-                .retain(|a| !matches!(a.as_str(), "router" | "ルーター" | "ルータ" | "RT"));
-            continue;
-        }
         p.aliases.truncate(2);
         p.aliases.push("アイコン".into());
         if p.id() == cloud {
@@ -162,29 +135,20 @@ fn saved_assemblies_keep_their_favorite_when_stock_icon_aliases_change() {
     click_label(&mut reopened, &ctx, "拠点の接続", left_diagram);
     let at = reopened.view.map.unwrap().point(pt(3, 3));
     click(&mut reopened, &ctx, at);
-    assert_eq!(reopened.sheet().shapes.len(), 4);
-    for id in [cloud, server, intune, tier] {
+    assert_eq!(reopened.sheet().shapes.len(), 2);
+    for id in [cloud, server] {
         assert!(reopened.sheet().shapes.iter().any(|s| s.part == Some(id)));
     }
     assert_eq!(Collection::read(&path).unwrap(), old);
 }
 
 #[test]
-fn previously_shipped_vendor_aliases_are_upgraded_but_personal_terms_survive() {
+fn vendor_packs_import_once_and_personal_terms_survive() {
     let dir = tempdir().unwrap();
     let (mut app, _) = isolated(dir.path());
     let mut old = Collection::default();
     for (_, data) in parts::ICON_LIBRARIES {
         old.parts.extend(Collection::decode(data).unwrap().parts);
-    }
-    for row in include_str!("../../../../resources/previous-icon-aliases.tsv").lines() {
-        let aliases = row.split('\t').map(str::to_owned).collect::<Vec<_>>();
-        let p = old
-            .parts
-            .iter_mut()
-            .find(|p| p.aliases.first() == aliases.first())
-            .unwrap();
-        p.aliases = aliases;
     }
     app.apply_library(&LibraryAction::Import(old.clone()))
         .unwrap();
@@ -264,7 +228,7 @@ fn rough_picker_search_is_local_and_changes_only_the_device_symbol() {
     label_position(&mut app, &ctx, "アイコンを検索", right);
     draw_ui(&mut app, &ctx, vec![eg::Event::Text("Ｔ０".into())]);
     click_label(&mut app, &ctx, "NSX Tier-0", right);
-    s.icon = "vmware:router".into();
+    s.icon = "vmware:nsx-tier0".into();
     assert_eq!(app.sheet().shape(s.id).unwrap(), &s);
     app.history(false);
     s.icon = "vpn".into();
@@ -721,12 +685,76 @@ fn home_has_two_peer_lists_and_moves_shape_counts_to_the_preview() {
 }
 
 #[test]
+fn every_icon_pack_respects_the_same_narrow_panel_width() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Rough);
+    let mut widths = vec![];
+    for (source, _) in app.catalog.icon_sources() {
+        app.lib.icon_pack = match source {
+            ProductFilter::Product(name) => Some(name),
+            _ => None,
+        };
+        for _ in 0..4 {
+            draw_ui_size(&mut app, &ctx, vec2(900., 600.), vec![]);
+        }
+        widths.push((source.name(), app.view.map.unwrap().point(pt(0, 0)).x));
+    }
+    assert!(
+        widths.iter().all(|(_, x)| (*x - widths[0].1).abs() < 1.),
+        "{widths:?}"
+    );
+}
+
+#[test]
+fn cisco_menu_is_grouped_and_stackwise_places_a_single_stack() {
+    let dir = tempdir().unwrap();
+    let (mut app, ctx) = isolated(dir.path());
+    app.switch_mode(&ctx, Mode::Rough);
+    click_label(&mut app, &ctx, "アイコン集", left_diagram);
+    let mut last = 0.;
+    for label in [
+        "クラウド",
+        "AWS",
+        "Microsoft Azure",
+        "Google Cloud",
+        "Oracle Cloud (OCI)",
+        "製品別",
+        "Cisco",
+        "Microsoft",
+        "NetApp",
+        "VMware",
+    ] {
+        let at = label_position(&mut app, &ctx, label, |p| p.x < 480.);
+        assert!(at.y > last, "{label}");
+        last = at.y;
+    }
+    click_label(&mut app, &ctx, "Cisco", |p| p.x < 480.);
+    let top = label_position(&mut app, &ctx, "Catalyst", left_diagram);
+    let stack = label_position(&mut app, &ctx, "StackWise（スタック）", left_diagram);
+    let next = label_position(&mut app, &ctx, "Nexus", left_diagram);
+    assert!(top.y < stack.y && stack.y < next.y);
+    assert!(!app.view.inspector_open);
+    click(&mut app, &ctx, stack);
+    let pos = app.view.map.unwrap().point(pt(2, 2));
+    click(&mut app, &ctx, pos);
+    let shape = &app.sheet().shapes[0];
+    assert_eq!(shape.icon, "cisco:stackwise");
+    assert_eq!(shape.name, "StackWise（スタック）");
+    assert!(shape.ports.is_empty() && app.sheet().links.is_empty());
+    app.history(false);
+    assert!(app.sheet().empty());
+}
+
+#[test]
 fn vendor_icons_can_be_placed_and_swapped_without_changing_the_part() {
     let dir = tempdir().unwrap();
     let (mut app, ctx) = isolated(dir.path());
     app.switch_mode(&ctx, Mode::Rough);
     click_label(&mut app, &ctx, "アイコン集", left_diagram);
     click_label(&mut app, &ctx, "AWS", left_diagram);
+    click_label(&mut app, &ctx, "種類で探す", left_diagram);
+    click_label(&mut app, &ctx, "VPC・サブネット", |p| p.x < 460.);
     click_label(&mut app, &ctx, "Amazon VPC", left_diagram);
     let at = app.view.map.unwrap().point(pt(4, 4));
     click(&mut app, &ctx, at);

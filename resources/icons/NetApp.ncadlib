@@ -2,89 +2,119 @@
   "version": 2,
   "parts": [
     {
-      "category": "コントローラー・接続", "aliases": ["icon-netapp:array","netapp:array","NetApp","netapp","ネットアップ","ONTAP","コントローラー","ノード","ストレージ制御装置","array","storage controller","SAN","NAS","アイコン"],
+      "category": "製品ファミリー", "aliases": ["icon-netapp:aff","netapp:aff","NetApp","ネットアップ","アイコン","All Flash","ONTAP","NAS","SAN","オールフラッシュ","ストレージ"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "f22963e2-c49e-506e-9757-6b5a325d02e6","name": "ONTAP Node","cells": [],"merges": [],"shapes": [{"id": "095d9938-6b03-5bfc-9619-3668014798ca","kind": "icon","name": "ONTAP Node","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:array"}],"links": [],"breakouts": [],"groups": [],"order": ["095d9938-6b03-5bfc-9619-3668014798ca"]}
+      "drawing": {"id": "271fa30c-b28a-571c-ab60-824eb5a61075","name": "AFF","cells": [],"merges": [],"shapes": [{"id": "24653740-e492-5fbc-8e95-2b6cba272877","kind": "icon","name": "AFF","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:aff"}],"links": [],"breakouts": [],"groups": [],"order": ["24653740-e492-5fbc-8e95-2b6cba272877"]}
     },
     {
-      "category": "コントローラー・接続", "aliases": ["icon-netapp:cluster","netapp:cluster","NetApp","netapp","ネットアップ","ONTAP","クラスター","cluster","アイコン"],
+      "category": "製品ファミリー", "aliases": ["icon-netapp:asa","netapp:asa","NetApp","ネットアップ","アイコン","All SAN Array","ONTAP","ブロック","FC","iSCSI","ストレージ"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "2a1a2b06-8fbc-5840-80ac-207746604720","name": "ONTAP Cluster","cells": [],"merges": [],"shapes": [{"id": "4cd2e97c-9355-5808-9dd9-1190ca289255","kind": "icon","name": "ONTAP Cluster","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:cluster"}],"links": [],"breakouts": [],"groups": [],"order": ["4cd2e97c-9355-5808-9dd9-1190ca289255"]}
+      "drawing": {"id": "9d4b49de-9725-5c08-b441-f7d6f684783b","name": "ASA","cells": [],"merges": [],"shapes": [{"id": "55986871-1b6b-5f62-ada8-f8c9998aed21","kind": "icon","name": "ASA","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:asa"}],"links": [],"breakouts": [],"groups": [],"order": ["55986871-1b6b-5f62-ada8-f8c9998aed21"]}
     },
     {
-      "category": "コントローラー・接続", "aliases": ["icon-netapp:server","netapp:server","NetApp","netapp","ネットアップ","ONTAP","SVM","仮想ストレージ","ストレージ仮想マシン","Storage Virtual Machine","アイコン"],
+      "category": "製品ファミリー", "aliases": ["icon-netapp:e","netapp:e","NetApp","ネットアップ","アイコン","Eシリーズ","E Series","SANtricity","ハイブリッド","ブロック","ストレージ"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "c0cf8880-695a-50e5-a5ec-ae7a1463e0ca","name": "Storage VM","cells": [],"merges": [],"shapes": [{"id": "179c9e61-6302-5d5a-88c6-b080f003a6b8","kind": "icon","name": "Storage VM","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:server"}],"links": [],"breakouts": [],"groups": [],"order": ["179c9e61-6302-5d5a-88c6-b080f003a6b8"]}
+      "drawing": {"id": "2b581c57-bec7-55d0-8bf2-12bb1dc1c52d","name": "E-Series","cells": [],"merges": [],"shapes": [{"id": "6c96c92c-922e-58c4-8746-ba12e1c5d280","kind": "icon","name": "E-Series","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:e"}],"links": [],"breakouts": [],"groups": [],"order": ["6c96c92c-922e-58c4-8746-ba12e1c5d280"]}
     },
     {
-      "category": "コントローラー・接続", "aliases": ["icon-netapp:vnic","netapp:vnic","NetApp","netapp","ネットアップ","ONTAP","LIF","Logical Interface","論理IF","インターフェース","interface","論理ポート","アイコン"],
+      "category": "製品ファミリー", "aliases": ["icon-netapp:ef","netapp:ef","NetApp","ネットアップ","アイコン","EFシリーズ","EF Series","SANtricity","オールフラッシュ","ブロック","ストレージ"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "544557b3-3c1a-5202-b629-5a2e2f0429e4","name": "論理インターフェース","cells": [],"merges": [],"shapes": [{"id": "7f06ecc4-b26c-561e-9c9a-6412d9bf2d98","kind": "icon","name": "論理インターフェース","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:vnic"}],"links": [],"breakouts": [],"groups": [],"order": ["7f06ecc4-b26c-561e-9c9a-6412d9bf2d98"]}
+      "drawing": {"id": "327fdc27-3015-5ac0-ab14-acfb2838a18d","name": "EF-Series","cells": [],"merges": [],"shapes": [{"id": "6b96d55e-5afb-53c2-aa43-aa6fa3818566","kind": "icon","name": "EF-Series","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:ef"}],"links": [],"breakouts": [],"groups": [],"order": ["6b96d55e-5afb-53c2-aa43-aa6fa3818566"]}
     },
     {
-      "category": "コントローラー・接続", "aliases": ["icon-netapp:nic","netapp:nic","NetApp","netapp","ネットアップ","ONTAP","e0a","port","ネットワークインターフェース","物理端子","ネットワークポート","アイコン"],
+      "category": "製品ファミリー", "aliases": ["icon-netapp:fas","netapp:fas","NetApp","ネットアップ","アイコン","ONTAP","NAS","SAN","ファイル","ハイブリッド","ストレージ"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "2215f47e-54c6-5dbf-98ef-a3104963ae05","name": "物理ポート","cells": [],"merges": [],"shapes": [{"id": "5887d425-2b58-593a-b637-1eadef5ddea4","kind": "icon","name": "物理ポート","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:nic"}],"links": [],"breakouts": [],"groups": [],"order": ["5887d425-2b58-593a-b637-1eadef5ddea4"]}
+      "drawing": {"id": "60b7754f-65fc-58c1-8fa4-fa29660192cb","name": "FAS","cells": [],"merges": [],"shapes": [{"id": "ccdef829-3ef1-517e-9d65-c436b9c8ac70","kind": "icon","name": "FAS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:fas"}],"links": [],"breakouts": [],"groups": [],"order": ["ccdef829-3ef1-517e-9d65-c436b9c8ac70"]}
     },
     {
-      "category": "コントローラー・接続", "aliases": ["icon-netapp:shelf","netapp:shelf","NetApp","netapp","ネットアップ","ONTAP","ディスクシェルフ","shelf","disk shelf","ディスク棚","アイコン"],
+      "category": "製品ファミリー", "aliases": ["icon-netapp:storagegrid","netapp:storagegrid","NetApp","ネットアップ","アイコン","ストレージグリッド","S3","オブジェクトストレージ","object storage"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "1f9ad7e2-8512-59f4-b930-3e60858a641f","name": "Disk Shelf","cells": [],"merges": [],"shapes": [{"id": "d93cb5f7-d97d-5472-b747-7e0cf0b68632","kind": "icon","name": "Disk Shelf","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:shelf"}],"links": [],"breakouts": [],"groups": [],"order": ["d93cb5f7-d97d-5472-b747-7e0cf0b68632"]}
+      "drawing": {"id": "613ef4b2-37c0-5dc4-84e0-10fc7d0fa6cb","name": "StorageGRID","cells": [],"merges": [],"shapes": [{"id": "5940b66e-1493-5242-8b91-21acc8d0fa16","kind": "icon","name": "StorageGRID","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:storagegrid"}],"links": [],"breakouts": [],"groups": [],"order": ["5940b66e-1493-5242-8b91-21acc8d0fa16"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:volume","netapp:volume","NetApp","netapp","ネットアップ","ONTAP","ボリューム","volume","論理ボリューム","アイコン"],
+      "category": "ONTAP・接続", "aliases": ["icon-netapp:array","netapp:array","NetApp","ネットアップ","ONTAP","コントローラー","ノード","ストレージ制御装置","array","storage controller","SAN","NAS","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "6114e37d-d67e-5a48-b39a-65390acf656b","name": "FlexVol","cells": [],"merges": [],"shapes": [{"id": "ca7b0f94-2f31-55f8-b046-49e56521da4d","kind": "icon","name": "FlexVol","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:volume"}],"links": [],"breakouts": [],"groups": [],"order": ["ca7b0f94-2f31-55f8-b046-49e56521da4d"]}
+      "drawing": {"id": "f22963e2-c49e-506e-9757-6b5a325d02e6","name": "ONTAP Node","cells": [],"merges": [],"shapes": [{"id": "095d9938-6b03-5bfc-9619-3668014798ca","kind": "icon","name": "ONTAP Node","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:array"}],"links": [],"breakouts": [],"groups": [],"order": ["095d9938-6b03-5bfc-9619-3668014798ca"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:storage","netapp:storage","NetApp","netapp","ネットアップ","ONTAP","Aggregate","アグリゲート","ストレージ","storage","ディスク集合","ローカル階層","ローカルティア","アイコン"],
+      "category": "ONTAP・接続", "aliases": ["icon-netapp:cluster","netapp:cluster","NetApp","ネットアップ","ONTAP","クラスター","cluster","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "69d9af9f-714c-5aae-8d84-84134298fcc3","name": "Local Tier","cells": [],"merges": [],"shapes": [{"id": "a7046369-69b5-50e7-a53c-206f9283a9a2","kind": "icon","name": "Local Tier","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:storage"}],"links": [],"breakouts": [],"groups": [],"order": ["a7046369-69b5-50e7-a53c-206f9283a9a2"]}
+      "drawing": {"id": "2a1a2b06-8fbc-5840-80ac-207746604720","name": "ONTAP Cluster","cells": [],"merges": [],"shapes": [{"id": "4cd2e97c-9355-5808-9dd9-1190ca289255","kind": "icon","name": "ONTAP Cluster","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:cluster"}],"links": [],"breakouts": [],"groups": [],"order": ["4cd2e97c-9355-5808-9dd9-1190ca289255"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:lun","netapp:lun","NetApp","netapp","ネットアップ","ONTAP","SAN","iSCSI","FC","LUN","lun","logical unit number","アイコン"],
+      "category": "ONTAP・接続", "aliases": ["icon-netapp:svm","netapp:svm","NetApp","ネットアップ","ONTAP","SVM","仮想ストレージ","ストレージ仮想マシン","Storage Virtual Machine","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "fa348f71-7e88-54e0-ba36-2184e64c6a75","name": "ONTAP LUN","cells": [],"merges": [],"shapes": [{"id": "b33fa4fe-5c86-586f-aaf7-86f07baa32e8","kind": "icon","name": "ONTAP LUN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:lun"}],"links": [],"breakouts": [],"groups": [],"order": ["b33fa4fe-5c86-586f-aaf7-86f07baa32e8"]}
+      "drawing": {"id": "c0cf8880-695a-50e5-a5ec-ae7a1463e0ca","name": "Storage VM","cells": [],"merges": [],"shapes": [{"id": "179c9e61-6302-5d5a-88c6-b080f003a6b8","kind": "icon","name": "Storage VM","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:svm"}],"links": [],"breakouts": [],"groups": [],"order": ["179c9e61-6302-5d5a-88c6-b080f003a6b8"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:files","netapp:files","NetApp","netapp","ネットアップ","ONTAP","NFS","SMB","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","files","アイコン"],
+      "category": "ONTAP・接続", "aliases": ["icon-netapp:lif","netapp:lif","NetApp","ネットアップ","ONTAP","LIF","Logical Interface","論理IF","インターフェース","interface","論理ポート","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "41a23a23-4222-5a37-8d60-2a0e080035ae","name": "NAS 共有","cells": [],"merges": [],"shapes": [{"id": "eba4d251-619a-54ed-8c7b-42368b986fd6","kind": "icon","name": "NAS 共有","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:files"}],"links": [],"breakouts": [],"groups": [],"order": ["eba4d251-619a-54ed-8c7b-42368b986fd6"]}
+      "drawing": {"id": "544557b3-3c1a-5202-b629-5a2e2f0429e4","name": "論理インターフェース","cells": [],"merges": [],"shapes": [{"id": "7f06ecc4-b26c-561e-9c9a-6412d9bf2d98","kind": "icon","name": "論理インターフェース","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:lif"}],"links": [],"breakouts": [],"groups": [],"order": ["7f06ecc4-b26c-561e-9c9a-6412d9bf2d98"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:snapshot","netapp:snapshot","NetApp","netapp","ネットアップ","ONTAP","スナップショット","snapshot","世代管理","復旧時点","アイコン"],
+      "category": "ONTAP・接続", "aliases": ["icon-netapp:port","netapp:port","NetApp","ネットアップ","ONTAP","e0a","port","ネットワークインターフェース","物理端子","ネットワークポート","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "7a6fd07e-60ff-5b57-8db8-4d495b810e5f","name": "Snapshot Copy","cells": [],"merges": [],"shapes": [{"id": "cdb64a31-61a6-5990-b70c-dc23498a2bba","kind": "icon","name": "Snapshot Copy","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:snapshot"}],"links": [],"breakouts": [],"groups": [],"order": ["cdb64a31-61a6-5990-b70c-dc23498a2bba"]}
+      "drawing": {"id": "2215f47e-54c6-5dbf-98ef-a3104963ae05","name": "物理ポート","cells": [],"merges": [],"shapes": [{"id": "5887d425-2b58-593a-b637-1eadef5ddea4","kind": "icon","name": "物理ポート","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:port"}],"links": [],"breakouts": [],"groups": [],"order": ["5887d425-2b58-593a-b637-1eadef5ddea4"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:replica","netapp:replica","NetApp","netapp","ネットアップ","ONTAP","複製","レプリケーション","replica","遠隔複製","レプリカ","replication","DR","アイコン"],
+      "category": "ONTAP・接続", "aliases": ["icon-netapp:shelf","netapp:shelf","NetApp","ネットアップ","ONTAP","ディスクシェルフ","shelf","disk shelf","ディスク棚","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "abcea552-8698-580a-8965-c02f3b1466d4","name": "SnapMirror","cells": [],"merges": [],"shapes": [{"id": "fb30e617-d1d9-59b9-bbbd-af17592f27d4","kind": "icon","name": "SnapMirror","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:replica"}],"links": [],"breakouts": [],"groups": [],"order": ["fb30e617-d1d9-59b9-bbbd-af17592f27d4"]}
+      "drawing": {"id": "1f9ad7e2-8512-59f4-b930-3e60858a641f","name": "Disk Shelf","cells": [],"merges": [],"shapes": [{"id": "d93cb5f7-d97d-5472-b747-7e0cf0b68632","kind": "icon","name": "Disk Shelf","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:shelf"}],"links": [],"breakouts": [],"groups": [],"order": ["d93cb5f7-d97d-5472-b747-7e0cf0b68632"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:object","netapp:object","NetApp","netapp","ネットアップ","ONTAP","階層化","ストレージ","storage","クラウド階層","ティアリング","データ移動","tiering","アイコン"],
+      "category": "データ管理", "aliases": ["icon-netapp:volume","netapp:volume","NetApp","ネットアップ","ONTAP","ボリューム","volume","論理ボリューム","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "65b929f5-a31a-55be-bdfe-e1ec287dbd13","name": "FabricPool","cells": [],"merges": [],"shapes": [{"id": "23dd1ee5-66fe-53b1-9a2a-e7fb9ebbc35c","kind": "icon","name": "FabricPool","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:object"}],"links": [],"breakouts": [],"groups": [],"order": ["23dd1ee5-66fe-53b1-9a2a-e7fb9ebbc35c"]}
+      "drawing": {"id": "6114e37d-d67e-5a48-b39a-65390acf656b","name": "FlexVol","cells": [],"merges": [],"shapes": [{"id": "ca7b0f94-2f31-55f8-b046-49e56521da4d","kind": "icon","name": "FlexVol","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:volume"}],"links": [],"breakouts": [],"groups": [],"order": ["ca7b0f94-2f31-55f8-b046-49e56521da4d"]}
     },
     {
-      "category": "データ管理", "aliases": ["icon-netapp:backup","netapp:backup","NetApp","netapp","ネットアップ","ONTAP","バックアップ","backup","退避","復元","バックアップサーバー","restore","BKP","アイコン"],
+      "category": "データ管理", "aliases": ["icon-netapp:local-tier","netapp:local-tier","NetApp","ネットアップ","ONTAP","Aggregate","アグリゲート","ストレージ","storage","ディスク集合","ローカル階層","ローカルティア","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "3dcf0bb3-8c56-5d91-888b-cf89f075fcf0","name": "SnapVault","cells": [],"merges": [],"shapes": [{"id": "7534d55a-51c6-5ae9-846b-df138042cdd6","kind": "icon","name": "SnapVault","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:backup"}],"links": [],"breakouts": [],"groups": [],"order": ["7534d55a-51c6-5ae9-846b-df138042cdd6"]}
+      "drawing": {"id": "69d9af9f-714c-5aae-8d84-84134298fcc3","name": "Local Tier","cells": [],"merges": [],"shapes": [{"id": "a7046369-69b5-50e7-a53c-206f9283a9a2","kind": "icon","name": "Local Tier","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:local-tier"}],"links": [],"breakouts": [],"groups": [],"order": ["a7046369-69b5-50e7-a53c-206f9283a9a2"]}
     },
     {
-      "category": "管理・クラウド", "aliases": ["icon-netapp:manager","netapp:manager","NetApp","netapp","ネットアップ","ONTAP","管理","管理サーバー","management","アイコン"],
+      "category": "データ管理", "aliases": ["icon-netapp:lun","netapp:lun","NetApp","ネットアップ","ONTAP","SAN","iSCSI","FC","LUN","logical unit number","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "918f75fe-1f42-5342-98bb-fe69a1a7b024","name": "System Manager","cells": [],"merges": [],"shapes": [{"id": "2dae85a3-f8c0-566b-8ec0-1bd922dd1f64","kind": "icon","name": "System Manager","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:manager"}],"links": [],"breakouts": [],"groups": [],"order": ["2dae85a3-f8c0-566b-8ec0-1bd922dd1f64"]}
+      "drawing": {"id": "fa348f71-7e88-54e0-ba36-2184e64c6a75","name": "ONTAP LUN","cells": [],"merges": [],"shapes": [{"id": "b33fa4fe-5c86-586f-aaf7-86f07baa32e8","kind": "icon","name": "ONTAP LUN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:lun"}],"links": [],"breakouts": [],"groups": [],"order": ["b33fa4fe-5c86-586f-aaf7-86f07baa32e8"]}
     },
     {
-      "category": "管理・クラウド", "aliases": ["icon-netapp:monitoring","netapp:monitoring","NetApp","netapp","ネットアップ","ONTAP","監視","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
+      "category": "データ管理", "aliases": ["icon-netapp:files","netapp:files","NetApp","ネットアップ","ONTAP","NFS","SMB","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","files","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "c8a96cc4-6b54-5717-badb-52931a226498","name": "Active IQ Unified Manager","cells": [],"merges": [],"shapes": [{"id": "7abcbbea-c27a-5889-bad5-d803e8744edc","kind": "icon","name": "Active IQ Unified Manager","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:monitoring"}],"links": [],"breakouts": [],"groups": [],"order": ["7abcbbea-c27a-5889-bad5-d803e8744edc"]}
+      "drawing": {"id": "41a23a23-4222-5a37-8d60-2a0e080035ae","name": "NAS 共有","cells": [],"merges": [],"shapes": [{"id": "eba4d251-619a-54ed-8c7b-42368b986fd6","kind": "icon","name": "NAS 共有","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:files"}],"links": [],"breakouts": [],"groups": [],"order": ["eba4d251-619a-54ed-8c7b-42368b986fd6"]}
     },
     {
-      "category": "管理・クラウド", "aliases": ["icon-netapp:cloud","netapp:cloud","NetApp","netapp","ネットアップ","ONTAP","CVO","クラウド","cloud","アイコン"],
+      "category": "データ管理", "aliases": ["icon-netapp:snapshot","netapp:snapshot","NetApp","ネットアップ","ONTAP","スナップショット","snapshot","世代管理","復旧時点","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "80eac06b-537f-5f66-b122-1674afbc9ef8","name": "Cloud Volumes ONTAP","cells": [],"merges": [],"shapes": [{"id": "5cb1b805-9fec-542b-9f0b-98f62abb9e73","kind": "icon","name": "Cloud Volumes ONTAP","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#1D6587"},"icon": "netapp:cloud"}],"links": [],"breakouts": [],"groups": [],"order": ["5cb1b805-9fec-542b-9f0b-98f62abb9e73"]}
+      "drawing": {"id": "7a6fd07e-60ff-5b57-8db8-4d495b810e5f","name": "Snapshot Copy","cells": [],"merges": [],"shapes": [{"id": "cdb64a31-61a6-5990-b70c-dc23498a2bba","kind": "icon","name": "Snapshot Copy","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:snapshot"}],"links": [],"breakouts": [],"groups": [],"order": ["cdb64a31-61a6-5990-b70c-dc23498a2bba"]}
+    },
+    {
+      "category": "データ管理", "aliases": ["icon-netapp:replica","netapp:replica","NetApp","ネットアップ","ONTAP","複製","レプリケーション","replica","遠隔複製","レプリカ","replication","DR","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "abcea552-8698-580a-8965-c02f3b1466d4","name": "SnapMirror","cells": [],"merges": [],"shapes": [{"id": "fb30e617-d1d9-59b9-bbbd-af17592f27d4","kind": "icon","name": "SnapMirror","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:replica"}],"links": [],"breakouts": [],"groups": [],"order": ["fb30e617-d1d9-59b9-bbbd-af17592f27d4"]}
+    },
+    {
+      "category": "データ管理", "aliases": ["icon-netapp:fabricpool","netapp:fabricpool","NetApp","ネットアップ","ONTAP","階層化","ストレージ","storage","クラウド階層","ティアリング","データ移動","tiering","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "65b929f5-a31a-55be-bdfe-e1ec287dbd13","name": "FabricPool","cells": [],"merges": [],"shapes": [{"id": "23dd1ee5-66fe-53b1-9a2a-e7fb9ebbc35c","kind": "icon","name": "FabricPool","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:fabricpool"}],"links": [],"breakouts": [],"groups": [],"order": ["23dd1ee5-66fe-53b1-9a2a-e7fb9ebbc35c"]}
+    },
+    {
+      "category": "データ管理", "aliases": ["icon-netapp:backup","netapp:backup","NetApp","ネットアップ","ONTAP","バックアップ","backup","退避","復元","バックアップサーバー","restore","BKP","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "3dcf0bb3-8c56-5d91-888b-cf89f075fcf0","name": "SnapVault","cells": [],"merges": [],"shapes": [{"id": "7534d55a-51c6-5ae9-846b-df138042cdd6","kind": "icon","name": "SnapVault","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:backup"}],"links": [],"breakouts": [],"groups": [],"order": ["7534d55a-51c6-5ae9-846b-df138042cdd6"]}
+    },
+    {
+      "category": "管理・クラウド", "aliases": ["icon-netapp:manager","netapp:manager","NetApp","ネットアップ","ONTAP","管理","管理サーバー","management","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "918f75fe-1f42-5342-98bb-fe69a1a7b024","name": "System Manager","cells": [],"merges": [],"shapes": [{"id": "2dae85a3-f8c0-566b-8ec0-1bd922dd1f64","kind": "icon","name": "System Manager","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:manager"}],"links": [],"breakouts": [],"groups": [],"order": ["2dae85a3-f8c0-566b-8ec0-1bd922dd1f64"]}
+    },
+    {
+      "category": "管理・クラウド", "aliases": ["icon-netapp:monitoring","netapp:monitoring","NetApp","ネットアップ","ONTAP","監視","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c8a96cc4-6b54-5717-badb-52931a226498","name": "Active IQ Unified Manager","cells": [],"merges": [],"shapes": [{"id": "7abcbbea-c27a-5889-bad5-d803e8744edc","kind": "icon","name": "Active IQ Unified Manager","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:monitoring"}],"links": [],"breakouts": [],"groups": [],"order": ["7abcbbea-c27a-5889-bad5-d803e8744edc"]}
+    },
+    {
+      "category": "管理・クラウド", "aliases": ["icon-netapp:cloud","netapp:cloud","NetApp","ネットアップ","ONTAP","CVO","クラウド","cloud","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "80eac06b-537f-5f66-b122-1674afbc9ef8","name": "Cloud Volumes ONTAP","cells": [],"merges": [],"shapes": [{"id": "5cb1b805-9fec-542b-9f0b-98f62abb9e73","kind": "icon","name": "Cloud Volumes ONTAP","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#191C21"},"icon": "netapp:cloud"}],"links": [],"breakouts": [],"groups": [],"order": ["5cb1b805-9fec-542b-9f0b-98f62abb9e73"]}
     }
   ]
 }

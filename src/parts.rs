@@ -36,6 +36,9 @@ pub enum DiagramUse {
 pub const PRODUCT_LIBRARIES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/libraries.rs"));
 pub const ICON_LIBRARIES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
+/// Source order is shared by both pickers and the editable sample sheets.
+pub const CLOUD_ICON_PACKS: &[&str] = &["AWS", "Microsoft Azure", "Google Cloud", "Oracle Cloud"];
+
 pub struct ProductLibrary {
     pub name: &'static str,
     pub members: Vec<Id>,
@@ -73,7 +76,14 @@ impl Bundled {
         // equipment and template filters, and never shadow a stock part.
         let mut ids: HashSet<_> = all.parts.iter().map(Part::id).collect();
         let mut icons = Vec::new();
-        for &(name, bytes) in ICON_LIBRARIES {
+        let mut sources = ICON_LIBRARIES.to_vec();
+        sources.sort_by_key(|(name, _)| {
+            CLOUD_ICON_PACKS
+                .iter()
+                .position(|p| p == name)
+                .unwrap_or(usize::MAX)
+        });
+        for (name, bytes) in sources {
             let lib = Library::decode(bytes)?;
             ensure!(
                 !lib.parts.is_empty()
@@ -392,33 +402,15 @@ impl Part {
     }
 
     pub fn matches(&self, query: &str) -> bool {
-        // An icon's persistent key (e.g. vmware:subnet for a port group)
-        // is searchable explicitly, but its suffix need not describe its role.
-        let (aliases, identifier) = match (self.aliases.as_slice(), self.drawing.shapes.as_slice())
-        {
-            ([qualified, key, rest @ ..], [shape])
-                if key.contains(':')
-                    && shape.kind == Kind::Icon
-                    && shape.icon == *key
-                    && qualified.strip_prefix("icon-") == Some(key) =>
-            {
-                (rest, Some(qualified))
-            }
-            (all, _) => (all, None),
-        };
         let words = std::iter::once(self.name())
             .chain([self.category.as_str()])
-            .chain(aliases.iter().map(String::as_str))
+            .chain(self.aliases.iter().map(String::as_str))
             .collect::<Vec<_>>()
             .join(" ");
         let words = search_key(&words);
-        search_key(query).split_whitespace().all(|q| {
-            words.contains(q)
-                || identifier.is_some_and(|id| {
-                    (q == "icon" || q.starts_with("icon-") || q.contains(':'))
-                        && search_key(id).contains(q)
-                })
-        })
+        search_key(query)
+            .split_whitespace()
+            .all(|q| words.contains(q))
     }
 
     /// Always embed a full copy. Reuse identical resources, never change a

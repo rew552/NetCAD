@@ -103,7 +103,16 @@ fn swatch(p: &eg::Painter, mode: Mode, tool: Tool, r: eg::Rect, color: Color) {
     }
 }
 fn section(ui: &mut Ui, label: &str, open: bool, reveal: bool, content: impl FnOnce(&mut Ui)) {
-    let section = eg::CollapsingHeader::new(emphasis(label))
+    // CollapsingHeader extends even a narrow panel to fit unwrapped text.
+    // Reserve the disclosure triangle before measuring the heading.
+    let width = ui.available_width() - ui.spacing().indent - ui.spacing().button_padding.x;
+    let title = eg::WidgetText::from(emphasis(label)).into_galley(
+        ui,
+        Some(eg::TextWrapMode::Wrap),
+        width.max(24.),
+        eg::TextStyle::Button,
+    );
+    let section = eg::CollapsingHeader::new(title)
         .default_open(open)
         .open(reveal.then_some(true))
         .id_salt(label)
@@ -893,7 +902,7 @@ impl App {
                         section(
                             ui,
                             name,
-                            i == 0 || (pack.is_none() && i == 1),
+                            i == 0 || (matches!(pack, None | Some("Cisco")) && i == 1),
                             jump == Some(name),
                             |ui| {
                                 for p in items {
@@ -1185,9 +1194,24 @@ impl App {
         let custom = self.catalog.custom(id);
         // The current palette already identifies its diagram. Keep the
         // qualifier in cross-diagram search results and mixed collections.
+        let shape = &part.drawing.shapes[0];
+        let compact = (home || shape.kind == Kind::Icon) && ui.available_width() < 185.;
         let mut name = part.name();
         if self.lib.parts == Parts::All && self.lib.query.trim().is_empty() && !custom {
             name = match self.prefs.mode {
+                Mode::Rough if self.lib.icon_pack == Some("Cisco") => {
+                    match part.category.as_str() {
+                        "Catalyst" if compact && shape.icon == "cisco:stackwise" => {
+                            Some("StackWise")
+                        }
+                        "ISR" | "ASR" => Some("ルーター"),
+                        "MDS" => Some("FC スイッチ"),
+                        "Secure Firewall" => Some("ファイアウォール"),
+                        _ => name
+                            .strip_prefix(&part.category)
+                            .and_then(|s| s.strip_prefix(' ')),
+                    }
+                }
                 Mode::Physical => name.strip_suffix("（物理）"),
                 Mode::Logical => name.strip_suffix("（論理）"),
                 _ => None,
@@ -1195,7 +1219,6 @@ impl App {
             .unwrap_or(name);
         }
         let remembered = home && self.lib.home.current().selected == Some(id);
-        let compact = home && ui.available_width() < 185.;
         let diagram = (home && part.is_template() && self.lib.home.diagram.is_none())
             .then(|| home::diagram_name(part.uses.first().copied()));
         let leading = if compact { 29. } else { 35. };
@@ -1262,8 +1285,7 @@ impl App {
             );
         }
         focus_ring(p, &response);
-        let shape = &part.drawing.shapes[0];
-        let color = if active {
+        let color = if active && shape.kind != Kind::Icon {
             ACCENT
         } else {
             shape
@@ -1276,7 +1298,7 @@ impl App {
         };
         let icon = eg::Rect::from_center_size(
             main.left_center() + vec2(if compact { 13. } else { 16. }, 0.),
-            Vec2::splat(if compact { 20. } else { 24. }),
+            Vec2::splat(if compact && home { 20. } else { 24. }),
         );
         if !shape.icon.is_empty() {
             part_symbol(p, &shape.icon, icon, color);
@@ -1341,7 +1363,7 @@ impl App {
                 MUTED,
             );
         }
-        if hover || saved {
+        if hover || saved || shape.kind == Kind::Icon {
             p.text(
                 star.center(),
                 Align2::CENTER_CENTER,
@@ -1393,7 +1415,7 @@ impl App {
         }
         response.on_hover_ui(|ui| {
             ui.set_width(268.);
-            ui.label(emphasis(name));
+            ui.label(emphasis(part.name()));
             let caption = if home {
                 self.home_caption(part, true)
             } else {

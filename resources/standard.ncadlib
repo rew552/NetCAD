@@ -1253,7 +1253,7 @@
       }
     },
     {
-      "category": "利用者・拠点", "aliases": ["icon-users","users","ユーザー","user","アイコン"],
+      "category": "利用者・端末", "aliases": ["icon-users","users","ユーザー","user","アイコン","利用者・拠点"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1267,7 +1267,7 @@
       }
     },
     {
-      "category": "利用者・拠点", "aliases": ["icon-pc","pc","パソコン","クライアント","client","computer","アイコン"],
+      "category": "利用者・端末", "aliases": ["icon-pc","pc","パソコン","クライアント","client","computer","アイコン","利用者・拠点"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1281,7 +1281,17 @@
       }
     },
     {
-      "category": "利用者・拠点", "aliases": ["icon-phone","phone","VoIP","IP電話","IP フォン","IP phone","アイコン"],
+      "category": "利用者・端末", "aliases": ["icon-laptop","laptop","ノートパソコン","ラップトップ","notebook","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "e08e1975-f8fd-561e-9564-b077dac6408c","name": "ノートPC","cells": [],"merges": [],"shapes": [{"id": "a4dce3de-07f1-5614-b92b-9c027d949a00","kind": "icon","name": "ノートPC","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "laptop"}],"links": [],"breakouts": [],"groups": [],"order": ["a4dce3de-07f1-5614-b92b-9c027d949a00"]}
+    },
+    {
+      "category": "利用者・端末", "aliases": ["icon-mobile","mobile","スマホ","携帯端末","モバイル","smartphone","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c99930ce-d3b4-53db-9a98-a6ccc69473ce","name": "スマートフォン","cells": [],"merges": [],"shapes": [{"id": "1f83c534-b6f6-5c74-a144-a8d7d03da6cd","kind": "icon","name": "スマートフォン","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "mobile"}],"links": [],"breakouts": [],"groups": [],"order": ["1f83c534-b6f6-5c74-a144-a8d7d03da6cd"]}
+    },
+    {
+      "category": "利用者・端末", "aliases": ["icon-phone","phone","VoIP","IP電話","IP フォン","IP phone","アイコン","利用者・拠点"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1295,37 +1305,19 @@
       }
     },
     {
-      "category": "利用者・拠点", "aliases": ["icon-site","site","本社","支店","支社","営業所","オフィス","branch","office","HQ","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "9a0ee211-b4c1-5a32-8684-fe9a89ddcf67", "name": "拠点",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "e464fe14-42e4-5be7-9bb6-0fef6370bf99","kind": "icon","name": "拠点","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "site"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["e464fe14-42e4-5be7-9bb6-0fef6370bf99"]
-      }
-    },
-    {
-      "category": "利用者・拠点", "aliases": ["icon-datacenter","datacenter","DC","IDC","data center","data centre","サーバールーム","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "68b73e03-5468-50ae-a911-f1ad694d6cde", "name": "データセンター",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "fbd98a3c-3a58-52d8-bd08-091fed2f3b92","kind": "icon","name": "データセンター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "datacenter"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["fbd98a3c-3a58-52d8-bd08-091fed2f3b92"]
-      }
-    },
-    {
-      "category": "利用者・拠点", "aliases": ["icon-building","building","営業所","ビル","office building","アイコン"],
+      "category": "利用者・端末", "aliases": ["icon-printer","printer","複合機","印刷","MFP","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "eb45c65e-de47-5d34-9bbd-4ea9e0e3d352","name": "オフィス","cells": [],"merges": [],"shapes": [{"id": "96d406ea-8d44-5969-bf01-04c3d27211ed","kind": "icon","name": "オフィス","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "building"}],"links": [],"breakouts": [],"groups": [],"order": ["96d406ea-8d44-5969-bf01-04c3d27211ed"]}
+      "drawing": {"id": "512f294f-68c4-5489-bf56-e1f23502e4d7","name": "プリンター","cells": [],"merges": [],"shapes": [{"id": "abbb5880-2688-5a5a-a6ce-d5457e5b813b","kind": "icon","name": "プリンター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "printer"}],"links": [],"breakouts": [],"groups": [],"order": ["abbb5880-2688-5a5a-a6ce-d5457e5b813b"]}
+    },
+    {
+      "category": "利用者・端末", "aliases": ["icon-camera","camera","IPカメラ","ネットワークカメラ","CCTV","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "a3c20eb0-2959-5ae6-94ad-c8833c20a670","name": "監視カメラ","cells": [],"merges": [],"shapes": [{"id": "9fe5abbb-1a9a-5f07-978d-1e9e1709ca27","kind": "icon","name": "監視カメラ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "camera"}],"links": [],"breakouts": [],"groups": [],"order": ["9fe5abbb-1a9a-5f07-978d-1e9e1709ca27"]}
+    },
+    {
+      "category": "利用者・端末", "aliases": ["icon-iot","iot","モノのインターネット","sensor","センサー","IoT device","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "4dc1ee06-3a31-5cb5-8593-25b136fd757e","name": "IoT センサー","cells": [],"merges": [],"shapes": [{"id": "0e22a626-318f-5c49-bf98-530432330bda","kind": "icon","name": "IoT センサー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "iot"}],"links": [],"breakouts": [],"groups": [],"order": ["0e22a626-318f-5c49-bf98-530432330bda"]}
     },
     {
       "category": "ネットワーク", "aliases": ["icon-switch","switch","SW","スイッチングハブ","L2SW","L3SW","アイコン"],
@@ -1342,6 +1334,26 @@
       }
     },
     {
+      "category": "ネットワーク", "aliases": ["icon-core","core","バックボーン","core switch","コアSW","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "d9ba67a1-4905-5fa4-b7bd-5cc0f0486edd","name": "コアスイッチ","cells": [],"merges": [],"shapes": [{"id": "3bd73f03-750c-5351-9e91-7f6577f38cce","kind": "icon","name": "コアスイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "core"}],"links": [],"breakouts": [],"groups": [],"order": ["3bd73f03-750c-5351-9e91-7f6577f38cce"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-stack","stack","スタック","stacking","仮想シャーシ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "ca5faecc-decc-5ba0-8d09-13c5b8cfe24d","name": "スイッチスタック","cells": [],"merges": [],"shapes": [{"id": "0d9ab534-3af7-5e37-ae54-bf28b8ef6e40","kind": "icon","name": "スイッチスタック","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "stack"}],"links": [],"breakouts": [],"groups": [],"order": ["0d9ab534-3af7-5e37-ae54-bf28b8ef6e40"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-leaf","leaf","ToR","データセンタースイッチ","leaf switch","ラック内スイッチ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "00a5f7a8-4a35-5947-96ef-53cedd9bc6e2","name": "リーフスイッチ","cells": [],"merges": [],"shapes": [{"id": "01506a95-ea00-5804-a1db-7b128f78ca33","kind": "icon","name": "リーフスイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "leaf"}],"links": [],"breakouts": [],"groups": [],"order": ["01506a95-ea00-5804-a1db-7b128f78ca33"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-access","access","LANスイッチ","access switch","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "b76018d4-ab25-5364-ad34-2d66a0e75140","name": "アクセススイッチ","cells": [],"merges": [],"shapes": [{"id": "c7485958-7735-506b-a3c0-5c86fcd17bf6","kind": "icon","name": "アクセススイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "access"}],"links": [],"breakouts": [],"groups": [],"order": ["c7485958-7735-506b-a3c0-5c86fcd17bf6"]}
+    },
+    {
       "category": "ネットワーク", "aliases": ["icon-router","router","ルータ","RT","アイコン"],
       "uses": ["rough"],
       "additions": [],
@@ -1356,32 +1368,19 @@
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-firewall","firewall","FW","ファイアーウォール","ファイアウォール装置","ファイヤーウォール","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "bb90515b-cc87-5d7d-901d-64b68bb91c87", "name": "ファイアウォール",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "f87d2d6e-cabb-5d8b-aac3-da8c5dd479e4","kind": "icon","name": "ファイアウォール","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "firewall","style": {"stroke": "#145572"}}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["f87d2d6e-cabb-5d8b-aac3-da8c5dd479e4"]
-      }
+      "category": "ネットワーク", "aliases": ["icon-edge","edge","境界ルーター","WAN edge","edge router","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "7f9e73ad-7e7a-5f47-ae22-7f529ee76a94","name": "エッジルーター","cells": [],"merges": [],"shapes": [{"id": "807c0d90-a749-5044-b297-b2b8e7d3ecf4","kind": "icon","name": "エッジルーター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "edge"}],"links": [],"breakouts": [],"groups": [],"order": ["807c0d90-a749-5044-b297-b2b8e7d3ecf4"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-lb","lb","ロードバランサー","load balancer","負荷分散装置","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "ba80c360-c307-5aa4-ae8c-94583cd9026d", "name": "負荷分散",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "6e1e3552-cc60-556e-bd91-1351a0403e3f","kind": "icon","name": "負荷分散","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "lb","style": {"stroke": "#145572"}}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["6e1e3552-cc60-556e-bd91-1351a0403e3f"]
-      }
+      "category": "ネットワーク", "aliases": ["icon-fabric","fabric","ネットワークファブリック","spine leaf","スパイン","リーフ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "8c866536-ea0a-57db-aa84-bbc3a538c0fe","name": "ファブリック","cells": [],"merges": [],"shapes": [{"id": "10f49952-dd8d-5698-a3e2-ea3a00f2f3bf","kind": "icon","name": "ファブリック","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "fabric"}],"links": [],"breakouts": [],"groups": [],"order": ["10f49952-dd8d-5698-a3e2-ea3a00f2f3bf"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-nic","nic","物理NIC","ネットワークアダプター","network interface card","pNIC","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "9ccc49cc-c782-5b6e-b2c7-a425091b0253","name": "ネットワークカード","cells": [],"merges": [],"shapes": [{"id": "9c65cfe4-3d6b-5158-8865-47fa32ddf5e9","kind": "icon","name": "ネットワークカード","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784","size": 13},"icon": "nic"}],"links": [],"breakouts": [],"groups": [],"order": ["9c65cfe4-3d6b-5158-8865-47fa32ddf5e9"]}
     },
     {
       "category": "ネットワーク", "aliases": ["icon-ap","ap","無線AP","アクセスポイント","access point","Wi-Fi","WiFi","アイコン"],
@@ -1412,6 +1411,34 @@
       }
     },
     {
+      "category": "ネットワーク", "aliases": ["icon-internet","internet","公衆網","public internet","公共網","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "f2db065f-53d0-52b9-b03a-92c787b23f86", "name": "インターネット",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "d319bc01-9767-5030-beea-3cc4df909e2f","kind": "icon","name": "インターネット","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#165E86"},"icon": "internet"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["d319bc01-9767-5030-beea-3cc4df909e2f"]
+      }
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-private-wan","private-wan","専用線","閉域ネットワーク","IP-VPN","IPVPN","広域イーサネット","MPLS","private WAN","private network","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "a2e58770-cb7b-5025-b10d-d6261d025081", "name": "閉域網",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "5a0c3500-f809-5292-bb9f-0bfbf41332c7","kind": "icon","name": "閉域網","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#165E86"},"icon": "private-wan"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["5a0c3500-f809-5292-bb9f-0bfbf41332c7"]
+      }
+    },
+    {
       "category": "ネットワーク", "aliases": ["icon-onu","onu","光回線","FTTH","光回線終端装置","optical network unit","アイコン"],
       "uses": ["rough"],
       "additions": [],
@@ -1426,19 +1453,9 @@
       }
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-core","core","バックボーン","core switch","コアSW","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-dedicated","dedicated","クラウド","専用線","閉域接続","direct connection","leased line","interconnect","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "d9ba67a1-4905-5fa4-b7bd-5cc0f0486edd","name": "コアスイッチ","cells": [],"merges": [],"shapes": [{"id": "3bd73f03-750c-5351-9e91-7f6577f38cce","kind": "icon","name": "コアスイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "core"}],"links": [],"breakouts": [],"groups": [],"order": ["3bd73f03-750c-5351-9e91-7f6577f38cce"]}
-    },
-    {
-      "category": "ネットワーク", "aliases": ["icon-stack","stack","スタック","stacking","仮想シャーシ","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "ca5faecc-decc-5ba0-8d09-13c5b8cfe24d","name": "スイッチスタック","cells": [],"merges": [],"shapes": [{"id": "0d9ab534-3af7-5e37-ae54-bf28b8ef6e40","kind": "icon","name": "スイッチスタック","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "stack"}],"links": [],"breakouts": [],"groups": [],"order": ["0d9ab534-3af7-5e37-ae54-bf28b8ef6e40"]}
-    },
-    {
-      "category": "ネットワーク", "aliases": ["icon-edge","edge","境界ルーター","WAN edge","edge router","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "7f9e73ad-7e7a-5f47-ae22-7f529ee76a94","name": "エッジルーター","cells": [],"merges": [],"shapes": [{"id": "807c0d90-a749-5044-b297-b2b8e7d3ecf4","kind": "icon","name": "エッジルーター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "edge"}],"links": [],"breakouts": [],"groups": [],"order": ["807c0d90-a749-5044-b297-b2b8e7d3ecf4"]}
+      "drawing": {"id": "4feae37f-25fb-5f8d-9c30-3af069bb8b0b","name": "専用接続","cells": [],"merges": [],"shapes": [{"id": "ceb3c6f0-52bd-5459-a770-d85f9ad38bbf","kind": "icon","name": "専用接続","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#195D87"},"icon": "dedicated"}],"links": [],"breakouts": [],"groups": [],"order": ["ceb3c6f0-52bd-5459-a770-d85f9ad38bbf"]}
     },
     {
       "category": "ネットワーク", "aliases": ["icon-sdwan","sdwan","SDWAN","広域ネットワーク","software defined WAN","アイコン"],
@@ -1446,80 +1463,7 @@
       "drawing": {"id": "e485aa20-c765-5d96-93ef-842f0c1a5f30","name": "SD-WAN","cells": [],"merges": [],"shapes": [{"id": "b67b58c1-4dc1-547e-afa8-d9fbd2a3d584","kind": "icon","name": "SD-WAN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "sdwan"}],"links": [],"breakouts": [],"groups": [],"order": ["b67b58c1-4dc1-547e-afa8-d9fbd2a3d584"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-fabric","fabric","ネットワークファブリック","spine leaf","スパイン","リーフ","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "8c866536-ea0a-57db-aa84-bbc3a538c0fe","name": "ファブリック","cells": [],"merges": [],"shapes": [{"id": "10f49952-dd8d-5698-a3e2-ea3a00f2f3bf","kind": "icon","name": "ファブリック","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "fabric"}],"links": [],"breakouts": [],"groups": [],"order": ["10f49952-dd8d-5698-a3e2-ea3a00f2f3bf"]}
-    },
-    {
-      "category": "ネットワーク", "aliases": ["icon-nic","nic","物理NIC","ネットワークアダプター","network interface card","pNIC","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "9ccc49cc-c782-5b6e-b2c7-a425091b0253","name": "ネットワークカード","cells": [],"merges": [],"shapes": [{"id": "9c65cfe4-3d6b-5158-8865-47fa32ddf5e9","kind": "icon","name": "ネットワークカード","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784","size": 13},"icon": "nic"}],"links": [],"breakouts": [],"groups": [],"order": ["9c65cfe4-3d6b-5158-8865-47fa32ddf5e9"]}
-    },
-    {
-      "category": "ネットワーク", "aliases": ["icon-leaf","leaf","ToR","データセンタースイッチ","leaf switch","ラック内スイッチ","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "00a5f7a8-4a35-5947-96ef-53cedd9bc6e2","name": "リーフスイッチ","cells": [],"merges": [],"shapes": [{"id": "01506a95-ea00-5804-a1db-7b128f78ca33","kind": "icon","name": "リーフスイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "leaf"}],"links": [],"breakouts": [],"groups": [],"order": ["01506a95-ea00-5804-a1db-7b128f78ca33"]}
-    },
-    {
-      "category": "ネットワーク", "aliases": ["icon-access","access","LANスイッチ","access switch","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b76018d4-ab25-5364-ad34-2d66a0e75140","name": "アクセススイッチ","cells": [],"merges": [],"shapes": [{"id": "c7485958-7735-506b-a3c0-5c86fcd17bf6","kind": "icon","name": "アクセススイッチ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#185784"},"icon": "access"}],"links": [],"breakouts": [],"groups": [],"order": ["c7485958-7735-506b-a3c0-5c86fcd17bf6"]}
-    },
-    {
-      "category": "端末・周辺機器", "aliases": ["icon-laptop","laptop","ノートパソコン","ラップトップ","notebook","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e08e1975-f8fd-561e-9564-b077dac6408c","name": "ノートPC","cells": [],"merges": [],"shapes": [{"id": "a4dce3de-07f1-5614-b92b-9c027d949a00","kind": "icon","name": "ノートPC","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "laptop"}],"links": [],"breakouts": [],"groups": [],"order": ["a4dce3de-07f1-5614-b92b-9c027d949a00"]}
-    },
-    {
-      "category": "端末・周辺機器", "aliases": ["icon-mobile","mobile","スマホ","携帯端末","モバイル","smartphone","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "c99930ce-d3b4-53db-9a98-a6ccc69473ce","name": "スマートフォン","cells": [],"merges": [],"shapes": [{"id": "1f83c534-b6f6-5c74-a144-a8d7d03da6cd","kind": "icon","name": "スマートフォン","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "mobile"}],"links": [],"breakouts": [],"groups": [],"order": ["1f83c534-b6f6-5c74-a144-a8d7d03da6cd"]}
-    },
-    {
-      "category": "端末・周辺機器", "aliases": ["icon-printer","printer","複合機","印刷","MFP","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "512f294f-68c4-5489-bf56-e1f23502e4d7","name": "プリンター","cells": [],"merges": [],"shapes": [{"id": "abbb5880-2688-5a5a-a6ce-d5457e5b813b","kind": "icon","name": "プリンター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "printer"}],"links": [],"breakouts": [],"groups": [],"order": ["abbb5880-2688-5a5a-a6ce-d5457e5b813b"]}
-    },
-    {
-      "category": "端末・周辺機器", "aliases": ["icon-camera","camera","IPカメラ","ネットワークカメラ","CCTV","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "a3c20eb0-2959-5ae6-94ad-c8833c20a670","name": "監視カメラ","cells": [],"merges": [],"shapes": [{"id": "9fe5abbb-1a9a-5f07-978d-1e9e1709ca27","kind": "icon","name": "監視カメラ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "camera"}],"links": [],"breakouts": [],"groups": [],"order": ["9fe5abbb-1a9a-5f07-978d-1e9e1709ca27"]}
-    },
-    {
-      "category": "端末・周辺機器", "aliases": ["icon-iot","iot","モノのインターネット","sensor","センサー","IoT device","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "4dc1ee06-3a31-5cb5-8593-25b136fd757e","name": "IoT センサー","cells": [],"merges": [],"shapes": [{"id": "0e22a626-318f-5c49-bf98-530432330bda","kind": "icon","name": "IoT センサー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "iot"}],"links": [],"breakouts": [],"groups": [],"order": ["0e22a626-318f-5c49-bf98-530432330bda"]}
-    },
-    {
-      "category": "回線・クラウド", "aliases": ["icon-internet","internet","公衆網","public internet","公共網","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "f2db065f-53d0-52b9-b03a-92c787b23f86", "name": "インターネット",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "d319bc01-9767-5030-beea-3cc4df909e2f","kind": "icon","name": "インターネット","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#165E86"},"icon": "internet"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["d319bc01-9767-5030-beea-3cc4df909e2f"]
-      }
-    },
-    {
-      "category": "回線・クラウド", "aliases": ["icon-private-wan","private-wan","専用線","閉域ネットワーク","IP-VPN","IPVPN","広域イーサネット","MPLS","private WAN","private network","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "a2e58770-cb7b-5025-b10d-d6261d025081", "name": "閉域網",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "5a0c3500-f809-5292-bb9f-0bfbf41332c7","kind": "icon","name": "閉域網","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#165E86"},"icon": "private-wan"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["5a0c3500-f809-5292-bb9f-0bfbf41332c7"]
-      }
-    },
-    {
-      "category": "回線・クラウド", "aliases": ["icon-vpn","vpn","VPNゲートウェイ","VPN 装置","仮想専用網","VPN GW","VPNGW","VPN gateway","IPsec","トンネル","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-vpn","vpn","VPNゲートウェイ","VPN 装置","仮想専用網","VPN GW","VPNGW","VPN gateway","IPsec","トンネル","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1533,155 +1477,77 @@
       }
     },
     {
-      "category": "回線・クラウド", "aliases": ["icon-cloud","cloud","利用者・拠点","クラウドサービス","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "29413c06-b32e-5183-bd09-da82bab54cf3", "name": "クラウド",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "1049e097-e3aa-599b-af06-2aadaae09278","kind": "icon","name": "クラウド","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "cloud","style": {"stroke": "#254E76"}}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["1049e097-e3aa-599b-af06-2aadaae09278"]
-      }
-    },
-    {
-      "category": "回線・クラウド", "aliases": ["icon-region","region","クラウド","地域","cloud region","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "6ae394f9-1b68-5b59-8b0b-38e7c72702a0","name": "リージョン","cells": [],"merges": [],"shapes": [{"id": "b783ce88-5952-57f1-9111-3b5066974d26","kind": "icon","name": "リージョン","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#195D87"},"icon": "region"}],"links": [],"breakouts": [],"groups": [],"order": ["b783ce88-5952-57f1-9111-3b5066974d26"]}
-    },
-    {
-      "category": "回線・クラウド", "aliases": ["icon-zone","zone","アベイラビリティゾーン","availability zone","AZ","障害ドメイン","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "6f529684-239c-5f38-a0fe-b624e619d77d","name": "可用性ゾーン","cells": [],"merges": [],"shapes": [{"id": "77f1bcd4-b1fe-5e46-b5ac-37830e03ffc7","kind": "icon","name": "可用性ゾーン","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#195D87"},"icon": "zone"}],"links": [],"breakouts": [],"groups": [],"order": ["77f1bcd4-b1fe-5e46-b5ac-37830e03ffc7"]}
-    },
-    {
-      "category": "回線・クラウド", "aliases": ["icon-dedicated","dedicated","クラウド","専用線","閉域接続","direct connection","leased line","interconnect","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "4feae37f-25fb-5f8d-9c30-3af069bb8b0b","name": "専用接続","cells": [],"merges": [],"shapes": [{"id": "ceb3c6f0-52bd-5459-a770-d85f9ad38bbf","kind": "icon","name": "専用接続","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#195D87"},"icon": "dedicated"}],"links": [],"breakouts": [],"groups": [],"order": ["ceb3c6f0-52bd-5459-a770-d85f9ad38bbf"]}
-    },
-    {
-      "category": "回線・クラウド", "aliases": ["icon-gateway","gateway","インターネットゲートウェイ","internet gateway","IGW","クラウド","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-gateway","gateway","インターネットゲートウェイ","internet gateway","IGW","クラウド","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "1f2d9148-0414-52e5-a974-1870b0691070","name": "インターネットGW","cells": [],"merges": [],"shapes": [{"id": "1378d81b-c5ff-500e-a535-41dbee04d553","kind": "icon","name": "インターネットGW","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#195D87","size": 13},"icon": "gateway"}],"links": [],"breakouts": [],"groups": [],"order": ["1378d81b-c5ff-500e-a535-41dbee04d553"]}
     },
     {
-      "category": "回線・クラウド", "aliases": ["icon-nat","nat","NATGW","NAT gateway","NATゲートウェイ","アドレス変換","クラウド","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-nat","nat","NATGW","NAT gateway","NATゲートウェイ","アドレス変換","クラウド","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "c5a0e8a0-2a45-5f12-aa6b-8812b8a8eeec","name": "NAT ゲートウェイ","cells": [],"merges": [],"shapes": [{"id": "1b99a458-9ba5-596a-a190-df5fe04a4315","kind": "icon","name": "NAT ゲートウェイ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#195D87"},"icon": "nat"}],"links": [],"breakouts": [],"groups": [],"order": ["1b99a458-9ba5-596a-a190-df5fe04a4315"]}
     },
     {
-      "category": "回線・クラウド", "aliases": ["icon-transit","transit","ハブ","経路集約","transit gateway","transit hub","クラウド","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-transit","transit","ハブ","経路集約","transit gateway","transit hub","クラウド","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "cac7b5e4-f6f6-5f5f-9c77-5c945a89dfc6","name": "中継ゲートウェイ","cells": [],"merges": [],"shapes": [{"id": "0cfe6b01-3a09-56f8-8c41-e2dc4600efca","kind": "icon","name": "中継ゲートウェイ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#195D87"},"icon": "transit"}],"links": [],"breakouts": [],"groups": [],"order": ["0cfe6b01-3a09-56f8-8c41-e2dc4600efca"]}
     },
     {
-      "category": "仮想ネットワーク", "aliases": ["icon-vnet","vnet","クラウド","VPC","virtual network","virtual private cloud","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "7a4bd888-f91e-56da-90f1-fd53d5e8c1de","name": "仮想ネットワーク","cells": [],"merges": [],"shapes": [{"id": "5c41cb9a-9e42-55fa-8938-c303aebf950c","kind": "icon","name": "仮想ネットワーク","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["5c41cb9a-9e42-55fa-8938-c303aebf950c"]}
-    },
-    {
-      "category": "仮想ネットワーク", "aliases": ["icon-subnet","subnet","ネットワーク分割","ネットワークセグメント","クラウド","segment","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "5a403b2b-7200-5abe-bd47-60169fbe5aed","name": "サブネット","cells": [],"merges": [],"shapes": [{"id": "945d3dd8-1e28-567c-9502-e42665a7f224","kind": "icon","name": "サブネット","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "subnet"}],"links": [],"breakouts": [],"groups": [],"order": ["945d3dd8-1e28-567c-9502-e42665a7f224"]}
-    },
-    {
-      "category": "仮想ネットワーク", "aliases": ["icon-public","public","パブリックサブネット","public subnet","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "6c7756bf-59f4-573f-9914-073e004c394c","name": "公開サブネット","cells": [],"merges": [],"shapes": [{"id": "cffe54a8-3cf1-5bb5-9e8f-973738bae30d","kind": "icon","name": "公開サブネット","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "public"}],"links": [],"breakouts": [],"groups": [],"order": ["cffe54a8-3cf1-5bb5-9e8f-973738bae30d"]}
-    },
-    {
-      "category": "仮想ネットワーク", "aliases": ["icon-private","private","プライベートサブネット","private subnet","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "a6619a2a-c232-57db-8704-c4108f7b0261","name": "非公開サブネット","cells": [],"merges": [],"shapes": [{"id": "3b1e9330-0c90-5a2e-851e-c72b7f27a1cb","kind": "icon","name": "非公開サブネット","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "private"}],"links": [],"breakouts": [],"groups": [],"order": ["3b1e9330-0c90-5a2e-851e-c72b7f27a1cb"]}
-    },
-    {
-      "category": "仮想ネットワーク", "aliases": ["icon-peer","peer","相互接続","peering","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "217f5eb0-2b07-5c97-b00e-01c5fbcdb5ff","name": "ピアリング","cells": [],"merges": [],"shapes": [{"id": "0a650d44-c714-5b5f-bdad-27814eeba098","kind": "icon","name": "ピアリング","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "peer"}],"links": [],"breakouts": [],"groups": [],"order": ["0a650d44-c714-5b5f-bdad-27814eeba098"]}
-    },
-    {
-      "category": "仮想ネットワーク", "aliases": ["icon-route","route","ルーティングテーブル","route table","経路表","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "30cd94dc-fb7f-5173-ba37-7b132c3345f6","name": "ルートテーブル","cells": [],"merges": [],"shapes": [{"id": "2b9655fd-15f0-512e-a05a-055358782c7a","kind": "icon","name": "ルートテーブル","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "route"}],"links": [],"breakouts": [],"groups": [],"order": ["2b9655fd-15f0-512e-a05a-055358782c7a"]}
-    },
-    {
-      "category": "仮想ネットワーク", "aliases": ["icon-endpoint","endpoint","エンドポイント","プライベートエンドポイント","private endpoint","private link","閉域接続","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "ade3736c-716f-5bfc-beee-10c622962407","name": "プライベート接続","cells": [],"merges": [],"shapes": [{"id": "c292f964-fe7e-593a-9dfd-8e9d0e2de62d","kind": "icon","name": "プライベート接続","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "endpoint"}],"links": [],"breakouts": [],"groups": [],"order": ["c292f964-fe7e-593a-9dfd-8e9d0e2de62d"]}
-    },
-    {
-      "category": "仮想ネットワーク", "aliases": ["icon-vnic","vnic","仮想NIC","仮想アダプター","virtual NIC","network interface","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b75d81d4-7439-507c-aecd-8d54453216f5","name": "仮想 NIC","cells": [],"merges": [],"shapes": [{"id": "392c0002-5d45-5268-9c47-aa06043112f0","kind": "icon","name": "仮想 NIC","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "vnic"}],"links": [],"breakouts": [],"groups": [],"order": ["392c0002-5d45-5268-9c47-aa06043112f0"]}
-    },
-    {
-      "category": "仮想ネットワーク", "aliases": ["icon-ip","ip","グローバルIP","固定IP","public IP","公開IP","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "5cf33eec-bc60-590f-86a9-121b7f8fc7c8","name": "パブリック IP","cells": [],"merges": [],"shapes": [{"id": "d446f601-2760-5683-933d-1ac85e5d1c9f","kind": "icon","name": "パブリック IP","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "ip"}],"links": [],"breakouts": [],"groups": [],"order": ["d446f601-2760-5683-933d-1ac85e5d1c9f"]}
-    },
-    {
-      "category": "仮想ネットワーク", "aliases": ["icon-link","link","サービス接続","プライベート接続","private link","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "32679f8d-6746-5f6c-ba2d-dfa57f196bf8","name": "プライベートリンク","cells": [],"merges": [],"shapes": [{"id": "dc3b5066-fd80-57c5-80db-8080f1d8bad9","kind": "icon","name": "プライベートリンク","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A","size": 13},"icon": "link"}],"links": [],"breakouts": [],"groups": [],"order": ["dc3b5066-fd80-57c5-80db-8080f1d8bad9"]}
-    },
-    {
-      "category": "公開・配信", "aliases": ["icon-cdn","cdn","コンテンツ配信","キャッシュ配信","content delivery network","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "40bd32fe-9be4-5435-86e3-2c7d6ff6cf15","name": "CDN","cells": [],"merges": [],"shapes": [{"id": "63e26d13-ca1b-52e0-8ed0-59e8e254cb26","kind": "icon","name": "CDN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "cdn"}],"links": [],"breakouts": [],"groups": [],"order": ["63e26d13-ca1b-52e0-8ed0-59e8e254cb26"]}
-    },
-    {
-      "category": "公開・配信", "aliases": ["icon-waf","waf","Web ファイアウォール","Webアプリケーションファイアウォール","web application firewall","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "70033172-147f-5c57-91d1-f5d0117dd462","name": "WAF","cells": [],"merges": [],"shapes": [{"id": "ee5d05f2-18b6-514d-a024-44bc81b5fbd8","kind": "icon","name": "WAF","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "waf"}],"links": [],"breakouts": [],"groups": [],"order": ["ee5d05f2-18b6-514d-a024-44bc81b5fbd8"]}
-    },
-    {
-      "category": "公開・配信", "aliases": ["icon-api","api","APIゲートウェイ","API gateway","API管理","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "72404446-557f-52c5-967d-524adfbaa147","name": "API ゲートウェイ","cells": [],"merges": [],"shapes": [{"id": "3d26ef40-0522-5acd-99af-faed31996c5c","kind": "icon","name": "API ゲートウェイ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "api"}],"links": [],"breakouts": [],"groups": [],"order": ["3d26ef40-0522-5acd-99af-faed31996c5c"]}
-    },
-    {
-      "category": "公開・配信", "aliases": ["icon-l7","l7","アプリケーションゲートウェイ","HTTP","負荷分散","ALB","application load balancer","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "eb1996fc-2f2e-5aa7-8484-119f6fe376e1","name": "L7 ロードバランサー","cells": [],"merges": [],"shapes": [{"id": "1d1dd827-858b-5b58-9312-735ee90cfa5d","kind": "icon","name": "L7 ロードバランサー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381","size": 12},"icon": "l7"}],"links": [],"breakouts": [],"groups": [],"order": ["1d1dd827-858b-5b58-9312-735ee90cfa5d"]}
-    },
-    {
-      "category": "公開・配信", "aliases": ["icon-l4","l4","TCP","負荷分散","NLB","network load balancer","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "399aa002-cf5e-5f03-a4ee-0c844f8253d0","name": "L4 ロードバランサー","cells": [],"merges": [],"shapes": [{"id": "a020dc07-6608-57d0-86f2-b06e236402a0","kind": "icon","name": "L4 ロードバランサー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381","size": 12},"icon": "l4"}],"links": [],"breakouts": [],"groups": [],"order": ["a020dc07-6608-57d0-86f2-b06e236402a0"]}
-    },
-    {
-      "category": "公開・配信", "aliases": ["icon-bastion","bastion","踏み台サーバー","堡塁","jump host","bastion host","リモート接続","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-bastion","bastion","踏み台サーバー","堡塁","jump host","bastion host","リモート接続","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "fd9589e7-e00b-5e1a-afdf-ce2d8ac7496f","name": "踏み台","cells": [],"merges": [],"shapes": [{"id": "d28ba07b-a066-525f-81bf-5d9c93c6c46d","kind": "icon","name": "踏み台","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "bastion"}],"links": [],"breakouts": [],"groups": [],"order": ["d28ba07b-a066-525f-81bf-5d9c93c6c46d"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-global","global","GSLB","グローバル負荷分散","global load balancing","クラウド","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-vnet","vnet","クラウド","VPC","virtual network","virtual private cloud","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e2d91347-e16b-5c72-87d3-e78bae981de5","name": "広域負荷分散","cells": [],"merges": [],"shapes": [{"id": "9d0d8ee7-156c-53ec-9697-9bc4295c830c","kind": "icon","name": "広域負荷分散","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "global"}],"links": [],"breakouts": [],"groups": [],"order": ["9d0d8ee7-156c-53ec-9697-9bc4295c830c"]}
+      "drawing": {"id": "7a4bd888-f91e-56da-90f1-fd53d5e8c1de","name": "仮想ネットワーク","cells": [],"merges": [],"shapes": [{"id": "5c41cb9a-9e42-55fa-8938-c303aebf950c","kind": "icon","name": "仮想ネットワーク","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["5c41cb9a-9e42-55fa-8938-c303aebf950c"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-ddos","ddos","DoS対策","DDoS protection","クラウド","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-subnet","subnet","ネットワーク分割","ネットワークセグメント","クラウド","segment","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "c748fb33-7e39-5896-b3fe-d140a2837a8c","name": "DDoS 防御","cells": [],"merges": [],"shapes": [{"id": "1000cee3-327a-59b4-8a49-3ab90ef3d783","kind": "icon","name": "DDoS 防御","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "ddos"}],"links": [],"breakouts": [],"groups": [],"order": ["1000cee3-327a-59b4-8a49-3ab90ef3d783"]}
+      "drawing": {"id": "5a403b2b-7200-5abe-bd47-60169fbe5aed","name": "サブネット","cells": [],"merges": [],"shapes": [{"id": "945d3dd8-1e28-567c-9502-e42665a7f224","kind": "icon","name": "サブネット","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "subnet"}],"links": [],"breakouts": [],"groups": [],"order": ["945d3dd8-1e28-567c-9502-e42665a7f224"]}
     },
     {
-      "category": "サービス・運用", "aliases": ["icon-auth","auth","認証サーバー","authentication","identity","RADIUS","AAA","802.1X","IdP","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "27074b43-9939-5328-9793-425558911ab6", "name": "認証サービス",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "17139998-bd7c-598e-bc4a-8e4dc29beb6f","kind": "icon","name": "認証サービス","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "auth"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["17139998-bd7c-598e-bc4a-8e4dc29beb6f"]
-      }
+      "category": "ネットワーク", "aliases": ["icon-public","public","パブリックサブネット","public subnet","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "6c7756bf-59f4-573f-9914-073e004c394c","name": "公開サブネット","cells": [],"merges": [],"shapes": [{"id": "cffe54a8-3cf1-5bb5-9e8f-973738bae30d","kind": "icon","name": "公開サブネット","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "public"}],"links": [],"breakouts": [],"groups": [],"order": ["cffe54a8-3cf1-5bb5-9e8f-973738bae30d"]}
     },
     {
-      "category": "サービス・運用", "aliases": ["icon-dns","dns","名前解決","ネームサーバー","DNSサーバー","domain name system","name server","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-private","private","プライベートサブネット","private subnet","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "a6619a2a-c232-57db-8704-c4108f7b0261","name": "非公開サブネット","cells": [],"merges": [],"shapes": [{"id": "3b1e9330-0c90-5a2e-851e-c72b7f27a1cb","kind": "icon","name": "非公開サブネット","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "private"}],"links": [],"breakouts": [],"groups": [],"order": ["3b1e9330-0c90-5a2e-851e-c72b7f27a1cb"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-route","route","ルーティングテーブル","route table","経路表","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "30cd94dc-fb7f-5173-ba37-7b132c3345f6","name": "ルートテーブル","cells": [],"merges": [],"shapes": [{"id": "2b9655fd-15f0-512e-a05a-055358782c7a","kind": "icon","name": "ルートテーブル","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "route"}],"links": [],"breakouts": [],"groups": [],"order": ["2b9655fd-15f0-512e-a05a-055358782c7a"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-vnic","vnic","仮想NIC","仮想アダプター","virtual NIC","network interface","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "b75d81d4-7439-507c-aecd-8d54453216f5","name": "仮想 NIC","cells": [],"merges": [],"shapes": [{"id": "392c0002-5d45-5268-9c47-aa06043112f0","kind": "icon","name": "仮想 NIC","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "vnic"}],"links": [],"breakouts": [],"groups": [],"order": ["392c0002-5d45-5268-9c47-aa06043112f0"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-ip","ip","グローバルIP","固定IP","public IP","公開IP","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "5cf33eec-bc60-590f-86a9-121b7f8fc7c8","name": "パブリック IP","cells": [],"merges": [],"shapes": [{"id": "d446f601-2760-5683-933d-1ac85e5d1c9f","kind": "icon","name": "パブリック IP","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "ip"}],"links": [],"breakouts": [],"groups": [],"order": ["d446f601-2760-5683-933d-1ac85e5d1c9f"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-peer","peer","相互接続","peering","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "217f5eb0-2b07-5c97-b00e-01c5fbcdb5ff","name": "ピアリング","cells": [],"merges": [],"shapes": [{"id": "0a650d44-c714-5b5f-bdad-27814eeba098","kind": "icon","name": "ピアリング","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "peer"}],"links": [],"breakouts": [],"groups": [],"order": ["0a650d44-c714-5b5f-bdad-27814eeba098"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-endpoint","endpoint","エンドポイント","プライベートエンドポイント","private endpoint","private link","閉域接続","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "ade3736c-716f-5bfc-beee-10c622962407","name": "プライベート接続","cells": [],"merges": [],"shapes": [{"id": "c292f964-fe7e-593a-9dfd-8e9d0e2de62d","kind": "icon","name": "プライベート接続","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A"},"icon": "endpoint"}],"links": [],"breakouts": [],"groups": [],"order": ["c292f964-fe7e-593a-9dfd-8e9d0e2de62d"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-link","link","サービス接続","プライベート接続","private link","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "32679f8d-6746-5f6c-ba2d-dfa57f196bf8","name": "プライベートリンク","cells": [],"merges": [],"shapes": [{"id": "dc3b5066-fd80-57c5-80db-8080f1d8bad9","kind": "icon","name": "プライベートリンク","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#10668A","size": 13},"icon": "link"}],"links": [],"breakouts": [],"groups": [],"order": ["dc3b5066-fd80-57c5-80db-8080f1d8bad9"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-dns","dns","名前解決","ネームサーバー","DNSサーバー","domain name system","name server","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1695,7 +1561,12 @@
       }
     },
     {
-      "category": "サービス・運用", "aliases": ["icon-proxy","proxy","プロキシー","リバースプロキシ","プロキシサーバー","reverse proxy","forward proxy","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-dhcp","dhcp","IPアドレス配布","アドレス配布","dynamic host configuration protocol","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "b43b9b33-3238-5a4e-a6ee-193eb3bff5ff","name": "DHCP","cells": [],"merges": [],"shapes": [{"id": "69f2a06f-9e46-59ae-903c-33d1a86018d5","kind": "icon","name": "DHCP","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "dhcp"}],"links": [],"breakouts": [],"groups": [],"order": ["69f2a06f-9e46-59ae-903c-33d1a86018d5"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-proxy","proxy","プロキシー","リバースプロキシ","プロキシサーバー","reverse proxy","forward proxy","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -1709,62 +1580,67 @@
       }
     },
     {
-      "category": "サービス・運用", "aliases": ["icon-monitoring","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-lb","lb","ロードバランサー","load balancer","負荷分散装置","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
-        "id": "245e7358-d4ec-534b-a2f7-3e6f50216c5e", "name": "監視",
+        "id": "ba80c360-c307-5aa4-ae8c-94583cd9026d", "name": "負荷分散",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "7d033e85-665d-5738-9c11-6da091a4f3f4","kind": "icon","name": "監視","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "monitoring"}
+        {"id": "6e1e3552-cc60-556e-bd91-1351a0403e3f","kind": "icon","name": "負荷分散","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "lb","style": {"stroke": "#145572"}}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["7d033e85-665d-5738-9c11-6da091a4f3f4"]
+        "order": ["6e1e3552-cc60-556e-bd91-1351a0403e3f"]
       }
     },
     {
-      "category": "サービス・運用", "aliases": ["icon-backup","backup","退避","復元","バックアップサーバー","restore","BKP","アイコン"],
+      "category": "ネットワーク", "aliases": ["icon-l4","l4","TCP","負荷分散","NLB","network load balancer","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "399aa002-cf5e-5f03-a4ee-0c844f8253d0","name": "L4 ロードバランサー","cells": [],"merges": [],"shapes": [{"id": "a020dc07-6608-57d0-86f2-b06e236402a0","kind": "icon","name": "L4 ロードバランサー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381","size": 12},"icon": "l4"}],"links": [],"breakouts": [],"groups": [],"order": ["a020dc07-6608-57d0-86f2-b06e236402a0"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-l7","l7","アプリケーションゲートウェイ","HTTP","負荷分散","ALB","application load balancer","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "eb1996fc-2f2e-5aa7-8484-119f6fe376e1","name": "L7 ロードバランサー","cells": [],"merges": [],"shapes": [{"id": "1d1dd827-858b-5b58-9312-735ee90cfa5d","kind": "icon","name": "L7 ロードバランサー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381","size": 12},"icon": "l7"}],"links": [],"breakouts": [],"groups": [],"order": ["1d1dd827-858b-5b58-9312-735ee90cfa5d"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-global","global","GSLB","グローバル負荷分散","global load balancing","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "e2d91347-e16b-5c72-87d3-e78bae981de5","name": "広域負荷分散","cells": [],"merges": [],"shapes": [{"id": "9d0d8ee7-156c-53ec-9697-9bc4295c830c","kind": "icon","name": "広域負荷分散","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "global"}],"links": [],"breakouts": [],"groups": [],"order": ["9d0d8ee7-156c-53ec-9697-9bc4295c830c"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-api","api","APIゲートウェイ","API gateway","API管理","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "72404446-557f-52c5-967d-524adfbaa147","name": "API ゲートウェイ","cells": [],"merges": [],"shapes": [{"id": "3d26ef40-0522-5acd-99af-faed31996c5c","kind": "icon","name": "API ゲートウェイ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "api"}],"links": [],"breakouts": [],"groups": [],"order": ["3d26ef40-0522-5acd-99af-faed31996c5c"]}
+    },
+    {
+      "category": "ネットワーク", "aliases": ["icon-cdn","cdn","コンテンツ配信","キャッシュ配信","content delivery network","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "40bd32fe-9be4-5435-86e3-2c7d6ff6cf15","name": "CDN","cells": [],"merges": [],"shapes": [{"id": "63e26d13-ca1b-52e0-8ed0-59e8e254cb26","kind": "icon","name": "CDN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "cdn"}],"links": [],"breakouts": [],"groups": [],"order": ["63e26d13-ca1b-52e0-8ed0-59e8e254cb26"]}
+    },
+    {
+      "category": "認証・セキュリティ", "aliases": ["icon-auth","auth","認証サーバー","authentication","identity","RADIUS","AAA","802.1X","IdP","アイコン"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
-        "id": "6adf5cca-ea03-57ea-9767-c149bd4f3f0c", "name": "バックアップ",
+        "id": "27074b43-9939-5328-9793-425558911ab6", "name": "認証サービス",
         "cells": [], "merges": [],
         "shapes": [
-        {"id": "2798f217-772a-570c-8a5d-4b588b2b4083","kind": "icon","name": "バックアップ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "backup"}
+        {"id": "17139998-bd7c-598e-bc4a-8e4dc29beb6f","kind": "icon","name": "認証サービス","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "auth"}
         ],
         "links": [], "breakouts": [], "groups": [],
-        "order": ["2798f217-772a-570c-8a5d-4b588b2b4083"]
+        "order": ["17139998-bd7c-598e-bc4a-8e4dc29beb6f"]
       }
     },
     {
-      "category": "サービス・運用", "aliases": ["icon-logs","logs","ログ収集","ロギング","logging","syslog","ログ分析","アイコン"],
+      "category": "認証・セキュリティ", "aliases": ["icon-directory","directory","ID管理","ディレクトリサービス","認証","directory service","LDAP","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "f3f9e868-7a69-5015-aa5b-01401dec1cf9","name": "ログ管理","cells": [],"merges": [],"shapes": [{"id": "cc09e092-02c0-5992-88e7-11d48394349d","kind": "icon","name": "ログ管理","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "logs"}],"links": [],"breakouts": [],"groups": [],"order": ["cc09e092-02c0-5992-88e7-11d48394349d"]}
+      "drawing": {"id": "956ec323-4ea3-59b2-aebc-75ee645dde68","name": "ディレクトリ","cells": [],"merges": [],"shapes": [{"id": "583ad706-8678-5479-be9b-5dedcc90b104","kind": "icon","name": "ディレクトリ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298"},"icon": "directory"}],"links": [],"breakouts": [],"groups": [],"order": ["583ad706-8678-5479-be9b-5dedcc90b104"]}
     },
     {
-      "category": "サービス・運用", "aliases": ["icon-alarm","alarm","警告","通知","alert","アイコン"],
+      "category": "認証・セキュリティ", "aliases": ["icon-mfa","mfa","二要素認証","MFA","2FA","ワンタイムパスワード","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "240cc6a5-bcc6-5b1a-b6e4-524f937998d3","name": "アラート","cells": [],"merges": [],"shapes": [{"id": "8dd98989-1ac2-5a6a-87ab-c11859572b46","kind": "icon","name": "アラート","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "alarm"}],"links": [],"breakouts": [],"groups": [],"order": ["8dd98989-1ac2-5a6a-87ab-c11859572b46"]}
-    },
-    {
-      "category": "サービス・運用", "aliases": ["icon-audit","audit","操作履歴","証跡","audit trail","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "02ee9e13-7410-50b7-8537-751fe7a66792","name": "監査ログ","cells": [],"merges": [],"shapes": [{"id": "d68ced34-06bd-5ee6-b7b7-2c8c59a86c27","kind": "icon","name": "監査ログ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "audit"}],"links": [],"breakouts": [],"groups": [],"order": ["d68ced34-06bd-5ee6-b7b7-2c8c59a86c27"]}
-    },
-    {
-      "category": "サービス・運用", "aliases": ["icon-trace","trace","トレーシング","tracing","APM","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b89094f2-372a-5be4-a493-b31d39d38e66","name": "分散トレース","cells": [],"merges": [],"shapes": [{"id": "789ba110-77dc-5487-b1c7-3365f39f158e","kind": "icon","name": "分散トレース","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "trace"}],"links": [],"breakouts": [],"groups": [],"order": ["789ba110-77dc-5487-b1c7-3365f39f158e"]}
-    },
-    {
-      "category": "サービス・運用", "aliases": ["icon-dashboard","dashboard","分析画面","可視化","メトリクス","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "2479ee79-2d3c-5320-9025-97e73c26367c","name": "ダッシュボード","cells": [],"merges": [],"shapes": [{"id": "1073a8c5-a0b9-5acc-9533-9dd16f144613","kind": "icon","name": "ダッシュボード","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "dashboard"}],"links": [],"breakouts": [],"groups": [],"order": ["1073a8c5-a0b9-5acc-9533-9dd16f144613"]}
-    },
-    {
-      "category": "サービス・運用", "aliases": ["icon-dhcp","dhcp","IPアドレス配布","アドレス配布","dynamic host configuration protocol","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b43b9b33-3238-5a4e-a6ee-193eb3bff5ff","name": "DHCP","cells": [],"merges": [],"shapes": [{"id": "69f2a06f-9e46-59ae-903c-33d1a86018d5","kind": "icon","name": "DHCP","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "dhcp"}],"links": [],"breakouts": [],"groups": [],"order": ["69f2a06f-9e46-59ae-903c-33d1a86018d5"]}
+      "drawing": {"id": "0c38196a-170b-5027-89c4-2362810358d0","name": "多要素認証","cells": [],"merges": [],"shapes": [{"id": "361a33b3-ff5b-5569-8535-33e7858a8a11","kind": "icon","name": "多要素認証","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298"},"icon": "mfa"}],"links": [],"breakouts": [],"groups": [],"order": ["361a33b3-ff5b-5569-8535-33e7858a8a11"]}
     },
     {
       "category": "認証・セキュリティ", "aliases": ["icon-iam","iam","ID管理","認証","権限管理","identity and access management","IAM","RBAC","アイコン"],
@@ -1772,9 +1648,9 @@
       "drawing": {"id": "1723f98d-d60b-54fd-9595-0e92b0f6b059","name": "アクセス管理","cells": [],"merges": [],"shapes": [{"id": "6fe91326-88ce-5ef4-93e2-54366448c0f5","kind": "icon","name": "アクセス管理","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298"},"icon": "iam"}],"links": [],"breakouts": [],"groups": [],"order": ["6fe91326-88ce-5ef4-93e2-54366448c0f5"]}
     },
     {
-      "category": "認証・セキュリティ", "aliases": ["icon-directory","directory","ID管理","ディレクトリサービス","認証","directory service","LDAP","アイコン"],
+      "category": "認証・セキュリティ", "aliases": ["icon-policy","policy","セキュリティポリシー","ガバナンス","準拠","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "956ec323-4ea3-59b2-aebc-75ee645dde68","name": "ディレクトリ","cells": [],"merges": [],"shapes": [{"id": "583ad706-8678-5479-be9b-5dedcc90b104","kind": "icon","name": "ディレクトリ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298"},"icon": "directory"}],"links": [],"breakouts": [],"groups": [],"order": ["583ad706-8678-5479-be9b-5dedcc90b104"]}
+      "drawing": {"id": "ffba0cd4-e1cf-5ec8-a51f-c8a3a4050629","name": "ポリシー","cells": [],"merges": [],"shapes": [{"id": "9969f4f7-77d1-5aab-80cb-9c6c5f3d286f","kind": "icon","name": "ポリシー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298"},"icon": "policy"}],"links": [],"breakouts": [],"groups": [],"order": ["9969f4f7-77d1-5aab-80cb-9c6c5f3d286f"]}
     },
     {
       "category": "認証・セキュリティ", "aliases": ["icon-key","key","暗号化キー","暗号鍵","key management","KMS","アイコン"],
@@ -1792,6 +1668,35 @@
       "drawing": {"id": "cb096977-442c-5d3e-ad74-76ff876ca97a","name": "証明書","cells": [],"merges": [],"shapes": [{"id": "431e9db6-1594-5793-9ab4-968af643f5e6","kind": "icon","name": "証明書","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298"},"icon": "cert"}],"links": [],"breakouts": [],"groups": [],"order": ["431e9db6-1594-5793-9ab4-968af643f5e6"]}
     },
     {
+      "category": "認証・セキュリティ", "aliases": ["icon-firewall","firewall","FW","ファイアーウォール","ファイアウォール装置","ファイヤーウォール","アイコン","ネットワーク"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "bb90515b-cc87-5d7d-901d-64b68bb91c87", "name": "ファイアウォール",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "f87d2d6e-cabb-5d8b-aac3-da8c5dd479e4","kind": "icon","name": "ファイアウォール","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "firewall","style": {"stroke": "#145572"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["f87d2d6e-cabb-5d8b-aac3-da8c5dd479e4"]
+      }
+    },
+    {
+      "category": "認証・セキュリティ", "aliases": ["icon-gateway-fw","gateway-fw","ゲートウェイファイアウォール","境界FW","gateway firewall","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "27ff09e4-8a52-54fa-8435-dce66c5d2c20","name": "境界ファイアウォール","cells": [],"merges": [],"shapes": [{"id": "04b87ee6-ed19-5833-8220-c34d274f0d57","kind": "icon","name": "境界ファイアウォール","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298","size": 12},"icon": "gateway-fw"}],"links": [],"breakouts": [],"groups": [],"order": ["04b87ee6-ed19-5833-8220-c34d274f0d57"]}
+    },
+    {
+      "category": "認証・セキュリティ", "aliases": ["icon-waf","waf","Web ファイアウォール","Webアプリケーションファイアウォール","web application firewall","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "70033172-147f-5c57-91d1-f5d0117dd462","name": "WAF","cells": [],"merges": [],"shapes": [{"id": "ee5d05f2-18b6-514d-a024-44bc81b5fbd8","kind": "icon","name": "WAF","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "waf"}],"links": [],"breakouts": [],"groups": [],"order": ["ee5d05f2-18b6-514d-a024-44bc81b5fbd8"]}
+    },
+    {
+      "category": "認証・セキュリティ", "aliases": ["icon-ddos","ddos","DoS対策","DDoS protection","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "c748fb33-7e39-5896-b3fe-d140a2837a8c","name": "DDoS 防御","cells": [],"merges": [],"shapes": [{"id": "1000cee3-327a-59b4-8a49-3ab90ef3d783","kind": "icon","name": "DDoS 防御","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#106381"},"icon": "ddos"}],"links": [],"breakouts": [],"groups": [],"order": ["1000cee3-327a-59b4-8a49-3ab90ef3d783"]}
+    },
+    {
       "category": "認証・セキュリティ", "aliases": ["icon-sg","sg","security group","NSG","SG","クラウド","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "1f7e518f-eaa1-5d47-b2c2-b21c870de922","name": "セキュリティグループ","cells": [],"merges": [],"shapes": [{"id": "de9e32d6-c36c-542a-916e-ee7336a755ed","kind": "icon","name": "セキュリティグループ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298","size": 12},"icon": "sg"}],"links": [],"breakouts": [],"groups": [],"order": ["de9e32d6-c36c-542a-916e-ee7336a755ed"]}
@@ -1807,21 +1712,6 @@
       "drawing": {"id": "5d2088ce-e9d5-5e67-a580-bdef80bee21f","name": "脅威検知","cells": [],"merges": [],"shapes": [{"id": "fe79b2a2-06c1-57f2-ba95-19c541a8d160","kind": "icon","name": "脅威検知","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298"},"icon": "detect"}],"links": [],"breakouts": [],"groups": [],"order": ["fe79b2a2-06c1-57f2-ba95-19c541a8d160"]}
     },
     {
-      "category": "認証・セキュリティ", "aliases": ["icon-policy","policy","セキュリティポリシー","ガバナンス","準拠","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "ffba0cd4-e1cf-5ec8-a51f-c8a3a4050629","name": "ポリシー","cells": [],"merges": [],"shapes": [{"id": "9969f4f7-77d1-5aab-80cb-9c6c5f3d286f","kind": "icon","name": "ポリシー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298"},"icon": "policy"}],"links": [],"breakouts": [],"groups": [],"order": ["9969f4f7-77d1-5aab-80cb-9c6c5f3d286f"]}
-    },
-    {
-      "category": "認証・セキュリティ", "aliases": ["icon-mfa","mfa","二要素認証","MFA","2FA","ワンタイムパスワード","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "0c38196a-170b-5027-89c4-2362810358d0","name": "多要素認証","cells": [],"merges": [],"shapes": [{"id": "361a33b3-ff5b-5569-8535-33e7858a8a11","kind": "icon","name": "多要素認証","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298"},"icon": "mfa"}],"links": [],"breakouts": [],"groups": [],"order": ["361a33b3-ff5b-5569-8535-33e7858a8a11"]}
-    },
-    {
-      "category": "認証・セキュリティ", "aliases": ["icon-gateway-fw","gateway-fw","ゲートウェイファイアウォール","境界FW","gateway firewall","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "27ff09e4-8a52-54fa-8435-dce66c5d2c20","name": "境界ファイアウォール","cells": [],"merges": [],"shapes": [{"id": "04b87ee6-ed19-5833-8220-c34d274f0d57","kind": "icon","name": "境界ファイアウォール","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#665298","size": 12},"icon": "gateway-fw"}],"links": [],"breakouts": [],"groups": [],"order": ["04b87ee6-ed19-5833-8220-c34d274f0d57"]}
-    },
-    {
       "category": "サーバー・仮想化", "aliases": ["icon-server","server","サーバ","Webサーバー","Web サーバー","Web server","公開サービス","DHCP","アドレス配布","アイコン"],
       "uses": ["rough"],
       "additions": [],
@@ -1834,6 +1724,26 @@
         "links": [], "breakouts": [], "groups": [],
         "order": ["72c29d85-d4bf-5f18-b90e-5413acfeaf5b"]
       }
+    },
+    {
+      "category": "サーバー・仮想化", "aliases": ["icon-instance","instance","仮想サーバー","インスタンス","計算資源","compute","VM","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "de22b1a0-fd12-5dcc-b392-a6d29365fef3","name": "コンピュート","cells": [],"merges": [],"shapes": [{"id": "ed9326bc-6e87-59c8-b161-b673f1114977","kind": "icon","name": "コンピュート","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#3B537D"},"icon": "instance"}],"links": [],"breakouts": [],"groups": [],"order": ["ed9326bc-6e87-59c8-b161-b673f1114977"]}
+    },
+    {
+      "category": "サーバー・仮想化", "aliases": ["icon-scale","scale","自動拡張","オートスケール","auto scaling","autoscaling","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "43c27b02-038a-505c-9841-7e0ed3631bfb","name": "自動スケール","cells": [],"merges": [],"shapes": [{"id": "b99a54b2-a973-5832-85d2-ae1ff8b6beb5","kind": "icon","name": "自動スケール","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#3B537D"},"icon": "scale"}],"links": [],"breakouts": [],"groups": [],"order": ["b99a54b2-a973-5832-85d2-ae1ff8b6beb5"]}
+    },
+    {
+      "category": "サーバー・仮想化", "aliases": ["icon-cluster","cluster","クラスタ","可用性","HA","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "fe4a90a1-617d-5bd6-bc01-624e9970b19d","name": "クラスター","cells": [],"merges": [],"shapes": [{"id": "95002ee2-eda9-5ea4-9a37-c8a82c54f575","kind": "icon","name": "クラスター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#3B537D"},"icon": "cluster"}],"links": [],"breakouts": [],"groups": [],"order": ["95002ee2-eda9-5ea4-9a37-c8a82c54f575"]}
+    },
+    {
+      "category": "サーバー・仮想化", "aliases": ["icon-manager","manager","管理コンソール","management server","管理基盤","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "958e98d3-3072-5202-affa-775f322e9b42","name": "管理サーバー","cells": [],"merges": [],"shapes": [{"id": "9f5bac1b-fe33-5206-bd19-c1d8b0e4d06c","kind": "icon","name": "管理サーバー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#3B537D"},"icon": "manager"}],"links": [],"breakouts": [],"groups": [],"order": ["9f5bac1b-fe33-5206-bd19-c1d8b0e4d06c"]}
     },
     {
       "category": "サーバー・仮想化", "aliases": ["icon-hypervisor","hypervisor","ハイパーバイザー","仮想ホスト","virtualization host","アイコン"],
@@ -1878,88 +1788,14 @@
       }
     },
     {
-      "category": "サーバー・仮想化", "aliases": ["icon-database","database","DB","データベースサーバー","アイコン"],
-      "uses": ["rough"],
-      "additions": [],
-      "drawing": {
-        "id": "cd9b9db6-a7b6-5a00-8727-64e253ae1cb8", "name": "データベース",
-        "cells": [], "merges": [],
-        "shapes": [
-        {"id": "fe8c0ba5-53c6-5d26-a75b-35446e48eb51","kind": "icon","name": "データベース","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#704A88"},"icon": "database"}
-        ],
-        "links": [], "breakouts": [], "groups": [],
-        "order": ["fe8c0ba5-53c6-5d26-a75b-35446e48eb51"]
-      }
-    },
-    {
-      "category": "サーバー・仮想化", "aliases": ["icon-instance","instance","仮想サーバー","インスタンス","計算資源","compute","VM","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "de22b1a0-fd12-5dcc-b392-a6d29365fef3","name": "コンピュート","cells": [],"merges": [],"shapes": [{"id": "ed9326bc-6e87-59c8-b161-b673f1114977","kind": "icon","name": "コンピュート","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#3B537D"},"icon": "instance"}],"links": [],"breakouts": [],"groups": [],"order": ["ed9326bc-6e87-59c8-b161-b673f1114977"]}
-    },
-    {
-      "category": "サーバー・仮想化", "aliases": ["icon-scale","scale","自動拡張","オートスケール","auto scaling","autoscaling","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "43c27b02-038a-505c-9841-7e0ed3631bfb","name": "自動スケール","cells": [],"merges": [],"shapes": [{"id": "b99a54b2-a973-5832-85d2-ae1ff8b6beb5","kind": "icon","name": "自動スケール","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#3B537D"},"icon": "scale"}],"links": [],"breakouts": [],"groups": [],"order": ["b99a54b2-a973-5832-85d2-ae1ff8b6beb5"]}
-    },
-    {
-      "category": "サーバー・仮想化", "aliases": ["icon-cluster","cluster","クラスタ","可用性","HA","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "fe4a90a1-617d-5bd6-bc01-624e9970b19d","name": "クラスター","cells": [],"merges": [],"shapes": [{"id": "95002ee2-eda9-5ea4-9a37-c8a82c54f575","kind": "icon","name": "クラスター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#3B537D"},"icon": "cluster"}],"links": [],"breakouts": [],"groups": [],"order": ["95002ee2-eda9-5ea4-9a37-c8a82c54f575"]}
-    },
-    {
       "category": "サーバー・仮想化", "aliases": ["icon-vdi","vdi","virtual desktop","VDI","DaaS","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "c959f3de-7464-52dc-8ac1-b7294f78d09d","name": "仮想デスクトップ","cells": [],"merges": [],"shapes": [{"id": "23012fa0-fedc-55c1-9659-79174ba103e8","kind": "icon","name": "仮想デスクトップ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#3B537D"},"icon": "vdi"}],"links": [],"breakouts": [],"groups": [],"order": ["23012fa0-fedc-55c1-9659-79174ba103e8"]}
     },
     {
-      "category": "サーバー・仮想化", "aliases": ["icon-manager","manager","管理コンソール","management server","管理基盤","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "958e98d3-3072-5202-affa-775f322e9b42","name": "管理サーバー","cells": [],"merges": [],"shapes": [{"id": "9f5bac1b-fe33-5206-bd19-c1d8b0e4d06c","kind": "icon","name": "管理サーバー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#3B537D"},"icon": "manager"}],"links": [],"breakouts": [],"groups": [],"order": ["9f5bac1b-fe33-5206-bd19-c1d8b0e4d06c"]}
-    },
-    {
       "category": "サーバー・仮想化", "aliases": ["icon-migration","migration","マイグレーション","ライブ移行","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "fa06ec47-2aae-5350-8cb9-37340d48d8b8","name": "移行","cells": [],"merges": [],"shapes": [{"id": "c6525bfe-b445-59f3-a584-7ba46fa73181","kind": "icon","name": "移行","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#3B537D"},"icon": "migration"}],"links": [],"breakouts": [],"groups": [],"order": ["c6525bfe-b445-59f3-a584-7ba46fa73181"]}
-    },
-    {
-      "category": "コンテナ・アプリ", "aliases": ["icon-container","container","Docker","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "6a0cc244-9d4c-53a0-b3d9-a6ea88018384","name": "コンテナ","cells": [],"merges": [],"shapes": [{"id": "eca6c7da-37c3-5da8-92a7-2bdb6f86a110","kind": "icon","name": "コンテナ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "container"}],"links": [],"breakouts": [],"groups": [],"order": ["eca6c7da-37c3-5da8-92a7-2bdb6f86a110"]}
-    },
-    {
-      "category": "コンテナ・アプリ", "aliases": ["icon-k8s","k8s","K8s","コンテナ","オーケストレーション","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e98a0499-47fe-5111-a619-c1c2d5c69e8e","name": "Kubernetes","cells": [],"merges": [],"shapes": [{"id": "f51041f1-f421-5287-8e47-ca4408050875","kind": "icon","name": "Kubernetes","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "k8s"}],"links": [],"breakouts": [],"groups": [],"order": ["f51041f1-f421-5287-8e47-ca4408050875"]}
-    },
-    {
-      "category": "コンテナ・アプリ", "aliases": ["icon-pod","pod","ポッド","Kubernetes ワークロード","コンテナ","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "4a833a7d-1dcd-5aeb-96f0-956049623126","name": "Pod","cells": [],"merges": [],"shapes": [{"id": "7db85eee-1d3b-5c9b-bf5a-8fcd34b692b8","kind": "icon","name": "Pod","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "pod"}],"links": [],"breakouts": [],"groups": [],"order": ["7db85eee-1d3b-5c9b-bf5a-8fcd34b692b8"]}
-    },
-    {
-      "category": "コンテナ・アプリ", "aliases": ["icon-registry","registry","イメージ保管","container registry","artifact registry","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "99046e66-b6e5-5428-8e24-cff802ccca66","name": "コンテナレジストリ","cells": [],"merges": [],"shapes": [{"id": "f615dd29-1ec9-5d36-b0f1-39f8fd8f316f","kind": "icon","name": "コンテナレジストリ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94","size": 13},"icon": "registry"}],"links": [],"breakouts": [],"groups": [],"order": ["f615dd29-1ec9-5d36-b0f1-39f8fd8f316f"]}
-    },
-    {
-      "category": "コンテナ・アプリ", "aliases": ["icon-function","function","関数","FaaS","serverless function","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "2422cf56-9a36-551b-8eb6-c2212c3d60fc","name": "サーバーレス関数","cells": [],"merges": [],"shapes": [{"id": "36b89f72-ae72-5266-814d-12d8392cb378","kind": "icon","name": "サーバーレス関数","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "function"}],"links": [],"breakouts": [],"groups": [],"order": ["36b89f72-ae72-5266-814d-12d8392cb378"]}
-    },
-    {
-      "category": "コンテナ・アプリ", "aliases": ["icon-web","web","ウェブサーバー","Webサーバー","Web server","web app","アプリケーション","公開サービス","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "1d106e95-7202-56da-b107-acd577330449","name": "Web アプリ","cells": [],"merges": [],"shapes": [{"id": "533bc3c2-0767-54a3-bb38-10b7b36eeb15","kind": "icon","name": "Web アプリ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "web"}],"links": [],"breakouts": [],"groups": [],"order": ["533bc3c2-0767-54a3-bb38-10b7b36eeb15"]}
-    },
-    {
-      "category": "コンテナ・アプリ", "aliases": ["icon-jobs","jobs","ジョブ","スケジュール実行","batch","job","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "04f9a44d-d30d-5ec7-b16e-8df950c3bd8e","name": "バッチ処理","cells": [],"merges": [],"shapes": [{"id": "a86114e4-d614-5dfb-9d39-44916b4a1722","kind": "icon","name": "バッチ処理","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "jobs"}],"links": [],"breakouts": [],"groups": [],"order": ["a86114e4-d614-5dfb-9d39-44916b4a1722"]}
-    },
-    {
-      "category": "コンテナ・アプリ", "aliases": ["icon-runtime","runtime","サーバーレスコンテナ","マネージドコンテナ","container runtime","クラウド","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "177a2942-b2fc-5fba-b9aa-dc2c9103c5ac","name": "コンテナ実行環境","cells": [],"merges": [],"shapes": [{"id": "5cbd0971-fa08-5607-b3bd-8af5071c5612","kind": "icon","name": "コンテナ実行環境","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "runtime"}],"links": [],"breakouts": [],"groups": [],"order": ["5cbd0971-fa08-5607-b3bd-8af5071c5612"]}
     },
     {
       "category": "ストレージ", "aliases": ["icon-storage","storage","ストレージ装置","ディスクアレイ","disk array","アイコン"],
@@ -1974,6 +1810,11 @@
         "links": [], "breakouts": [], "groups": [],
         "order": ["40688a6c-18a2-555f-b368-a40618616483"]
       }
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-array","array","コントローラー","storage controller","SAN","NAS","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "040c08ab-605f-5de2-8413-10f1ac3d21d3","name": "ストレージ制御装置","cells": [],"merges": [],"shapes": [{"id": "5aa6eace-3643-5d79-aa46-a234ebce161d","kind": "icon","name": "ストレージ制御装置","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#66438D","size": 13},"icon": "array"}],"links": [],"breakouts": [],"groups": [],"order": ["5aa6eace-3643-5d79-aa46-a234ebce161d"]}
     },
     {
       "category": "ストレージ", "aliases": ["icon-shelf","shelf","disk shelf","ディスク棚","アイコン"],
@@ -2076,122 +1917,281 @@
       "drawing": {"id": "d6b28707-4f7c-57f6-82bd-95be9a8de689","name": "レプリケーション","cells": [],"merges": [],"shapes": [{"id": "a4c9edb8-46d6-5132-bb32-536ea74877b6","kind": "icon","name": "レプリケーション","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#66438D"},"icon": "replica"}],"links": [],"breakouts": [],"groups": [],"order": ["a4c9edb8-46d6-5132-bb32-536ea74877b6"]}
     },
     {
-      "category": "ストレージ", "aliases": ["icon-array","array","コントローラー","storage controller","SAN","NAS","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-container","container","Docker","クラウド","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "040c08ab-605f-5de2-8413-10f1ac3d21d3","name": "ストレージ制御装置","cells": [],"merges": [],"shapes": [{"id": "5aa6eace-3643-5d79-aa46-a234ebce161d","kind": "icon","name": "ストレージ制御装置","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#66438D","size": 13},"icon": "array"}],"links": [],"breakouts": [],"groups": [],"order": ["5aa6eace-3643-5d79-aa46-a234ebce161d"]}
+      "drawing": {"id": "6a0cc244-9d4c-53a0-b3d9-a6ea88018384","name": "コンテナ","cells": [],"merges": [],"shapes": [{"id": "eca6c7da-37c3-5da8-92a7-2bdb6f86a110","kind": "icon","name": "コンテナ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "container"}],"links": [],"breakouts": [],"groups": [],"order": ["eca6c7da-37c3-5da8-92a7-2bdb6f86a110"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-sql","sql","SQL データベース","RDB","relational database","マネージドDB","クラウド","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-k8s","k8s","K8s","コンテナ","オーケストレーション","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "e98a0499-47fe-5111-a619-c1c2d5c69e8e","name": "Kubernetes","cells": [],"merges": [],"shapes": [{"id": "f51041f1-f421-5287-8e47-ca4408050875","kind": "icon","name": "Kubernetes","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "k8s"}],"links": [],"breakouts": [],"groups": [],"order": ["f51041f1-f421-5287-8e47-ca4408050875"]}
+    },
+    {
+      "category": "アプリ・データ", "aliases": ["icon-pod","pod","ポッド","Kubernetes ワークロード","コンテナ","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "4a833a7d-1dcd-5aeb-96f0-956049623126","name": "Pod","cells": [],"merges": [],"shapes": [{"id": "7db85eee-1d3b-5c9b-bf5a-8fcd34b692b8","kind": "icon","name": "Pod","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "pod"}],"links": [],"breakouts": [],"groups": [],"order": ["7db85eee-1d3b-5c9b-bf5a-8fcd34b692b8"]}
+    },
+    {
+      "category": "アプリ・データ", "aliases": ["icon-registry","registry","イメージ保管","container registry","artifact registry","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "99046e66-b6e5-5428-8e24-cff802ccca66","name": "コンテナレジストリ","cells": [],"merges": [],"shapes": [{"id": "f615dd29-1ec9-5d36-b0f1-39f8fd8f316f","kind": "icon","name": "コンテナレジストリ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94","size": 13},"icon": "registry"}],"links": [],"breakouts": [],"groups": [],"order": ["f615dd29-1ec9-5d36-b0f1-39f8fd8f316f"]}
+    },
+    {
+      "category": "アプリ・データ", "aliases": ["icon-runtime","runtime","サーバーレスコンテナ","マネージドコンテナ","container runtime","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "177a2942-b2fc-5fba-b9aa-dc2c9103c5ac","name": "コンテナ実行環境","cells": [],"merges": [],"shapes": [{"id": "5cbd0971-fa08-5607-b3bd-8af5071c5612","kind": "icon","name": "コンテナ実行環境","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "runtime"}],"links": [],"breakouts": [],"groups": [],"order": ["5cbd0971-fa08-5607-b3bd-8af5071c5612"]}
+    },
+    {
+      "category": "アプリ・データ", "aliases": ["icon-function","function","関数","FaaS","serverless function","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "2422cf56-9a36-551b-8eb6-c2212c3d60fc","name": "サーバーレス関数","cells": [],"merges": [],"shapes": [{"id": "36b89f72-ae72-5266-814d-12d8392cb378","kind": "icon","name": "サーバーレス関数","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "function"}],"links": [],"breakouts": [],"groups": [],"order": ["36b89f72-ae72-5266-814d-12d8392cb378"]}
+    },
+    {
+      "category": "アプリ・データ", "aliases": ["icon-web","web","ウェブサーバー","Webサーバー","Web server","web app","アプリケーション","公開サービス","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "1d106e95-7202-56da-b107-acd577330449","name": "Web アプリ","cells": [],"merges": [],"shapes": [{"id": "533bc3c2-0767-54a3-bb38-10b7b36eeb15","kind": "icon","name": "Web アプリ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "web"}],"links": [],"breakouts": [],"groups": [],"order": ["533bc3c2-0767-54a3-bb38-10b7b36eeb15"]}
+    },
+    {
+      "category": "アプリ・データ", "aliases": ["icon-jobs","jobs","ジョブ","スケジュール実行","batch","job","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "04f9a44d-d30d-5ec7-b16e-8df950c3bd8e","name": "バッチ処理","cells": [],"merges": [],"shapes": [{"id": "a86114e4-d614-5dfb-9d39-44916b4a1722","kind": "icon","name": "バッチ処理","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#265F94"},"icon": "jobs"}],"links": [],"breakouts": [],"groups": [],"order": ["a86114e4-d614-5dfb-9d39-44916b4a1722"]}
+    },
+    {
+      "category": "アプリ・データ", "aliases": ["icon-database","database","DB","データベースサーバー","アイコン","サーバー・仮想化"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "cd9b9db6-a7b6-5a00-8727-64e253ae1cb8", "name": "データベース",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "fe8c0ba5-53c6-5d26-a75b-35446e48eb51","kind": "icon","name": "データベース","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#704A88"},"icon": "database"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["fe8c0ba5-53c6-5d26-a75b-35446e48eb51"]
+      }
+    },
+    {
+      "category": "アプリ・データ", "aliases": ["icon-sql","sql","SQL データベース","RDB","relational database","マネージドDB","クラウド","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "da1c7be4-b042-578e-844c-47d6188d512f","name": "リレーショナルDB","cells": [],"merges": [],"shapes": [{"id": "0330a884-29ea-502e-a688-c722859317df","kind": "icon","name": "リレーショナルDB","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#744287"},"icon": "sql"}],"links": [],"breakouts": [],"groups": [],"order": ["0330a884-29ea-502e-a688-c722859317df"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-nosql","nosql","ドキュメントDB","キーバリュー","key value","データベース","クラウド","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-nosql","nosql","ドキュメントDB","キーバリュー","key value","データベース","クラウド","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "5684a4bf-0553-507c-9737-dea08613d06a","name": "NoSQL","cells": [],"merges": [],"shapes": [{"id": "083cb201-6788-5180-97e4-eec6e26ba100","kind": "icon","name": "NoSQL","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#744287"},"icon": "nosql"}],"links": [],"breakouts": [],"groups": [],"order": ["083cb201-6788-5180-97e4-eec6e26ba100"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-cache","cache","インメモリDB","Redis","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-cache","cache","インメモリDB","Redis","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "8bf7176a-08c1-5fac-afe1-21e187ca25c1","name": "キャッシュ","cells": [],"merges": [],"shapes": [{"id": "f43ea0ff-7132-5ba3-956e-bb6903b5c1ad","kind": "icon","name": "キャッシュ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#744287"},"icon": "cache"}],"links": [],"breakouts": [],"groups": [],"order": ["f43ea0ff-7132-5ba3-956e-bb6903b5c1ad"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-warehouse","warehouse","DWH","data warehouse","分析","クラウド","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-warehouse","warehouse","DWH","data warehouse","分析","クラウド","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "98377ebe-9269-5be8-90f9-0cc5451f863c","name": "データウェアハウス","cells": [],"merges": [],"shapes": [{"id": "cb13cdd5-25a8-545d-8abe-69d385c0853a","kind": "icon","name": "データウェアハウス","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#744287","size": 13},"icon": "warehouse"}],"links": [],"breakouts": [],"groups": [],"order": ["cb13cdd5-25a8-545d-8abe-69d385c0853a"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-lake","lake","data lake","分析","クラウド","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-lake","lake","data lake","分析","クラウド","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "aa77c0a5-d3f6-5129-bf13-f90da4bac14c","name": "データレイク","cells": [],"merges": [],"shapes": [{"id": "9c4d31b8-181e-52a8-baa7-4c3389f07a36","kind": "icon","name": "データレイク","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#744287"},"icon": "lake"}],"links": [],"breakouts": [],"groups": [],"order": ["9c4d31b8-181e-52a8-baa7-4c3389f07a36"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-search","search","インデックス","検索サービス","search engine","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-search","search","インデックス","検索サービス","search engine","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "864cc73c-33e0-546b-a33f-013b878269cf","name": "検索エンジン","cells": [],"merges": [],"shapes": [{"id": "f1653164-b4a6-5439-b674-864e1c720533","kind": "icon","name": "検索エンジン","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#744287"},"icon": "search"}],"links": [],"breakouts": [],"groups": [],"order": ["f1653164-b4a6-5439-b674-864e1c720533"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-etl","etl","変換","データ連携","データパイプライン","ETL","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-etl","etl","変換","データ連携","データパイプライン","ETL","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "87335bed-eee1-511b-9afd-d50c1c3de349","name": "データ統合","cells": [],"merges": [],"shapes": [{"id": "ce5a44fa-c0f0-5fa8-a2eb-7c33124614a8","kind": "icon","name": "データ統合","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#744287"},"icon": "etl"}],"links": [],"breakouts": [],"groups": [],"order": ["ce5a44fa-c0f0-5fa8-a2eb-7c33124614a8"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-analytics","analytics","クエリ","BI","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-analytics","analytics","クエリ","BI","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "5aa43811-aa61-5fb2-95a9-716a35aa8e44","name": "データ分析","cells": [],"merges": [],"shapes": [{"id": "1368615e-c48e-57df-b5af-cbd3bc0d0cc6","kind": "icon","name": "データ分析","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#744287"},"icon": "analytics"}],"links": [],"breakouts": [],"groups": [],"order": ["1368615e-c48e-57df-b5af-cbd3bc0d0cc6"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-ai","ai","人工知能","生成AI","ML","machine learning","AI基盤","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-ai","ai","人工知能","生成AI","ML","machine learning","AI基盤","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "089194f0-2e1c-5f51-8b55-f4f8fbdea672","name": "AI・機械学習","cells": [],"merges": [],"shapes": [{"id": "d9222e09-86c5-570a-ad0c-fe660bcc12e0","kind": "icon","name": "AI・機械学習","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#744287"},"icon": "ai"}],"links": [],"breakouts": [],"groups": [],"order": ["d9222e09-86c5-570a-ad0c-fe660bcc12e0"]}
     },
     {
-      "category": "連携・メッセージ", "aliases": ["icon-queue","queue","メッセージング","非同期","クラウド","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-queue","queue","メッセージング","非同期","クラウド","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "fd0d5b17-a04c-575a-9611-af1015a33ef3","name": "メッセージキュー","cells": [],"merges": [],"shapes": [{"id": "5627eaff-9726-54e3-b8ec-9d0d82c19972","kind": "icon","name": "メッセージキュー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#146A68"},"icon": "queue"}],"links": [],"breakouts": [],"groups": [],"order": ["5627eaff-9726-54e3-b8ec-9d0d82c19972"]}
     },
     {
-      "category": "連携・メッセージ", "aliases": ["icon-topic","topic","パブリッシュ","サブスクライブ","通知","Pub/Sub","pubsub","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-topic","topic","パブリッシュ","サブスクライブ","通知","Pub/Sub","pubsub","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "84c1549a-38ad-5a07-8ec3-1ed33a8ac3d4","name": "通知サービス","cells": [],"merges": [],"shapes": [{"id": "4550989c-71e2-57c2-86a7-076320fdf293","kind": "icon","name": "通知サービス","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#146A68"},"icon": "topic"}],"links": [],"breakouts": [],"groups": [],"order": ["4550989c-71e2-57c2-86a7-076320fdf293"]}
     },
     {
-      "category": "連携・メッセージ", "aliases": ["icon-event","event","イベント","イベント駆動","event bus","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-event","event","イベント","イベント駆動","event bus","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "6662c253-caca-53db-8da0-7b6641ba1390","name": "イベントバス","cells": [],"merges": [],"shapes": [{"id": "f44b11d3-dccf-5503-80d7-2ea1c9af4d7a","kind": "icon","name": "イベントバス","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#146A68"},"icon": "event"}],"links": [],"breakouts": [],"groups": [],"order": ["f44b11d3-dccf-5503-80d7-2ea1c9af4d7a"]}
     },
     {
-      "category": "連携・メッセージ", "aliases": ["icon-stream","stream","データストリーム","streaming","リアルタイム","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-stream","stream","データストリーム","streaming","リアルタイム","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "806ee8c1-d500-5e3a-8baa-76ec52c22603","name": "ストリーム処理","cells": [],"merges": [],"shapes": [{"id": "2add2fc4-2167-51b0-b9b1-14e086a34e36","kind": "icon","name": "ストリーム処理","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#146A68"},"icon": "stream"}],"links": [],"breakouts": [],"groups": [],"order": ["2add2fc4-2167-51b0-b9b1-14e086a34e36"]}
     },
     {
-      "category": "連携・メッセージ", "aliases": ["icon-mail","mail","メールサーバー","SMTP","メール配信","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-mail","mail","メールサーバー","SMTP","メール配信","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "73c3fd49-837e-5bff-95b3-f948123cd9aa","name": "メール","cells": [],"merges": [],"shapes": [{"id": "1504bcfb-70b2-51d2-a8a8-942c05624477","kind": "icon","name": "メール","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#146A68"},"icon": "mail"}],"links": [],"breakouts": [],"groups": [],"order": ["1504bcfb-70b2-51d2-a8a8-942c05624477"]}
     },
     {
-      "category": "連携・メッセージ", "aliases": ["icon-workflow","workflow","オーケストレーション","自動化","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-workflow","workflow","オーケストレーション","自動化","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "c28a06a3-f5f7-5b3c-a0a4-fba59de1b348","name": "ワークフロー","cells": [],"merges": [],"shapes": [{"id": "11eab6fc-6834-5343-8fd9-07797a9d4f6c","kind": "icon","name": "ワークフロー","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#146A68"},"icon": "workflow"}],"links": [],"breakouts": [],"groups": [],"order": ["11eab6fc-6834-5343-8fd9-07797a9d4f6c"]}
     },
     {
-      "category": "連携・メッセージ", "aliases": ["icon-chat","chat","コラボレーション","会議","メッセージ","アイコン"],
+      "category": "アプリ・データ", "aliases": ["icon-chat","chat","コラボレーション","会議","メッセージ","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "1af51455-5844-573b-a743-4116e3f42e7e","name": "チャット","cells": [],"merges": [],"shapes": [{"id": "1c3b0db3-3dcc-57c6-96c5-21fbe76eed86","kind": "icon","name": "チャット","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#146A68"},"icon": "chat"}],"links": [],"breakouts": [],"groups": [],"order": ["1c3b0db3-3dcc-57c6-96c5-21fbe76eed86"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-account","account","契約","テナント","プロジェクト","subscription","アイコン"],
+      "category": "運用・開発", "aliases": ["icon-monitoring","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "245e7358-d4ec-534b-a2f7-3e6f50216c5e", "name": "監視",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "7d033e85-665d-5738-9c11-6da091a4f3f4","kind": "icon","name": "監視","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "monitoring"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["7d033e85-665d-5738-9c11-6da091a4f3f4"]
+      }
+    },
+    {
+      "category": "運用・開発", "aliases": ["icon-logs","logs","ログ収集","ロギング","logging","syslog","ログ分析","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "f3f9e868-7a69-5015-aa5b-01401dec1cf9","name": "ログ管理","cells": [],"merges": [],"shapes": [{"id": "cc09e092-02c0-5992-88e7-11d48394349d","kind": "icon","name": "ログ管理","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "logs"}],"links": [],"breakouts": [],"groups": [],"order": ["cc09e092-02c0-5992-88e7-11d48394349d"]}
+    },
+    {
+      "category": "運用・開発", "aliases": ["icon-alarm","alarm","警告","通知","alert","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "240cc6a5-bcc6-5b1a-b6e4-524f937998d3","name": "アラート","cells": [],"merges": [],"shapes": [{"id": "8dd98989-1ac2-5a6a-87ab-c11859572b46","kind": "icon","name": "アラート","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "alarm"}],"links": [],"breakouts": [],"groups": [],"order": ["8dd98989-1ac2-5a6a-87ab-c11859572b46"]}
+    },
+    {
+      "category": "運用・開発", "aliases": ["icon-audit","audit","操作履歴","証跡","audit trail","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "02ee9e13-7410-50b7-8537-751fe7a66792","name": "監査ログ","cells": [],"merges": [],"shapes": [{"id": "d68ced34-06bd-5ee6-b7b7-2c8c59a86c27","kind": "icon","name": "監査ログ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "audit"}],"links": [],"breakouts": [],"groups": [],"order": ["d68ced34-06bd-5ee6-b7b7-2c8c59a86c27"]}
+    },
+    {
+      "category": "運用・開発", "aliases": ["icon-trace","trace","トレーシング","tracing","APM","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "b89094f2-372a-5be4-a493-b31d39d38e66","name": "分散トレース","cells": [],"merges": [],"shapes": [{"id": "789ba110-77dc-5487-b1c7-3365f39f158e","kind": "icon","name": "分散トレース","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "trace"}],"links": [],"breakouts": [],"groups": [],"order": ["789ba110-77dc-5487-b1c7-3365f39f158e"]}
+    },
+    {
+      "category": "運用・開発", "aliases": ["icon-dashboard","dashboard","分析画面","可視化","メトリクス","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "2479ee79-2d3c-5320-9025-97e73c26367c","name": "ダッシュボード","cells": [],"merges": [],"shapes": [{"id": "1073a8c5-a0b9-5acc-9533-9dd16f144613","kind": "icon","name": "ダッシュボード","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#116C66"},"icon": "dashboard"}],"links": [],"breakouts": [],"groups": [],"order": ["1073a8c5-a0b9-5acc-9533-9dd16f144613"]}
+    },
+    {
+      "category": "運用・開発", "aliases": ["icon-backup","backup","退避","復元","バックアップサーバー","restore","BKP","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "6adf5cca-ea03-57ea-9767-c149bd4f3f0c", "name": "バックアップ",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "2798f217-772a-570c-8a5d-4b588b2b4083","kind": "icon","name": "バックアップ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#126A72"},"icon": "backup"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["2798f217-772a-570c-8a5d-4b588b2b4083"]
+      }
+    },
+    {
+      "category": "運用・開発", "aliases": ["icon-account","account","契約","テナント","プロジェクト","subscription","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "38346ec3-8a6f-5438-8616-07b3966ed56b","name": "アカウント","cells": [],"merges": [],"shapes": [{"id": "318008f0-6ff0-50ca-8100-1df8d013728e","kind": "icon","name": "アカウント","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#276557"},"icon": "account"}],"links": [],"breakouts": [],"groups": [],"order": ["318008f0-6ff0-50ca-8100-1df8d013728e"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-group","group","リソース管理","組織","resource group","organization","アイコン"],
+      "category": "運用・開発", "aliases": ["icon-group","group","リソース管理","組織","resource group","organization","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "0449501a-ad89-5dcf-b80e-ef9d67412713","name": "リソースグループ","cells": [],"merges": [],"shapes": [{"id": "24be017e-0c99-5126-b715-6d91465eee64","kind": "icon","name": "リソースグループ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#276557"},"icon": "group"}],"links": [],"breakouts": [],"groups": [],"order": ["24be017e-0c99-5126-b715-6d91465eee64"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-config","config","設定","運用管理","アイコン"],
+      "category": "運用・開発", "aliases": ["icon-config","config","設定","運用管理","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "e62065dc-f434-50b4-b85e-284f6a2cc8b4","name": "構成管理","cells": [],"merges": [],"shapes": [{"id": "1c44f114-2d53-53ed-8752-533873b20cd0","kind": "icon","name": "構成管理","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#276557"},"icon": "config"}],"links": [],"breakouts": [],"groups": [],"order": ["1c44f114-2d53-53ed-8752-533873b20cd0"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-iac","iac","IaC","テンプレート","infrastructure as code","アイコン"],
+      "category": "運用・開発", "aliases": ["icon-iac","iac","IaC","テンプレート","infrastructure as code","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "58b5b689-1b94-533a-9c86-e94f5d7bb760","name": "構成定義","cells": [],"merges": [],"shapes": [{"id": "324e13df-0b6e-528d-86b2-9a88eebd9d56","kind": "icon","name": "構成定義","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#276557"},"icon": "iac"}],"links": [],"breakouts": [],"groups": [],"order": ["324e13df-0b6e-528d-86b2-9a88eebd9d56"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-git","git","ソース管理","repository","アイコン"],
+      "category": "運用・開発", "aliases": ["icon-git","git","ソース管理","repository","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "0de2ce7b-48df-56e2-b32e-f54ee68db11d","name": "コードリポジトリ","cells": [],"merges": [],"shapes": [{"id": "9c0e5a14-518c-5a2e-8e92-54f9e65ab05a","kind": "icon","name": "コードリポジトリ","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#276557"},"icon": "git"}],"links": [],"breakouts": [],"groups": [],"order": ["9c0e5a14-518c-5a2e-8e92-54f9e65ab05a"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-pipeline","pipeline","ビルド","デプロイ","パイプライン","アイコン"],
+      "category": "運用・開発", "aliases": ["icon-pipeline","pipeline","ビルド","デプロイ","パイプライン","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "deeca9fb-6f12-5bff-8c58-b1ecb910dc79","name": "CI/CD","cells": [],"merges": [],"shapes": [{"id": "3a256dd9-7172-5a36-80d5-eb8f006dff29","kind": "icon","name": "CI/CD","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#276557"},"icon": "pipeline"}],"links": [],"breakouts": [],"groups": [],"order": ["3a256dd9-7172-5a36-80d5-eb8f006dff29"]}
     },
     {
-      "category": "ラック・電源", "aliases": ["icon-rack","rack","サーバーラック","アイコン"],
+      "category": "拠点・設備", "aliases": ["icon-site","site","本社","支店","支社","営業所","オフィス","branch","office","HQ","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "9a0ee211-b4c1-5a32-8684-fe9a89ddcf67", "name": "拠点",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "e464fe14-42e4-5be7-9bb6-0fef6370bf99","kind": "icon","name": "拠点","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "site"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["e464fe14-42e4-5be7-9bb6-0fef6370bf99"]
+      }
+    },
+    {
+      "category": "拠点・設備", "aliases": ["icon-datacenter","datacenter","DC","IDC","data center","data centre","サーバールーム","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "68b73e03-5468-50ae-a911-f1ad694d6cde", "name": "データセンター",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "fbd98a3c-3a58-52d8-bd08-091fed2f3b92","kind": "icon","name": "データセンター","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "datacenter"}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["fbd98a3c-3a58-52d8-bd08-091fed2f3b92"]
+      }
+    },
+    {
+      "category": "拠点・設備", "aliases": ["icon-building","building","営業所","ビル","office building","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "eb45c65e-de47-5d34-9bbd-4ea9e0e3d352","name": "オフィス","cells": [],"merges": [],"shapes": [{"id": "96d406ea-8d44-5969-bf01-04c3d27211ed","kind": "icon","name": "オフィス","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#254E76"},"icon": "building"}],"links": [],"breakouts": [],"groups": [],"order": ["96d406ea-8d44-5969-bf01-04c3d27211ed"]}
+    },
+    {
+      "category": "拠点・設備", "aliases": ["icon-cloud","cloud","利用者・拠点","クラウドサービス","アイコン"],
+      "uses": ["rough"],
+      "additions": [],
+      "drawing": {
+        "id": "29413c06-b32e-5183-bd09-da82bab54cf3", "name": "クラウド",
+        "cells": [], "merges": [],
+        "shapes": [
+        {"id": "1049e097-e3aa-599b-af06-2aadaae09278","kind": "icon","name": "クラウド","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"icon": "cloud","style": {"stroke": "#254E76"}}
+        ],
+        "links": [], "breakouts": [], "groups": [],
+        "order": ["1049e097-e3aa-599b-af06-2aadaae09278"]
+      }
+    },
+    {
+      "category": "拠点・設備", "aliases": ["icon-region","region","クラウド","地域","cloud region","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "6ae394f9-1b68-5b59-8b0b-38e7c72702a0","name": "リージョン","cells": [],"merges": [],"shapes": [{"id": "b783ce88-5952-57f1-9111-3b5066974d26","kind": "icon","name": "リージョン","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#195D87"},"icon": "region"}],"links": [],"breakouts": [],"groups": [],"order": ["b783ce88-5952-57f1-9111-3b5066974d26"]}
+    },
+    {
+      "category": "拠点・設備", "aliases": ["icon-zone","zone","アベイラビリティゾーン","availability zone","AZ","障害ドメイン","クラウド","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "6f529684-239c-5f38-a0fe-b624e619d77d","name": "可用性ゾーン","cells": [],"merges": [],"shapes": [{"id": "77f1bcd4-b1fe-5e46-b5ac-37830e03ffc7","kind": "icon","name": "可用性ゾーン","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#195D87"},"icon": "zone"}],"links": [],"breakouts": [],"groups": [],"order": ["77f1bcd4-b1fe-5e46-b5ac-37830e03ffc7"]}
+    },
+    {
+      "category": "拠点・設備", "aliases": ["icon-rack","rack","サーバーラック","アイコン","ラック・電源"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -2205,7 +2205,7 @@
       }
     },
     {
-      "category": "ラック・電源", "aliases": ["icon-patch","patch","patch panel","パッチ盤","アイコン"],
+      "category": "拠点・設備", "aliases": ["icon-patch","patch","patch panel","パッチ盤","アイコン","ラック・電源"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -2219,7 +2219,12 @@
       }
     },
     {
-      "category": "ラック・電源", "aliases": ["icon-pdu","pdu","電源分配器","power distribution unit","アイコン"],
+      "category": "拠点・設備", "aliases": ["icon-fiber","fiber","光ファイバー","光回線","optical","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "526d850e-e8f5-5815-994a-2aa117a16600","name": "光ケーブル","cells": [],"merges": [],"shapes": [{"id": "d84dca58-8535-5310-9906-6b448529e26c","kind": "icon","name": "光ケーブル","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#51627A"},"icon": "fiber"}],"links": [],"breakouts": [],"groups": [],"order": ["d84dca58-8535-5310-9906-6b448529e26c"]}
+    },
+    {
+      "category": "拠点・設備", "aliases": ["icon-pdu","pdu","電源分配器","power distribution unit","アイコン","ラック・電源"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -2233,7 +2238,7 @@
       }
     },
     {
-      "category": "ラック・電源", "aliases": ["icon-ups","ups","無停電電源装置","uninterruptible power supply","アイコン"],
+      "category": "拠点・設備", "aliases": ["icon-ups","ups","無停電電源装置","uninterruptible power supply","アイコン","ラック・電源"],
       "uses": ["rough"],
       "additions": [],
       "drawing": {
@@ -2247,12 +2252,7 @@
       }
     },
     {
-      "category": "ラック・電源", "aliases": ["icon-fiber","fiber","光ファイバー","光回線","optical","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "526d850e-e8f5-5815-994a-2aa117a16600","name": "光ケーブル","cells": [],"merges": [],"shapes": [{"id": "d84dca58-8535-5310-9906-6b448529e26c","kind": "icon","name": "光ケーブル","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#51627A"},"icon": "fiber"}],"links": [],"breakouts": [],"groups": [],"order": ["d84dca58-8535-5310-9906-6b448529e26c"]}
-    },
-    {
-      "category": "ラック・電源", "aliases": ["icon-power","power","電源供給","電源装置","power supply","PSU","アイコン"],
+      "category": "拠点・設備", "aliases": ["icon-power","power","電源供給","電源装置","power supply","PSU","アイコン"],
       "uses": ["rough"], "additions": [],
       "drawing": {"id": "ee958e34-d47f-5b5a-9717-79ed49667e45","name": "電源","cells": [],"merges": [],"shapes": [{"id": "b49866e5-f0e1-5b7b-b425-3616e66289ec","kind": "icon","name": "電源","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#51627A"},"icon": "power"}],"links": [],"breakouts": [],"groups": [],"order": ["b49866e5-f0e1-5b7b-b425-3616e66289ec"]}
     },

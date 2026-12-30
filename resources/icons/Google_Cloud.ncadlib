@@ -2,254 +2,254 @@
   "version": 2,
   "parts": [
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:vnet","gcp:vnet","Google Cloud","gcp","GCP","グーグルクラウド","VPCネットワーク","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","VPC","vnet","アイコン"],
+      "category": "VPC・ルーティング", "aliases": ["icon-gcp:vnet","gcp:vnet","Google Cloud","gcp","グーグルクラウド","VPCネットワーク","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","VPC","vnet","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "40b910ab-124d-5f80-8163-d59854d90ce3","name": "VPC Network","cells": [],"merges": [],"shapes": [{"id": "c9555149-a7ea-5b56-8d1e-bbc6d87aa207","kind": "icon","name": "VPC Network","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["c9555149-a7ea-5b56-8d1e-bbc6d87aa207"]}
+      "drawing": {"id": "40b910ab-124d-5f80-8163-d59854d90ce3","name": "VPC Network","cells": [],"merges": [],"shapes": [{"id": "c9555149-a7ea-5b56-8d1e-bbc6d87aa207","kind": "icon","name": "VPC Network","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["c9555149-a7ea-5b56-8d1e-bbc6d87aa207"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:subnet","gcp:subnet","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","サブネット","subnet","ネットワーク分割","ネットワークセグメント","segment","アイコン"],
+      "category": "VPC・ルーティング", "aliases": ["icon-gcp:subnet","gcp:subnet","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","サブネット","subnet","ネットワーク分割","ネットワークセグメント","segment","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "949081c5-c22b-5fad-af52-440babb8c47b","name": "Subnet","cells": [],"merges": [],"shapes": [{"id": "18aee155-6b03-53b4-af44-90b8c29bc9dc","kind": "icon","name": "Subnet","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:subnet"}],"links": [],"breakouts": [],"groups": [],"order": ["18aee155-6b03-53b4-af44-90b8c29bc9dc"]}
+      "drawing": {"id": "949081c5-c22b-5fad-af52-440babb8c47b","name": "Subnet","cells": [],"merges": [],"shapes": [{"id": "18aee155-6b03-53b4-af44-90b8c29bc9dc","kind": "icon","name": "Subnet","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:subnet"}],"links": [],"breakouts": [],"groups": [],"order": ["18aee155-6b03-53b4-af44-90b8c29bc9dc"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:route","gcp:route","Google Cloud","gcp","GCP","グーグルクラウド","BGP","クラウド","cloud","ルーティング","ルーター","routing","経路交換","経路広告","動的ルーティング","アイコン"],
+      "category": "VPC・ルーティング", "aliases": ["icon-gcp:cloud-router","gcp:cloud-router","Google Cloud","gcp","グーグルクラウド","BGP","クラウド","cloud","ルーティング","ルーター","routing","経路交換","経路広告","動的ルーティング","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "f8c28276-b752-5fc5-9f16-0985b7a191a3","name": "Cloud Router","cells": [],"merges": [],"shapes": [{"id": "edc57650-5b13-581a-a3c0-8734fd2a7da6","kind": "icon","name": "Cloud Router","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:route"}],"links": [],"breakouts": [],"groups": [],"order": ["edc57650-5b13-581a-a3c0-8734fd2a7da6"]}
+      "drawing": {"id": "f8c28276-b752-5fc5-9f16-0985b7a191a3","name": "Cloud Router","cells": [],"merges": [],"shapes": [{"id": "edc57650-5b13-581a-a3c0-8734fd2a7da6","kind": "icon","name": "Cloud Router","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:cloud-router"}],"links": [],"breakouts": [],"groups": [],"order": ["edc57650-5b13-581a-a3c0-8734fd2a7da6"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:nat","gcp:nat","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","NAT ゲートウェイ","nat","NATGW","NAT gateway","NATゲートウェイ","アドレス変換","アイコン"],
+      "category": "ゲートウェイ・接続", "aliases": ["icon-gcp:nat","gcp:nat","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","NAT ゲートウェイ","nat","NATGW","NAT gateway","NATゲートウェイ","アドレス変換","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "c45e8622-0bf1-59a2-984a-d26be2cc6eb7","name": "Cloud NAT","cells": [],"merges": [],"shapes": [{"id": "2959cfc5-2d00-5666-92a4-e95304c1951d","kind": "icon","name": "Cloud NAT","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:nat"}],"links": [],"breakouts": [],"groups": [],"order": ["2959cfc5-2d00-5666-92a4-e95304c1951d"]}
+      "drawing": {"id": "c45e8622-0bf1-59a2-984a-d26be2cc6eb7","name": "Cloud NAT","cells": [],"merges": [],"shapes": [{"id": "2959cfc5-2d00-5666-92a4-e95304c1951d","kind": "icon","name": "Cloud NAT","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:nat"}],"links": [],"breakouts": [],"groups": [],"order": ["2959cfc5-2d00-5666-92a4-e95304c1951d"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:dedicated","gcp:dedicated","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","専用接続","dedicated","専用線","閉域接続","direct connection","leased line","interconnect","アイコン"],
+      "category": "ゲートウェイ・接続", "aliases": ["icon-gcp:dedicated","gcp:dedicated","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","専用接続","dedicated","専用線","閉域接続","direct connection","leased line","interconnect","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "168cd555-079f-57d0-a8bc-602786348ba6","name": "Cloud Interconnect","cells": [],"merges": [],"shapes": [{"id": "d72e70cc-caf7-522e-ab2d-f5f3848f24ee","kind": "icon","name": "Cloud Interconnect","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:dedicated"}],"links": [],"breakouts": [],"groups": [],"order": ["d72e70cc-caf7-522e-ab2d-f5f3848f24ee"]}
+      "drawing": {"id": "168cd555-079f-57d0-a8bc-602786348ba6","name": "Cloud Interconnect","cells": [],"merges": [],"shapes": [{"id": "d72e70cc-caf7-522e-ab2d-f5f3848f24ee","kind": "icon","name": "Cloud Interconnect","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:dedicated"}],"links": [],"breakouts": [],"groups": [],"order": ["d72e70cc-caf7-522e-ab2d-f5f3848f24ee"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:vpn","gcp:vpn","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","VPN","仮想専用網","VPN gateway","アイコン"],
+      "category": "ゲートウェイ・接続", "aliases": ["icon-gcp:vpn","gcp:vpn","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","VPN","仮想専用網","VPN gateway","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "d3ce91c9-759a-5533-a166-e774611cf55e","name": "Cloud VPN","cells": [],"merges": [],"shapes": [{"id": "defe523c-8f79-569a-9fe2-008e1b5de9a6","kind": "icon","name": "Cloud VPN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:vpn"}],"links": [],"breakouts": [],"groups": [],"order": ["defe523c-8f79-569a-9fe2-008e1b5de9a6"]}
+      "drawing": {"id": "d3ce91c9-759a-5533-a166-e774611cf55e","name": "Cloud VPN","cells": [],"merges": [],"shapes": [{"id": "defe523c-8f79-569a-9fe2-008e1b5de9a6","kind": "icon","name": "Cloud VPN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:vpn"}],"links": [],"breakouts": [],"groups": [],"order": ["defe523c-8f79-569a-9fe2-008e1b5de9a6"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:peer","gcp:peer","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","ピアリング","peering","アイコン"],
+      "category": "ゲートウェイ・接続", "aliases": ["icon-gcp:peer","gcp:peer","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","ピアリング","peering","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "c91a02b7-085b-53ad-8755-56c901538f03","name": "VPC Network Peering","cells": [],"merges": [],"shapes": [{"id": "e8103ae8-0fc9-5196-af0b-40bd6175331b","kind": "icon","name": "VPC Network Peering","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:peer"}],"links": [],"breakouts": [],"groups": [],"order": ["e8103ae8-0fc9-5196-af0b-40bd6175331b"]}
+      "drawing": {"id": "c91a02b7-085b-53ad-8755-56c901538f03","name": "VPC Network Peering","cells": [],"merges": [],"shapes": [{"id": "e8103ae8-0fc9-5196-af0b-40bd6175331b","kind": "icon","name": "VPC Network Peering","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:peer"}],"links": [],"breakouts": [],"groups": [],"order": ["e8103ae8-0fc9-5196-af0b-40bd6175331b"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:endpoint","gcp:endpoint","Google Cloud","gcp","GCP","グーグルクラウド","PSC","クラウド","cloud","プライベート接続","endpoint","エンドポイント","プライベートエンドポイント","private endpoint","private link","閉域接続","アイコン"],
+      "category": "ゲートウェイ・接続", "aliases": ["icon-gcp:endpoint","gcp:endpoint","Google Cloud","gcp","グーグルクラウド","PSC","クラウド","cloud","プライベート接続","endpoint","エンドポイント","プライベートエンドポイント","private endpoint","private link","閉域接続","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "566dd5f4-b2f7-5b93-b885-77b8e9f7f2b1","name": "Private Service Connect","cells": [],"merges": [],"shapes": [{"id": "6ce5e994-6a1c-597e-a52c-1d6cba0a5a4b","kind": "icon","name": "Private Service Connect","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:endpoint"}],"links": [],"breakouts": [],"groups": [],"order": ["6ce5e994-6a1c-597e-a52c-1d6cba0a5a4b"]}
+      "drawing": {"id": "566dd5f4-b2f7-5b93-b885-77b8e9f7f2b1","name": "Private Service Connect","cells": [],"merges": [],"shapes": [{"id": "6ce5e994-6a1c-597e-a52c-1d6cba0a5a4b","kind": "icon","name": "Private Service Connect","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:endpoint"}],"links": [],"breakouts": [],"groups": [],"order": ["6ce5e994-6a1c-597e-a52c-1d6cba0a5a4b"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-gcp:transit","gcp:transit","Google Cloud","gcp","GCP","グーグルクラウド","NCC","クラウド","cloud","中継ゲートウェイ","transit","ハブ","経路集約","transit gateway","transit hub","アイコン"],
+      "category": "ゲートウェイ・接続", "aliases": ["icon-gcp:transit","gcp:transit","Google Cloud","gcp","グーグルクラウド","NCC","クラウド","cloud","中継ゲートウェイ","transit","ハブ","経路集約","transit gateway","transit hub","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "7348eda7-bcf0-5a5c-96b7-3d27e16c0701","name": "Network Connectivity Center","cells": [],"merges": [],"shapes": [{"id": "dafab3b9-bbf8-536d-bed9-fba9f0ee51e2","kind": "icon","name": "Network Connectivity Center","bounds": {"x": 0,"y": 0,"w": 12,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:transit"}],"links": [],"breakouts": [],"groups": [],"order": ["dafab3b9-bbf8-536d-bed9-fba9f0ee51e2"]}
+      "drawing": {"id": "7348eda7-bcf0-5a5c-96b7-3d27e16c0701","name": "Network Connectivity Center","cells": [],"merges": [],"shapes": [{"id": "dafab3b9-bbf8-536d-bed9-fba9f0ee51e2","kind": "icon","name": "Network Connectivity Center","bounds": {"x": 0,"y": 0,"w": 12,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:transit"}],"links": [],"breakouts": [],"groups": [],"order": ["dafab3b9-bbf8-536d-bed9-fba9f0ee51e2"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-gcp:dns","gcp:dns","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","DNS","名前解決","domain name system","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-gcp:dns","gcp:dns","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","DNS","名前解決","domain name system","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b94d8d3d-8353-57fb-b828-04c1938a6020","name": "Cloud DNS","cells": [],"merges": [],"shapes": [{"id": "d5d78bd9-131d-54f2-850a-bdb79a6cd6ff","kind": "icon","name": "Cloud DNS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:dns"}],"links": [],"breakouts": [],"groups": [],"order": ["d5d78bd9-131d-54f2-850a-bdb79a6cd6ff"]}
+      "drawing": {"id": "b94d8d3d-8353-57fb-b828-04c1938a6020","name": "Cloud DNS","cells": [],"merges": [],"shapes": [{"id": "d5d78bd9-131d-54f2-850a-bdb79a6cd6ff","kind": "icon","name": "Cloud DNS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:dns"}],"links": [],"breakouts": [],"groups": [],"order": ["d5d78bd9-131d-54f2-850a-bdb79a6cd6ff"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-gcp:cdn","gcp:cdn","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","CDN","cdn","コンテンツ配信","キャッシュ配信","content delivery network","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-gcp:cdn","gcp:cdn","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","CDN","コンテンツ配信","キャッシュ配信","content delivery network","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "9b351227-ae48-53ea-9e15-254f4352fb50","name": "Cloud CDN","cells": [],"merges": [],"shapes": [{"id": "0c6d36e5-da92-5784-a873-16ddcd7ef4a4","kind": "icon","name": "Cloud CDN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:cdn"}],"links": [],"breakouts": [],"groups": [],"order": ["0c6d36e5-da92-5784-a873-16ddcd7ef4a4"]}
+      "drawing": {"id": "9b351227-ae48-53ea-9e15-254f4352fb50","name": "Cloud CDN","cells": [],"merges": [],"shapes": [{"id": "0c6d36e5-da92-5784-a873-16ddcd7ef4a4","kind": "icon","name": "Cloud CDN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:cdn"}],"links": [],"breakouts": [],"groups": [],"order": ["0c6d36e5-da92-5784-a873-16ddcd7ef4a4"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-gcp:l7","gcp:l7","Google Cloud","gcp","GCP","グーグルクラウド","Cloud Load Balancing","ALB","クラウド","cloud","L7 ロードバランサー","l7","アプリケーションゲートウェイ","HTTP","負荷分散","application load balancer","LB","ロードバランサー","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-gcp:l7","gcp:l7","Google Cloud","gcp","グーグルクラウド","Cloud Load Balancing","ALB","クラウド","cloud","L7 ロードバランサー","l7","アプリケーションゲートウェイ","HTTP","負荷分散","application load balancer","LB","ロードバランサー","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "23ef16af-854a-52e4-9c38-c418d14a3cde","name": "Application Load Balancer","cells": [],"merges": [],"shapes": [{"id": "31f74249-3628-59be-a74e-a385bdb2d52c","kind": "icon","name": "Application Load Balancer","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:l7"}],"links": [],"breakouts": [],"groups": [],"order": ["31f74249-3628-59be-a74e-a385bdb2d52c"]}
+      "drawing": {"id": "23ef16af-854a-52e4-9c38-c418d14a3cde","name": "Application Load Balancer","cells": [],"merges": [],"shapes": [{"id": "31f74249-3628-59be-a74e-a385bdb2d52c","kind": "icon","name": "Application Load Balancer","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:l7"}],"links": [],"breakouts": [],"groups": [],"order": ["31f74249-3628-59be-a74e-a385bdb2d52c"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-gcp:l4","gcp:l4","Google Cloud","gcp","GCP","グーグルクラウド","Cloud Load Balancing","NLB","クラウド","cloud","L4 ロードバランサー","l4","TCP","負荷分散","network load balancer","LB","ロードバランサー","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-gcp:l4","gcp:l4","Google Cloud","gcp","グーグルクラウド","Cloud Load Balancing","NLB","クラウド","cloud","L4 ロードバランサー","l4","TCP","負荷分散","network load balancer","LB","ロードバランサー","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "95269cb4-6cb0-502e-8bbc-727f2cc89991","name": "Network Load Balancer","cells": [],"merges": [],"shapes": [{"id": "fd152a10-0395-5e03-940e-529a46da1b45","kind": "icon","name": "Network Load Balancer","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:l4"}],"links": [],"breakouts": [],"groups": [],"order": ["fd152a10-0395-5e03-940e-529a46da1b45"]}
+      "drawing": {"id": "95269cb4-6cb0-502e-8bbc-727f2cc89991","name": "Network Load Balancer","cells": [],"merges": [],"shapes": [{"id": "fd152a10-0395-5e03-940e-529a46da1b45","kind": "icon","name": "Network Load Balancer","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:l4"}],"links": [],"breakouts": [],"groups": [],"order": ["fd152a10-0395-5e03-940e-529a46da1b45"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-gcp:api","gcp:api","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","API ゲートウェイ","api","APIゲートウェイ","API gateway","API管理","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-gcp:api","gcp:api","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","API ゲートウェイ","api","APIゲートウェイ","API gateway","API管理","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "6533b42e-b951-553f-b1c2-7d3e84df106e","name": "API Gateway","cells": [],"merges": [],"shapes": [{"id": "70563143-1dce-5332-bf2f-1dcab3c0a916","kind": "icon","name": "API Gateway","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:api"}],"links": [],"breakouts": [],"groups": [],"order": ["70563143-1dce-5332-bf2f-1dcab3c0a916"]}
+      "drawing": {"id": "6533b42e-b951-553f-b1c2-7d3e84df106e","name": "API Gateway","cells": [],"merges": [],"shapes": [{"id": "70563143-1dce-5332-bf2f-1dcab3c0a916","kind": "icon","name": "API Gateway","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:api"}],"links": [],"breakouts": [],"groups": [],"order": ["70563143-1dce-5332-bf2f-1dcab3c0a916"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-gcp:waf","gcp:waf","Google Cloud","gcp","GCP","グーグルクラウド","DDoS","クラウド","cloud","WAF","Web ファイアウォール","web application firewall","アイコン"],
+      "category": "セキュリティ", "aliases": ["icon-gcp:firewall","gcp:firewall","Google Cloud","gcp","グーグルクラウド","ファイアウォール","クラウド","cloud","firewall","FW","ファイアーウォール","ファイアウォール装置","ファイヤーウォール","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b44563d7-25e5-5e34-83ab-f1f0158ddfcd","name": "Cloud Armor","cells": [],"merges": [],"shapes": [{"id": "2779c907-0d89-5a9b-8f91-823f200488e5","kind": "icon","name": "Cloud Armor","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:waf"}],"links": [],"breakouts": [],"groups": [],"order": ["2779c907-0d89-5a9b-8f91-823f200488e5"]}
+      "drawing": {"id": "e3e00a09-30b3-5c6c-905d-54a0440e9b5c","name": "Cloud NGFW","cells": [],"merges": [],"shapes": [{"id": "d6d1df05-20fa-5403-aa31-5bcab5b65129","kind": "icon","name": "Cloud NGFW","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:firewall"}],"links": [],"breakouts": [],"groups": [],"order": ["d6d1df05-20fa-5403-aa31-5bcab5b65129"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-gcp:firewall","gcp:firewall","Google Cloud","gcp","GCP","グーグルクラウド","ファイアウォール","クラウド","cloud","firewall","FW","ファイアーウォール","ファイアウォール装置","ファイヤーウォール","アイコン"],
+      "category": "セキュリティ", "aliases": ["icon-gcp:waf","gcp:waf","Google Cloud","gcp","グーグルクラウド","DDoS","クラウド","cloud","WAF","Web ファイアウォール","web application firewall","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e3e00a09-30b3-5c6c-905d-54a0440e9b5c","name": "Cloud NGFW","cells": [],"merges": [],"shapes": [{"id": "d6d1df05-20fa-5403-aa31-5bcab5b65129","kind": "icon","name": "Cloud NGFW","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:firewall"}],"links": [],"breakouts": [],"groups": [],"order": ["d6d1df05-20fa-5403-aa31-5bcab5b65129"]}
+      "drawing": {"id": "b44563d7-25e5-5e34-83ab-f1f0158ddfcd","name": "Cloud Armor","cells": [],"merges": [],"shapes": [{"id": "2779c907-0d89-5a9b-8f91-823f200488e5","kind": "icon","name": "Cloud Armor","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:waf"}],"links": [],"breakouts": [],"groups": [],"order": ["2779c907-0d89-5a9b-8f91-823f200488e5"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-gcp:instance","gcp:instance","Google Cloud","gcp","GCP","グーグルクラウド","GCE","仮想マシン","クラウド","cloud","コンピュート","instance","仮想サーバー","インスタンス","計算資源","compute","VM","アイコン"],
+      "category": "IAM・認証・鍵管理", "aliases": ["icon-gcp:iam","gcp:iam","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","アクセス管理","ID管理","認証","IAM","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "9d8e24c1-fce1-5f62-95a2-9e823f9dbff6","name": "Compute Engine","cells": [],"merges": [],"shapes": [{"id": "808b1d24-b3bd-56d7-9e29-441dff4d2440","kind": "icon","name": "Compute Engine","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:instance"}],"links": [],"breakouts": [],"groups": [],"order": ["808b1d24-b3bd-56d7-9e29-441dff4d2440"]}
+      "drawing": {"id": "1cdceb81-0d9e-5f39-a0fc-0b318eda9581","name": "Cloud IAM","cells": [],"merges": [],"shapes": [{"id": "763894b0-596e-58f6-a0ec-31de166e9398","kind": "icon","name": "Cloud IAM","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:iam"}],"links": [],"breakouts": [],"groups": [],"order": ["763894b0-596e-58f6-a0ec-31de166e9398"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-gcp:scale","gcp:scale","Google Cloud","gcp","GCP","グーグルクラウド","MIG","クラウド","cloud","自動スケール","scale","自動拡張","オートスケール","auto scaling","autoscaling","スケーリング","アイコン"],
+      "category": "IAM・認証・鍵管理", "aliases": ["icon-gcp:auth","gcp:auth","Google Cloud","gcp","グーグルクラウド","認証","クラウド","cloud","認証サービス","authentication","identity","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "262379f0-748b-5e85-9bd2-e7f30bbce2dd","name": "Managed Instance Group","cells": [],"merges": [],"shapes": [{"id": "8be16538-69b3-5e27-8a74-34e2ee87f4a6","kind": "icon","name": "Managed Instance Group","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:scale"}],"links": [],"breakouts": [],"groups": [],"order": ["8be16538-69b3-5e27-8a74-34e2ee87f4a6"]}
+      "drawing": {"id": "fd2843b4-b35e-58b4-9d4b-de042db307ff","name": "Identity Platform","cells": [],"merges": [],"shapes": [{"id": "78642288-ed78-5abf-a6ab-c1f12f5b1e37","kind": "icon","name": "Identity Platform","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:auth"}],"links": [],"breakouts": [],"groups": [],"order": ["78642288-ed78-5abf-a6ab-c1f12f5b1e37"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-gcp:k8s","gcp:k8s","Google Cloud","gcp","GCP","グーグルクラウド","Google Kubernetes Engine","クラウド","cloud","Kubernetes","k8s","K8s","コンテナ","オーケストレーション","コンテナ基盤","アイコン"],
+      "category": "IAM・認証・鍵管理", "aliases": ["icon-gcp:key","gcp:key","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","鍵管理","key","暗号化キー","暗号鍵","key management","KMS","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e5b14518-a432-5905-a3b8-101db0d2c863","name": "GKE","cells": [],"merges": [],"shapes": [{"id": "1dba279f-3bc5-5dd5-a7b8-e93256ac728d","kind": "icon","name": "GKE","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:k8s"}],"links": [],"breakouts": [],"groups": [],"order": ["1dba279f-3bc5-5dd5-a7b8-e93256ac728d"]}
+      "drawing": {"id": "8326a3cf-85c7-52dc-81da-039cc3da212a","name": "Cloud KMS","cells": [],"merges": [],"shapes": [{"id": "3a0bee20-f02d-5cab-8d0d-b58f75d22c9c","kind": "icon","name": "Cloud KMS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:key"}],"links": [],"breakouts": [],"groups": [],"order": ["3a0bee20-f02d-5cab-8d0d-b58f75d22c9c"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-gcp:runtime","gcp:runtime","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","コンテナ実行環境","runtime","サーバーレスコンテナ","マネージドコンテナ","container runtime","アイコン"],
+      "category": "IAM・認証・鍵管理", "aliases": ["icon-gcp:secret","gcp:secret","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","シークレット管理","secret","秘密情報","秘密管理","secrets","資格情報","vault","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "ce8942a1-22e3-55ca-b825-e727ca3e7c74","name": "Cloud Run","cells": [],"merges": [],"shapes": [{"id": "e3c2c2b1-0d4b-5a09-933a-0e72fd88ca40","kind": "icon","name": "Cloud Run","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:runtime"}],"links": [],"breakouts": [],"groups": [],"order": ["e3c2c2b1-0d4b-5a09-933a-0e72fd88ca40"]}
+      "drawing": {"id": "02c14a41-e73f-5b2a-ab72-4f09f92182d1","name": "Secret Manager","cells": [],"merges": [],"shapes": [{"id": "0ff51524-adb7-577b-b674-b08469b138cc","kind": "icon","name": "Secret Manager","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:secret"}],"links": [],"breakouts": [],"groups": [],"order": ["0ff51524-adb7-577b-b674-b08469b138cc"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-gcp:function","gcp:function","Google Cloud","gcp","GCP","グーグルクラウド","Cloud Functions","クラウド","cloud","サーバーレス関数","function","関数","FaaS","serverless function","アイコン"],
+      "category": "コンピュート・コンテナ", "aliases": ["icon-gcp:instance","gcp:instance","Google Cloud","gcp","グーグルクラウド","GCE","仮想マシン","クラウド","cloud","コンピュート","instance","仮想サーバー","インスタンス","計算資源","compute","VM","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "ca8d4a60-5563-51c7-9939-78e45e66d8da","name": "Cloud Run functions","cells": [],"merges": [],"shapes": [{"id": "4fc2b0f8-8137-50b2-8343-7e289b30b846","kind": "icon","name": "Cloud Run functions","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:function"}],"links": [],"breakouts": [],"groups": [],"order": ["4fc2b0f8-8137-50b2-8343-7e289b30b846"]}
+      "drawing": {"id": "9d8e24c1-fce1-5f62-95a2-9e823f9dbff6","name": "Compute Engine","cells": [],"merges": [],"shapes": [{"id": "808b1d24-b3bd-56d7-9e29-441dff4d2440","kind": "icon","name": "Compute Engine","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:instance"}],"links": [],"breakouts": [],"groups": [],"order": ["808b1d24-b3bd-56d7-9e29-441dff4d2440"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-gcp:registry","gcp:registry","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","コンテナレジストリ","registry","イメージ保管","container registry","artifact registry","アイコン"],
+      "category": "コンピュート・コンテナ", "aliases": ["icon-gcp:scale","gcp:scale","Google Cloud","gcp","グーグルクラウド","MIG","クラウド","cloud","自動スケール","scale","自動拡張","オートスケール","auto scaling","autoscaling","スケーリング","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "8278f656-f615-5b75-ac33-c7d233406688","name": "Artifact Registry","cells": [],"merges": [],"shapes": [{"id": "5bc9dc08-5196-5f84-9e27-14ec232697d1","kind": "icon","name": "Artifact Registry","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:registry"}],"links": [],"breakouts": [],"groups": [],"order": ["5bc9dc08-5196-5f84-9e27-14ec232697d1"]}
+      "drawing": {"id": "262379f0-748b-5e85-9bd2-e7f30bbce2dd","name": "Managed Instance Group","cells": [],"merges": [],"shapes": [{"id": "8be16538-69b3-5e27-8a74-34e2ee87f4a6","kind": "icon","name": "Managed Instance Group","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:scale"}],"links": [],"breakouts": [],"groups": [],"order": ["8be16538-69b3-5e27-8a74-34e2ee87f4a6"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-gcp:web","gcp:web","Google Cloud","gcp","GCP","グーグルクラウド","GAE","クラウド","cloud","ウェブ","Webアプリ","Web アプリ","Webサーバー","アイコン"],
+      "category": "コンピュート・コンテナ", "aliases": ["icon-gcp:k8s","gcp:k8s","Google Cloud","gcp","グーグルクラウド","Google Kubernetes Engine","クラウド","cloud","Kubernetes","k8s","コンテナ","オーケストレーション","コンテナ基盤","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "ad757a51-d2e7-5ef6-ab70-bfb866616142","name": "App Engine","cells": [],"merges": [],"shapes": [{"id": "2b25c853-8b02-5d0c-a17d-74d1a5c10660","kind": "icon","name": "App Engine","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:web"}],"links": [],"breakouts": [],"groups": [],"order": ["2b25c853-8b02-5d0c-a17d-74d1a5c10660"]}
+      "drawing": {"id": "e5b14518-a432-5905-a3b8-101db0d2c863","name": "GKE","cells": [],"merges": [],"shapes": [{"id": "1dba279f-3bc5-5dd5-a7b8-e93256ac728d","kind": "icon","name": "GKE","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:k8s"}],"links": [],"breakouts": [],"groups": [],"order": ["1dba279f-3bc5-5dd5-a7b8-e93256ac728d"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-gcp:jobs","gcp:jobs","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","バッチ処理","jobs","ジョブ","スケジュール実行","batch","job","アイコン"],
+      "category": "コンピュート・コンテナ", "aliases": ["icon-gcp:runtime","gcp:runtime","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","コンテナ実行環境","runtime","サーバーレスコンテナ","マネージドコンテナ","container runtime","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "51ba7312-0df5-5a5b-9db1-2847a8fc1e24","name": "Cloud Scheduler","cells": [],"merges": [],"shapes": [{"id": "531af6a6-05bb-5ea6-b1b2-1bd5f899ec40","kind": "icon","name": "Cloud Scheduler","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:jobs"}],"links": [],"breakouts": [],"groups": [],"order": ["531af6a6-05bb-5ea6-b1b2-1bd5f899ec40"]}
+      "drawing": {"id": "ce8942a1-22e3-55ca-b825-e727ca3e7c74","name": "Cloud Run","cells": [],"merges": [],"shapes": [{"id": "e3c2c2b1-0d4b-5a09-933a-0e72fd88ca40","kind": "icon","name": "Cloud Run","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:runtime"}],"links": [],"breakouts": [],"groups": [],"order": ["e3c2c2b1-0d4b-5a09-933a-0e72fd88ca40"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-gcp:object","gcp:object","Google Cloud","gcp","GCP","グーグルクラウド","GCS","クラウド","cloud","オブジェクトストレージ","object","バケット","object storage","bucket","オブジェクト ストレージ","アイコン"],
+      "category": "コンピュート・コンテナ", "aliases": ["icon-gcp:function","gcp:function","Google Cloud","gcp","グーグルクラウド","Cloud Functions","クラウド","cloud","サーバーレス関数","function","関数","FaaS","serverless function","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "49d61f05-bbc1-5d1b-bc68-4f6f34ed9bce","name": "Cloud Storage","cells": [],"merges": [],"shapes": [{"id": "9e754418-2f75-5281-8680-6318d0d59c67","kind": "icon","name": "Cloud Storage","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:object"}],"links": [],"breakouts": [],"groups": [],"order": ["9e754418-2f75-5281-8680-6318d0d59c67"]}
+      "drawing": {"id": "ca8d4a60-5563-51c7-9939-78e45e66d8da","name": "Cloud Run functions","cells": [],"merges": [],"shapes": [{"id": "4fc2b0f8-8137-50b2-8343-7e289b30b846","kind": "icon","name": "Cloud Run functions","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:function"}],"links": [],"breakouts": [],"groups": [],"order": ["4fc2b0f8-8137-50b2-8343-7e289b30b846"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-gcp:block","gcp:block","Google Cloud","gcp","GCP","グーグルクラウド","PD","クラウド","cloud","ブロックストレージ","block","ディスク","block storage","disk","アイコン"],
+      "category": "コンピュート・コンテナ", "aliases": ["icon-gcp:web","gcp:web","Google Cloud","gcp","グーグルクラウド","GAE","クラウド","cloud","ウェブ","Webアプリ","Web アプリ","Webサーバー","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "9eb9942c-fe34-5c1a-8fa7-ab1399222920","name": "Persistent Disk","cells": [],"merges": [],"shapes": [{"id": "cfc7c26e-9436-5131-b40b-7cc9bb057081","kind": "icon","name": "Persistent Disk","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:block"}],"links": [],"breakouts": [],"groups": [],"order": ["cfc7c26e-9436-5131-b40b-7cc9bb057081"]}
+      "drawing": {"id": "ad757a51-d2e7-5ef6-ab70-bfb866616142","name": "App Engine","cells": [],"merges": [],"shapes": [{"id": "2b25c853-8b02-5d0c-a17d-74d1a5c10660","kind": "icon","name": "App Engine","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:web"}],"links": [],"breakouts": [],"groups": [],"order": ["2b25c853-8b02-5d0c-a17d-74d1a5c10660"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-gcp:files","gcp:files","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-gcp:object","gcp:object","Google Cloud","gcp","グーグルクラウド","GCS","クラウド","cloud","オブジェクトストレージ","object","バケット","object storage","bucket","オブジェクト ストレージ","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "7ed3e614-8abb-5c44-95d8-7e9ebdc36746","name": "Filestore","cells": [],"merges": [],"shapes": [{"id": "838314a8-b82e-58e0-9077-485dfee2d085","kind": "icon","name": "Filestore","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:files"}],"links": [],"breakouts": [],"groups": [],"order": ["838314a8-b82e-58e0-9077-485dfee2d085"]}
+      "drawing": {"id": "49d61f05-bbc1-5d1b-bc68-4f6f34ed9bce","name": "Cloud Storage","cells": [],"merges": [],"shapes": [{"id": "9e754418-2f75-5281-8680-6318d0d59c67","kind": "icon","name": "Cloud Storage","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:object"}],"links": [],"breakouts": [],"groups": [],"order": ["9e754418-2f75-5281-8680-6318d0d59c67"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-gcp:sql","gcp:sql","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","リレーショナルDB","sql","SQL データベース","RDB","relational database","マネージドDB","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-gcp:block","gcp:block","Google Cloud","gcp","グーグルクラウド","PD","クラウド","cloud","ブロックストレージ","block","ディスク","block storage","disk","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "5ada1a69-3156-5fa3-a55e-ea58717203ca","name": "Cloud SQL","cells": [],"merges": [],"shapes": [{"id": "25c8bbcd-2bd3-5e5e-b031-b03aa7f00f53","kind": "icon","name": "Cloud SQL","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:sql"}],"links": [],"breakouts": [],"groups": [],"order": ["25c8bbcd-2bd3-5e5e-b031-b03aa7f00f53"]}
+      "drawing": {"id": "9eb9942c-fe34-5c1a-8fa7-ab1399222920","name": "Persistent Disk","cells": [],"merges": [],"shapes": [{"id": "cfc7c26e-9436-5131-b40b-7cc9bb057081","kind": "icon","name": "Persistent Disk","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:block"}],"links": [],"breakouts": [],"groups": [],"order": ["cfc7c26e-9436-5131-b40b-7cc9bb057081"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-gcp:database","gcp:database","Google Cloud","gcp","GCP","グーグルクラウド","分散SQL","クラウド","cloud","データベース","database","DB","データベースサーバー","RDB","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-gcp:files","gcp:files","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b9858764-267e-5c89-a57c-bb057bac8b05","name": "Spanner","cells": [],"merges": [],"shapes": [{"id": "bb514d09-3ccd-5ac7-b37b-3bd0d46e3ac4","kind": "icon","name": "Spanner","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:database"}],"links": [],"breakouts": [],"groups": [],"order": ["bb514d09-3ccd-5ac7-b37b-3bd0d46e3ac4"]}
+      "drawing": {"id": "7ed3e614-8abb-5c44-95d8-7e9ebdc36746","name": "Filestore","cells": [],"merges": [],"shapes": [{"id": "838314a8-b82e-58e0-9077-485dfee2d085","kind": "icon","name": "Filestore","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:files"}],"links": [],"breakouts": [],"groups": [],"order": ["838314a8-b82e-58e0-9077-485dfee2d085"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-gcp:nosql","gcp:nosql","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","NoSQL","非リレーショナルDB","データベース","アイコン"],
+      "category": "データベース", "aliases": ["icon-gcp:sql","gcp:sql","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","リレーショナルDB","sql","SQL データベース","RDB","relational database","マネージドDB","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e7270f10-fe47-54df-bacb-8118d6ec64ae","name": "Firestore","cells": [],"merges": [],"shapes": [{"id": "e407a5f6-16a0-5823-acbe-3ec80c54cfe9","kind": "icon","name": "Firestore","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:nosql"}],"links": [],"breakouts": [],"groups": [],"order": ["e407a5f6-16a0-5823-acbe-3ec80c54cfe9"]}
+      "drawing": {"id": "5ada1a69-3156-5fa3-a55e-ea58717203ca","name": "Cloud SQL","cells": [],"merges": [],"shapes": [{"id": "25c8bbcd-2bd3-5e5e-b031-b03aa7f00f53","kind": "icon","name": "Cloud SQL","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:sql"}],"links": [],"breakouts": [],"groups": [],"order": ["25c8bbcd-2bd3-5e5e-b031-b03aa7f00f53"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-gcp:cache","gcp:cache","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","キャッシュ","cache","インメモリDB","Redis","アイコン"],
+      "category": "データベース", "aliases": ["icon-gcp:database","gcp:database","Google Cloud","gcp","グーグルクラウド","分散SQL","クラウド","cloud","データベース","database","DB","データベースサーバー","RDB","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "90f4bdc1-0056-5efb-8584-7351feb7d20a","name": "Memorystore","cells": [],"merges": [],"shapes": [{"id": "a9d66d1a-e96c-52f6-879c-79448b743333","kind": "icon","name": "Memorystore","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:cache"}],"links": [],"breakouts": [],"groups": [],"order": ["a9d66d1a-e96c-52f6-879c-79448b743333"]}
+      "drawing": {"id": "b9858764-267e-5c89-a57c-bb057bac8b05","name": "Spanner","cells": [],"merges": [],"shapes": [{"id": "bb514d09-3ccd-5ac7-b37b-3bd0d46e3ac4","kind": "icon","name": "Spanner","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:database"}],"links": [],"breakouts": [],"groups": [],"order": ["bb514d09-3ccd-5ac7-b37b-3bd0d46e3ac4"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-gcp:warehouse","gcp:warehouse","Google Cloud","gcp","GCP","グーグルクラウド","BQ","クラウド","cloud","データウェアハウス","warehouse","DWH","data warehouse","分析","アイコン"],
+      "category": "データベース", "aliases": ["icon-gcp:nosql","gcp:nosql","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","NoSQL","非リレーショナルDB","データベース","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "9ac26107-bca4-5dd2-ac47-ab103e9eb9e8","name": "BigQuery","cells": [],"merges": [],"shapes": [{"id": "f047d2e2-4ce2-56c9-8caa-1bca4e2b108a","kind": "icon","name": "BigQuery","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:warehouse"}],"links": [],"breakouts": [],"groups": [],"order": ["f047d2e2-4ce2-56c9-8caa-1bca4e2b108a"]}
+      "drawing": {"id": "e7270f10-fe47-54df-bacb-8118d6ec64ae","name": "Firestore","cells": [],"merges": [],"shapes": [{"id": "e407a5f6-16a0-5823-acbe-3ec80c54cfe9","kind": "icon","name": "Firestore","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:nosql"}],"links": [],"breakouts": [],"groups": [],"order": ["e407a5f6-16a0-5823-acbe-3ec80c54cfe9"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-gcp:etl","gcp:etl","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","データ統合","etl","変換","データ連携","データパイプライン","ETL","アイコン"],
+      "category": "データベース", "aliases": ["icon-gcp:cache","gcp:cache","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","キャッシュ","cache","インメモリDB","Redis","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "8ddc990d-a3fc-5eb9-8646-8810acce6dd6","name": "Dataflow","cells": [],"merges": [],"shapes": [{"id": "5f67bc28-ca3d-57de-80a5-d0b71adec234","kind": "icon","name": "Dataflow","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:etl"}],"links": [],"breakouts": [],"groups": [],"order": ["5f67bc28-ca3d-57de-80a5-d0b71adec234"]}
+      "drawing": {"id": "90f4bdc1-0056-5efb-8584-7351feb7d20a","name": "Memorystore","cells": [],"merges": [],"shapes": [{"id": "a9d66d1a-e96c-52f6-879c-79448b743333","kind": "icon","name": "Memorystore","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:cache"}],"links": [],"breakouts": [],"groups": [],"order": ["a9d66d1a-e96c-52f6-879c-79448b743333"]}
     },
     {
-      "category": "ストレージ・データ", "aliases": ["icon-gcp:ai","gcp:ai","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","AI・機械学習","ai","人工知能","生成AI","ML","machine learning","AI基盤","アイコン"],
+      "category": "分析・AI", "aliases": ["icon-gcp:warehouse","gcp:warehouse","Google Cloud","gcp","グーグルクラウド","BQ","クラウド","cloud","データウェアハウス","warehouse","DWH","data warehouse","分析","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b712ff5e-1d4a-57bc-a614-4623ecd1063a","name": "Vertex AI","cells": [],"merges": [],"shapes": [{"id": "d09433f2-5584-563e-8ff6-544ab4671249","kind": "icon","name": "Vertex AI","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:ai"}],"links": [],"breakouts": [],"groups": [],"order": ["d09433f2-5584-563e-8ff6-544ab4671249"]}
+      "drawing": {"id": "9ac26107-bca4-5dd2-ac47-ab103e9eb9e8","name": "BigQuery","cells": [],"merges": [],"shapes": [{"id": "f047d2e2-4ce2-56c9-8caa-1bca4e2b108a","kind": "icon","name": "BigQuery","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:warehouse"}],"links": [],"breakouts": [],"groups": [],"order": ["f047d2e2-4ce2-56c9-8caa-1bca4e2b108a"]}
     },
     {
-      "category": "連携", "aliases": ["icon-gcp:topic","gcp:topic","Google Cloud","gcp","GCP","グーグルクラウド","PubSub","クラウド","cloud","通知サービス","topic","パブリッシュ","サブスクライブ","通知","pubsub","メッセージング","アイコン"],
+      "category": "分析・AI", "aliases": ["icon-gcp:etl","gcp:etl","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","データ統合","etl","変換","データ連携","データパイプライン","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "3bb74995-edee-597c-a9ec-f64b7ca13638","name": "Pub/Sub","cells": [],"merges": [],"shapes": [{"id": "d72ea3c5-ae36-52d3-b2c6-c4425d61698e","kind": "icon","name": "Pub/Sub","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:topic"}],"links": [],"breakouts": [],"groups": [],"order": ["d72ea3c5-ae36-52d3-b2c6-c4425d61698e"]}
+      "drawing": {"id": "8ddc990d-a3fc-5eb9-8646-8810acce6dd6","name": "Dataflow","cells": [],"merges": [],"shapes": [{"id": "5f67bc28-ca3d-57de-80a5-d0b71adec234","kind": "icon","name": "Dataflow","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:etl"}],"links": [],"breakouts": [],"groups": [],"order": ["5f67bc28-ca3d-57de-80a5-d0b71adec234"]}
     },
     {
-      "category": "連携", "aliases": ["icon-gcp:queue","gcp:queue","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","メッセージキュー","queue","メッセージング","非同期","アイコン"],
+      "category": "分析・AI", "aliases": ["icon-gcp:ai","gcp:ai","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","AI・機械学習","ai","人工知能","生成AI","ML","machine learning","AI基盤","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "ce4af14f-380f-5791-8de5-43d230dbafe9","name": "Cloud Tasks","cells": [],"merges": [],"shapes": [{"id": "00755a11-fa7f-5795-a13d-b9b625cd1d16","kind": "icon","name": "Cloud Tasks","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:queue"}],"links": [],"breakouts": [],"groups": [],"order": ["00755a11-fa7f-5795-a13d-b9b625cd1d16"]}
+      "drawing": {"id": "b712ff5e-1d4a-57bc-a614-4623ecd1063a","name": "Vertex AI","cells": [],"merges": [],"shapes": [{"id": "d09433f2-5584-563e-8ff6-544ab4671249","kind": "icon","name": "Vertex AI","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:ai"}],"links": [],"breakouts": [],"groups": [],"order": ["d09433f2-5584-563e-8ff6-544ab4671249"]}
     },
     {
-      "category": "連携", "aliases": ["icon-gcp:event","gcp:event","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","イベントバス","event","イベント","イベント駆動","event bus","アイコン"],
+      "category": "イベント・ワークフロー", "aliases": ["icon-gcp:topic","gcp:topic","Google Cloud","gcp","グーグルクラウド","PubSub","クラウド","cloud","通知サービス","topic","パブリッシュ","サブスクライブ","通知","メッセージング","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "310c5bce-ac06-5d2f-a250-c663728704d9","name": "Eventarc","cells": [],"merges": [],"shapes": [{"id": "7b91a670-524c-5d90-a650-f140ca2ad48f","kind": "icon","name": "Eventarc","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:event"}],"links": [],"breakouts": [],"groups": [],"order": ["7b91a670-524c-5d90-a650-f140ca2ad48f"]}
+      "drawing": {"id": "3bb74995-edee-597c-a9ec-f64b7ca13638","name": "Pub/Sub","cells": [],"merges": [],"shapes": [{"id": "d72ea3c5-ae36-52d3-b2c6-c4425d61698e","kind": "icon","name": "Pub/Sub","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:topic"}],"links": [],"breakouts": [],"groups": [],"order": ["d72ea3c5-ae36-52d3-b2c6-c4425d61698e"]}
     },
     {
-      "category": "連携", "aliases": ["icon-gcp:workflow","gcp:workflow","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","ワークフロー","workflow","オーケストレーション","自動化","アイコン"],
+      "category": "イベント・ワークフロー", "aliases": ["icon-gcp:queue","gcp:queue","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","メッセージキュー","queue","メッセージング","非同期","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "5d903f5d-7859-5cf8-a228-2274b330de2d","name": "Workflows","cells": [],"merges": [],"shapes": [{"id": "085d0f5a-f118-55ee-a15c-e18c4ce8be3a","kind": "icon","name": "Workflows","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:workflow"}],"links": [],"breakouts": [],"groups": [],"order": ["085d0f5a-f118-55ee-a15c-e18c4ce8be3a"]}
+      "drawing": {"id": "ce4af14f-380f-5791-8de5-43d230dbafe9","name": "Cloud Tasks","cells": [],"merges": [],"shapes": [{"id": "00755a11-fa7f-5795-a13d-b9b625cd1d16","kind": "icon","name": "Cloud Tasks","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:queue"}],"links": [],"breakouts": [],"groups": [],"order": ["00755a11-fa7f-5795-a13d-b9b625cd1d16"]}
     },
     {
-      "category": "連携", "aliases": ["icon-gcp:stream","gcp:stream","Google Cloud","gcp","GCP","グーグルクラウド","Apache Kafka","クラウド","cloud","ストリーム処理","stream","データストリーム","streaming","リアルタイム","アイコン"],
+      "category": "イベント・ワークフロー", "aliases": ["icon-gcp:event","gcp:event","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","イベントバス","event","イベント","イベント駆動","event bus","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "28875653-9d3c-5983-b135-15b32b9cf4c5","name": "Managed Kafka","cells": [],"merges": [],"shapes": [{"id": "1cbf7444-90bb-5d58-9196-db2e518c01ca","kind": "icon","name": "Managed Kafka","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:stream"}],"links": [],"breakouts": [],"groups": [],"order": ["1cbf7444-90bb-5d58-9196-db2e518c01ca"]}
+      "drawing": {"id": "310c5bce-ac06-5d2f-a250-c663728704d9","name": "Eventarc","cells": [],"merges": [],"shapes": [{"id": "7b91a670-524c-5d90-a650-f140ca2ad48f","kind": "icon","name": "Eventarc","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:event"}],"links": [],"breakouts": [],"groups": [],"order": ["7b91a670-524c-5d90-a650-f140ca2ad48f"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:iam","gcp:iam","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","アクセス管理","ID管理","認証","IAM","アイコン"],
+      "category": "イベント・ワークフロー", "aliases": ["icon-gcp:jobs","gcp:jobs","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","バッチ処理","jobs","ジョブ","スケジュール実行","batch","job","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "1cdceb81-0d9e-5f39-a0fc-0b318eda9581","name": "Cloud IAM","cells": [],"merges": [],"shapes": [{"id": "763894b0-596e-58f6-a0ec-31de166e9398","kind": "icon","name": "Cloud IAM","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:iam"}],"links": [],"breakouts": [],"groups": [],"order": ["763894b0-596e-58f6-a0ec-31de166e9398"]}
+      "drawing": {"id": "51ba7312-0df5-5a5b-9db1-2847a8fc1e24","name": "Cloud Scheduler","cells": [],"merges": [],"shapes": [{"id": "531af6a6-05bb-5ea6-b1b2-1bd5f899ec40","kind": "icon","name": "Cloud Scheduler","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:jobs"}],"links": [],"breakouts": [],"groups": [],"order": ["531af6a6-05bb-5ea6-b1b2-1bd5f899ec40"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:auth","gcp:auth","Google Cloud","gcp","GCP","グーグルクラウド","認証","クラウド","cloud","認証サービス","authentication","identity","アイコン"],
+      "category": "イベント・ワークフロー", "aliases": ["icon-gcp:workflow","gcp:workflow","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","ワークフロー","workflow","オーケストレーション","自動化","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "fd2843b4-b35e-58b4-9d4b-de042db307ff","name": "Identity Platform","cells": [],"merges": [],"shapes": [{"id": "78642288-ed78-5abf-a6ab-c1f12f5b1e37","kind": "icon","name": "Identity Platform","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:auth"}],"links": [],"breakouts": [],"groups": [],"order": ["78642288-ed78-5abf-a6ab-c1f12f5b1e37"]}
+      "drawing": {"id": "5d903f5d-7859-5cf8-a228-2274b330de2d","name": "Workflows","cells": [],"merges": [],"shapes": [{"id": "085d0f5a-f118-55ee-a15c-e18c4ce8be3a","kind": "icon","name": "Workflows","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:workflow"}],"links": [],"breakouts": [],"groups": [],"order": ["085d0f5a-f118-55ee-a15c-e18c4ce8be3a"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:key","gcp:key","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","鍵管理","key","暗号化キー","暗号鍵","key management","KMS","アイコン"],
+      "category": "イベント・ワークフロー", "aliases": ["icon-gcp:stream","gcp:stream","Google Cloud","gcp","グーグルクラウド","Apache Kafka","クラウド","cloud","ストリーム処理","stream","データストリーム","streaming","リアルタイム","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "8326a3cf-85c7-52dc-81da-039cc3da212a","name": "Cloud KMS","cells": [],"merges": [],"shapes": [{"id": "3a0bee20-f02d-5cab-8d0d-b58f75d22c9c","kind": "icon","name": "Cloud KMS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:key"}],"links": [],"breakouts": [],"groups": [],"order": ["3a0bee20-f02d-5cab-8d0d-b58f75d22c9c"]}
+      "drawing": {"id": "28875653-9d3c-5983-b135-15b32b9cf4c5","name": "Managed Kafka","cells": [],"merges": [],"shapes": [{"id": "1cbf7444-90bb-5d58-9196-db2e518c01ca","kind": "icon","name": "Managed Kafka","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:stream"}],"links": [],"breakouts": [],"groups": [],"order": ["1cbf7444-90bb-5d58-9196-db2e518c01ca"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:secret","gcp:secret","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","シークレット管理","secret","秘密情報","秘密管理","secrets","資格情報","vault","アイコン"],
+      "category": "プロジェクト・リージョン", "aliases": ["icon-gcp:project","gcp:project","Google Cloud","gcp","グーグルクラウド","プロジェクト","クラウド","cloud","リソース管理","管理単位","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "02c14a41-e73f-5b2a-ab72-4f09f92182d1","name": "Secret Manager","cells": [],"merges": [],"shapes": [{"id": "0ff51524-adb7-577b-b674-b08469b138cc","kind": "icon","name": "Secret Manager","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:secret"}],"links": [],"breakouts": [],"groups": [],"order": ["0ff51524-adb7-577b-b674-b08469b138cc"]}
+      "drawing": {"id": "f3bcb2fc-d017-5485-b8d7-1e538a32abe7","name": "Project","cells": [],"merges": [],"shapes": [{"id": "f38073b1-c81f-5621-9925-af6a78f7ce37","kind": "icon","name": "Project","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:project"}],"links": [],"breakouts": [],"groups": [],"order": ["f38073b1-c81f-5621-9925-af6a78f7ce37"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:monitoring","gcp:monitoring","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","監視","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
+      "category": "プロジェクト・リージョン", "aliases": ["icon-gcp:region","gcp:region","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","リージョン","region","地域","cloud region","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "3dcbe48e-8f62-5fea-89bc-3b4435e4e0c6","name": "Cloud Monitoring","cells": [],"merges": [],"shapes": [{"id": "6b6efea6-f81d-5fa7-b68a-1837c29c32f2","kind": "icon","name": "Cloud Monitoring","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:monitoring"}],"links": [],"breakouts": [],"groups": [],"order": ["6b6efea6-f81d-5fa7-b68a-1837c29c32f2"]}
+      "drawing": {"id": "54631ec6-bd12-5d16-8323-50268e3491dc","name": "Region","cells": [],"merges": [],"shapes": [{"id": "eec3904b-d849-5ddc-825f-90403a11a8d7","kind": "icon","name": "Region","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:region"}],"links": [],"breakouts": [],"groups": [],"order": ["eec3904b-d849-5ddc-825f-90403a11a8d7"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:logs","gcp:logs","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","ログ管理","logs","ログ収集","ロギング","logging","syslog","ログ分析","アイコン"],
+      "category": "プロジェクト・リージョン", "aliases": ["icon-gcp:zone","gcp:zone","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","ゾーン","可用性ゾーン","zone","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "8f9c47da-bc96-5d23-b625-3c439c005157","name": "Cloud Logging","cells": [],"merges": [],"shapes": [{"id": "90e0e56f-695d-5054-bc24-f16dbb47d799","kind": "icon","name": "Cloud Logging","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:logs"}],"links": [],"breakouts": [],"groups": [],"order": ["90e0e56f-695d-5054-bc24-f16dbb47d799"]}
+      "drawing": {"id": "09cfab19-d1cd-5957-b4f7-1aef92ad5fe1","name": "Zone","cells": [],"merges": [],"shapes": [{"id": "7f3e0021-6fc7-5031-ba7f-804472fbb75e","kind": "icon","name": "Zone","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:zone"}],"links": [],"breakouts": [],"groups": [],"order": ["7f3e0021-6fc7-5031-ba7f-804472fbb75e"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:audit","gcp:audit","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","監査ログ","audit","操作履歴","証跡","audit trail","アイコン"],
+      "category": "監視・ログ", "aliases": ["icon-gcp:monitoring","gcp:monitoring","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","監視","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e272d932-e7d3-5bff-99a8-82e523092dfd","name": "Cloud Audit Logs","cells": [],"merges": [],"shapes": [{"id": "e4dba754-3633-551e-8511-6e91bca4c51e","kind": "icon","name": "Cloud Audit Logs","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:audit"}],"links": [],"breakouts": [],"groups": [],"order": ["e4dba754-3633-551e-8511-6e91bca4c51e"]}
+      "drawing": {"id": "3dcbe48e-8f62-5fea-89bc-3b4435e4e0c6","name": "Cloud Monitoring","cells": [],"merges": [],"shapes": [{"id": "6b6efea6-f81d-5fa7-b68a-1837c29c32f2","kind": "icon","name": "Cloud Monitoring","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:monitoring"}],"links": [],"breakouts": [],"groups": [],"order": ["6b6efea6-f81d-5fa7-b68a-1837c29c32f2"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:pipeline","gcp:pipeline","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","CI/CD","pipeline","ビルド","デプロイ","パイプライン","アイコン"],
+      "category": "監視・ログ", "aliases": ["icon-gcp:logs","gcp:logs","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","ログ管理","logs","ログ収集","ロギング","logging","syslog","ログ分析","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "44910c9e-bc3e-5d27-8838-c5650748f1d6","name": "Cloud Build","cells": [],"merges": [],"shapes": [{"id": "00cf5f31-df11-5c9b-9b35-1c5f3f649c4c","kind": "icon","name": "Cloud Build","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:pipeline"}],"links": [],"breakouts": [],"groups": [],"order": ["00cf5f31-df11-5c9b-9b35-1c5f3f649c4c"]}
+      "drawing": {"id": "8f9c47da-bc96-5d23-b625-3c439c005157","name": "Cloud Logging","cells": [],"merges": [],"shapes": [{"id": "90e0e56f-695d-5054-bc24-f16dbb47d799","kind": "icon","name": "Cloud Logging","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:logs"}],"links": [],"breakouts": [],"groups": [],"order": ["90e0e56f-695d-5054-bc24-f16dbb47d799"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:account","gcp:account","Google Cloud","gcp","GCP","グーグルクラウド","プロジェクト","クラウド","cloud","リソース管理","管理単位","アイコン"],
+      "category": "監視・ログ", "aliases": ["icon-gcp:audit","gcp:audit","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","監査ログ","audit","操作履歴","証跡","audit trail","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "f3bcb2fc-d017-5485-b8d7-1e538a32abe7","name": "Project","cells": [],"merges": [],"shapes": [{"id": "f38073b1-c81f-5621-9925-af6a78f7ce37","kind": "icon","name": "Project","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:account"}],"links": [],"breakouts": [],"groups": [],"order": ["f38073b1-c81f-5621-9925-af6a78f7ce37"]}
+      "drawing": {"id": "e272d932-e7d3-5bff-99a8-82e523092dfd","name": "Cloud Audit Logs","cells": [],"merges": [],"shapes": [{"id": "e4dba754-3633-551e-8511-6e91bca4c51e","kind": "icon","name": "Cloud Audit Logs","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:audit"}],"links": [],"breakouts": [],"groups": [],"order": ["e4dba754-3633-551e-8511-6e91bca4c51e"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:region","gcp:region","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","リージョン","region","地域","cloud region","アイコン"],
+      "category": "開発・CI/CD", "aliases": ["icon-gcp:pipeline","gcp:pipeline","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","CI/CD","pipeline","ビルド","デプロイ","パイプライン","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "54631ec6-bd12-5d16-8323-50268e3491dc","name": "Region","cells": [],"merges": [],"shapes": [{"id": "eec3904b-d849-5ddc-825f-90403a11a8d7","kind": "icon","name": "Region","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:region"}],"links": [],"breakouts": [],"groups": [],"order": ["eec3904b-d849-5ddc-825f-90403a11a8d7"]}
+      "drawing": {"id": "44910c9e-bc3e-5d27-8838-c5650748f1d6","name": "Cloud Build","cells": [],"merges": [],"shapes": [{"id": "00cf5f31-df11-5c9b-9b35-1c5f3f649c4c","kind": "icon","name": "Cloud Build","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:pipeline"}],"links": [],"breakouts": [],"groups": [],"order": ["00cf5f31-df11-5c9b-9b35-1c5f3f649c4c"]}
     },
     {
-      "category": "認証・管理", "aliases": ["icon-gcp:zone","gcp:zone","Google Cloud","gcp","GCP","グーグルクラウド","クラウド","cloud","ゾーン","可用性ゾーン","zone","アイコン"],
+      "category": "開発・CI/CD", "aliases": ["icon-gcp:registry","gcp:registry","Google Cloud","gcp","グーグルクラウド","クラウド","cloud","コンテナレジストリ","registry","イメージ保管","container registry","artifact registry","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "09cfab19-d1cd-5957-b4f7-1aef92ad5fe1","name": "Zone","cells": [],"merges": [],"shapes": [{"id": "7f3e0021-6fc7-5031-ba7f-804472fbb75e","kind": "icon","name": "Zone","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#266E55"},"icon": "gcp:zone"}],"links": [],"breakouts": [],"groups": [],"order": ["7f3e0021-6fc7-5031-ba7f-804472fbb75e"]}
+      "drawing": {"id": "8278f656-f615-5b75-ac33-c7d233406688","name": "Artifact Registry","cells": [],"merges": [],"shapes": [{"id": "5bc9dc08-5196-5f84-9e27-14ec232697d1","kind": "icon","name": "Artifact Registry","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1A62C5"},"icon": "gcp:registry"}],"links": [],"breakouts": [],"groups": [],"order": ["5bc9dc08-5196-5f84-9e27-14ec232697d1"]}
     }
   ]
 }

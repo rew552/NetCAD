@@ -17,7 +17,7 @@ cargo build --locked --offline --release --bins
 cargo run --locked --offline --release --bin netcad
 ```
 
-`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 204 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
+`--no-default-features` では画面ライブラリを使わずにコア、保存・出力、CLI、MCPのテストができる。通常版は `desktop` を使用。ウィンドウの起動確認は別に行う。Mac では次のコマンドで 208 場面を描画し、初回 UI 処理、スクロール、移動、改名、ズームを含む更新間隔を測定できる。出力ディレクトリには**まだ存在しない名前**を指定する。
 
 ```sh
 NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --features ui-test --bin netcad
@@ -27,7 +27,7 @@ NETCAD_TEST_OUTPUT=target/ui-check cargo run --locked --offline --release --feat
 
 185～186 は [ibisOffice でコピーした架空のポート表](../tests/fixtures/ibis-office.html)と[対応する文字列](../tests/fixtures/excel.rs)を Mac の試験専用ペーストボードに置く。通常貼り付けと取り消し、形式の選択、書式付き貼り付けを確認し、`Excel-Paste.ncad` を保存して再読込し、`Excel-Paste.xlsx` を出力する。HTML の字句解析は画面版のみで html5gum 0.9.2（MIT）を使用する。
 
-187～193 はホームの初期表示、論理テンプレートの製品選択、部品集、物理と論理の「種類で探す」からの移動、テンプレートのプレビュー、900 × 600 の部品集の製品選択を確認する。194～195 は汎用で「サービス・運用」「回線・クラウド」への移動、196～197 は 900 × 600 のアイコンで `MPLS`、標準幅の機器で `VPN GW` を検索したときの候補を確認する。198～203 はアイコン集、AWS と Azure の切り替え、オブジェクトストレージの横断検索、NSX と全角の OCI を確認する。
+187～193 はホームの初期表示、論理テンプレートの製品選択、部品集、物理と論理の「種類で探す」からの移動、テンプレートのプレビュー、900 × 600 の部品集の製品選択を確認する。194～195 は汎用で「運用・開発」「拠点・設備」への移動、196～197 は 900 × 600 のアイコンで `MPLS`、標準幅の機器で `VPN GW` を検索したときの候補を確認する。198～203 はアイコン集、AWS と Azure の切り替え、オブジェクトストレージの横断検索、NSX と全角の OCI を確認する。204～207 は 900 × 600 の Catalyst、Nexus のスパインとリーフを置いた図、NetApp の製品ファミリー、Windows の検索を確認する。205 では Fabric.ncad を再読込し、Fabric.xlsx も出力する。
 
 [画面試験](../src/ui/smoke.rs)は白紙と合成例だけを使用し、実図面や他アプリの画面を読み取らない。Mac では専用のペーストボードで同じ文字の再コピーと書式の保持も確認する。図種ごとの初期表示と編集時の画面は [4 モードの画面](editor-check.md#4-モードの画面)で確認できる。`NETCAD_TEST_OUTPUT` を設定していないと通常起動になる。配布物にこの試験機能は含まれない。
 
@@ -70,7 +70,7 @@ python3 tests/ibis_roundtrip.py --paste target/ui-check/Excel-Paste.xlsx --binar
 
 `--edit-sample` は Open XML SDK で「増設・分岐」の本体と内部のカード、ポート、凡例、配線ラベルを編集し、別ファイルに保存して再読込する。Windows 版 Excel の動作確認は [実機手順](windows-check.md) を使う。
 
-[再保存試験](../tests/ibis_roundtrip.py)は合成例専用。試料のコピーを一時ディレクトリに作り、ibisOfficeのローカルMCPをそのディレクトリに限定する。機器グループの移動、文字・塗り・線・セル編集、再保存と座標照合を行う。外部の表用の `--paste` は Mac 版 ibisOffice 0.8.14 で F4 を編集し、保存・再読込後の値、書式、結合と数式の有無を調べる。[#6 の受け入れ範囲](18-testing.md#外部の表の書式の取り込み)と[製品全体の Windows 版 Excel の検証](windows-check.md)を区別する。
+[再保存試験](../tests/ibis_roundtrip.py)は合成例専用。試料のコピーを一時ディレクトリに作り、ibisOfficeのローカルMCPをそのディレクトリに限定する。機器グループの移動、文字・塗り・線・セル編集、再保存と座標照合を行う。Rough.xlsx ではすべてのアイコンの図柄を 1 か所ずつ塗り替え、再保存後もグループ、絵の経路、接続が保たれることを確認する。外部の表用の `--paste` は Mac 版 ibisOffice 0.8.14 で F4 を編集し、保存・再読込後の値、書式、結合と数式の有無を調べる。[#6 の受け入れ範囲](18-testing.md#外部の表の書式の取り込み)と[製品全体の Windows 版 Excel の検証](windows-check.md)を区別する。
 
 ## 外部操作
 

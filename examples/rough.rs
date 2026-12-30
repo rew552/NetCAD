@@ -211,8 +211,8 @@ fn diagrams() -> Result<Document> {
         "VMware NSX の階層ルーティング",
         &[
             ("router", "上流ルーター", 0, 0),
-            ("vmware:router", "NSX Tier-0", 1, 0),
-            ("vmware:route", "NSX Tier-1", 2, 0),
+            ("vmware:nsx-tier0", "NSX Tier-0", 1, 0),
+            ("vmware:nsx-tier1", "NSX Tier-1", 2, 0),
             ("vmware:vnet", "NSX Segment", 3, 0),
             ("vmware:vm", "Web VM 1", 4, 0),
             ("vmware:vm", "Web VM 2", 3, 1),
@@ -320,7 +320,7 @@ fn example_diagrams_use_the_same_icons_as_the_nine_libraries() {
             );
         }
     }
-    assert_eq!(icons.len(), 457);
+    assert_eq!(icons.len(), 469);
     for (sheet, (count, wires)) in drawings.iter().zip(examples) {
         assert_eq!((sheet.shapes.len(), sheet.links.len()), (count, wires));
         for shape in &sheet.shapes {

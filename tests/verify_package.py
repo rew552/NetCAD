@@ -50,7 +50,9 @@ def verify(path):
                         data = get("samples/icons/" + file.name)
                         assert data == file.read_bytes()
                         libraries[file.stem.replace("_", " ")] = json.loads(data)
-                    assert names[9:] == list(libraries)
+                    assert names[9:] == ["標準アイコン", "AWS", "Microsoft Azure", "Google Cloud",
+                                         "Oracle Cloud", "Cisco", "Microsoft", "NetApp", "VMware"]
+                    assert set(names[9:]) == set(libraries)
                     icons = {}
                     for sheet in doc["sheets"][9:]:
                         library = libraries[sheet["name"]]
@@ -62,7 +64,7 @@ def verify(path):
                         assert not (icons.keys() & entries.keys())
                         icons.update(entries)
                     assert len(doc["sheets"][9]["shapes"]) == 136
-                    assert len(icons) == len(set(icons.values())) == 457
+                    assert len(icons) == len(set(icons.values())) == 469
                     for i, sheet in enumerate(doc["sheets"], 1):
                         xml = ElementTree.fromstring(book.read(f"xl/drawings/drawing{i}.xml"))
                         groups = xml.findall(".//{*}grpSp")

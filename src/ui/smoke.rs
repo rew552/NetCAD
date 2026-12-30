@@ -12,7 +12,7 @@ const CAMPUS_EDIT: usize = COMPOSITE + 1;
 const LABELED: usize = CAMPUS_EDIT + 1;
 const PASTE_PREVIEW: usize = LABELED + 1;
 const PASTE_RESULT: usize = PASTE_PREVIEW + 1;
-const LAST_SCREEN: usize = 203;
+const LAST_SCREEN: usize = 207;
 const WARMUP: u32 = 30;
 const FRAMES: u32 = 120;
 pub(super) struct Capture {
@@ -42,6 +42,54 @@ impl Capture {
             gaps: vec![],
             work: vec![],
         }
+    }
+    // One Nexus family, four diagram labels. Exercise the same pictograms
+    // in the palette, on the sheet and in a reopened drawing.
+    fn fabric(&mut self) {
+        let app = &mut self.app;
+        for (key, name, x, y) in [
+            ("cisco:nexus-switch", "Spine-01", 9, 3),
+            ("cisco:nexus-switch", "Spine-02", 27, 3),
+            ("cisco:nexus-switch", "Leaf-01", 9, 12),
+            ("cisco:nexus-switch", "Leaf-02", 27, 12),
+            ("cisco:server", "Cisco UCS", 9, 21),
+            ("netapp:aff", "NetApp AFF", 27, 21),
+        ] {
+            let part = app
+                .catalog
+                .all
+                .parts
+                .iter()
+                .find(|p| p.drawing.shapes[0].icon == key)
+                .unwrap()
+                .clone();
+            assert!(app.exec(Command::PlacePart {
+                part: Box::new(part),
+                at: Some(pt(x, y)),
+                parent: None
+            }));
+            let mut s = app.sheet().shapes.last().unwrap().clone();
+            s.name = name.into();
+            assert!(app.exec(Command::UpdateShape { shape: s }));
+        }
+        for (a, b) in [(0, 2), (0, 3), (1, 2), (1, 3), (2, 4), (3, 5)] {
+            let end = |index: usize, side| Endpoint::Anchor {
+                shape: app.sheet().shapes[index].id,
+                side,
+                offset: 3,
+            };
+            let mut link = Link::new(end(a, Side::Bottom), end(b, Side::Top));
+            link.mode = PathMode::Straight;
+            link.relation = Relation::Network;
+            assert!(app.exec(Command::AddLink { link }));
+        }
+        app.cell(pt(0, 0), false);
+        let file = self.dir.join("Fabric.ncad");
+        app.ws.save_as(&file, None).unwrap();
+        let doc = storage::read(&file).unwrap().0;
+        assert_eq!(&doc, app.edit().doc());
+        assert_eq!(doc.sheets[0].links.len(), 6);
+        export::write(&self.dir.join("Fabric.xlsx"), &doc, 0).unwrap();
     }
     fn mixed_labels(&mut self, z: f32) {
         self.app = App::default();
@@ -435,7 +483,7 @@ impl eframe::App for Capture {
         if let Some(pos) = self.pointer {
             let start = if matches!(
                 self.step,
-                151 | 179 | 190 | 191 | 194 | 195 | 197 | 199 | 201 | 203
+                151 | 179 | 190 | 191 | 194 | 195 | 197 | 199 | 201 | 203 | 204
             ) && self.frame > 12
             {
                 13
@@ -553,17 +601,18 @@ impl eframe::App for Capture {
             (191, 12) => Some("論理 IF・VRF"),
             (192, 4) => Some("L3 スイッチと VLAN"),
             (194, 4) => Some("種類"),
-            (194, 12) => Some("サービス・運用"),
+            (194, 12) => Some("運用・開発"),
             (195, 4) => Some("種類で探す"),
-            (195, 12) => Some("回線・クラウド"),
+            (195, 12) => Some("拠点・設備"),
             (196 | 203, 4) => Some("クラウド"),
             (203, 12) => Some("アイコン集"),
             (197, 4) => Some("アイコン"),
             (197, 12) => Some("ルーター"),
-            (198 | 199 | 201, 4) => Some("アイコン集"),
+            (198 | 199 | 201 | 204, 4) => Some("アイコン集"),
             (199, 12) => Some("AWS"),
             (200, 4) => Some("Amazon S3"),
             (201, 12) => Some("Microsoft Azure"),
+            (204, 12) => Some("Cisco"),
             _ => None,
         };
         if let Some(label) = foreground_action {
@@ -575,7 +624,7 @@ impl eframe::App for Capture {
                     .filter(|id| {
                         !matches!(
                             (self.step, self.frame),
-                            (190 | 191 | 194 | 195 | 199 | 201, 12)
+                            (190 | 191 | 194 | 195 | 199 | 201 | 204, 12)
                         ) || id.order == eg::Order::Foreground
                     })
                     .filter_map(|id| g.get(id))
@@ -741,27 +790,55 @@ impl eframe::App for Capture {
                         191 => &["論理 IF・VRF", "VLAN インターフェース", "VRF"][..],
                         192 => &["標準    ·    論理構成図", "8 図形    6 接続"][..],
                         193 => &["製品名で検索", "46 件", "ONTAP", "23 件"][..],
-                        194 => &[
-                            "サービス・運用",
-                            "認証サービス",
-                            "DNS",
-                            "監視",
-                            "バックアップ",
-                        ][..],
-                        195 => &[
-                            "回線・クラウド",
-                            "インターネット",
-                            "閉域網",
-                            "VPN ゲートウェイ",
-                        ][..],
+                        194 => &["運用・開発", "監視", "ログ管理", "アラート"][..],
+                        195 => &["拠点・設備", "データセンター", "クラウド", "リージョン"][..],
                         196 => &["MPLS", "閉域網"][..],
                         197 => &["VPN GW", "VPN ゲートウェイ"][..],
-                        198 => &["アイコン集を検索", "AWS", "Google Cloud", "Microsoft Azure"][..],
-                        199 => &["AWS", "Amazon VPC", "Security Group", "Route Table"][..],
+                        198 => &[
+                            "アイコン集を検索",
+                            "クラウド",
+                            "AWS",
+                            "Google Cloud",
+                            "Microsoft Azure",
+                            "製品別",
+                            "Cisco",
+                        ][..],
+                        199 => &[
+                            "AWS",
+                            "コンピューティング",
+                            "Amazon EC2",
+                            "AWS Lambda",
+                            "AWS Batch",
+                        ][..],
                         200 => &["オブジェクトストレージ", "AWS", "Amazon S3", "Google Cloud"][..],
                         201 => &["Azure", "Azure VNet", "Azure Subnet"][..],
                         202 => &["VMware", "NSX Tier-0", "NSX Tier-1", "NSX Segment"][..],
-                        203 => &["ＯＣＩ", "Oracle Cloud", "37 件"][..],
+                        203 => &["ＯＣＩ", "クラウド", "Oracle Cloud (OCI)"][..],
+                        204 => &[
+                            "Cisco",
+                            "Catalyst",
+                            "スイッチ",
+                            "StackWise",
+                            "無線コントローラー",
+                        ][..],
+                        205 => &[
+                            "Catalyst",
+                            "StackWise（スタック）",
+                            "Nexus",
+                            "仮想スイッチ",
+                            "Spine-01",
+                            "Leaf-02",
+                            "NetApp AFF",
+                        ][..],
+                        206 => &[
+                            "NetApp",
+                            "製品ファミリー",
+                            "AFF",
+                            "ASA",
+                            "FAS",
+                            "StorageGRID",
+                        ][..],
+                        207 => &["Windows クライアント", "Windows Server"][..],
                         _ => unreachable!(),
                     };
                     let layers = ctx.memory(|m| m.layer_ids().collect::<Vec<_>>());
@@ -2223,15 +2300,22 @@ impl eframe::App for Capture {
                 194..=LAST_SCREEN => {
                     self.app = App::default();
                     ctx.send_viewport_cmd(eg::ViewportCommand::InnerSize(
-                        if matches!(self.step, 194 | 196 | 198 | 201 | 203) {
+                        if matches!(self.step, 194 | 196 | 198 | 201 | 203 | 204) {
                             vec2(900., 600.)
                         } else {
                             vec2(1440., 900.)
                         },
                     ));
                     self.app.prefs.mode = Mode::Rough;
-                    if self.step == 202 {
-                        self.app.lib.query = "NSX".to_owned();
+                    match self.step {
+                        202 => self.app.lib.query = "NSX".to_owned(),
+                        205 => {
+                            self.app.lib.icon_pack = Some("Cisco");
+                            self.fabric();
+                        }
+                        206 => self.app.lib.icon_pack = Some("NetApp"),
+                        207 => self.app.lib.query = "Windows".to_owned(),
+                        _ => {}
                     }
                     if matches!(self.step, 196 | 197 | 200 | 203) {
                         let mut shape = if self.step == 200 {

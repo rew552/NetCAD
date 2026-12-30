@@ -16,6 +16,21 @@ impl ProductFilter {
             .split_once(' ')
             .map_or(self.name(), |(_, label)| label)
     }
+
+    pub(in crate::ui) fn icon_label(self) -> &'static str {
+        match self {
+            Self::Product("Oracle Cloud") => "Oracle Cloud (OCI)",
+            _ => self.name(),
+        }
+    }
+
+    fn icon_group(self) -> Option<&'static str> {
+        match self {
+            Self::Product(name) if parts::CLOUD_ICON_PACKS.contains(&name) => Some("クラウド"),
+            Self::Product(_) => Some("製品別"),
+            _ => None,
+        }
+    }
 }
 
 pub(super) fn diagram_name(diagram: Option<DiagramUse>) -> &'static str {
@@ -44,14 +59,15 @@ pub(in crate::ui) fn source_button(
         // Keep Microsoft and Microsoft Azure distinguishable at 900 px.
         (
             "アイコン集",
-            current
-                .name()
-                .strip_prefix("Microsoft ")
-                .unwrap_or(current.name()),
+            match current {
+                ProductFilter::Product("Microsoft Azure") => "Azure",
+                ProductFilter::Product("Oracle Cloud") => "OCI",
+                _ => current.name(),
+            },
             73.,
         )
     } else if icons {
-        ("アイコン集", current.name(), 78.)
+        ("アイコン集", current.icon_label(), 78.)
     } else {
         ("製品", current.label(), 44.)
     };
@@ -114,33 +130,63 @@ pub(in crate::ui) fn source_list(
 ) -> Option<ProductFilter> {
     let key = product_key(query);
     let mut found = false;
+    let mut heading = None;
+    if icons {
+        ui.spacing_mut().item_spacing.y = 2.;
+    }
     for &(source, count) in groups {
         let aliases = match source.name() {
-            "AWS" => "amazon アマゾン",
-            "Google Cloud" => "gcp グーグルクラウド",
-            "Oracle Cloud" => "oci オラクル",
-            "Microsoft Azure" => "msazure マイクロソフト アジュール",
-            "Microsoft" => "ms マイクロソフト",
-            "VMware" => "ブイエムウェア",
+            "標準" if icons => "共通 汎用 基本",
+            "AWS" => "amazon web services アマゾン",
+            "Google Cloud" => "gcp google cloud platform グーグルクラウド",
+            "Oracle Cloud" => "oci oracle cloud infrastructure オラクル",
+            "Microsoft Azure" => "msazure マイクロソフト アジュール アズール",
+            "Microsoft" => "ms マイクロソフト windows ウィンドウズ",
+            "VMware" => "ブイエムウェア ヴイエムウェア",
             "Cisco" => "シスコ",
             "NetApp" => "ネットアップ",
             _ => "",
         };
-        if !product_key(source.name()).contains(&key) && !product_key(aliases).contains(&key) {
+        let category = icons.then(|| source.icon_group()).flatten();
+        if !product_key(source.name()).contains(&key)
+            && !product_key(aliases).contains(&key)
+            && !category.is_some_and(|g| product_key(g).contains(&key))
+        {
             continue;
         }
         found = true;
-        let name = if icons { source.name() } else { source.label() };
-        let button = eg::Button::new(name)
-            .shortcut_text(format!("{count} 件"))
-            .selected(source == current)
-            .truncate();
-        if ui
-            .add_sized([ui.available_width(), 28.], button)
-            .on_hover_text(source.name())
-            .clicked()
-            && !properties::forms::composing(ui.ctx())
+        if let Some(title) = category
+            && heading != category
         {
+            ui.add_space(3.);
+            ui.label(subtle(title));
+            heading = category;
+        }
+        let name = if icons {
+            source.icon_label()
+        } else {
+            source.label()
+        };
+        let mut button = eg::Button::new(name).selected(source == current).truncate();
+        if icons {
+            button = button.right_text("");
+        } else {
+            button = button.shortcut_text(format!("{count} 件"));
+        }
+        let row = ui
+            .add_sized(
+                [ui.available_width(), if icons { 25. } else { 28. }],
+                button,
+            )
+            .on_hover_text(name);
+        if icons && source == current {
+            let at = row.rect.right_center() - vec2(13., 0.);
+            ui.painter().add(eg::Shape::line(
+                vec![at + vec2(-5., 0.), at + vec2(-1.5, 3.5), at + vec2(5., -4.)],
+                Stroke::new(1.75_f32, ACCENT),
+            ));
+        }
+        if row.clicked() && !properties::forms::composing(ui.ctx()) {
             return Some(source);
         }
     }
@@ -184,12 +230,13 @@ pub(super) fn picker(
                 search.request_focus();
             }
             let key = product_key(query);
+            let height = if icons { 310. } else { 224. };
             eg::ScrollArea::vertical()
                 .id_salt(("products", &key))
                 // Popups remember their previous height. Allow the list to
                 // grow back after a search matched just one product.
-                .min_scrolled_height(224.)
-                .max_height(224.)
+                .min_scrolled_height(height)
+                .max_height(height)
                 .show(ui, |ui| {
                     choice = source_list(ui, groups, current, query, icons);
                     if choice.is_some() {

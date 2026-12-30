@@ -152,27 +152,27 @@ def run(binary, original, folder, validator, paste=False):
             check_geometry(snapshots[s], expected_boxes(models[s]))
         shapes = snapshots[first]
         line = next(s for s in shapes if s["kind"] == "line")
-        if sheets == ["構成", "表"]:
-            # The separate P03 workbook names its first port and legend by ID.
-            filled = [next(s for s in shapes if s["name"] == name) for name in ("S103", "S11")]
-        elif "標準アイコン" in sheets:
-            # Recolor the first vector layer of each role, separately from its label.
-            filled = [next(s for s in shapes if s["name"].startswith(prefix))
-                      for prefix in ("wlc ", "auth ")]
-        else:
-            filled = [next(s for s in shapes if s["name"].startswith(prefix))
-                      for prefix in ("ポート区画 ", "凡例枠 ")]
-        call("xlsx_set_fill", document_id=before, sheet=first,
-             shapes=[s["shape_id"] for s in filled], color="#DAC218")
-        # Exercise one editable frame per vendor, as well as the standard
-        # artwork above. Keep older samples without vendor sheets usable.
-        frames = {}
+        fills = {}
         if "標準アイコン" in sheets:
-            for title in sheets[sheets.index("標準アイコン") + 1:]:
-                frame = next(s for s in snapshots[title] if ":" in s["name"])
-                call("xlsx_set_fill", document_id=before, sheet=title,
-                     shapes=[frame["shape_id"]], color="#145B83")
-                frames[title] = frame["name"]
+            # Edit one actual path in every icon, including standalone
+            # equipment with no vendor frame. Never target a caption.
+            for title, model in models.items():
+                fills[title] = [
+                    next(sp.find(".//{*}cNvPr").get("name") for sp in group.findall("{*}sp")
+                         if sp.find("{*}spPr/{*}custGeom") is not None)
+                    for group in model.findall(".//{*}grpSp")
+                ]
+                assert fills[title], title
+        elif sheets == ["構成", "表"]:
+            # The separate P03 workbook names its first port and legend by ID.
+            fills[first] = ["S103", "S11"]
+        else:
+            fills[first] = [next(s["name"] for s in shapes if s["name"].startswith(prefix))
+                            for prefix in ("ポート区画 ", "凡例枠 ")]
+        for title, names in fills.items():
+            ids = {s["name"]: s["shape_id"] for s in snapshots[title]}
+            call("xlsx_set_fill", document_id=before, sheet=title,
+                 shapes=[ids[name] for name in names], color="#DAC218")
         call("xlsx_set_cells", document_id=before, sheet=first, range="A50", values=[["確認済"]])
         call("xlsx_set_line", document_id=before, sheet=first,
              shapes=[line["shape_id"]], color="#CD2222", width=2)
@@ -190,16 +190,16 @@ def run(binary, original, folder, validator, paste=False):
             for index, s in enumerate(sheets, 1):
                 edited = drawing(z, index)
                 assert signature(edited) == signature(models[s]), f"changed structure in {s}"
-                if s in frames:
-                    frame = next(sp for sp in edited.findall(".//{*}sp")
-                                 if sp.find(".//{*}cNvPr").get("name") == frames[s])
-                    assert frame.find("{*}spPr/{*}solidFill/{*}srgbClr").get("val").upper() == "145B83", s
+                if s in fills:
+                    layers = {sp.find(".//{*}cNvPr").get("name"): sp for sp in edited.findall(".//{*}sp")}
+                    for name in fills[s]:
+                        color = layers[name].find("{*}spPr/{*}solidFill/{*}srgbClr")
+                        assert color is not None and color.get("val").upper() == "DAC218", (s, name)
                 if "標準アイコン" in sheets:
                     assert paths(edited) and paths(edited) == paths(models[s]), s
             shapes = {n.find(".//{*}cNvPr").get("name"): n for n in drawing(z, 1).iter()
                       if n.tag.endswith(("}sp", "}cxnSp"))}
-            for item in filled:
-                assert shapes[item["name"]].find("{*}spPr/{*}solidFill/{*}srgbClr").get("val").upper() == "DAC218"
+            print(f"{sum(map(len, fills.values()))} fills verified in {len(fills)} sheets")
             assert shapes[line["name"]].find("{*}spPr/{*}ln/{*}solidFill/{*}srgbClr").get("val").upper() == "CD2222"
         proc.stdin.close()
     if validator:

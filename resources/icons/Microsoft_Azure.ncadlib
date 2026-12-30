@@ -2,334 +2,334 @@
   "version": 2,
   "parts": [
     {
-      "category": "ネットワーク", "aliases": ["icon-azure:vnet","azure:vnet","Microsoft Azure","azure","マイクロソフト","アジュール","Azure Virtual Network","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","アイコン"],
+      "category": "VNet・サブネット", "aliases": ["icon-azure:vnet","azure:vnet","Microsoft Azure","azure","マイクロソフト","アジュール","Azure Virtual Network","クラウド","cloud","仮想ネットワーク","virtual network","virtual private cloud","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e54123aa-baca-51f6-b553-2715086644fb","name": "Azure VNet","cells": [],"merges": [],"shapes": [{"id": "814bc9f4-4350-538a-98aa-c3e91c18c4e1","kind": "icon","name": "Azure VNet","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["814bc9f4-4350-538a-98aa-c3e91c18c4e1"]}
+      "drawing": {"id": "e54123aa-baca-51f6-b553-2715086644fb","name": "Azure VNet","cells": [],"merges": [],"shapes": [{"id": "814bc9f4-4350-538a-98aa-c3e91c18c4e1","kind": "icon","name": "Azure VNet","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:vnet"}],"links": [],"breakouts": [],"groups": [],"order": ["814bc9f4-4350-538a-98aa-c3e91c18c4e1"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-azure:subnet","azure:subnet","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","サブネット","subnet","ネットワーク分割","ネットワークセグメント","segment","アイコン"],
+      "category": "VNet・サブネット", "aliases": ["icon-azure:subnet","azure:subnet","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","サブネット","subnet","ネットワーク分割","ネットワークセグメント","segment","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "5ad7ad0c-672a-52e8-bdfd-33ca4bfd211f","name": "Azure Subnet","cells": [],"merges": [],"shapes": [{"id": "7443fe64-d816-58e3-b5d2-d1ceb0735525","kind": "icon","name": "Azure Subnet","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:subnet"}],"links": [],"breakouts": [],"groups": [],"order": ["7443fe64-d816-58e3-b5d2-d1ceb0735525"]}
+      "drawing": {"id": "5ad7ad0c-672a-52e8-bdfd-33ca4bfd211f","name": "Azure Subnet","cells": [],"merges": [],"shapes": [{"id": "7443fe64-d816-58e3-b5d2-d1ceb0735525","kind": "icon","name": "Azure Subnet","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:subnet"}],"links": [],"breakouts": [],"groups": [],"order": ["7443fe64-d816-58e3-b5d2-d1ceb0735525"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-azure:vnic","azure:vnic","Microsoft Azure","azure","マイクロソフト","アジュール","NIC","クラウド","cloud","仮想 NIC","vnic","仮想NIC","仮想アダプター","virtual NIC","network interface","アイコン"],
+      "category": "VNet・サブネット", "aliases": ["icon-azure:vnic","azure:vnic","Microsoft Azure","azure","マイクロソフト","アジュール","NIC","クラウド","cloud","仮想 NIC","vnic","仮想NIC","仮想アダプター","virtual NIC","network interface","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "23023a84-fbb0-517d-83df-ec0142f1aa55","name": "Network Interface","cells": [],"merges": [],"shapes": [{"id": "a0146fe7-605d-5d0f-8422-61a47141b32d","kind": "icon","name": "Network Interface","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:vnic"}],"links": [],"breakouts": [],"groups": [],"order": ["a0146fe7-605d-5d0f-8422-61a47141b32d"]}
+      "drawing": {"id": "23023a84-fbb0-517d-83df-ec0142f1aa55","name": "Network Interface","cells": [],"merges": [],"shapes": [{"id": "a0146fe7-605d-5d0f-8422-61a47141b32d","kind": "icon","name": "Network Interface","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:vnic"}],"links": [],"breakouts": [],"groups": [],"order": ["a0146fe7-605d-5d0f-8422-61a47141b32d"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-azure:sg","azure:sg","Microsoft Azure","azure","マイクロソフト","アジュール","NSG","クラウド","cloud","セキュリティグループ","sg","security group","SG","アイコン"],
+      "category": "VNet・サブネット", "aliases": ["icon-azure:sg","azure:sg","Microsoft Azure","azure","マイクロソフト","アジュール","NSG","クラウド","cloud","セキュリティグループ","sg","security group","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b812ffd4-2dcd-505c-8446-3b384d9db0a5","name": "Network Security Group","cells": [],"merges": [],"shapes": [{"id": "113ac974-40cd-5ea2-ac27-184f1683a704","kind": "icon","name": "Network Security Group","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:sg"}],"links": [],"breakouts": [],"groups": [],"order": ["113ac974-40cd-5ea2-ac27-184f1683a704"]}
+      "drawing": {"id": "b812ffd4-2dcd-505c-8446-3b384d9db0a5","name": "Network Security Group","cells": [],"merges": [],"shapes": [{"id": "113ac974-40cd-5ea2-ac27-184f1683a704","kind": "icon","name": "Network Security Group","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:sg"}],"links": [],"breakouts": [],"groups": [],"order": ["113ac974-40cd-5ea2-ac27-184f1683a704"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-azure:route","azure:route","Microsoft Azure","azure","マイクロソフト","アジュール","UDR","ユーザー定義ルート","クラウド","cloud","ルートテーブル","route","ルーティングテーブル","route table","経路表","アイコン"],
+      "category": "VNet・サブネット", "aliases": ["icon-azure:route","azure:route","Microsoft Azure","azure","マイクロソフト","アジュール","UDR","ユーザー定義ルート","クラウド","cloud","ルートテーブル","route","ルーティングテーブル","route table","経路表","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "60bc7899-dc7f-5c24-bf10-9d9707ecd033","name": "Route Table","cells": [],"merges": [],"shapes": [{"id": "0a5a8dc0-17bf-5cc6-bd79-ed70f2cf21af","kind": "icon","name": "Route Table","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:route"}],"links": [],"breakouts": [],"groups": [],"order": ["0a5a8dc0-17bf-5cc6-bd79-ed70f2cf21af"]}
+      "drawing": {"id": "60bc7899-dc7f-5c24-bf10-9d9707ecd033","name": "Route Table","cells": [],"merges": [],"shapes": [{"id": "0a5a8dc0-17bf-5cc6-bd79-ed70f2cf21af","kind": "icon","name": "Route Table","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:route"}],"links": [],"breakouts": [],"groups": [],"order": ["0a5a8dc0-17bf-5cc6-bd79-ed70f2cf21af"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-azure:peer","azure:peer","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ピアリング","peering","アイコン"],
+      "category": "VNet・サブネット", "aliases": ["icon-azure:ip","azure:ip","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","パブリック IP","ip","グローバルIP","固定IP","public IP","公開IP","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "d336ca5a-ad65-50d9-860b-f29229220abf","name": "VNet Peering","cells": [],"merges": [],"shapes": [{"id": "a3854e8f-9517-5729-b615-659b9d34fa5d","kind": "icon","name": "VNet Peering","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:peer"}],"links": [],"breakouts": [],"groups": [],"order": ["a3854e8f-9517-5729-b615-659b9d34fa5d"]}
+      "drawing": {"id": "ff7de81b-cea2-5ac1-915e-1d4071c5e9e5","name": "Public IP","cells": [],"merges": [],"shapes": [{"id": "2ceadddc-de4d-5f5a-a333-3ce9f34fb776","kind": "icon","name": "Public IP","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:ip"}],"links": [],"breakouts": [],"groups": [],"order": ["2ceadddc-de4d-5f5a-a333-3ce9f34fb776"]}
     },
     {
-      "category": "ネットワーク", "aliases": ["icon-azure:ip","azure:ip","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","パブリック IP","ip","グローバルIP","固定IP","public IP","公開IP","アイコン"],
+      "category": "ゲートウェイ・接続", "aliases": ["icon-azure:peer","azure:peer","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ピアリング","peering","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "ff7de81b-cea2-5ac1-915e-1d4071c5e9e5","name": "Public IP","cells": [],"merges": [],"shapes": [{"id": "2ceadddc-de4d-5f5a-a333-3ce9f34fb776","kind": "icon","name": "Public IP","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:ip"}],"links": [],"breakouts": [],"groups": [],"order": ["2ceadddc-de4d-5f5a-a333-3ce9f34fb776"]}
+      "drawing": {"id": "d336ca5a-ad65-50d9-860b-f29229220abf","name": "VNet Peering","cells": [],"merges": [],"shapes": [{"id": "a3854e8f-9517-5729-b615-659b9d34fa5d","kind": "icon","name": "VNet Peering","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:peer"}],"links": [],"breakouts": [],"groups": [],"order": ["a3854e8f-9517-5729-b615-659b9d34fa5d"]}
     },
     {
       "category": "ゲートウェイ・接続", "aliases": ["icon-azure:dedicated","azure:dedicated","Microsoft Azure","azure","マイクロソフト","アジュール","ER","クラウド","cloud","専用接続","dedicated","専用線","閉域接続","direct connection","leased line","interconnect","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "1e5d87e5-3c33-52a6-aa4e-ba8381cd8430","name": "ExpressRoute","cells": [],"merges": [],"shapes": [{"id": "ccf30991-dc8d-5ec9-9d5f-b1428a296fa6","kind": "icon","name": "ExpressRoute","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:dedicated"}],"links": [],"breakouts": [],"groups": [],"order": ["ccf30991-dc8d-5ec9-9d5f-b1428a296fa6"]}
+      "drawing": {"id": "1e5d87e5-3c33-52a6-aa4e-ba8381cd8430","name": "ExpressRoute","cells": [],"merges": [],"shapes": [{"id": "ccf30991-dc8d-5ec9-9d5f-b1428a296fa6","kind": "icon","name": "ExpressRoute","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:dedicated"}],"links": [],"breakouts": [],"groups": [],"order": ["ccf30991-dc8d-5ec9-9d5f-b1428a296fa6"]}
     },
     {
       "category": "ゲートウェイ・接続", "aliases": ["icon-azure:vpn","azure:vpn","Microsoft Azure","azure","マイクロソフト","アジュール","VPN GW","クラウド","cloud","VPN","仮想専用網","VPN gateway","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "26a72097-c260-5ff9-8bab-765f77a132ed","name": "VPN Gateway","cells": [],"merges": [],"shapes": [{"id": "7d56e526-4474-57f2-9e9d-dc51b13cc078","kind": "icon","name": "VPN Gateway","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:vpn"}],"links": [],"breakouts": [],"groups": [],"order": ["7d56e526-4474-57f2-9e9d-dc51b13cc078"]}
+      "drawing": {"id": "26a72097-c260-5ff9-8bab-765f77a132ed","name": "VPN Gateway","cells": [],"merges": [],"shapes": [{"id": "7d56e526-4474-57f2-9e9d-dc51b13cc078","kind": "icon","name": "VPN Gateway","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:vpn"}],"links": [],"breakouts": [],"groups": [],"order": ["7d56e526-4474-57f2-9e9d-dc51b13cc078"]}
     },
     {
       "category": "ゲートウェイ・接続", "aliases": ["icon-azure:nat","azure:nat","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","NAT ゲートウェイ","nat","NATGW","NAT gateway","NATゲートウェイ","アドレス変換","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e84a8c7c-19ca-519c-aaae-d12a3fb6c1c2","name": "NAT Gateway","cells": [],"merges": [],"shapes": [{"id": "f4fdac8a-3fbe-5fdb-863a-db4b709a687b","kind": "icon","name": "NAT Gateway","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:nat"}],"links": [],"breakouts": [],"groups": [],"order": ["f4fdac8a-3fbe-5fdb-863a-db4b709a687b"]}
+      "drawing": {"id": "e84a8c7c-19ca-519c-aaae-d12a3fb6c1c2","name": "NAT Gateway","cells": [],"merges": [],"shapes": [{"id": "f4fdac8a-3fbe-5fdb-863a-db4b709a687b","kind": "icon","name": "NAT Gateway","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:nat"}],"links": [],"breakouts": [],"groups": [],"order": ["f4fdac8a-3fbe-5fdb-863a-db4b709a687b"]}
     },
     {
       "category": "ゲートウェイ・接続", "aliases": ["icon-azure:transit","azure:transit","Microsoft Azure","azure","マイクロソフト","アジュール","vWAN","仮想WAN","クラウド","cloud","中継ゲートウェイ","transit","ハブ","経路集約","transit gateway","transit hub","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b6abaee4-3112-533e-b8e6-43795c67b8ac","name": "Virtual WAN","cells": [],"merges": [],"shapes": [{"id": "826979ac-f12b-5e95-9600-94e0bef2eb13","kind": "icon","name": "Virtual WAN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:transit"}],"links": [],"breakouts": [],"groups": [],"order": ["826979ac-f12b-5e95-9600-94e0bef2eb13"]}
+      "drawing": {"id": "b6abaee4-3112-533e-b8e6-43795c67b8ac","name": "Virtual WAN","cells": [],"merges": [],"shapes": [{"id": "826979ac-f12b-5e95-9600-94e0bef2eb13","kind": "icon","name": "Virtual WAN","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:transit"}],"links": [],"breakouts": [],"groups": [],"order": ["826979ac-f12b-5e95-9600-94e0bef2eb13"]}
     },
     {
       "category": "ゲートウェイ・接続", "aliases": ["icon-azure:endpoint","azure:endpoint","Microsoft Azure","azure","マイクロソフト","アジュール","PE","クラウド","cloud","プライベート接続","endpoint","エンドポイント","プライベートエンドポイント","private endpoint","private link","閉域接続","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b45fad9a-d657-5ad8-a9a9-53c9c3480c90","name": "Private Endpoint","cells": [],"merges": [],"shapes": [{"id": "036ef65f-2544-5bd3-abb2-8b2fce2e0aae","kind": "icon","name": "Private Endpoint","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:endpoint"}],"links": [],"breakouts": [],"groups": [],"order": ["036ef65f-2544-5bd3-abb2-8b2fce2e0aae"]}
+      "drawing": {"id": "b45fad9a-d657-5ad8-a9a9-53c9c3480c90","name": "Private Endpoint","cells": [],"merges": [],"shapes": [{"id": "036ef65f-2544-5bd3-abb2-8b2fce2e0aae","kind": "icon","name": "Private Endpoint","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:endpoint"}],"links": [],"breakouts": [],"groups": [],"order": ["036ef65f-2544-5bd3-abb2-8b2fce2e0aae"]}
     },
     {
       "category": "ゲートウェイ・接続", "aliases": ["icon-azure:link","azure:link","Microsoft Azure","azure","マイクロソフト","アジュール","プライベート接続","クラウド","cloud","プライベートリンク","link","サービス接続","private link","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "96c34ccf-81fe-5b61-849b-70cd7ba86f24","name": "Private Link","cells": [],"merges": [],"shapes": [{"id": "2b282bd4-e2b0-5e53-bf41-140c11e3303f","kind": "icon","name": "Private Link","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:link"}],"links": [],"breakouts": [],"groups": [],"order": ["2b282bd4-e2b0-5e53-bf41-140c11e3303f"]}
+      "drawing": {"id": "96c34ccf-81fe-5b61-849b-70cd7ba86f24","name": "Private Link","cells": [],"merges": [],"shapes": [{"id": "2b282bd4-e2b0-5e53-bf41-140c11e3303f","kind": "icon","name": "Private Link","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:link"}],"links": [],"breakouts": [],"groups": [],"order": ["2b282bd4-e2b0-5e53-bf41-140c11e3303f"]}
     },
     {
       "category": "ゲートウェイ・接続", "aliases": ["icon-azure:bastion","azure:bastion","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","踏み台","bastion","踏み台サーバー","堡塁","jump host","bastion host","リモート接続","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "368d49a4-8a91-51b4-8ec6-6876eaf9bdc2","name": "Azure Bastion","cells": [],"merges": [],"shapes": [{"id": "b8cabeb8-a7db-5521-bca0-ddf0073385b2","kind": "icon","name": "Azure Bastion","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:bastion"}],"links": [],"breakouts": [],"groups": [],"order": ["b8cabeb8-a7db-5521-bca0-ddf0073385b2"]}
+      "drawing": {"id": "368d49a4-8a91-51b4-8ec6-6876eaf9bdc2","name": "Azure Bastion","cells": [],"merges": [],"shapes": [{"id": "b8cabeb8-a7db-5521-bca0-ddf0073385b2","kind": "icon","name": "Azure Bastion","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:bastion"}],"links": [],"breakouts": [],"groups": [],"order": ["b8cabeb8-a7db-5521-bca0-ddf0073385b2"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:dns","azure:dns","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","DNS","名前解決","domain name system","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-azure:dns","azure:dns","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","DNS","名前解決","domain name system","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "a5f7397c-d12e-5f60-a169-dd5122668675","name": "Azure DNS","cells": [],"merges": [],"shapes": [{"id": "39958b3f-a419-5505-8a4b-8180a6b6a33e","kind": "icon","name": "Azure DNS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:dns"}],"links": [],"breakouts": [],"groups": [],"order": ["39958b3f-a419-5505-8a4b-8180a6b6a33e"]}
+      "drawing": {"id": "a5f7397c-d12e-5f60-a169-dd5122668675","name": "Azure DNS","cells": [],"merges": [],"shapes": [{"id": "39958b3f-a419-5505-8a4b-8180a6b6a33e","kind": "icon","name": "Azure DNS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:dns"}],"links": [],"breakouts": [],"groups": [],"order": ["39958b3f-a419-5505-8a4b-8180a6b6a33e"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:cdn","azure:cdn","Microsoft Azure","azure","マイクロソフト","アジュール","AFD","広域負荷分散","クラウド","cloud","CDN","cdn","コンテンツ配信","キャッシュ配信","content delivery network","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-azure:cdn","azure:cdn","Microsoft Azure","azure","マイクロソフト","アジュール","AFD","広域負荷分散","クラウド","cloud","CDN","コンテンツ配信","キャッシュ配信","content delivery network","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "42b3ae09-fb11-51dd-8e16-798557a46564","name": "Azure Front Door","cells": [],"merges": [],"shapes": [{"id": "8db450d1-96c6-5361-9f5a-a26261bfd680","kind": "icon","name": "Azure Front Door","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:cdn"}],"links": [],"breakouts": [],"groups": [],"order": ["8db450d1-96c6-5361-9f5a-a26261bfd680"]}
+      "drawing": {"id": "42b3ae09-fb11-51dd-8e16-798557a46564","name": "Azure Front Door","cells": [],"merges": [],"shapes": [{"id": "8db450d1-96c6-5361-9f5a-a26261bfd680","kind": "icon","name": "Azure Front Door","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:cdn"}],"links": [],"breakouts": [],"groups": [],"order": ["8db450d1-96c6-5361-9f5a-a26261bfd680"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:global","azure:global","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","広域負荷分散","global","GSLB","グローバル負荷分散","global load balancing","DNS","名前解決","DNSルーティング","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-azure:traffic-manager","azure:traffic-manager","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","広域負荷分散","global","GSLB","グローバル負荷分散","global load balancing","DNS","名前解決","DNSルーティング","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "2870fe60-3d51-5441-a9ea-78f0fa0d20f2","name": "Traffic Manager","cells": [],"merges": [],"shapes": [{"id": "b28a4c12-7811-50c2-a05a-201820276eeb","kind": "icon","name": "Traffic Manager","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:global"}],"links": [],"breakouts": [],"groups": [],"order": ["b28a4c12-7811-50c2-a05a-201820276eeb"]}
+      "drawing": {"id": "2870fe60-3d51-5441-a9ea-78f0fa0d20f2","name": "Traffic Manager","cells": [],"merges": [],"shapes": [{"id": "b28a4c12-7811-50c2-a05a-201820276eeb","kind": "icon","name": "Traffic Manager","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:traffic-manager"}],"links": [],"breakouts": [],"groups": [],"order": ["b28a4c12-7811-50c2-a05a-201820276eeb"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:l7","azure:l7","Microsoft Azure","azure","マイクロソフト","アジュール","AppGW","App Gateway","クラウド","cloud","L7 ロードバランサー","l7","アプリケーションゲートウェイ","HTTP","負荷分散","ALB","application load balancer","LB","ロードバランサー","L4","TCP","TLS","TCP プロキシ","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-azure:app-gateway","azure:app-gateway","Microsoft Azure","azure","マイクロソフト","アジュール","AppGW","App Gateway","クラウド","cloud","L7 ロードバランサー","l7","アプリケーションゲートウェイ","HTTP","負荷分散","ALB","application load balancer","LB","ロードバランサー","L4","TCP","TLS","TCP プロキシ","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "a6f770e7-84bd-5b3f-8c5f-2acc1257bf37","name": "Application Gateway","cells": [],"merges": [],"shapes": [{"id": "567cc01d-fc4e-507e-8652-fd6ea01570b4","kind": "icon","name": "Application Gateway","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:l7"}],"links": [],"breakouts": [],"groups": [],"order": ["567cc01d-fc4e-507e-8652-fd6ea01570b4"]}
+      "drawing": {"id": "a6f770e7-84bd-5b3f-8c5f-2acc1257bf37","name": "Application Gateway","cells": [],"merges": [],"shapes": [{"id": "567cc01d-fc4e-507e-8652-fd6ea01570b4","kind": "icon","name": "Application Gateway","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:app-gateway"}],"links": [],"breakouts": [],"groups": [],"order": ["567cc01d-fc4e-507e-8652-fd6ea01570b4"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:l4","azure:l4","Microsoft Azure","azure","マイクロソフト","アジュール","LB","クラウド","cloud","L4 ロードバランサー","l4","TCP","負荷分散","NLB","network load balancer","ロードバランサー","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-azure:l4","azure:l4","Microsoft Azure","azure","マイクロソフト","アジュール","LB","クラウド","cloud","L4 ロードバランサー","l4","TCP","負荷分散","NLB","network load balancer","ロードバランサー","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "50d555eb-f364-586b-bb37-bece226fac84","name": "Azure Load Balancer","cells": [],"merges": [],"shapes": [{"id": "d6b1b028-79dc-57fb-8eda-4f10472492ff","kind": "icon","name": "Azure Load Balancer","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:l4"}],"links": [],"breakouts": [],"groups": [],"order": ["d6b1b028-79dc-57fb-8eda-4f10472492ff"]}
+      "drawing": {"id": "50d555eb-f364-586b-bb37-bece226fac84","name": "Azure Load Balancer","cells": [],"merges": [],"shapes": [{"id": "d6b1b028-79dc-57fb-8eda-4f10472492ff","kind": "icon","name": "Azure Load Balancer","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:l4"}],"links": [],"breakouts": [],"groups": [],"order": ["d6b1b028-79dc-57fb-8eda-4f10472492ff"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:api","azure:api","Microsoft Azure","azure","マイクロソフト","アジュール","APIM","クラウド","cloud","API ゲートウェイ","api","APIゲートウェイ","API gateway","API管理","アイコン"],
+      "category": "DNS・負荷分散・配信", "aliases": ["icon-azure:api","azure:api","Microsoft Azure","azure","マイクロソフト","アジュール","APIM","クラウド","cloud","API ゲートウェイ","api","APIゲートウェイ","API gateway","API管理","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "960f4ea5-8258-57e5-bd52-9761d82c4f12","name": "API Management","cells": [],"merges": [],"shapes": [{"id": "d824f65a-bd37-56e6-b349-5e5e27624214","kind": "icon","name": "API Management","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:api"}],"links": [],"breakouts": [],"groups": [],"order": ["d824f65a-bd37-56e6-b349-5e5e27624214"]}
+      "drawing": {"id": "960f4ea5-8258-57e5-bd52-9761d82c4f12","name": "API Management","cells": [],"merges": [],"shapes": [{"id": "d824f65a-bd37-56e6-b349-5e5e27624214","kind": "icon","name": "API Management","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:api"}],"links": [],"breakouts": [],"groups": [],"order": ["d824f65a-bd37-56e6-b349-5e5e27624214"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:waf","azure:waf","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","WAF","Web ファイアウォール","web application firewall","アイコン"],
+      "category": "セキュリティ", "aliases": ["icon-azure:firewall","azure:firewall","Microsoft Azure","azure","マイクロソフト","アジュール","AzFW","FW","クラウド","cloud","ファイアウォール","firewall","ファイアーウォール","ファイアウォール装置","ファイヤーウォール","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "7992f52c-f8ce-5afb-88ad-9ba557e126ec","name": "Azure WAF","cells": [],"merges": [],"shapes": [{"id": "bda7022b-2a0c-5ec3-b731-34e54d1728b7","kind": "icon","name": "Azure WAF","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:waf"}],"links": [],"breakouts": [],"groups": [],"order": ["bda7022b-2a0c-5ec3-b731-34e54d1728b7"]}
+      "drawing": {"id": "bb822cb0-d726-544f-b0fc-641657ed82dc","name": "Azure Firewall","cells": [],"merges": [],"shapes": [{"id": "f2b3be81-1210-53fb-99f9-643fdded5155","kind": "icon","name": "Azure Firewall","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:firewall"}],"links": [],"breakouts": [],"groups": [],"order": ["f2b3be81-1210-53fb-99f9-643fdded5155"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:ddos","azure:ddos","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","DDoS 防御","ddos","DoS対策","DDoS protection","アイコン"],
+      "category": "セキュリティ", "aliases": ["icon-azure:waf","azure:waf","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","WAF","Web ファイアウォール","web application firewall","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "24da2cfa-bdd4-5ea2-8be5-a39dcbf1e816","name": "DDoS Protection","cells": [],"merges": [],"shapes": [{"id": "fc291961-e74c-5423-a999-766c076a04fe","kind": "icon","name": "DDoS Protection","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:ddos"}],"links": [],"breakouts": [],"groups": [],"order": ["fc291961-e74c-5423-a999-766c076a04fe"]}
+      "drawing": {"id": "7992f52c-f8ce-5afb-88ad-9ba557e126ec","name": "Azure WAF","cells": [],"merges": [],"shapes": [{"id": "bda7022b-2a0c-5ec3-b731-34e54d1728b7","kind": "icon","name": "Azure WAF","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:waf"}],"links": [],"breakouts": [],"groups": [],"order": ["bda7022b-2a0c-5ec3-b731-34e54d1728b7"]}
     },
     {
-      "category": "公開・配信", "aliases": ["icon-azure:firewall","azure:firewall","Microsoft Azure","azure","マイクロソフト","アジュール","AzFW","FW","クラウド","cloud","ファイアウォール","firewall","ファイアーウォール","ファイアウォール装置","ファイヤーウォール","アイコン"],
+      "category": "セキュリティ", "aliases": ["icon-azure:ddos","azure:ddos","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","DDoS 防御","ddos","DoS対策","DDoS protection","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "bb822cb0-d726-544f-b0fc-641657ed82dc","name": "Azure Firewall","cells": [],"merges": [],"shapes": [{"id": "f2b3be81-1210-53fb-99f9-643fdded5155","kind": "icon","name": "Azure Firewall","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:firewall"}],"links": [],"breakouts": [],"groups": [],"order": ["f2b3be81-1210-53fb-99f9-643fdded5155"]}
+      "drawing": {"id": "24da2cfa-bdd4-5ea2-8be5-a39dcbf1e816","name": "DDoS Protection","cells": [],"merges": [],"shapes": [{"id": "fc291961-e74c-5423-a999-766c076a04fe","kind": "icon","name": "DDoS Protection","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:ddos"}],"links": [],"breakouts": [],"groups": [],"order": ["fc291961-e74c-5423-a999-766c076a04fe"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-azure:instance","azure:instance","Microsoft Azure","azure","マイクロソフト","アジュール","Azure Virtual Machines","仮想マシン","クラウド","cloud","コンピュート","instance","仮想サーバー","インスタンス","計算資源","compute","VM","アイコン"],
+      "category": "セキュリティ", "aliases": ["icon-azure:detect","azure:detect","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","脅威検知","セキュリティ","threat detection","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "00594bc7-24ab-54e5-a8cd-d670e3b731a3","name": "Azure VM","cells": [],"merges": [],"shapes": [{"id": "699fa057-fd7a-5447-960a-c4142fe682fb","kind": "icon","name": "Azure VM","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:instance"}],"links": [],"breakouts": [],"groups": [],"order": ["699fa057-fd7a-5447-960a-c4142fe682fb"]}
+      "drawing": {"id": "3b2de28a-10b4-589c-ab10-62ed34a5bc97","name": "Defender for Cloud","cells": [],"merges": [],"shapes": [{"id": "98de3c7b-45e7-50a0-813b-c19c4995112b","kind": "icon","name": "Defender for Cloud","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:detect"}],"links": [],"breakouts": [],"groups": [],"order": ["98de3c7b-45e7-50a0-813b-c19c4995112b"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-azure:scale","azure:scale","Microsoft Azure","azure","マイクロソフト","アジュール","VMSS","クラウド","cloud","自動スケール","scale","自動拡張","オートスケール","auto scaling","autoscaling","スケーリング","アイコン"],
+      "category": "ID・鍵管理", "aliases": ["icon-azure:directory","azure:directory","Microsoft Azure","azure","マイクロソフト","アジュール","AAD DS","クラウド","cloud","ディレクトリ","認証","ID管理","directory","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "716b0c19-87d7-588b-8cc1-74b4bd81536c","name": "VM Scale Sets","cells": [],"merges": [],"shapes": [{"id": "d7f90805-4afc-5c26-9c0a-1dbea2e3719e","kind": "icon","name": "VM Scale Sets","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:scale"}],"links": [],"breakouts": [],"groups": [],"order": ["d7f90805-4afc-5c26-9c0a-1dbea2e3719e"]}
+      "drawing": {"id": "75a48cc6-7b1b-58e2-87b7-9f40d37a2c7f","name": "Entra Domain Services","cells": [],"merges": [],"shapes": [{"id": "89f95883-bd07-501b-90c0-1bcfb7bcb36c","kind": "icon","name": "Entra Domain Services","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:directory"}],"links": [],"breakouts": [],"groups": [],"order": ["89f95883-bd07-501b-90c0-1bcfb7bcb36c"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-azure:function","azure:function","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","サーバーレス関数","function","関数","FaaS","serverless function","アイコン"],
+      "category": "ID・鍵管理", "aliases": ["icon-azure:key","azure:key","Microsoft Azure","azure","マイクロソフト","アジュール","鍵管理","シークレット","クラウド","cloud","key","暗号化キー","暗号鍵","key management","KMS","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "f3831c47-4c25-58f4-a7ad-da5cb58cde8a","name": "Azure Functions","cells": [],"merges": [],"shapes": [{"id": "f6f46f64-0004-5af4-af15-d6429d6d5a16","kind": "icon","name": "Azure Functions","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:function"}],"links": [],"breakouts": [],"groups": [],"order": ["f6f46f64-0004-5af4-af15-d6429d6d5a16"]}
+      "drawing": {"id": "4cf8d938-f6a0-53ae-aef2-8876ca3a3b37","name": "Key Vault","cells": [],"merges": [],"shapes": [{"id": "ae86ff8e-7315-566e-8e3c-baf67d5c54fb","kind": "icon","name": "Key Vault","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:key"}],"links": [],"breakouts": [],"groups": [],"order": ["ae86ff8e-7315-566e-8e3c-baf67d5c54fb"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-azure:web","azure:web","Microsoft Azure","azure","マイクロソフト","アジュール","Web Apps","クラウド","cloud","ウェブ","Webアプリ","Web アプリ","Webサーバー","アイコン"],
+      "category": "仮想マシン・アプリ", "aliases": ["icon-azure:vm","azure:vm","Microsoft Azure","azure","マイクロソフト","アジュール","Azure Virtual Machines","仮想マシン","クラウド","cloud","コンピュート","instance","仮想サーバー","インスタンス","計算資源","compute","VM","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "9a5f2864-61a4-5c6f-aee1-4ed0fb74f108","name": "App Service","cells": [],"merges": [],"shapes": [{"id": "e2c923c7-e472-5ff3-a6ee-9703895953cc","kind": "icon","name": "App Service","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:web"}],"links": [],"breakouts": [],"groups": [],"order": ["e2c923c7-e472-5ff3-a6ee-9703895953cc"]}
+      "drawing": {"id": "00594bc7-24ab-54e5-a8cd-d670e3b731a3","name": "Azure VM","cells": [],"merges": [],"shapes": [{"id": "699fa057-fd7a-5447-960a-c4142fe682fb","kind": "icon","name": "Azure VM","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:vm"}],"links": [],"breakouts": [],"groups": [],"order": ["699fa057-fd7a-5447-960a-c4142fe682fb"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-azure:runtime","azure:runtime","Microsoft Azure","azure","マイクロソフト","アジュール","ACA","クラウド","cloud","コンテナ実行環境","runtime","サーバーレスコンテナ","マネージドコンテナ","container runtime","アイコン"],
+      "category": "仮想マシン・アプリ", "aliases": ["icon-azure:scale","azure:scale","Microsoft Azure","azure","マイクロソフト","アジュール","VMSS","クラウド","cloud","自動スケール","scale","自動拡張","オートスケール","auto scaling","autoscaling","スケーリング","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "191b73ba-808f-5ce9-9195-21ff2ce60c42","name": "Container Apps","cells": [],"merges": [],"shapes": [{"id": "2a4995da-1947-5370-a793-8f66669cbc8c","kind": "icon","name": "Container Apps","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:runtime"}],"links": [],"breakouts": [],"groups": [],"order": ["2a4995da-1947-5370-a793-8f66669cbc8c"]}
+      "drawing": {"id": "716b0c19-87d7-588b-8cc1-74b4bd81536c","name": "VM Scale Sets","cells": [],"merges": [],"shapes": [{"id": "d7f90805-4afc-5c26-9c0a-1dbea2e3719e","kind": "icon","name": "VM Scale Sets","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:scale"}],"links": [],"breakouts": [],"groups": [],"order": ["d7f90805-4afc-5c26-9c0a-1dbea2e3719e"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-azure:container","azure:container","Microsoft Azure","azure","マイクロソフト","アジュール","ACI","クラウド","cloud","コンテナ","container","Docker","アイコン"],
+      "category": "仮想マシン・アプリ", "aliases": ["icon-azure:function","azure:function","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","サーバーレス関数","function","関数","FaaS","serverless function","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "1182162b-b5d6-5251-a7ad-5cd5f0d739da","name": "Container Instances","cells": [],"merges": [],"shapes": [{"id": "93c50872-8ee1-5717-bc07-5b8deb13d3ff","kind": "icon","name": "Container Instances","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:container"}],"links": [],"breakouts": [],"groups": [],"order": ["93c50872-8ee1-5717-bc07-5b8deb13d3ff"]}
+      "drawing": {"id": "f3831c47-4c25-58f4-a7ad-da5cb58cde8a","name": "Azure Functions","cells": [],"merges": [],"shapes": [{"id": "f6f46f64-0004-5af4-af15-d6429d6d5a16","kind": "icon","name": "Azure Functions","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:function"}],"links": [],"breakouts": [],"groups": [],"order": ["f6f46f64-0004-5af4-af15-d6429d6d5a16"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-azure:k8s","azure:k8s","Microsoft Azure","azure","マイクロソフト","アジュール","Azure Kubernetes Service","クラウド","cloud","Kubernetes","k8s","K8s","コンテナ","オーケストレーション","コンテナ基盤","アイコン"],
+      "category": "仮想マシン・アプリ", "aliases": ["icon-azure:web","azure:web","Microsoft Azure","azure","マイクロソフト","アジュール","Web Apps","クラウド","cloud","ウェブ","Webアプリ","Web アプリ","Webサーバー","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "32fa9568-345c-5ee0-8d8c-7e87ca73c910","name": "AKS","cells": [],"merges": [],"shapes": [{"id": "833a5cc0-22ec-5092-a410-b8db72dc762e","kind": "icon","name": "AKS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:k8s"}],"links": [],"breakouts": [],"groups": [],"order": ["833a5cc0-22ec-5092-a410-b8db72dc762e"]}
+      "drawing": {"id": "9a5f2864-61a4-5c6f-aee1-4ed0fb74f108","name": "App Service","cells": [],"merges": [],"shapes": [{"id": "e2c923c7-e472-5ff3-a6ee-9703895953cc","kind": "icon","name": "App Service","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:web"}],"links": [],"breakouts": [],"groups": [],"order": ["e2c923c7-e472-5ff3-a6ee-9703895953cc"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-azure:registry","azure:registry","Microsoft Azure","azure","マイクロソフト","アジュール","ACR","クラウド","cloud","コンテナレジストリ","registry","イメージ保管","container registry","artifact registry","アイコン"],
+      "category": "仮想マシン・アプリ", "aliases": ["icon-azure:vdi","azure:vdi","Microsoft Azure","azure","マイクロソフト","アジュール","AVD","クラウド","cloud","仮想デスクトップ","virtual desktop","VDI","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "b5450078-59cf-53c1-afb1-9a8934411873","name": "Container Registry","cells": [],"merges": [],"shapes": [{"id": "97b4b24c-23e4-58b1-97b7-9d906debd64d","kind": "icon","name": "Container Registry","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:registry"}],"links": [],"breakouts": [],"groups": [],"order": ["97b4b24c-23e4-58b1-97b7-9d906debd64d"]}
+      "drawing": {"id": "fc7206b2-3ca1-5bc4-901b-b59c00c0a887","name": "Azure Virtual Desktop","cells": [],"merges": [],"shapes": [{"id": "cd2a1876-2b90-55f4-8de4-8bcfa949b403","kind": "icon","name": "Azure Virtual Desktop","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:vdi"}],"links": [],"breakouts": [],"groups": [],"order": ["cd2a1876-2b90-55f4-8de4-8bcfa949b403"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-azure:vdi","azure:vdi","Microsoft Azure","azure","マイクロソフト","アジュール","AVD","クラウド","cloud","仮想デスクトップ","virtual desktop","VDI","アイコン"],
+      "category": "仮想マシン・アプリ", "aliases": ["icon-azure:jobs","azure:jobs","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","バッチ処理","jobs","ジョブ","スケジュール実行","batch","job","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "fc7206b2-3ca1-5bc4-901b-b59c00c0a887","name": "Azure Virtual Desktop","cells": [],"merges": [],"shapes": [{"id": "cd2a1876-2b90-55f4-8de4-8bcfa949b403","kind": "icon","name": "Azure Virtual Desktop","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:vdi"}],"links": [],"breakouts": [],"groups": [],"order": ["cd2a1876-2b90-55f4-8de4-8bcfa949b403"]}
+      "drawing": {"id": "f2f05ee9-8596-5821-8508-dbd6cb3abffb","name": "Azure Batch","cells": [],"merges": [],"shapes": [{"id": "da6849df-5bdf-5a21-a6bb-b79bb6ca4dff","kind": "icon","name": "Azure Batch","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:jobs"}],"links": [],"breakouts": [],"groups": [],"order": ["da6849df-5bdf-5a21-a6bb-b79bb6ca4dff"]}
     },
     {
-      "category": "コンピュート", "aliases": ["icon-azure:jobs","azure:jobs","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","バッチ処理","jobs","ジョブ","スケジュール実行","batch","job","アイコン"],
+      "category": "コンテナ・AKS", "aliases": ["icon-azure:runtime","azure:runtime","Microsoft Azure","azure","マイクロソフト","アジュール","ACA","クラウド","cloud","コンテナ実行環境","runtime","サーバーレスコンテナ","マネージドコンテナ","container runtime","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "f2f05ee9-8596-5821-8508-dbd6cb3abffb","name": "Azure Batch","cells": [],"merges": [],"shapes": [{"id": "da6849df-5bdf-5a21-a6bb-b79bb6ca4dff","kind": "icon","name": "Azure Batch","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:jobs"}],"links": [],"breakouts": [],"groups": [],"order": ["da6849df-5bdf-5a21-a6bb-b79bb6ca4dff"]}
+      "drawing": {"id": "191b73ba-808f-5ce9-9195-21ff2ce60c42","name": "Container Apps","cells": [],"merges": [],"shapes": [{"id": "2a4995da-1947-5370-a793-8f66669cbc8c","kind": "icon","name": "Container Apps","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:runtime"}],"links": [],"breakouts": [],"groups": [],"order": ["2a4995da-1947-5370-a793-8f66669cbc8c"]}
     },
     {
-      "category": "ストレージ", "aliases": ["icon-azure:storage","azure:storage","Microsoft Azure","azure","マイクロソフト","アジュール","ストレージアカウント","クラウド","cloud","ストレージ","storage","リソース管理","管理単位","アイコン"],
+      "category": "コンテナ・AKS", "aliases": ["icon-azure:container","azure:container","Microsoft Azure","azure","マイクロソフト","アジュール","ACI","クラウド","cloud","コンテナ","container","Docker","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "3f6bdca7-ebf9-5a59-a37c-9a38c823fcc2","name": "Storage Account","cells": [],"merges": [],"shapes": [{"id": "b2e92fc7-0bb9-590e-a971-633a680554c7","kind": "icon","name": "Storage Account","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:storage"}],"links": [],"breakouts": [],"groups": [],"order": ["b2e92fc7-0bb9-590e-a971-633a680554c7"]}
+      "drawing": {"id": "1182162b-b5d6-5251-a7ad-5cd5f0d739da","name": "Container Instances","cells": [],"merges": [],"shapes": [{"id": "93c50872-8ee1-5717-bc07-5b8deb13d3ff","kind": "icon","name": "Container Instances","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:container"}],"links": [],"breakouts": [],"groups": [],"order": ["93c50872-8ee1-5717-bc07-5b8deb13d3ff"]}
+    },
+    {
+      "category": "コンテナ・AKS", "aliases": ["icon-azure:k8s","azure:k8s","Microsoft Azure","azure","マイクロソフト","アジュール","Azure Kubernetes Service","クラウド","cloud","Kubernetes","k8s","コンテナ","オーケストレーション","コンテナ基盤","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "32fa9568-345c-5ee0-8d8c-7e87ca73c910","name": "AKS","cells": [],"merges": [],"shapes": [{"id": "833a5cc0-22ec-5092-a410-b8db72dc762e","kind": "icon","name": "AKS","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:k8s"}],"links": [],"breakouts": [],"groups": [],"order": ["833a5cc0-22ec-5092-a410-b8db72dc762e"]}
+    },
+    {
+      "category": "コンテナ・AKS", "aliases": ["icon-azure:registry","azure:registry","Microsoft Azure","azure","マイクロソフト","アジュール","ACR","クラウド","cloud","コンテナレジストリ","registry","イメージ保管","container registry","artifact registry","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "b5450078-59cf-53c1-afb1-9a8934411873","name": "Container Registry","cells": [],"merges": [],"shapes": [{"id": "97b4b24c-23e4-58b1-97b7-9d906debd64d","kind": "icon","name": "Container Registry","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:registry"}],"links": [],"breakouts": [],"groups": [],"order": ["97b4b24c-23e4-58b1-97b7-9d906debd64d"]}
+    },
+    {
+      "category": "ストレージ", "aliases": ["icon-azure:storage-account","azure:storage-account","Microsoft Azure","azure","マイクロソフト","アジュール","ストレージアカウント","クラウド","cloud","ストレージ","storage","リソース管理","管理単位","アイコン"],
+      "uses": ["rough"], "additions": [],
+      "drawing": {"id": "3f6bdca7-ebf9-5a59-a37c-9a38c823fcc2","name": "Storage Account","cells": [],"merges": [],"shapes": [{"id": "b2e92fc7-0bb9-590e-a971-633a680554c7","kind": "icon","name": "Storage Account","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:storage-account"}],"links": [],"breakouts": [],"groups": [],"order": ["b2e92fc7-0bb9-590e-a971-633a680554c7"]}
     },
     {
       "category": "ストレージ", "aliases": ["icon-azure:object","azure:object","Microsoft Azure","azure","マイクロソフト","アジュール","BLOB","クラウド","cloud","オブジェクトストレージ","object","バケット","object storage","bucket","オブジェクト ストレージ","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "87592579-4a80-58e8-8645-85aea2fdaf34","name": "Blob Storage","cells": [],"merges": [],"shapes": [{"id": "aa25460a-d12b-5afd-b011-b900e538c740","kind": "icon","name": "Blob Storage","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:object"}],"links": [],"breakouts": [],"groups": [],"order": ["aa25460a-d12b-5afd-b011-b900e538c740"]}
+      "drawing": {"id": "87592579-4a80-58e8-8645-85aea2fdaf34","name": "Blob Storage","cells": [],"merges": [],"shapes": [{"id": "aa25460a-d12b-5afd-b011-b900e538c740","kind": "icon","name": "Blob Storage","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:object"}],"links": [],"breakouts": [],"groups": [],"order": ["aa25460a-d12b-5afd-b011-b900e538c740"]}
     },
     {
       "category": "ストレージ", "aliases": ["icon-azure:files","azure:files","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ファイルストレージ","ファイル共有","file storage","ファイルサーバー","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "ba886a5f-c4c8-580a-b65b-45c245b3ee1b","name": "Azure Files","cells": [],"merges": [],"shapes": [{"id": "a097688c-cf47-5b02-bd71-04705bf18e72","kind": "icon","name": "Azure Files","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:files"}],"links": [],"breakouts": [],"groups": [],"order": ["a097688c-cf47-5b02-bd71-04705bf18e72"]}
+      "drawing": {"id": "ba886a5f-c4c8-580a-b65b-45c245b3ee1b","name": "Azure Files","cells": [],"merges": [],"shapes": [{"id": "a097688c-cf47-5b02-bd71-04705bf18e72","kind": "icon","name": "Azure Files","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:files"}],"links": [],"breakouts": [],"groups": [],"order": ["a097688c-cf47-5b02-bd71-04705bf18e72"]}
     },
     {
       "category": "ストレージ", "aliases": ["icon-azure:block","azure:block","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ブロックストレージ","block","ディスク","block storage","disk","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "7907c141-e910-5e7d-b932-63ef4fb161a3","name": "Managed Disks","cells": [],"merges": [],"shapes": [{"id": "f2b3b26b-6b90-5ba7-b9ff-81011d2d66d4","kind": "icon","name": "Managed Disks","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:block"}],"links": [],"breakouts": [],"groups": [],"order": ["f2b3b26b-6b90-5ba7-b9ff-81011d2d66d4"]}
+      "drawing": {"id": "7907c141-e910-5e7d-b932-63ef4fb161a3","name": "Managed Disks","cells": [],"merges": [],"shapes": [{"id": "f2b3b26b-6b90-5ba7-b9ff-81011d2d66d4","kind": "icon","name": "Managed Disks","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:block"}],"links": [],"breakouts": [],"groups": [],"order": ["f2b3b26b-6b90-5ba7-b9ff-81011d2d66d4"]}
     },
     {
-      "category": "ストレージ", "aliases": ["icon-azure:backup","azure:backup","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","バックアップ","backup","退避","復元","バックアップサーバー","restore","BKP","アイコン"],
+      "category": "ストレージ", "aliases": ["icon-azure:lake","azure:lake","Microsoft Azure","azure","マイクロソフト","アジュール","ADLS","クラウド","cloud","データレイク","lake","data lake","分析","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "6a00de25-4a96-554e-a90a-5acaa5ce8b89","name": "Azure Backup","cells": [],"merges": [],"shapes": [{"id": "b0117ee1-b431-5f04-a3b3-5fbd8ede9498","kind": "icon","name": "Azure Backup","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:backup"}],"links": [],"breakouts": [],"groups": [],"order": ["b0117ee1-b431-5f04-a3b3-5fbd8ede9498"]}
+      "drawing": {"id": "c22a00c6-9a9f-508b-a618-dbb9d3b06216","name": "Data Lake Storage","cells": [],"merges": [],"shapes": [{"id": "07547957-fa32-563d-80d6-e271b33d497c","kind": "icon","name": "Data Lake Storage","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:lake"}],"links": [],"breakouts": [],"groups": [],"order": ["07547957-fa32-563d-80d6-e271b33d497c"]}
     },
     {
-      "category": "ストレージ", "aliases": ["icon-azure:replica","azure:replica","Microsoft Azure","azure","マイクロソフト","アジュール","ASR","クラウド","cloud","レプリケーション","replica","遠隔複製","レプリカ","replication","DR","アイコン"],
+      "category": "バックアップ・復旧", "aliases": ["icon-azure:backup","azure:backup","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","バックアップ","backup","退避","復元","バックアップサーバー","restore","BKP","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "428cf7f8-92e6-5626-8cc5-3766b6ef3117","name": "Site Recovery","cells": [],"merges": [],"shapes": [{"id": "99975781-63f1-51f9-b929-0127208d1c19","kind": "icon","name": "Site Recovery","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:replica"}],"links": [],"breakouts": [],"groups": [],"order": ["99975781-63f1-51f9-b929-0127208d1c19"]}
+      "drawing": {"id": "6a00de25-4a96-554e-a90a-5acaa5ce8b89","name": "Azure Backup","cells": [],"merges": [],"shapes": [{"id": "b0117ee1-b431-5f04-a3b3-5fbd8ede9498","kind": "icon","name": "Azure Backup","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:backup"}],"links": [],"breakouts": [],"groups": [],"order": ["b0117ee1-b431-5f04-a3b3-5fbd8ede9498"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-azure:sql","azure:sql","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","リレーショナルDB","sql","SQL データベース","RDB","relational database","マネージドDB","アイコン"],
+      "category": "バックアップ・復旧", "aliases": ["icon-azure:replica","azure:replica","Microsoft Azure","azure","マイクロソフト","アジュール","ASR","クラウド","cloud","レプリケーション","replica","遠隔複製","レプリカ","replication","DR","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "1124eac8-55fd-5439-9972-c78ea51f1c23","name": "Azure SQL Database","cells": [],"merges": [],"shapes": [{"id": "99ab7954-b0f3-585c-a949-ca4c9fd5c7cd","kind": "icon","name": "Azure SQL Database","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:sql"}],"links": [],"breakouts": [],"groups": [],"order": ["99ab7954-b0f3-585c-a949-ca4c9fd5c7cd"]}
+      "drawing": {"id": "428cf7f8-92e6-5626-8cc5-3766b6ef3117","name": "Site Recovery","cells": [],"merges": [],"shapes": [{"id": "99975781-63f1-51f9-b929-0127208d1c19","kind": "icon","name": "Site Recovery","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:replica"}],"links": [],"breakouts": [],"groups": [],"order": ["99975781-63f1-51f9-b929-0127208d1c19"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-azure:nosql","azure:nosql","Microsoft Azure","azure","マイクロソフト","アジュール","CosmosDB","クラウド","cloud","NoSQL","非リレーショナルDB","データベース","アイコン"],
+      "category": "データベース", "aliases": ["icon-azure:sql","azure:sql","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","リレーショナルDB","sql","SQL データベース","RDB","relational database","マネージドDB","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "4e2d6472-4932-5e77-8343-a4e0fbfba209","name": "Cosmos DB","cells": [],"merges": [],"shapes": [{"id": "6e0a58fa-5ffe-5559-90cf-ebb18311e9a7","kind": "icon","name": "Cosmos DB","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:nosql"}],"links": [],"breakouts": [],"groups": [],"order": ["6e0a58fa-5ffe-5559-90cf-ebb18311e9a7"]}
+      "drawing": {"id": "1124eac8-55fd-5439-9972-c78ea51f1c23","name": "Azure SQL Database","cells": [],"merges": [],"shapes": [{"id": "99ab7954-b0f3-585c-a949-ca4c9fd5c7cd","kind": "icon","name": "Azure SQL Database","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:sql"}],"links": [],"breakouts": [],"groups": [],"order": ["99ab7954-b0f3-585c-a949-ca4c9fd5c7cd"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-azure:cache","azure:cache","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","キャッシュ","cache","インメモリDB","Redis","アイコン"],
+      "category": "データベース", "aliases": ["icon-azure:nosql","azure:nosql","Microsoft Azure","azure","マイクロソフト","アジュール","CosmosDB","クラウド","cloud","NoSQL","非リレーショナルDB","データベース","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "ab3f64f6-7cd6-571e-bbe7-39a2e46251c5","name": "Azure Managed Redis","cells": [],"merges": [],"shapes": [{"id": "802c07d1-1c79-547f-a08f-4633e61fb7a4","kind": "icon","name": "Azure Managed Redis","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:cache"}],"links": [],"breakouts": [],"groups": [],"order": ["802c07d1-1c79-547f-a08f-4633e61fb7a4"]}
+      "drawing": {"id": "4e2d6472-4932-5e77-8343-a4e0fbfba209","name": "Cosmos DB","cells": [],"merges": [],"shapes": [{"id": "6e0a58fa-5ffe-5559-90cf-ebb18311e9a7","kind": "icon","name": "Cosmos DB","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:nosql"}],"links": [],"breakouts": [],"groups": [],"order": ["6e0a58fa-5ffe-5559-90cf-ebb18311e9a7"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-azure:warehouse","azure:warehouse","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","データウェアハウス","warehouse","DWH","data warehouse","分析","アイコン"],
+      "category": "データベース", "aliases": ["icon-azure:cache","azure:cache","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","キャッシュ","cache","インメモリDB","Redis","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "3d0911eb-d609-5988-a45a-5085e3496e00","name": "Synapse Analytics","cells": [],"merges": [],"shapes": [{"id": "07afc9c8-5f83-512b-b477-6a413e67a254","kind": "icon","name": "Synapse Analytics","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:warehouse"}],"links": [],"breakouts": [],"groups": [],"order": ["07afc9c8-5f83-512b-b477-6a413e67a254"]}
+      "drawing": {"id": "ab3f64f6-7cd6-571e-bbe7-39a2e46251c5","name": "Azure Managed Redis","cells": [],"merges": [],"shapes": [{"id": "802c07d1-1c79-547f-a08f-4633e61fb7a4","kind": "icon","name": "Azure Managed Redis","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:cache"}],"links": [],"breakouts": [],"groups": [],"order": ["802c07d1-1c79-547f-a08f-4633e61fb7a4"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-azure:lake","azure:lake","Microsoft Azure","azure","マイクロソフト","アジュール","ADLS","クラウド","cloud","データレイク","lake","data lake","分析","アイコン"],
+      "category": "分析・AI", "aliases": ["icon-azure:warehouse","azure:warehouse","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","データウェアハウス","warehouse","DWH","data warehouse","分析","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "c22a00c6-9a9f-508b-a618-dbb9d3b06216","name": "Data Lake Storage","cells": [],"merges": [],"shapes": [{"id": "07547957-fa32-563d-80d6-e271b33d497c","kind": "icon","name": "Data Lake Storage","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:lake"}],"links": [],"breakouts": [],"groups": [],"order": ["07547957-fa32-563d-80d6-e271b33d497c"]}
+      "drawing": {"id": "3d0911eb-d609-5988-a45a-5085e3496e00","name": "Synapse Analytics","cells": [],"merges": [],"shapes": [{"id": "07afc9c8-5f83-512b-b477-6a413e67a254","kind": "icon","name": "Synapse Analytics","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:warehouse"}],"links": [],"breakouts": [],"groups": [],"order": ["07afc9c8-5f83-512b-b477-6a413e67a254"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-azure:etl","azure:etl","Microsoft Azure","azure","マイクロソフト","アジュール","ADF","クラウド","cloud","データ統合","etl","変換","データ連携","データパイプライン","ETL","アイコン"],
+      "category": "分析・AI", "aliases": ["icon-azure:etl","azure:etl","Microsoft Azure","azure","マイクロソフト","アジュール","ADF","クラウド","cloud","データ統合","etl","変換","データ連携","データパイプライン","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "585c71d4-b266-5d31-9b97-f074cf3bc472","name": "Data Factory","cells": [],"merges": [],"shapes": [{"id": "493db037-48e4-5321-a9ed-1c024ae618d7","kind": "icon","name": "Data Factory","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:etl"}],"links": [],"breakouts": [],"groups": [],"order": ["493db037-48e4-5321-a9ed-1c024ae618d7"]}
+      "drawing": {"id": "585c71d4-b266-5d31-9b97-f074cf3bc472","name": "Data Factory","cells": [],"merges": [],"shapes": [{"id": "493db037-48e4-5321-a9ed-1c024ae618d7","kind": "icon","name": "Data Factory","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:etl"}],"links": [],"breakouts": [],"groups": [],"order": ["493db037-48e4-5321-a9ed-1c024ae618d7"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-azure:ai","azure:ai","Microsoft Azure","azure","マイクロソフト","アジュール","生成AI","クラウド","cloud","AI・機械学習","ai","人工知能","ML","machine learning","AI基盤","アイコン"],
+      "category": "分析・AI", "aliases": ["icon-azure:search","azure:search","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","検索エンジン","search","インデックス","検索サービス","search engine","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "3d08e6ce-22f0-5688-9137-f3a86ddffbdf","name": "Azure OpenAI","cells": [],"merges": [],"shapes": [{"id": "fa58d34b-3b13-5658-a232-d604dceeb61d","kind": "icon","name": "Azure OpenAI","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:ai"}],"links": [],"breakouts": [],"groups": [],"order": ["fa58d34b-3b13-5658-a232-d604dceeb61d"]}
+      "drawing": {"id": "610409ae-ac19-5f03-9985-d5d4c183958b","name": "Azure AI Search","cells": [],"merges": [],"shapes": [{"id": "69c28b01-9397-5fbe-a528-3479263e1b1f","kind": "icon","name": "Azure AI Search","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:search"}],"links": [],"breakouts": [],"groups": [],"order": ["69c28b01-9397-5fbe-a528-3479263e1b1f"]}
     },
     {
-      "category": "データベース・分析", "aliases": ["icon-azure:search","azure:search","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","検索エンジン","search","インデックス","検索サービス","search engine","アイコン"],
+      "category": "分析・AI", "aliases": ["icon-azure:ai","azure:ai","Microsoft Azure","azure","マイクロソフト","アジュール","生成AI","クラウド","cloud","AI・機械学習","ai","人工知能","ML","machine learning","AI基盤","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "610409ae-ac19-5f03-9985-d5d4c183958b","name": "Azure AI Search","cells": [],"merges": [],"shapes": [{"id": "69c28b01-9397-5fbe-a528-3479263e1b1f","kind": "icon","name": "Azure AI Search","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:search"}],"links": [],"breakouts": [],"groups": [],"order": ["69c28b01-9397-5fbe-a528-3479263e1b1f"]}
+      "drawing": {"id": "3d08e6ce-22f0-5688-9137-f3a86ddffbdf","name": "Azure OpenAI","cells": [],"merges": [],"shapes": [{"id": "fa58d34b-3b13-5658-a232-d604dceeb61d","kind": "icon","name": "Azure OpenAI","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:ai"}],"links": [],"breakouts": [],"groups": [],"order": ["fa58d34b-3b13-5658-a232-d604dceeb61d"]}
     },
     {
-      "category": "連携", "aliases": ["icon-azure:queue","azure:queue","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","メッセージキュー","queue","メッセージング","非同期","アイコン"],
+      "category": "アプリ連携・IoT", "aliases": ["icon-azure:queue","azure:queue","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","メッセージキュー","queue","メッセージング","非同期","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "0b8f128a-058f-5b59-a2bc-6286bebb3b70","name": "Service Bus","cells": [],"merges": [],"shapes": [{"id": "b21aa3ab-13dc-510d-9abc-b2d41116ceba","kind": "icon","name": "Service Bus","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:queue"}],"links": [],"breakouts": [],"groups": [],"order": ["b21aa3ab-13dc-510d-9abc-b2d41116ceba"]}
+      "drawing": {"id": "0b8f128a-058f-5b59-a2bc-6286bebb3b70","name": "Service Bus","cells": [],"merges": [],"shapes": [{"id": "b21aa3ab-13dc-510d-9abc-b2d41116ceba","kind": "icon","name": "Service Bus","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:queue"}],"links": [],"breakouts": [],"groups": [],"order": ["b21aa3ab-13dc-510d-9abc-b2d41116ceba"]}
     },
     {
-      "category": "連携", "aliases": ["icon-azure:topic","azure:topic","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","通知サービス","topic","パブリッシュ","サブスクライブ","通知","Pub/Sub","pubsub","メッセージング","アイコン"],
+      "category": "アプリ連携・IoT", "aliases": ["icon-azure:topic","azure:topic","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","通知サービス","topic","パブリッシュ","サブスクライブ","通知","Pub/Sub","pubsub","メッセージング","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "fe5b388f-0d71-5179-a3b7-8b667bb0cb30","name": "Event Grid","cells": [],"merges": [],"shapes": [{"id": "2307bb1e-16cb-5223-9cef-1f8ca0788ea8","kind": "icon","name": "Event Grid","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:topic"}],"links": [],"breakouts": [],"groups": [],"order": ["2307bb1e-16cb-5223-9cef-1f8ca0788ea8"]}
+      "drawing": {"id": "fe5b388f-0d71-5179-a3b7-8b667bb0cb30","name": "Event Grid","cells": [],"merges": [],"shapes": [{"id": "2307bb1e-16cb-5223-9cef-1f8ca0788ea8","kind": "icon","name": "Event Grid","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:topic"}],"links": [],"breakouts": [],"groups": [],"order": ["2307bb1e-16cb-5223-9cef-1f8ca0788ea8"]}
     },
     {
-      "category": "連携", "aliases": ["icon-azure:stream","azure:stream","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ストリーム処理","stream","データストリーム","streaming","リアルタイム","アイコン"],
+      "category": "アプリ連携・IoT", "aliases": ["icon-azure:stream","azure:stream","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ストリーム処理","stream","データストリーム","streaming","リアルタイム","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e242d302-9005-5526-a276-f066b1ebccdc","name": "Event Hubs","cells": [],"merges": [],"shapes": [{"id": "7438be28-aa67-52a2-aa5b-6e859f275be4","kind": "icon","name": "Event Hubs","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:stream"}],"links": [],"breakouts": [],"groups": [],"order": ["7438be28-aa67-52a2-aa5b-6e859f275be4"]}
+      "drawing": {"id": "e242d302-9005-5526-a276-f066b1ebccdc","name": "Event Hubs","cells": [],"merges": [],"shapes": [{"id": "7438be28-aa67-52a2-aa5b-6e859f275be4","kind": "icon","name": "Event Hubs","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:stream"}],"links": [],"breakouts": [],"groups": [],"order": ["7438be28-aa67-52a2-aa5b-6e859f275be4"]}
     },
     {
-      "category": "連携", "aliases": ["icon-azure:workflow","azure:workflow","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ワークフロー","workflow","オーケストレーション","自動化","アイコン"],
+      "category": "アプリ連携・IoT", "aliases": ["icon-azure:workflow","azure:workflow","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ワークフロー","workflow","オーケストレーション","自動化","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "c5eee4f5-a938-5fd6-9120-c08a349b948c","name": "Logic Apps","cells": [],"merges": [],"shapes": [{"id": "348e4e8b-6412-5762-ae94-76f5a7cc7ceb","kind": "icon","name": "Logic Apps","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:workflow"}],"links": [],"breakouts": [],"groups": [],"order": ["348e4e8b-6412-5762-ae94-76f5a7cc7ceb"]}
+      "drawing": {"id": "c5eee4f5-a938-5fd6-9120-c08a349b948c","name": "Logic Apps","cells": [],"merges": [],"shapes": [{"id": "348e4e8b-6412-5762-ae94-76f5a7cc7ceb","kind": "icon","name": "Logic Apps","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:workflow"}],"links": [],"breakouts": [],"groups": [],"order": ["348e4e8b-6412-5762-ae94-76f5a7cc7ceb"]}
     },
     {
-      "category": "連携", "aliases": ["icon-azure:iot","azure:iot","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","IoT","モノのインターネット","メッセージ","デバイス接続","双方向通信","IoTハブ","messaging","アイコン"],
+      "category": "アプリ連携・IoT", "aliases": ["icon-azure:iot-hub","azure:iot-hub","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","IoT","モノのインターネット","メッセージ","デバイス接続","双方向通信","IoTハブ","messaging","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "95e39fa4-1db1-5e58-85a2-ce22b4195b91","name": "IoT Hub","cells": [],"merges": [],"shapes": [{"id": "fed995b9-df8d-5908-b4da-784f12bf0bdf","kind": "icon","name": "IoT Hub","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:iot"}],"links": [],"breakouts": [],"groups": [],"order": ["fed995b9-df8d-5908-b4da-784f12bf0bdf"]}
+      "drawing": {"id": "95e39fa4-1db1-5e58-85a2-ce22b4195b91","name": "IoT Hub","cells": [],"merges": [],"shapes": [{"id": "fed995b9-df8d-5908-b4da-784f12bf0bdf","kind": "icon","name": "IoT Hub","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:iot-hub"}],"links": [],"breakouts": [],"groups": [],"order": ["fed995b9-df8d-5908-b4da-784f12bf0bdf"]}
     },
     {
-      "category": "認証・セキュリティ", "aliases": ["icon-azure:key","azure:key","Microsoft Azure","azure","マイクロソフト","アジュール","鍵管理","シークレット","クラウド","cloud","key","暗号化キー","暗号鍵","key management","KMS","アイコン"],
+      "category": "サブスクリプション・リージョン", "aliases": ["icon-azure:subscription","azure:subscription","Microsoft Azure","azure","マイクロソフト","アジュール","サブスクリプション","クラウド","cloud","契約","リソース管理","管理単位","課金単位","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "4cf8d938-f6a0-53ae-aef2-8876ca3a3b37","name": "Key Vault","cells": [],"merges": [],"shapes": [{"id": "ae86ff8e-7315-566e-8e3c-baf67d5c54fb","kind": "icon","name": "Key Vault","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:key"}],"links": [],"breakouts": [],"groups": [],"order": ["ae86ff8e-7315-566e-8e3c-baf67d5c54fb"]}
+      "drawing": {"id": "dadc4552-1f3d-54af-bf96-f8bddbfb3920","name": "Subscription","cells": [],"merges": [],"shapes": [{"id": "4465bd75-8cfc-58bf-818f-1a22be57f98d","kind": "icon","name": "Subscription","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:subscription"}],"links": [],"breakouts": [],"groups": [],"order": ["4465bd75-8cfc-58bf-818f-1a22be57f98d"]}
     },
     {
-      "category": "認証・セキュリティ", "aliases": ["icon-azure:detect","azure:detect","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","脅威検知","セキュリティ","threat detection","アイコン"],
+      "category": "サブスクリプション・リージョン", "aliases": ["icon-azure:group","azure:group","Microsoft Azure","azure","マイクロソフト","アジュール","RG","クラウド","cloud","リソースグループ","group","リソース管理","組織","resource group","organization","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "3b2de28a-10b4-589c-ab10-62ed34a5bc97","name": "Defender for Cloud","cells": [],"merges": [],"shapes": [{"id": "98de3c7b-45e7-50a0-813b-c19c4995112b","kind": "icon","name": "Defender for Cloud","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:detect"}],"links": [],"breakouts": [],"groups": [],"order": ["98de3c7b-45e7-50a0-813b-c19c4995112b"]}
+      "drawing": {"id": "e40fc6d2-e3ad-5b34-9aea-c89591320d3d","name": "Resource Group","cells": [],"merges": [],"shapes": [{"id": "447fb667-38ed-53a9-b087-dc12a200c994","kind": "icon","name": "Resource Group","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:group"}],"links": [],"breakouts": [],"groups": [],"order": ["447fb667-38ed-53a9-b087-dc12a200c994"]}
     },
     {
-      "category": "認証・セキュリティ", "aliases": ["icon-azure:policy","azure:policy","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ポリシー","policy","セキュリティポリシー","ガバナンス","準拠","アイコン"],
+      "category": "サブスクリプション・リージョン", "aliases": ["icon-azure:region","azure:region","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","リージョン","region","地域","cloud region","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "03b3a471-a283-523f-90fd-cd661b7becff","name": "Azure Policy","cells": [],"merges": [],"shapes": [{"id": "89f62727-f0d9-5466-90ff-134140c07931","kind": "icon","name": "Azure Policy","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:policy"}],"links": [],"breakouts": [],"groups": [],"order": ["89f62727-f0d9-5466-90ff-134140c07931"]}
+      "drawing": {"id": "d6038a45-01d9-5664-9776-e2e1cc90cad9","name": "Azure Region","cells": [],"merges": [],"shapes": [{"id": "02bae95f-922b-5bf7-be9c-919795814cc4","kind": "icon","name": "Azure Region","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:region"}],"links": [],"breakouts": [],"groups": [],"order": ["02bae95f-922b-5bf7-be9c-919795814cc4"]}
     },
     {
-      "category": "認証・セキュリティ", "aliases": ["icon-azure:directory","azure:directory","Microsoft Azure","azure","マイクロソフト","アジュール","AAD DS","クラウド","cloud","ディレクトリ","認証","ID管理","directory","アイコン"],
+      "category": "サブスクリプション・リージョン", "aliases": ["icon-azure:zone","azure:zone","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","可用性ゾーン","zone","アベイラビリティゾーン","availability zone","AZ","障害ドメイン","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "75a48cc6-7b1b-58e2-87b7-9f40d37a2c7f","name": "Entra Domain Services","cells": [],"merges": [],"shapes": [{"id": "89f95883-bd07-501b-90c0-1bcfb7bcb36c","kind": "icon","name": "Entra Domain Services","bounds": {"x": 0,"y": 0,"w": 10,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:directory"}],"links": [],"breakouts": [],"groups": [],"order": ["89f95883-bd07-501b-90c0-1bcfb7bcb36c"]}
+      "drawing": {"id": "d1db4c71-622e-59b1-870e-f586bdd591fc","name": "Availability Zone","cells": [],"merges": [],"shapes": [{"id": "618476cd-6e30-52f6-9dcd-a707eda8a167","kind": "icon","name": "Availability Zone","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:zone"}],"links": [],"breakouts": [],"groups": [],"order": ["618476cd-6e30-52f6-9dcd-a707eda8a167"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-azure:region","azure:region","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","リージョン","region","地域","cloud region","アイコン"],
+      "category": "管理・監視", "aliases": ["icon-azure:manager","azure:manager","Microsoft Azure","azure","マイクロソフト","アジュール","ARM","クラウド","cloud","管理","管理サーバー","management","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "d6038a45-01d9-5664-9776-e2e1cc90cad9","name": "Azure Region","cells": [],"merges": [],"shapes": [{"id": "02bae95f-922b-5bf7-be9c-919795814cc4","kind": "icon","name": "Azure Region","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:region"}],"links": [],"breakouts": [],"groups": [],"order": ["02bae95f-922b-5bf7-be9c-919795814cc4"]}
+      "drawing": {"id": "d14bd5db-7445-58ea-8b99-b203d75ed08e","name": "Resource Manager","cells": [],"merges": [],"shapes": [{"id": "d10626e2-8280-529f-a12f-89d233c8b87f","kind": "icon","name": "Resource Manager","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:manager"}],"links": [],"breakouts": [],"groups": [],"order": ["d10626e2-8280-529f-a12f-89d233c8b87f"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-azure:zone","azure:zone","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","可用性ゾーン","zone","アベイラビリティゾーン","availability zone","AZ","障害ドメイン","アイコン"],
+      "category": "管理・監視", "aliases": ["icon-azure:policy","azure:policy","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ポリシー","policy","セキュリティポリシー","ガバナンス","準拠","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "d1db4c71-622e-59b1-870e-f586bdd591fc","name": "Availability Zone","cells": [],"merges": [],"shapes": [{"id": "618476cd-6e30-52f6-9dcd-a707eda8a167","kind": "icon","name": "Availability Zone","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:zone"}],"links": [],"breakouts": [],"groups": [],"order": ["618476cd-6e30-52f6-9dcd-a707eda8a167"]}
+      "drawing": {"id": "03b3a471-a283-523f-90fd-cd661b7becff","name": "Azure Policy","cells": [],"merges": [],"shapes": [{"id": "89f62727-f0d9-5466-90ff-134140c07931","kind": "icon","name": "Azure Policy","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:policy"}],"links": [],"breakouts": [],"groups": [],"order": ["89f62727-f0d9-5466-90ff-134140c07931"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-azure:account","azure:account","Microsoft Azure","azure","マイクロソフト","アジュール","サブスクリプション","クラウド","cloud","契約","リソース管理","管理単位","課金単位","アイコン"],
+      "category": "管理・監視", "aliases": ["icon-azure:monitoring","azure:monitoring","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","監視","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "dadc4552-1f3d-54af-bf96-f8bddbfb3920","name": "Subscription","cells": [],"merges": [],"shapes": [{"id": "4465bd75-8cfc-58bf-818f-1a22be57f98d","kind": "icon","name": "Subscription","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:account"}],"links": [],"breakouts": [],"groups": [],"order": ["4465bd75-8cfc-58bf-818f-1a22be57f98d"]}
+      "drawing": {"id": "6153f82e-9f88-51dc-926c-a22a8b6ee3e4","name": "Azure Monitor","cells": [],"merges": [],"shapes": [{"id": "53db5d66-fc7d-5f42-a55c-63458950ff6c","kind": "icon","name": "Azure Monitor","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:monitoring"}],"links": [],"breakouts": [],"groups": [],"order": ["53db5d66-fc7d-5f42-a55c-63458950ff6c"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-azure:group","azure:group","Microsoft Azure","azure","マイクロソフト","アジュール","RG","クラウド","cloud","リソースグループ","group","リソース管理","組織","resource group","organization","アイコン"],
+      "category": "管理・監視", "aliases": ["icon-azure:logs","azure:logs","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ログ管理","logs","ログ収集","ロギング","logging","syslog","ログ分析","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "e40fc6d2-e3ad-5b34-9aea-c89591320d3d","name": "Resource Group","cells": [],"merges": [],"shapes": [{"id": "447fb667-38ed-53a9-b087-dc12a200c994","kind": "icon","name": "Resource Group","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:group"}],"links": [],"breakouts": [],"groups": [],"order": ["447fb667-38ed-53a9-b087-dc12a200c994"]}
+      "drawing": {"id": "a5bae1ae-1391-5f72-871b-7f1eddf2f47f","name": "Log Analytics","cells": [],"merges": [],"shapes": [{"id": "71067988-10f8-5a75-8435-c21502b79a3b","kind": "icon","name": "Log Analytics","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:logs"}],"links": [],"breakouts": [],"groups": [],"order": ["71067988-10f8-5a75-8435-c21502b79a3b"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-azure:manager","azure:manager","Microsoft Azure","azure","マイクロソフト","アジュール","ARM","クラウド","cloud","管理","管理サーバー","management","アイコン"],
+      "category": "管理・監視", "aliases": ["icon-azure:trace","azure:trace","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","分散トレース","trace","トレーシング","tracing","APM","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "d14bd5db-7445-58ea-8b99-b203d75ed08e","name": "Resource Manager","cells": [],"merges": [],"shapes": [{"id": "d10626e2-8280-529f-a12f-89d233c8b87f","kind": "icon","name": "Resource Manager","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:manager"}],"links": [],"breakouts": [],"groups": [],"order": ["d10626e2-8280-529f-a12f-89d233c8b87f"]}
+      "drawing": {"id": "4a24ed96-3d25-55a9-b83d-4e0d5a353bb0","name": "Application Insights","cells": [],"merges": [],"shapes": [{"id": "5c69c48d-8228-5ebe-9539-9cc28efa6f08","kind": "icon","name": "Application Insights","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:trace"}],"links": [],"breakouts": [],"groups": [],"order": ["5c69c48d-8228-5ebe-9539-9cc28efa6f08"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-azure:monitoring","azure:monitoring","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","監視","monitoring","監視サーバー","ネットワーク監視","監視システム","monitor","NMS","SNMP","アイコン"],
+      "category": "Azure DevOps", "aliases": ["icon-azure:pipeline","azure:pipeline","Microsoft Azure","azure","マイクロソフト","アジュール","Azure DevOps","クラウド","cloud","CI/CD","pipeline","ビルド","デプロイ","パイプライン","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "6153f82e-9f88-51dc-926c-a22a8b6ee3e4","name": "Azure Monitor","cells": [],"merges": [],"shapes": [{"id": "53db5d66-fc7d-5f42-a55c-63458950ff6c","kind": "icon","name": "Azure Monitor","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:monitoring"}],"links": [],"breakouts": [],"groups": [],"order": ["53db5d66-fc7d-5f42-a55c-63458950ff6c"]}
+      "drawing": {"id": "abeded89-f08f-5bb9-baaa-d16865124059","name": "Azure Pipelines","cells": [],"merges": [],"shapes": [{"id": "c4ff0672-49d6-52ad-be1a-c55db2fa04c6","kind": "icon","name": "Azure Pipelines","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:pipeline"}],"links": [],"breakouts": [],"groups": [],"order": ["c4ff0672-49d6-52ad-be1a-c55db2fa04c6"]}
     },
     {
-      "category": "管理・開発", "aliases": ["icon-azure:logs","azure:logs","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","ログ管理","logs","ログ収集","ロギング","logging","syslog","ログ分析","アイコン"],
+      "category": "Azure DevOps", "aliases": ["icon-azure:git","azure:git","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","コードリポジトリ","git","ソース管理","repository","アイコン"],
       "uses": ["rough"], "additions": [],
-      "drawing": {"id": "a5bae1ae-1391-5f72-871b-7f1eddf2f47f","name": "Log Analytics","cells": [],"merges": [],"shapes": [{"id": "71067988-10f8-5a75-8435-c21502b79a3b","kind": "icon","name": "Log Analytics","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:logs"}],"links": [],"breakouts": [],"groups": [],"order": ["71067988-10f8-5a75-8435-c21502b79a3b"]}
-    },
-    {
-      "category": "管理・開発", "aliases": ["icon-azure:trace","azure:trace","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","分散トレース","trace","トレーシング","tracing","APM","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "4a24ed96-3d25-55a9-b83d-4e0d5a353bb0","name": "Application Insights","cells": [],"merges": [],"shapes": [{"id": "5c69c48d-8228-5ebe-9539-9cc28efa6f08","kind": "icon","name": "Application Insights","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:trace"}],"links": [],"breakouts": [],"groups": [],"order": ["5c69c48d-8228-5ebe-9539-9cc28efa6f08"]}
-    },
-    {
-      "category": "管理・開発", "aliases": ["icon-azure:pipeline","azure:pipeline","Microsoft Azure","azure","マイクロソフト","アジュール","Azure DevOps","クラウド","cloud","CI/CD","pipeline","ビルド","デプロイ","パイプライン","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "abeded89-f08f-5bb9-baaa-d16865124059","name": "Azure Pipelines","cells": [],"merges": [],"shapes": [{"id": "c4ff0672-49d6-52ad-be1a-c55db2fa04c6","kind": "icon","name": "Azure Pipelines","bounds": {"x": 0,"y": 0,"w": 8,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:pipeline"}],"links": [],"breakouts": [],"groups": [],"order": ["c4ff0672-49d6-52ad-be1a-c55db2fa04c6"]}
-    },
-    {
-      "category": "管理・開発", "aliases": ["icon-azure:git","azure:git","Microsoft Azure","azure","マイクロソフト","アジュール","クラウド","cloud","コードリポジトリ","git","ソース管理","repository","アイコン"],
-      "uses": ["rough"], "additions": [],
-      "drawing": {"id": "d43be9b8-6682-5b54-ad16-96cb1ceff64f","name": "Azure Repos","cells": [],"merges": [],"shapes": [{"id": "a7c68b38-1cff-5aca-8242-8b564e1fad6c","kind": "icon","name": "Azure Repos","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#1466AF"},"icon": "azure:git"}],"links": [],"breakouts": [],"groups": [],"order": ["a7c68b38-1cff-5aca-8242-8b564e1fad6c"]}
+      "drawing": {"id": "d43be9b8-6682-5b54-ad16-96cb1ceff64f","name": "Azure Repos","cells": [],"merges": [],"shapes": [{"id": "a7c68b38-1cff-5aca-8242-8b564e1fad6c","kind": "icon","name": "Azure Repos","bounds": {"x": 0,"y": 0,"w": 6,"h": 5},"style": {"stroke": "#0078D4"},"icon": "azure:git"}],"links": [],"breakouts": [],"groups": [],"order": ["a7c68b38-1cff-5aca-8242-8b564e1fad6c"]}
     }
   ]
 }

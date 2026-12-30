@@ -449,8 +449,8 @@ impl App {
             .or_else(|| {
                 self.catalog
                     .icons(ProductFilter::All, "")
-                    .find(|(_, k, _)| *k == s.icon)
-                    .map(|(_, _, n)| n)
+                    .find(|(_, p)| p.drawing.shapes[0].icon == s.icon)
+                    .map(|(_, p)| p.name())
             })
             .unwrap_or("なし");
         let color = s
@@ -509,7 +509,13 @@ impl App {
                 // A popup above the button must not flip below it as the
                 // result set shrinks. Keep the search field under the pointer.
                 let below = ui.ctx().content_rect().bottom() - button.response.rect.bottom();
-                let height = if below >= 355. { 260. } else { 209. };
+                // Leave room for the source selector and query. When the
+                // window permits, also show the first network icons.
+                let height = if below >= 355. {
+                    (below - 95.).min(340.)
+                } else {
+                    209.
+                };
                 let next = eg::ScrollArea::vertical()
                     .id_salt(("icons", query, filter, choosing))
                     .min_scrolled_height(height)
@@ -537,24 +543,34 @@ impl App {
                             ui.close();
                         }
                         let mut heading = None;
-                        for (source, key, name) in self.catalog.icons(filter, query) {
+                        for (source, part) in self.catalog.icons(filter, query) {
+                            let picture = &part.drawing.shapes[0];
+                            let key = picture.icon.as_str();
                             if filter == ProductFilter::All && heading != Some(source) {
-                                ui.label(subtle(source.name()));
+                                ui.label(subtle(source.icon_label()));
                                 heading = Some(source);
                             }
                             found = true;
                             let id = ui.make_persistent_id(("symbol", key));
                             let row = eg::Button::selectable(
                                 s.icon == key && s.asset.is_none(),
-                                (eg::Atom::custom(id, Vec2::splat(22.)), name),
+                                (eg::Atom::custom(id, Vec2::splat(22.)), part.name()),
                             )
                             .atom_ui(ui);
                             if let Some(r) = row.rect(id)
                                 && ui.is_rect_visible(r)
                             {
-                                part_symbol(ui.painter(), key, r, color);
+                                // Show the collection's own colours, even when
+                                // comparing several clouds on a tinted device.
+                                let ink = picture.style.stroke.as_deref().map(rgb).unwrap_or(color);
+                                part_symbol(ui.painter(), key, r, ink);
                             }
-                            if row.response.clicked() && !forms::composing(ui.ctx()) {
+                            if row
+                                .response
+                                .on_hover_text("今の名前と色を保って、図柄だけを変更")
+                                .clicked()
+                                && !forms::composing(ui.ctx())
+                            {
                                 edit.icon = key.into();
                                 edit.asset = None;
                                 edit.hide_icon = false;

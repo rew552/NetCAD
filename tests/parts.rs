@@ -59,27 +59,101 @@ fn cloud_and_vendor_symbols_are_editable_parts_with_searchable_roles() {
 }
 
 #[test]
-fn vendor_role_search_distinguishes_services_from_devices_and_legacy_keys() {
+fn product_families_group_switches_without_model_or_topology_variants() {
+    let bundled = parts::Bundled::load().unwrap();
+    let icons = &bundled.all.parts[bundled.generic_count..];
+    let find = |q: &str| {
+        icons
+            .iter()
+            .filter(|p| p.uses == [parts::DiagramUse::Rough] && !p.is_template() && p.matches(q))
+            .map(|p| p.drawing.shapes[0].icon.as_str())
+            .collect::<Vec<_>>()
+    };
+    for (q, key) in [
+        ("Catalyst アクセススイッチ", "cisco:catalyst-switch"),
+        ("Cisco コアスイッチ", "cisco:catalyst-switch"),
+        ("Catalyst StackWise", "cisco:stackwise"),
+        ("Cisco スタック", "cisco:stackwise"),
+        ("Nexus Spine", "cisco:nexus-switch"),
+        ("Nexus ボーダーリーフ", "cisco:nexus-switch"),
+        ("ISR ルーター", "cisco:isr"),
+        ("ASR ルーター", "cisco:asr"),
+        ("NCS ルーター", "cisco:ncs-router"),
+        ("Meraki MR", "cisco:meraki-ap"),
+        ("Meraki 無線AP", "cisco:meraki-ap"),
+        ("Cisco ACI", "cisco:fabric"),
+        ("Cisco MDS", "cisco:mds"),
+        ("NetApp FAS", "netapp:fas"),
+        ("NetApp ASA", "netapp:asa"),
+        ("Windows クライアント", "ms:windows-client"),
+        ("ＡＷＳ エススリー", "aws:object"),
+    ] {
+        assert_eq!(find(q), [key], "{q}");
+    }
+    for q in [
+        "Cisco Catalyst 9300",
+        "Ｃ９５００",
+        "Nexus 9000",
+        "Cisco N9K",
+        "Cisco 管理・ソフトウェア",
+    ] {
+        assert!(find(q).is_empty(), "{q}");
+    }
+    let cisco = bundled.icons.iter().find(|p| p.name == "Cisco").unwrap();
+    for &id in &cisco.members {
+        let p = bundled.all.get(id).unwrap();
+        assert!(!p.name().chars().any(|c| c.is_ascii_digit()));
+        assert_eq!(p.name(), p.drawing.shapes[0].name);
+        match p.drawing.shapes[0].icon.as_str() {
+            "cisco:stackwise" => assert_eq!(p.category, "Catalyst"),
+            "cisco:fabric" => assert_eq!(p.category, "ACI"),
+            "cisco:manager" | "cisco:sdwan-manager" => assert_eq!(p.category, "ネットワーク管理"),
+            _ => {}
+        }
+    }
+    assert_eq!(cisco.members.len(), 27);
+    assert_eq!(
+        bundled
+            .icons
+            .iter()
+            .find(|p| p.name == "NetApp")
+            .unwrap()
+            .members
+            .len(),
+        23
+    );
+}
+
+#[test]
+fn vendor_role_search_distinguishes_services_from_devices() {
     let lib = parts::Bundled::load().unwrap().all;
     for (key, role, unrelated) in [
-        ("aws:array", "ハイブリッドストレージ", "ストレージ制御装置"),
+        (
+            "aws:storage-gateway",
+            "ハイブリッドストレージ",
+            "ストレージ制御装置",
+        ),
         ("aws:account", "AWS アカウント", "プロジェクト"),
-        ("azure:account", "サブスクリプション", "テナント"),
-        ("gcp:account", "プロジェクト", "subscription"),
-        ("gcp:route", "BGP 経路交換", "ルートテーブル"),
-        ("ms:mobile", "デバイス管理", "スマートフォン"),
-        ("ms:object", "ファイル同期", "object"),
-        ("azure:iot", "メッセージ", "センサー"),
-        ("oci:endpoint", "サービスゲートウェイ", "endpoint"),
-        ("netapp:server", "SVM", "サーバー"),
-        ("netapp:storage", "ディスク集合", "ディスクシェルフ"),
-        ("netapp:object", "階層化", "object"),
-        ("cisco:vpn", "VPN クライアント", "VPN ゲートウェイ"),
-        ("cisco:sdwan", "集中管理", "ルーター"),
-        ("vmware:route", "T1 論理ルーター", "ルートテーブル"),
-        ("vmware:subnet", "ポートグループ", "subnet"),
-        ("vmware:fabric", "分散仮想スイッチ", "fabric"),
-        ("vmware:nic", "vmk ホスト仮想NIC", "物理NIC"),
+        ("azure:subscription", "サブスクリプション", "テナント"),
+        ("gcp:project", "プロジェクト", "subscription"),
+        ("gcp:cloud-router", "BGP 経路交換", "ルートテーブル"),
+        ("ms:intune", "デバイス管理", "スマートフォン"),
+        ("ms:onedrive", "ファイル同期", "object"),
+        ("azure:iot-hub", "メッセージ", "センサー"),
+        ("oci:service-gateway", "サービスゲートウェイ", "endpoint"),
+        ("netapp:svm", "SVM", "サーバー"),
+        ("netapp:local-tier", "ディスク集合", "ディスクシェルフ"),
+        ("netapp:fabricpool", "階層化", "object"),
+        (
+            "cisco:secure-client",
+            "VPN クライアント",
+            "VPN ゲートウェイ",
+        ),
+        ("cisco:sdwan-manager", "集中管理", "ルーター"),
+        ("vmware:nsx-tier1", "T1 論理ルーター", "ルートテーブル"),
+        ("vmware:port-group", "ポートグループ", "subnet"),
+        ("vmware:vds", "分散仮想スイッチ", "fabric"),
+        ("vmware:vmkernel", "vmk ホスト仮想NIC", "物理NIC"),
     ] {
         let p = lib
             .parts
@@ -1129,7 +1203,11 @@ fn standard_stands_alone_and_each_product_library_is_portable() {
             assert_eq!(Some(part), combined.get(part.id()));
         }
     }
-    assert_eq!(combined, parts::Bundled::load().unwrap().all);
+    // Manual imports above follow filenames. The palette lists clouds first.
+    let mut bundled = parts::Bundled::load().unwrap().all;
+    combined.parts.sort_by_key(Part::id);
+    bundled.parts.sort_by_key(Part::id);
+    assert_eq!(combined, bundled);
 }
 
 #[test]

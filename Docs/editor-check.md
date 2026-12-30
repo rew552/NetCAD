@@ -50,9 +50,9 @@
 | 物理構成図 | [配線定義と作図ボタン](media/physical-empty.png) | [SAS 配線](media/physical-wide.png) | [左の道具](media/physical-small-empty.png) | [配線の両端](media/physical-small.png) |
 | 論理構成図 | [論理線と LAN](media/logical-empty.png) | [分散スイッチ](media/logical-wide.png) | [左の道具](media/logical-small-empty.png) | [ホストと共有先](media/logical-small.png) |
 
-汎用の「種類」で[サービス・運用](media/rough-services.png)へ移動し、見出しから折りたたんで再び開く。機器を選んで右の[アイコン選択欄](media/rough-picker.png)から `VPN GW` を探し、名前や配線を保ったまま絵を差し替える。
+汎用の「種類」で[運用・開発](media/rough-services.png)へ移動し、見出しから折りたたんで再び開く。機器を選んで右の[アイコン選択欄](media/rough-picker.png)から `VPN GW` を探し、名前や配線を保ったまま絵を差し替える。
 
-「アイコン集」から [AWS](media/rough-aws.png) と [Azure](media/rough-azure.png) を選ぶ。狭幅でも Microsoft と Azure を区別できる。左で [NSX](media/rough-nsx.png) を探す。右で [オブジェクトストレージ](media/rough-object.png) を検索し、[アイコン集を OCI で検索](media/rough-oci.png)して、選んだ集に絞り込めることを確認する。
+「アイコン集」から [AWS](media/rough-aws.png) と [Azure](media/rough-azure.png) を選ぶ。狭幅でも Microsoft と Azure を区別できる。 [Cisco](media/rough-cisco.png) は Catalyst のスイッチと StackWise、Nexus の物理と仮想を見比べる。左で [NSX](media/rough-nsx.png) を探す。右で [オブジェクトストレージ](media/rough-object.png) を検索し、[アイコン集を OCI で検索](media/rough-oci.png)して、選んだ集に絞り込めることを確認する。
 
 倍率は右下に表示する。白紙は 100%、作例は全体表示。上表は Mac の等倍表示用の画面例。全モードを 1440×809 と 900×600 で確認した。標準と狭幅でペインの幅を別々に保持し、広げたときに戻す。狭い画面ではロゴの文字、道具の説明、検索の見出しを省き、アイコンの説明と長い名称はホバーで読める。小さい文字は図面を拡大するか、選択して右の値を読む。
 

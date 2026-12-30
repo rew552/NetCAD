@@ -14,7 +14,6 @@ macro_rules! switch_face {
         )
     };
 }
-pub(super) use switch_face;
 
 const SUBNET_BRANCH: &str = "M14 13H18V16H28V22H24V19H18V22H14V19H8V22H4V16H14Z
                              M2 22H10V30H2Z M12 22H20V30H12Z M22 22H30V30H22Z";
@@ -31,18 +30,34 @@ pub(super) fn frame_for(pack: &str) -> Option<&'static [Layer]> {
     Some(match pack {
         "aws" => layers![
             Ink => "M0 0H25V7H32V32H0Z",
-            Mid => "M27 0L32 5H27Z",
+            Ink("#FF9900") => "M0 0H25V3.75H0Z M27 0L32 5H27Z",
         ],
-        "azure" => layers![ Ink => "M0 8L8 0H32V24L24 32H0Z" ],
-        "gcp" => layers![ Ink => "M16 0a16 16 0 1 1 0 32a16 16 0 1 1 0-32Z" ],
+        "azure" => layers![
+            Ink => "M0 8L8 0H32V24L24 32H0Z",
+            Ink("#55CBFA") => "M8.4 .35H19.6L16.4 3.55H5.2Z M23.6 31.65H12.4L15.6 28.45H26.8Z",
+        ],
+        "gcp" => layers![
+            Ink("#4285F4") => "M16 0a16 16 0 1 1 0 32a16 16 0 1 1 0-32Z",
+            Ink("#188038") => "M16 16H32A16 16 0 0 1 16 32Z",
+            Ink("#F4B400") => "M16 16V32A16 16 0 0 1 0 16Z",
+            Ink("#D93A30") => "M16 16H0A16 16 0 0 1 16 0Z",
+            Paper => "M16 2.8a13.2 13.2 0 1 1 0 26.4a13.2 13.2 0 1 1 0-26.4Z",
+        ],
         "oci" => layers![ Ink => "M1 7L16 0 31 7V25L16 32 1 25Z" ],
         "ms" => layers![ Ink => "M0 0H32V28H0Z M0 30H15V32H0Z M17 30H32V32H17Z" ],
         "vmware" => layers![
-            Mid => "M0 0H27V27H0Z",
+            Ink("#60A934") => "M0 0H27V27H0Z",
+            Paper => "M3 3H29V29H3Z",
             Ink => "M4 4H32V32H4Z",
         ],
-        "cisco" => layers![ Ink => "M7 2H25Q32 2 32 9V23Q32 30 25 30H7Q0 30 0 23V9Q0 2 7 2Z" ],
-        "netapp" => layers![ Ink => "M0 0H32V32H23V28H9V32H0Z" ],
+        "cisco" => layers![
+            Ink => "M6 3H26Q31.5 3 31.5 8.5V24Q31.5 29.5 26 29.5H6Q.5 29.5 .5 24V8.5Q.5 3 6 3Z",
+            Ink("#00BCEB") => "M5 3Q5.5 1 8 1H24Q26.5 1 27 3Z",
+        ],
+        "netapp" => layers![
+            Ink => "M5 1.7H27Q29.4 1.7 29.4 4V28Q29.4 30.3 27 30.3H5Q2.6 30.3 2.6 28V4Q2.6 1.7 5 1.7Z
+                    M0 5H2V13H0Z M0 19H2V27H0Z M30 5H32V13H30Z M30 19H32V27H30Z",
+        ],
         _ => return None,
     })
 }

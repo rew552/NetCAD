@@ -15,11 +15,17 @@ enum Tone {
 
 struct Layer {
     tone: Tone,
+    accent: Option<&'static str>,
     bounds: Frame,
     outline: Outline,
 }
 
 impl Layer {
+    fn accent(mut self, color: &'static str) -> Self {
+        self.accent = Some(color);
+        self
+    }
+
     fn new(tone: Tone, data: &str) -> Self {
         let path = BezPath::from_svg(data).expect("built-in icon path");
         let r = path.bounding_box();
@@ -27,6 +33,7 @@ impl Layer {
         debug_assert!(outline.contours.iter().all(|c| c.closed));
         Self {
             tone,
+            accent: None,
             bounds: frame(
                 r.x0 as f32,
                 r.y0 as f32,
@@ -49,7 +56,27 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
     };
     let mid = tint(ink, 0.6);
     let light = tint(ink, 0.2);
-    let layer_at = |layer: &'static Layer, size: f32, dx: f32, dy: f32, paint: &str| {
+    // An explicit recolour uses each layer's normal monochrome tone, including
+    // the details that carry accent colours in the library.
+    let accents = match key.split_once(':').map(|pair| pair.0) {
+        Some("aws") => "#191C21",
+        Some("azure") => "#0078D4",
+        Some("gcp") => "#1A62C5",
+        Some("cisco") => "#005073",
+        Some("vmware") => "#00697D",
+        Some("ms") if key == "ms:windows-client" => "#005FB8",
+        Some("ms") if key == "ms:windows-server" => "#004987",
+        _ => "",
+    }
+    .eq_ignore_ascii_case(ink);
+    let layer_at = |layer: &'static Layer, size: f32, dx: f32, dy: f32, reversed: bool| {
+        let paint = match (layer.tone, reversed) {
+            (Tone::Ink, false) | (Tone::Paper, true) => ink,
+            (Tone::Mid, false) | (Tone::Light, true) => &mid,
+            (Tone::Light, false) | (Tone::Mid, true) => &light,
+            (Tone::Paper, false) | (Tone::Ink, true) => "#FFFFFF",
+        };
+        let paint = layer.accent.filter(|_| accents).unwrap_or(paint);
         let b = layer.bounds;
         Primitive::new(
             key,
@@ -63,39 +90,30 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
             fill(paint),
         )
     };
+    if let Some(layers) = devices::artwork(key) {
+        return layers
+            .iter()
+            .map(|layer| layer_at(layer, 1., 0., 0., false))
+            .collect();
+    }
     let mut result = Vec::new();
-    let (role, scale, dx, dy) = if let Some((pack, role)) = key.split_once(':')
+    let (role, scale, dx, dy, reversed) = if let Some((pack, role)) = key.split_once(':')
         && let Some(plate) = roles::frame_for(pack)
     {
-        for layer in plate {
-            let paint = if matches!(layer.tone, Tone::Mid) {
-                &mid
-            } else {
-                ink
-            };
-            result.push(layer_at(layer, 1., 0., 0., paint));
-        }
+        result.extend(plate.iter().map(|layer| layer_at(layer, 1., 0., 0., false)));
         match pack {
-            "vmware" => (role, 0.72, 6.5, 6.5),
-            "gcp" | "oci" => (role, 0.68, 5.12, 5.12),
-            "ms" | "netapp" => (role, 0.74, 4.16, 2.5),
-            "aws" => (role, 0.70, 4., 7.4),
-            _ => (role, 0.74, 4.16, 4.16),
+            "vmware" => (role, 0.72, 6.5, 6.5, true),
+            "gcp" => (role, 0.65, 5.6, 5.6, false),
+            "oci" => (role, 0.68, 5.12, 5.12, true),
+            "ms" => (role, 0.74, 4.16, 2.5, true),
+            "aws" => (role, 0.70, 4., 7.4, true),
+            _ => (role, 0.74, 4.16, 4.16, true),
         }
     } else {
-        (key, 1., 0., 0.)
+        (key, 1., 0., 0., false)
     };
-    let reversed = !result.is_empty();
-    // Saved keys predate some of the more specific product pictograms.
-    // Resolve those before falling back to the shared role inside the plate.
     for layer in products::artwork(key).unwrap_or_else(|| artwork(role)) {
-        let paint = match (layer.tone, reversed) {
-            (Tone::Ink, false) | (Tone::Paper, true) => ink,
-            (Tone::Mid, false) | (Tone::Light, true) => &mid,
-            (Tone::Light, false) | (Tone::Mid, true) => &light,
-            (Tone::Paper, false) | (Tone::Ink, true) => "#FFFFFF",
-        };
-        result.push(layer_at(layer, scale, dx, dy, paint));
+        result.push(layer_at(layer, scale, dx, dy, reversed));
     }
     result
 }
@@ -103,14 +121,15 @@ pub fn symbol(key: &str, bounds: Frame, color: &str) -> Vec<Primitive> {
 // Parse and triangulate each built-in symbol once, on first use. Layer bounds
 // stay tight so an individual part can be selected in an ungrouped workbook.
 macro_rules! layers {
-    ($($tone:ident => $path:expr),+ $(,)?) => {{
+    ($($tone:ident $(($accent:literal))? => $path:expr),+ $(,)?) => {{
         static ART: LazyLock<Vec<Layer>> = LazyLock::new(|| vec![
-            $(Layer::new(Tone::$tone, $path)),+
+            $(Layer::new(Tone::$tone, $path)$(.accent($accent))?),+
         ]);
         ART.as_slice()
     }}
 }
 
+mod devices;
 mod products;
 mod roles;
 

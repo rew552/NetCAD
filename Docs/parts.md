@@ -17,10 +17,11 @@
 
 - **製品から探すとき**　左上の検索はアイコン集をまたぎます。`AWS S3`、`GCP GKE`、`Microsoft Entra`、[`NSX`](media/rough-nsx.png) などを入力します。右の選択欄で[役割から絞った後](media/rough-object.png)に集を選んでも、検索語を保てます。
 - **名称が分かるとき**　左上で `WLC` を検索すると無線コントローラー、`MPLS` なら閉域網が見つかります。`アイコン スイッチ` のように「アイコン」を加えると、機器と区別して探せます。
-- **役割から探すとき**　「回線・クラウド」にインターネット、閉域網、VPN ゲートウェイ、クラウドがあります。[サービス・運用](media/rough-services.png)には認証サービス、DNS、プロキシ、監視、バックアップがあります。
+- **役割から探すとき**　標準の「ネットワーク」で閉域網、VPN ゲートウェイ、DNS を探せます。監視やバックアップは[運用・開発](media/rough-services.png)にあります。
+- **Cisco のスイッチ**　[単体とスタック](media/rough-cisco.png)は「Catalyst」にあります。「Nexus」のスイッチは置いた後で「Spine-01」「Leaf-01」などと名付けます。
 - **配置した後**　右の[アイコン選択欄](media/rough-picker.png)で絵だけを変更できます。名前は F2 で変更します。機器の見出しにも同じ絵を使えます。検索をやめるには Esc を押します。
 
-配布 ZIP の `samples/Rough.ncad` と `Rough.xlsx` で[9 枚の作例と 457 項目の一覧](rough-icons.md)を開けます。
+配布 ZIP の `samples/Rough.ncad` と `Rough.xlsx` で[9 枚の作例と 469 種の一覧](rough-icons.md)を開けます。
 
 ## 機器や増設部品を探す
 

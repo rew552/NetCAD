@@ -152,17 +152,13 @@ impl Catalog {
         &self,
         filter: ProductFilter,
         query: &str,
-    ) -> impl Iterator<Item = (ProductFilter, &str, &str)> {
+    ) -> impl Iterator<Item = (ProductFilter, &Part)> {
         self.icon_index.iter().filter_map(move |&(source, i)| {
             if filter != ProductFilter::All && source != filter {
                 return None;
             }
             let p = &self.all.parts[i];
-            (query.is_empty() || p.matches(query)).then_some((
-                source,
-                p.drawing.shapes[0].icon.as_str(),
-                p.name(),
-            ))
+            (query.is_empty() || p.matches(query)).then_some((source, p))
         })
     }
     pub fn vendor_groups<'a>(
@@ -351,18 +347,12 @@ impl Catalog {
     // terms of an otherwise identical icon must not re-key the assembly and
     // break its favorite. Leave actual edits to the usual conflict handling.
     fn merge_library(&self, lib: &Collection) -> Result<Collection> {
-        // Only the original, complete lists from the first vendor packs qualify
-        // when a term was retired. Never discard a user's own additional alias.
-        const PREVIOUS: &str = include_str!("../../resources/previous-icon-aliases.tsv");
         let mut input = std::borrow::Cow::Borrowed(lib);
         for (i, saved) in lib.parts.iter().enumerate() {
             if saved.uses != [parts::DiagramUse::Rough] || saved.is_template() {
                 continue;
             }
-            let Some(stock) = self.all.parts[..self.standard]
-                .iter()
-                .find(|p| p.id() == saved.id())
-            else {
+            let Some(stock) = self.generic().iter().find(|p| p.id() == saved.id()) else {
                 continue;
             };
             if stock == saved
@@ -370,13 +360,7 @@ impl Catalog {
             {
                 continue;
             }
-            let expanded = saved.aliases.iter().all(|a| stock.aliases.contains(a));
-            if !expanded
-                && !(saved.aliases.first() == stock.aliases.first()
-                    && PREVIOUS
-                        .lines()
-                        .any(|row| row.split('\t').eq(saved.aliases.iter().map(String::as_str))))
-            {
+            if !saved.aliases.iter().all(|a| stock.aliases.contains(a)) {
                 continue;
             }
             let mut previous = stock.clone();

@@ -81,8 +81,14 @@
 - [Intune](https://learn.microsoft.com/en-us/mem/intune/fundamentals/what-is-intune) は管理画面と複数の端末、[IoT Hub](https://learn.microsoft.com/en-us/azure/iot-hub/about-iot-hub) は複数の端末と集約点で示します。端末やセンサー単体とは図柄も検索用の別名も分けました。
 - [OneDrive](https://learn.microsoft.com/en-gb/office365/servicedescriptions/onedrive-for-business-service-description) はフォルダーの同期、[FabricPool](https://docs.netapp.com/us-en/ontap/fabricpool/tiering-policies-concept.html) はストレージ階層間の移動、[Storage Account](https://learn.microsoft.com/en-us/azure/storage/common/storage-account-overview) は異なる保管先をまとめる枠で示します。
 
+**製品ファミリーと構成図上の役割**
+
+- [Cisco の StackWise 解説](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-9300-series-switches/white-paper-c11-741468.html)に基づき、複数の Catalyst を 1 台の論理スイッチとして扱うスタックを 1 つの絵にしました。単体との違いは筐体の段数で示します。
+- [Cisco の VXLAN 設計例](https://www.cisco.com/c/en/us/td/docs/dcn/whitepapers/cisco-vxlan-bgp-evpn-design-and-implementation-guide.pdf#page=5)を参考に、[Spine と Leaf の作例](media/rough-cisco.png)では両方に Nexus スイッチを使いました。機種の型番は各図で必要に応じて記入します。[ACI](https://www.cisco.com/c/en/us/solutions/data-center-virtualization/application-centric-infrastructure/aci-secure-adc-design-guide.html) の記号はファブリック全体を表します。
+- NetApp は [ONTAP システムの製品群](https://docs.netapp.com/us-en/ontap-systems-family/intro-family.html)と [E-Series、EF-Series](https://docs.netapp.com/us-en/e-series-family/intro-family.html) を参考に、装置を選ぶ項目と、ONTAP の接続やデータ管理を示す項目を分けました。
+
 **収録範囲**　名称と分類の確認には [AWS](https://aws.amazon.com/products/)、[Azure](https://azure.microsoft.com/en-us/products/)、[Google Cloud](https://cloud.google.com/products)、[Microsoft 365](https://www.microsoft.com/en-us/microsoft-365/products-apps-services)、[Hyper-V](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/overview)、[Cisco のキャンパス設計](https://www.cisco.com/c/en/us/td/docs/solutions/CVD/Campus/cisco-sda-design-guide.pdf#page=6)、[NetApp ONTAP](https://docs.netapp.com/us-en/ontap/concepts/index.html) も参照しました。製品の全型番、契約プランやバージョン違いは収録していません。図の線は説明用で、各製品の導入手順や設定の検証結果を表しません。
 
-**図柄の出所**　[AWS の記号一覧](https://aws.amazon.com/architecture/icons/)、[Azure の記号一覧](https://learn.microsoft.com/en-us/azure/architecture/icons/)、[Google Cloud の記号一覧](https://cloud.google.com/icons?hl=en)は、対象とするサービスの検討に使いました。[第17章](17-nonfunctional.md)に従い、各社の配布ファイルやロゴは取り込んでいません。[NetCAD の描画処理](../src/render/icons.rs)で[共通の図柄と 8 種の枠](../src/render/icons/roles.rs)、[製品固有の図柄](../src/render/icons/products.rs)を組み合わせます。初期色は NetCAD で選んだものです。
+**図柄の出所**　[AWS の記号一覧](https://aws.amazon.com/architecture/icons/)、[Azure の記号一覧](https://learn.microsoft.com/en-us/azure/architecture/icons/)、[Google Cloud の記号一覧](https://cloud.google.com/icons?hl=en)は、対象とするサービスの検討に使いました。[第17章](17-nonfunctional.md)に従い、各社の配布ファイルやロゴは取り込んでいません。[NetCAD の描画処理](../src/render/icons.rs)で共通の図柄、[集ごとの枠](../src/render/icons/roles.rs)、[製品固有の図柄](../src/render/icons/products.rs)、[機器固有の外形](../src/render/icons/devices.rs)を描きます。初期色は NetCAD で選んだものです。
 
 [作例の生成方法](development.md)・[アイコン集と検索用の別名](rough-icons.md)

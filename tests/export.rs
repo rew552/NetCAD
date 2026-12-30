@@ -1354,84 +1354,165 @@ fn vendor_symbols_keep_their_role_and_frame_at_small_sizes() {
             let p = lib.all.get(*id).unwrap();
             let icon = &p.drawing.shapes[0];
             let (prefix, role) = icon.icon.split_once(':').unwrap();
-            assert!(
-                lib.all.parts[..lib.generic_count].iter().any(|item| {
-                    item.aliases
-                        .first()
-                        .is_some_and(|a| a.strip_prefix("icon-") == Some(role))
-                }),
-                "unknown role for {}",
-                icon.icon
-            );
-            // A dedicated symbol can have fewer layers than its legacy role.
-            // Compare the plate itself against a shared, unmodified pictogram.
+            let actual = symbol_outlines(&icon.icon);
+            // No vendor suffix may accidentally hit the unknown-symbol fallback.
+            if role != "server" {
+                assert!(
+                    !actual.ends_with(&symbol_outlines("server")),
+                    "missing artwork for {}",
+                    icon.icon
+                );
+            }
+            // A device has its own external silhouette. All remaining symbols
+            // must share their pack's plate, including any accent layers.
             let reference = symbol_outlines(&format!("{prefix}:switch"));
             let plate = reference
                 .strip_suffix(symbol_outlines("switch").as_slice())
                 .unwrap();
-            let actual = symbol_outlines(&icon.icon);
-            assert!(
-                !plate.is_empty() && actual.len() > plate.len() && actual.starts_with(plate),
-                "missing frame for {}",
-                icon.icon
-            );
+            assert!(!plate.is_empty());
+            if matches!(
+                icon.icon.as_str(),
+                "ms:windows-client"
+                    | "ms:windows-server"
+                    | "cisco:catalyst-switch"
+                    | "cisco:stackwise"
+                    | "cisco:catalyst-router"
+                    | "cisco:catalyst-wlc"
+                    | "cisco:nexus-switch"
+                    | "cisco:nexus-vswitch"
+                    | "cisco:asr"
+                    | "cisco:isr"
+                    | "cisco:ncs"
+                    | "cisco:ncs-router"
+                    | "cisco:mds"
+                    | "cisco:fi"
+                    | "cisco:meraki-ap"
+                    | "netapp:asa"
+                    | "netapp:aff"
+                    | "netapp:fas"
+                    | "netapp:e"
+                    | "netapp:ef"
+                    | "netapp:storagegrid"
+            ) {
+                assert!(
+                    actual.len() >= 2 && !actual.starts_with(plate),
+                    "missing device outline for {}",
+                    icon.icon
+                );
+            } else {
+                assert!(
+                    actual.len() > plate.len() && actual.starts_with(plate),
+                    "missing frame for {}",
+                    icon.icon
+                );
+            }
             symbols.push(icon.icon.as_str());
         }
     }
-    assert_eq!(symbols.len(), 321);
+    assert_eq!(symbols.len(), 333);
     check_symbols(&symbols, "vendors", false);
 }
 
 #[test]
-fn vendor_symbols_do_not_inherit_unrelated_art_from_their_saved_keys() {
-    for key in [
-        "aws:array",
-        "aws:account",
-        "azure:account",
-        "azure:iot",
-        "gcp:account",
-        "gcp:route",
-        "cisco:sdwan",
-        "cisco:vpn",
-        "ms:mobile",
-        "ms:object",
-        "netapp:server",
-        "netapp:storage",
-        "netapp:object",
-        "oci:endpoint",
-        "vmware:fabric",
-        "vmware:subnet",
-        "vmware:nic",
-        "vmware:route",
-        "vmware:router",
-        "vmware:edge",
-        "ms:cluster",
-        "aws:global",
-        "azure:global",
-        "azure:storage",
-        "cisco:leaf",
-        "cisco:edge",
-        "netapp:nic",
-        "netapp:vnic",
-        "azure:l7",
-        "oci:l7",
-        "oci:l4",
+fn product_pictograms_distinguish_specialized_and_shared_roles() {
+    for (key, generic) in [
+        ("aws:storage-gateway", "array"),
+        ("aws:account", "account"),
+        ("azure:subscription", "account"),
+        ("azure:iot-hub", "iot"),
+        ("gcp:project", "account"),
+        ("gcp:cloud-router", "route"),
+        ("cisco:sdwan-manager", "sdwan"),
+        ("cisco:secure-client", "vpn"),
+        ("ms:intune", "mobile"),
+        ("ms:onedrive", "object"),
+        ("netapp:svm", "server"),
+        ("netapp:local-tier", "storage"),
+        ("netapp:fabricpool", "object"),
+        ("oci:service-gateway", "endpoint"),
+        ("vmware:vds", "fabric"),
+        ("vmware:port-group", "subnet"),
+        ("vmware:vmkernel", "nic"),
+        ("vmware:nsx-tier1", "route"),
+        ("vmware:nsx-tier0", "router"),
+        ("vmware:nsx-edge", "edge"),
+        ("ms:failover-cluster", "cluster"),
+        ("aws:global-accelerator", "global"),
+        ("azure:traffic-manager", "global"),
+        ("azure:storage-account", "storage"),
+        ("cisco:nexus-switch", "leaf"),
+        ("cisco:meraki-security", "edge"),
+        ("netapp:port", "nic"),
+        ("netapp:lif", "vnic"),
+        ("azure:app-gateway", "l7"),
+        ("oci:lb", "l7"),
+        ("oci:nlb", "l4"),
     ] {
-        let (_, old_role) = key.split_once(':').unwrap();
         assert!(
-            !symbol_outlines(key).ends_with(&symbol_outlines(old_role)),
+            !symbol_outlines(key).ends_with(&symbol_outlines(generic)),
             "{key}"
         );
     }
-    assert!(symbol_outlines("azure:instance").ends_with(&symbol_outlines("vm")));
+    assert!(symbol_outlines("azure:vm").ends_with(&symbol_outlines("vm")));
     assert!(symbol_outlines("aws:route").ends_with(&symbol_outlines("route")));
     assert!(symbol_outlines("aws:object").ends_with(&symbol_outlines("object")));
     assert!(symbol_outlines("aws:l7").ends_with(&symbol_outlines("l7")));
     assert!(symbol_outlines("azure:l4").ends_with(&symbol_outlines("l4")));
     assert_eq!(
-        symbol_outlines("oci:l7")[1..],
-        symbol_outlines("azure:l7")[1..]
+        symbol_outlines("oci:lb")[1..],
+        symbol_outlines("azure:app-gateway")[2..]
     );
+}
+
+#[test]
+fn stock_palettes_and_custom_recolouring_work_at_all_icon_sizes() {
+    let lib = parts::Bundled::load().unwrap();
+    for pack in &lib.icons {
+        for &id in &pack.members {
+            let icon = &lib.all.get(id).unwrap().drawing.shapes[0];
+            let stroke = icon.style.stroke.as_deref().unwrap();
+            let (base, accent) = match pack.name {
+                "AWS" => ("#191C21", Some("#FF9900")),
+                "NetApp" => ("#191C21", None),
+                "Oracle Cloud" => ("#C74634", None),
+                "Microsoft Azure" => ("#0078D4", Some("#55CBFA")),
+                "Google Cloud" => ("#1A62C5", Some("#188038")),
+                "VMware" => ("#00697D", Some("#60A934")),
+                "Cisco" => ("#005073", None),
+                "Microsoft" if icon.icon == "ms:windows-client" => ("#005FB8", Some("#38A5F1")),
+                "Microsoft" if icon.icon == "ms:windows-server" => ("#004987", Some("#005FB8")),
+                "Microsoft" => (stroke, None),
+                _ => panic!("unreviewed palette for {}", pack.name),
+            };
+            assert_eq!(stroke, base);
+            for size in [16., 22., 24., 32., 94.] {
+                let r = frame(0., 0., size, size);
+                let layers = symbol(&icon.icon, r, stroke);
+                let has = |color: &str| {
+                    layers
+                        .iter()
+                        .any(|p| p.style.fill.as_deref() == Some(color))
+                };
+                assert!(has(base) && accent.is_none_or(has), "{}", icon.icon);
+                let custom = symbol(&icon.icon, r, "#112233");
+                let allowed = [
+                    "#112233".to_string(),
+                    "#FFFFFF".to_string(),
+                    tint("#112233", 0.6),
+                    tint("#112233", 0.2),
+                ];
+                assert_eq!(custom.len(), layers.len());
+                for (original, changed) in layers.iter().zip(custom) {
+                    assert_eq!(original.frame, changed.frame);
+                    assert!(
+                        allowed.contains(changed.style.fill.as_ref().unwrap()),
+                        "{}",
+                        icon.icon
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]
